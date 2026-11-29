@@ -44,6 +44,8 @@ class _AppSidebarState extends State<AppSidebar> {
     AppRoute.farmManagement,
     AppRoute.rowManagement,
     AppRoute.boxManagement,
+    // 2026-11-30 01:06 (+07): thêm mục "Khung ray camera".
+    AppRoute.railCamera,
     AppRoute.inboundLots,
     AppRoute.productionCrabManagement,
     AppRoute.harvestSales,
@@ -94,6 +96,7 @@ class _AppSidebarState extends State<AppSidebar> {
         AppRoute.sensorUpgrade => Icons.upgrade,
         AppRoute.deviceSetup => Icons.tune,
         AppRoute.harvestAssignments => Icons.assignment_outlined,
+        AppRoute.railCamera => Icons.view_comfy_alt_outlined,
       };
 
   static String? _imageAsset(AppRoute r) => switch (r) {

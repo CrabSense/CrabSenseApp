@@ -50,6 +50,7 @@ class BoxDetailPage extends StatefulWidget {
     this.crabService,
     this.controllerService,
     this.initialTab = 0,
+    this.cameraExtra,
   });
 
   final BoxRecord box;
@@ -72,6 +73,9 @@ class BoxDetailPage extends StatefulWidget {
   final CrabService? crabService;
   final ControllerService? controllerService;
   final int initialTab;
+
+  /// 2026-11-30 01:06 (+07): phần thêm dưới thẻ camera (ảnh chụp qua khung ray).
+  final Widget? cameraExtra;
 
   @override
   State<BoxDetailPage> createState() => _BoxDetailPageState();
@@ -734,7 +738,8 @@ class _BoxDetailPageState extends State<BoxDetailPage> with SingleTickerProvider
           onOpenAlerts: () => _tabs.animateTo(4),
         );
       case 3:
-        return BoxCameraAITab(
+        // 2026-11-30 01:06 (+07): giữ nguyên thẻ camera, thêm phần ảnh khung ray bên dưới (kể cả khi chưa có camera).
+        final cameraTab = BoxCameraAITab(
           box: _box,
           cameraService: widget.cameraService,
           profileService: _svc,
@@ -744,6 +749,11 @@ class _BoxDetailPageState extends State<BoxDetailPage> with SingleTickerProvider
           onManageCamera: () => widget.onNavigate?.call(AppRoute.controllers),
           onOpenAlerts: () => _tabs.animateTo(4),
           onOpenAllHistory: () => widget.onNavigate?.call(AppRoute.cameraAi),
+        );
+        if (widget.cameraExtra == null) return cameraTab;
+        return Column(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [cameraTab, const SizedBox(height: 18), widget.cameraExtra!],
         );
       case 4:
         return BoxAlertTab(

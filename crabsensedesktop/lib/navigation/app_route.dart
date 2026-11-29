@@ -32,6 +32,8 @@ enum AppRoute {
   sensorUpgrade,
   deviceSetup,
   harvestAssignments,
+  // 2026-11-30 01:06 (+07): màn khung ray camera của Quản lý trại.
+  railCamera,
 }
 
 extension AppRouteX on AppRoute {
@@ -69,6 +71,7 @@ extension AppRouteX on AppRoute {
         AppRoute.sensorUpgrade => 'Nâng cấp Sensor',
         AppRoute.deviceSetup => 'Device Setup',
         AppRoute.harvestAssignments => 'Phân công thu hoạch',
+        AppRoute.railCamera => 'Khung ray camera',
       };
 
   bool get isProductionRoute => switch (this) {
@@ -97,5 +100,6 @@ extension AppRouteX on AppRoute {
       this == AppRoute.farmLogs ||
       this == AppRoute.harvestSales ||
       this == AppRoute.aiInsight ||
-      this == AppRoute.harvestAssignments;
+      this == AppRoute.harvestAssignments ||
+      this == AppRoute.railCamera;
 }

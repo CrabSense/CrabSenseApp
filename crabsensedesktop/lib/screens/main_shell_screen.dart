@@ -68,6 +68,11 @@ import '../services/farm_dashboard_service.dart';
 import 'login_screen.dart';
 import '../services/harvest_assignment_service.dart';
 import 'harvest/harvest_assignment_page.dart';
+// 2026-11-30 01:06 (+07): khung ray camera.
+import '../config/app_env.dart';
+import '../services/rail_api.dart';
+import '../widgets/rail/rail_box_section.dart';
+import 'rail/rail_camera_page.dart';
 
 class MainShellScreen extends StatefulWidget {
   const MainShellScreen({
@@ -135,6 +140,37 @@ class _MainShellScreenState extends State<MainShellScreen> {
   BoxListItem? _selectedBoxItem;
   AppRoute _boxDetailBack = AppRoute.boxManagement;
   var _boxDetailTab = 0;
+  // 2026-11-30 01:06 (+07): nhớ thẻ đang xem ở màn khung ray để quay lại đúng chỗ.
+  var _railTab = RailPageTab.capture;
+
+  // 2026-11-30 01:18 (+07): dùng lại kết nối, chỉ tạo mới khi đổi phiên đăng nhập.
+  RailApi? _railApiHeld;
+  RailApi get _railApi => _railApiHeld?.token == _session.token
+      ? _railApiHeld!
+      : _railApiHeld =
+          RailApi(baseUrl: AppEnv.cloudApiUrl, token: _session.token);
+
+  bool get _canOperateRail => _session.user.role == UserRoles.farmManager;
+
+  /// Mở thẻ camera của hộp từ lưới khung ray.
+  Future<void> _openBoxCamera(String boxId) async {
+    BoxListItem? find() =>
+        _boxManagementService.items.where((i) => i.box.id == boxId).firstOrNull;
+    if (find() == null) {
+      _boxManagementService.setAreaFilter(_session.selectedFarm.id);
+      await _boxManagementService.load();
+    }
+    if (!mounted || _route != AppRoute.railCamera) return;
+    final item = find();
+    if (item == null) {
+      _snack(_boxManagementService.error ?? 'Không tìm thấy hộp trong khu này.');
+      return;
+    }
+    _selectedBoxItem = item;
+    _boxDetailTab = 3;
+    _boxDetailBack = AppRoute.railCamera;
+    _navigate(AppRoute.boxDetail);
+  }
 
   @override
   void initState() {
@@ -861,6 +897,11 @@ class _MainShellScreenState extends State<MainShellScreen> {
       );
     }
 
+    // 2026-11-30 01:06 (+07)
+    if (_route == AppRoute.railCamera) {
+      return _shellTopBar(hideSearch: true, centerTitle: const SizedBox.shrink());
+    }
+
     if (_route == AppRoute.harvestSales) {
       return _shellTopBar(
         searchHint: 'Tìm kiếm đơn hàng, mã cua...',
@@ -1036,6 +1077,14 @@ class _MainShellScreenState extends State<MainShellScreen> {
             crabService: _crabService,
             controllerService: _controllerService,
             initialTab: _boxDetailTab,
+            // 2026-11-30 01:06 (+07): ảnh chụp và chụp ngay qua khung ray.
+            cameraExtra: RailBoxSection(
+              key: ValueKey('rail-box:${item.box.id}'),
+              api: _railApi,
+              areaId: item.areaId,
+              boxId: item.box.id,
+              canOperate: _canOperateRail,
+            ),
             onBack: () {
               _boxDetailTab = 0;
               _navigate(_boxDetailBack);
@@ -1188,6 +1237,19 @@ class _MainShellScreenState extends State<MainShellScreen> {
           crabId: hasSelection ? id : null,
           onBack: hasSelection ? _backToCrabDetail : _backToCrabList,
           onOpenHistory: hasSelection ? _backToCrabDetail : null,
+        );
+      // 2026-11-30 01:06 (+07): màn khung ray camera.
+      case AppRoute.railCamera:
+        return RailCameraPage(
+          key: ValueKey(
+              'rail:${_session.selectedFarm.id}:${_session.token.hashCode}'),
+          api: _railApi,
+          areaId: _session.selectedFarm.id,
+          areaName: _session.selectedFarm.name,
+          canOperate: _canOperateRail,
+          initialTab: _railTab,
+          onTabChanged: (tab) => _railTab = tab,
+          onOpenBox: _openBoxCamera,
         );
       case AppRoute.reports:
         return ManagerReportsPage(key: ValueKey(_session.selectedFarm.id), session: _session, api: _cloudApi);
