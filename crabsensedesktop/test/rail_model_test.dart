@@ -138,6 +138,12 @@ void main() {
     expect(slot().cellName, 'Tầng 1 · Cột 2');
   });
 
+  // 2026-11-30 17:30 (+07): tên việc đang chạy, kể cả đặt gốc.
+  test('job kinds have readable names', () {
+    expect(railJobLabel(null), 'Không có');
+    expect(railJobLabel('setzero'), 'Đặt gốc');
+  });
+
   test('date filters cover whole farm days', () {
     final day = DateTime(2026, 11, 5);
     expect(railDayQuery(day, end: false), '2026-11-05T00:00:00');

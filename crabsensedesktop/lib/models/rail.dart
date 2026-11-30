@@ -246,6 +246,8 @@ String railJobLabel(String? kind) => switch (kind) {
       null || '' => 'Không có',
       'home' => 'Về gốc',
       'manual' => 'Dịch khung',
+      // 2026-11-30 17:29 (+07): việc đặt gốc do Quản trị hệ thống gửi từ web.
+      'setzero' => 'Đặt gốc',
       'immediate' => 'Chụp theo yêu cầu',
       'scheduled' => 'Chụp theo lịch',
       _ => kind,
