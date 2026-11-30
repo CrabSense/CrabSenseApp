@@ -248,6 +248,9 @@ String railJobLabel(String? kind) => switch (kind) {
       'manual' => 'Dịch khung',
       // 2026-11-30 17:29 (+07): việc đặt gốc do Quản trị hệ thống gửi từ web.
       'setzero' => 'Đặt gốc',
+      // 2026-11-30 23:17 (+07): chế độ chỉnh tay do Quản trị hệ thống bật, tắt từ web.
+      'release' => 'Nhả động cơ',
+      'hold' => 'Khóa động cơ',
       'immediate' => 'Chụp theo yêu cầu',
       'scheduled' => 'Chụp theo lịch',
       _ => kind,
