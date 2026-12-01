@@ -93,7 +93,7 @@ class _AlertsScreenState extends ConsumerState<AlertsScreen>
         }
         ref.read(alertsStateProvider.notifier).acknowledge(alert.id);
       },
-      onAssign: data.canAssign ? () => _assign(alert) : null,
+      // 2026-12-01 14:53 (+07): bỏ thao tác giao cảnh báo (chưa có trên máy chủ).
       onViewBox: alert.boxId == null
           ? null
           : () => context.push(RoutePaths.boxDetails(alert.boxId!)),
@@ -111,31 +111,6 @@ class _AlertsScreenState extends ConsumerState<AlertsScreen>
     }
     await notifier.startProgress(alert.id);
     _snack('Đã bắt đầu xử lý: ${alert.title}');
-  }
-
-  Future<void> _assign(AlertItem alert) async {
-    await showAlertAssignmentSheet(
-      context: context,
-      alert: alert,
-      onAssign:
-          ({
-            required String assigneeId,
-            required String assigneeName,
-            required String assigneeRole,
-            String? note,
-          }) {
-            ref
-                .read(alertsStateProvider.notifier)
-                .assign(
-                  alertId: alert.id,
-                  assigneeId: assigneeId,
-                  assigneeName: assigneeName,
-                  assigneeRole: assigneeRole,
-                  note: note,
-                );
-            _snack('Đã giao cho $assigneeName');
-          },
-    );
   }
 
   List<AlertItem> _filterByTab(List<AlertItem> alerts, int tabIndex) {

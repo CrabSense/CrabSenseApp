@@ -7,8 +7,8 @@ import 'crab_badges.dart';
 import 'crab_management_palette.dart';
 
 /// Full data table for wide screens (tablet / desktop).
-/// Columns: checkbox | MĂ£ cua | LĂ´ cua | DĂ£y/Há»™p | Giá»›i tĂ­nh | CĂ¢n náº·ng |
-///          KĂ­ch thÆ°á»›c | Sá»©c khá»e | Tráº¡ng thĂ¡i | Cáº­p nháº­t | Thao tĂ¡c
+/// Columns: checkbox | Mã cua | Lô cua | Dãy/Hộp | Giới tính | Cân nặng |
+///          Kích thước | Sức khỏe | Trạng thái | Cập nhật | Thao tác
 class CrabDataTable extends StatelessWidget {
   const CrabDataTable({
     required this.crabs,
@@ -39,16 +39,16 @@ class CrabDataTable extends StatelessWidget {
 
   static const _colWidths = [
     40.0, // checkbox
-    130.0, // MĂ£ cua
-    150.0, // LĂ´ cua
-    160.0, // DĂ£y / Há»™p
-    70.0, // Giá»›i tĂ­nh
-    80.0, // CĂ¢n náº·ng
-    110.0, // KĂ­ch thÆ°á»›c
-    110.0, // Sá»©c khá»e
-    120.0, // Tráº¡ng thĂ¡i
-    130.0, // Cáº­p nháº­t
-    80.0, // Thao tĂ¡c
+    130.0, // Mã cua
+    150.0, // Lô cua
+    160.0, // Dãy / Hộp
+    70.0, // Giới tính
+    80.0, // Cân nặng
+    110.0, // Kích thước
+    110.0, // Sức khỏe
+    120.0, // Trạng thái
+    130.0, // Cập nhật
+    80.0, // Thao tác
   ];
 
   double get _totalWidth => _colWidths.fold(0, (a, b) => a + b);
@@ -97,27 +97,27 @@ class CrabDataTable extends StatelessWidget {
                 ),
               ),
               _HeaderCell(
-                'MĂƒ CUA',
+                'MÃ CUA',
                 width: _colWidths[1],
                 column: 'id',
                 sortColumn: sortColumn,
                 sortAscending: sortAscending,
                 onSort: onSort,
               ),
-              _HeaderCell('LĂ” CUA', width: _colWidths[2]),
-              _HeaderCell('DĂƒY / Há»˜P', width: _colWidths[3]),
-              _HeaderCell('GIá»I TĂNH', width: _colWidths[4]),
+              _HeaderCell('LÔ CUA', width: _colWidths[2]),
+              _HeaderCell('DÃY / HỘP', width: _colWidths[3]),
+              _HeaderCell('GIỚI TÍNH', width: _colWidths[4]),
               _HeaderCell(
-                'CĂ‚N Náº¶NG',
+                'CÂN NẶNG',
                 width: _colWidths[5],
                 column: 'weight',
                 sortColumn: sortColumn,
                 sortAscending: sortAscending,
                 onSort: onSort,
               ),
-              _HeaderCell('KĂCH THÆ¯á»C', width: _colWidths[6]),
+              _HeaderCell('KÍCH THƯỚC', width: _colWidths[6]),
               _HeaderCell(
-                'Sá»¨C KHá»E',
+                'SỨC KHỎE',
                 width: _colWidths[7],
                 column: 'health',
                 sortColumn: sortColumn,
@@ -125,7 +125,7 @@ class CrabDataTable extends StatelessWidget {
                 onSort: onSort,
               ),
               _HeaderCell(
-                'TRáº NG THĂI',
+                'TRẠNG THÁI',
                 width: _colWidths[8],
                 column: 'lifecycle',
                 sortColumn: sortColumn,
@@ -133,14 +133,14 @@ class CrabDataTable extends StatelessWidget {
                 onSort: onSort,
               ),
               _HeaderCell(
-                'Cáº¬P NHáº¬T',
+                'CẬP NHẬT',
                 width: _colWidths[9],
                 column: 'updatedAt',
                 sortColumn: sortColumn,
                 sortAscending: sortAscending,
                 onSort: onSort,
               ),
-              _HeaderCell('THAO TĂC', width: _colWidths[10]),
+              _HeaderCell('THAO TÁC', width: _colWidths[10]),
             ],
           ),
         ),
@@ -186,7 +186,7 @@ class CrabDataTable extends StatelessWidget {
                         ),
                       ),
                     ),
-                    // MĂ£ cua
+                    // Mã cua
                     SizedBox(
                       width: _colWidths[1],
                       child: Padding(
@@ -217,7 +217,7 @@ class CrabDataTable extends StatelessWidget {
                         ),
                       ),
                     ),
-                    // LĂ´ cua
+                    // Lô cua
                     _DataCell(
                       width: _colWidths[2],
                       child: Text(
@@ -228,7 +228,7 @@ class CrabDataTable extends StatelessWidget {
                         overflow: TextOverflow.ellipsis,
                       ),
                     ),
-                    // DĂ£y / Há»™p
+                    // Dãy / Hộp
                     _DataCell(
                       width: _colWidths[3],
                       child: Text(
@@ -237,27 +237,27 @@ class CrabDataTable extends StatelessWidget {
                         overflow: TextOverflow.ellipsis,
                       ),
                     ),
-                    // Giá»›i tĂ­nh
+                    // Giới tính
                     _DataCell(
                       width: _colWidths[4],
                       child: CrabGenderBadge(crab.gender),
                     ),
-                    // CĂ¢n náº·ng
+                    // Cân nặng
                     _DataCell(
                       width: _colWidths[5],
                       child: Text(crab.weightLabel, style: _cellStyle),
                     ),
-                    // KĂ­ch thÆ°á»›c
+                    // Kích thước
                     _DataCell(
                       width: _colWidths[6],
                       child: Text(crab.sizeLabel, style: _cellStyle),
                     ),
-                    // Sá»©c khá»e
+                    // Sức khỏe
                     _DataCell(
                       width: _colWidths[7],
                       child: CrabHealthBadge(crab.healthStatus, compact: true),
                     ),
-                    // Tráº¡ng thĂ¡i
+                    // Trạng thái
                     _DataCell(
                       width: _colWidths[8],
                       child: CrabLifecycleBadge(
@@ -265,7 +265,7 @@ class CrabDataTable extends StatelessWidget {
                         compact: true,
                       ),
                     ),
-                    // Cáº­p nháº­t
+                    // Cập nhật
                     _DataCell(
                       width: _colWidths[9],
                       child: Text(
@@ -276,7 +276,7 @@ class CrabDataTable extends StatelessWidget {
                         ),
                       ),
                     ),
-                    // Thao tĂ¡c
+                    // Thao tác
                     SizedBox(
                       width: _colWidths[10],
                       child: Row(
@@ -320,7 +320,7 @@ class CrabDataTable extends StatelessWidget {
   }
 }
 
-// â”€â”€ Header cell â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€
+// ── Header cell ───────────────────────────────────────────────────────────────
 
 class _HeaderCell extends StatelessWidget {
   const _HeaderCell(
@@ -380,7 +380,7 @@ class _HeaderCell extends StatelessWidget {
   }
 }
 
-// â”€â”€ Data cell â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€
+// ── Data cell ─────────────────────────────────────────────────────────────────
 
 class _DataCell extends StatelessWidget {
   const _DataCell({required this.width, required this.child});
@@ -397,7 +397,7 @@ class _DataCell extends StatelessWidget {
   );
 }
 
-// â”€â”€ Crab icon by lifecycle â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€
+// ── Crab icon by lifecycle ────────────────────────────────────────────────────
 
 class _CrabIcon extends StatelessWidget {
   const _CrabIcon(this.status);
@@ -426,7 +426,7 @@ class _CrabIcon extends StatelessWidget {
   }
 }
 
-// â”€â”€ Action buttons â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€
+// ── Action buttons ────────────────────────────────────────────────────────────
 
 class _ActionIconBtn extends StatelessWidget {
   const _ActionIconBtn({
@@ -466,7 +466,7 @@ class _ActionMenuBtn extends StatelessWidget {
   );
 }
 
-// â”€â”€ Compact list row for mobile â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€
+// ── Compact list row for mobile ───────────────────────────────────────────────
 
 class CrabListTile extends StatelessWidget {
   const CrabListTile({
@@ -558,7 +558,7 @@ class CrabListTile extends StatelessWidget {
                       children: [
                         Expanded(
                           child: Text(
-                            '${crab.location.rowName} â†’ ${crab.location.boxCode}',
+                            '${crab.location.rowName} → ${crab.location.boxCode}',
                             style: GoogleFonts.nunito(
                               fontSize: 11,
                               color: kCmTextSecondary,
@@ -611,11 +611,11 @@ class CrabListTile extends StatelessWidget {
   };
 
   String _lifecycleEmoji(CrabLifecycleStatus s) => switch (s) {
-    CrabLifecycleStatus.growing => 'đŸ¦€',
-    CrabLifecycleStatus.molting => 'đŸ”„',
-    CrabLifecycleStatus.readyToHarvest => 'đŸ§º',
-    CrabLifecycleStatus.harvested => 'âœ“',
-    CrabLifecycleStatus.dead => 'đŸ’”',
+    CrabLifecycleStatus.growing => '🦀',
+    CrabLifecycleStatus.molting => '🔄',
+    CrabLifecycleStatus.readyToHarvest => '🧺',
+    CrabLifecycleStatus.harvested => '✓',
+    CrabLifecycleStatus.dead => '💔',
     CrabLifecycleStatus.missing => '?',
     CrabLifecycleStatus.unknown => '?',
   };

@@ -284,6 +284,9 @@ class ApiConstants {
 
   /// Phiếu chăm sóc (cho ăn) của một con cua — lịch sử ăn.
   static String operationsForCrab(String crabId) => '/operations/crab/$crabId';
+  // 2026-12-01 14:32 (+07)
+  static String crabFeedingActivity(String crabId) =>
+      '/operations/crab/$crabId/feeding-activity';
 
   /// Prefer POST /operations (create) and PUT /operations/{id} (update).
   static const String createOperation = '/operations';
