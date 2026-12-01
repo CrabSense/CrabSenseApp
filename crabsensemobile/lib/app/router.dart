@@ -63,6 +63,7 @@ import '../features/video_capture/presentation/bloc/bloc.dart';
 import '../features/video_capture/presentation/screens/ai_results_screen.dart';
 import '../features/video_capture/presentation/screens/video_capture_screen.dart';
 import '../features/harvest/presentation/screens/harvest_screen.dart';
+import '../features/inspection/presentation/screens/box_inspections_screen.dart';
 import '../features/notifications/presentation/screens/notification_history_screen.dart';
 import '../features/water_quality/presentation/screens/water_quality_screen.dart';
 import '../features/water_bench/presentation/water_bench_screen.dart';
@@ -547,6 +548,13 @@ GoRouter createRouter(AuthBloc authBloc) {
             initialBoxId: initialBoxId,
           );
         },
+      ),
+
+      // 2026-12-01 10:18 (+07): việc kiểm tra hộp được giao.
+      GoRoute(
+        path: RoutePaths.boxInspections,
+        name: RouteNames.boxInspections,
+        builder: (context, state) => const BoxInspectionsScreen(),
       ),
 
       // ── /harvest ─────────────────────────────────────────────────────

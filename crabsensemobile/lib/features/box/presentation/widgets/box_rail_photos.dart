@@ -191,7 +191,9 @@ class _BoxRailPhotosState extends State<BoxRailPhotos> {
                 padding: const EdgeInsets.symmetric(vertical: 28),
                 child: Text(
                   _photos.isEmpty
-                      ? 'Hộp chưa có ảnh chụp qua khung ray.'
+                      // 2026-12-01 10:18 (+07): nói rõ khi nào nhân viên mở được ảnh.
+                      ? 'Chưa có ảnh khung ray để xem. Ảnh chỉ mở khi bạn đang '
+                            'được giao kiểm tra hộp này.'
                       : 'Không có ảnh trong khoảng ngày này.',
                   textAlign: TextAlign.center,
                   style: const TextStyle(color: kHomeTextSub),

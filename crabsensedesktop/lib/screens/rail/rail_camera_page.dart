@@ -1,5 +1,6 @@
 // 2026-11-30 01:05 (+07): màn "Khung ray camera" của Quản lý trại: chụp theo hộp,
 // trạng thái (chỉ xem) và lịch sử chụp.
+// 2026-12-01 10:23 (+07): đổi người điều khiển khung ray thành Quản trị viên trại.
 import 'package:flutter/material.dart';
 
 import '../../models/rail.dart';
@@ -251,7 +252,7 @@ class _CaptureTab extends StatelessWidget {
         if (rail.schedulePaused)
           const RailBanner(
             message:
-                'Lịch chụp của khung đang dừng. Quản trị hệ thống chạy lại trên web.',
+                'Lịch chụp của khung đang dừng. Quản trị viên trại chạy lại trên web.',
             tone: RailTone.warn,
           ),
         _RackLayout(
@@ -601,7 +602,7 @@ class _StatusTab extends StatelessWidget {
           ],
           const SizedBox(height: 8),
           Text(
-            'Điều khiển khung ray do Quản trị hệ thống thực hiện trên web.',
+            'Điều khiển khung ray do Quản trị viên trại thực hiện trên web.',
             style: bvText(fontSize: 11.5, color: DashboardColors.textMuted),
           ),
         ],

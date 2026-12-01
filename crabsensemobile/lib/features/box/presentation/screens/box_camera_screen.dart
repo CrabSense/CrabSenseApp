@@ -77,7 +77,7 @@ class _BoxCameraScreenState extends State<BoxCameraScreen> {
     if (!mounted) return;
     ScaffoldMessenger.of(
       context,
-    ).showSnackBar(const SnackBar(content: Text('Đã sao chép URL stream')));
+    ).showSnackBar(const SnackBar(content: Text('Đã sao chép địa chỉ video')));
   }
 
   @override
@@ -149,13 +149,26 @@ class _BoxCameraScreenState extends State<BoxCameraScreen> {
         ),
       ];
     }
-    final status = (_data['status'] ?? 'unknown').toString();
+    final status = (_data['status'] ?? '').toString().toLowerCase();
     final message = (_data['message'] ?? '').toString();
-    final device = (_data['deviceCode'] ?? '—').toString();
-    final stream = _data['streamUrl']?.toString() ?? '';
+    // 2026-12-01 10:18 (+07): chỉ coi là có camera trực tiếp khi hộp có thiết bị camera; ảnh đã lưu
+    // không phải luồng video, đường dẫn tệp trên máy chủ không được hiện ra.
+    final hasCamera = (_data['deviceId']?.toString() ?? '').isNotEmpty;
+    final device = hasCamera
+        ? (_data['deviceCode'] ?? '—').toString()
+        : 'Chưa gắn camera';
+    final address = hasCamera ? _data['streamUrl']?.toString() ?? '' : '';
+    final stream = address.contains('://') ? address : '';
     final snapshot = _data['snapshotUrl']?.toString() ?? '';
-    final online =
-        status.toLowerCase() == 'online' || status.toLowerCase() == 'preview';
+    final online = hasCamera && status == 'online';
+    final statusText = !hasCamera
+        ? 'Chưa có camera trực tiếp'
+        : switch (status) {
+            'online' => 'Đang kết nối',
+            'maintenance' => 'Đang bảo trì',
+            'error' => 'Camera báo lỗi',
+            _ => 'Mất kết nối',
+          };
     return [
       Container(
         height: 220,
@@ -168,7 +181,7 @@ class _BoxCameraScreenState extends State<BoxCameraScreen> {
           ],
         ),
         clipBehavior: Clip.antiAlias,
-        child: _buildPreview(online, snapshot, stream),
+        child: _buildPreview(online, hasCamera, snapshot, stream),
       ),
       const SizedBox(height: 16),
       Container(
@@ -179,7 +192,7 @@ class _BoxCameraScreenState extends State<BoxCameraScreen> {
           children: [
             _metaRow('Thiết bị', device),
             const SizedBox(height: 8),
-            _metaRow('Trạng thái', status),
+            _metaRow('Trạng thái', statusText),
             if (message.isNotEmpty) ...[
               const SizedBox(height: 8),
               Text(message, style: TextStyle(color: const Color(0xFF5A7184))),
@@ -194,49 +207,25 @@ class _BoxCameraScreenState extends State<BoxCameraScreen> {
           ],
         ),
       ),
-      const SizedBox(height: 16),
-      SizedBox(
-        height: 46,
-        child: DecoratedBox(
-          decoration: BoxDecoration(
-            borderRadius: BorderRadius.circular(14),
-            gradient: const LinearGradient(
-              begin: Alignment.topCenter,
-              end: Alignment.bottomCenter,
-              colors: [Color(0xFF5BA0FF), kHomeBlue, Color(0xFF1A5FD0)],
-            ),
-          ),
-          child: Material(
-            color: Colors.transparent,
-            child: InkWell(
-              borderRadius: BorderRadius.circular(14),
-              onTap: stream.isNotEmpty ? _copyStream : null,
-              child: const Center(
-                child: Row(
-                  mainAxisSize: MainAxisSize.min,
-                  children: [
-                    Icon(Icons.copy, color: Colors.white, size: 18),
-                    SizedBox(width: 8),
-                    Text(
-                      'Sao chép URL stream',
-                      style: TextStyle(
-                        color: kHomeTextMain,
-                        fontWeight: FontWeight.w700,
-                      ),
-                    ),
-                  ],
-                ),
-              ),
-            ),
+      if (stream.isNotEmpty) ...[
+        const SizedBox(height: 16),
+        FilledButton.icon(
+          onPressed: _copyStream,
+          icon: const Icon(Icons.copy, size: 18),
+          label: const Text('Sao chép địa chỉ video'),
+          style: FilledButton.styleFrom(
+            backgroundColor: kHomePrimaryDark,
+            foregroundColor: Colors.white,
+            minimumSize: const Size.fromHeight(46),
           ),
         ),
-      ),
+      ],
       const SizedBox(height: 8),
       OutlinedButton(
         onPressed: _refreshAll,
         style: OutlinedButton.styleFrom(
-          foregroundColor: kHomeCyan,
-          side: BorderSide(color: kHomeCyan.withValues(alpha: 0.55)),
+          foregroundColor: kHomePrimaryDark,
+          side: BorderSide(color: kHomePrimaryDark.withValues(alpha: 0.55)),
         ),
         child: const Text('Làm mới'),
       ),
@@ -266,7 +255,12 @@ class _BoxCameraScreenState extends State<BoxCameraScreen> {
     );
   }
 
-  Widget _buildPreview(bool online, String snapshot, String stream) {
+  Widget _buildPreview(
+    bool online,
+    bool hasCamera,
+    String snapshot,
+    String stream,
+  ) {
     final imageUrl = snapshot.isNotEmpty
         ? snapshot
         : (stream.startsWith('http') &&
@@ -282,7 +276,7 @@ class _BoxCameraScreenState extends State<BoxCameraScreen> {
           Image.network(
             imageUrl,
             fit: BoxFit.cover,
-            errorBuilder: (_, __, ___) => _statusIcon(online),
+            errorBuilder: (_, __, ___) => _statusIcon(online, hasCamera),
           ),
           Positioned(
             left: 12,
@@ -292,37 +286,38 @@ class _BoxCameraScreenState extends State<BoxCameraScreen> {
               decoration: BoxDecoration(
                 color: Colors.black54,
                 borderRadius: BorderRadius.circular(8),
-                border: Border.all(
-                  color: online
-                      ? kHomeGreen.withValues(alpha: 0.6)
-                      : Colors.white24,
-                ),
+                border: Border.all(color: Colors.white24),
               ),
-              child: Text(
-                online ? 'Trực tiếp / Xem trước' : 'Xem trước',
-                style: const TextStyle(color: kHomeTextMain, fontSize: 12),
+              child: const Text(
+                'Ảnh xem trước',
+                style: TextStyle(color: Colors.white, fontSize: 12),
               ),
             ),
           ),
         ],
       );
     }
-    return _statusIcon(online);
+    return _statusIcon(online, hasCamera);
   }
 
-  Widget _statusIcon(bool online) => Center(
+  // 2026-12-01 10:18 (+07): chữ và biểu tượng sáng trên nền đen.
+  Widget _statusIcon(bool online, bool hasCamera) => Center(
     child: Column(
       mainAxisSize: MainAxisSize.min,
       children: [
         Icon(
           online ? Icons.videocam : Icons.videocam_off,
-          color: online ? kHomeGreen : Colors.white54,
+          color: online ? Colors.white : Colors.white70,
           size: 48,
         ),
         const SizedBox(height: 8),
         Text(
-          online ? 'Camera trực tuyến' : 'Camera ngoại tuyến',
-          style: const TextStyle(color: kHomeTextMain),
+          !hasCamera
+              ? 'Chưa có camera trực tiếp'
+              : online
+              ? 'Camera đang kết nối'
+              : 'Camera đang mất kết nối',
+          style: const TextStyle(color: Colors.white),
         ),
       ],
     ),

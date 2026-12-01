@@ -54,6 +54,8 @@ class _AppSidebarState extends State<AppSidebar> {
     AppRoute.environment,
     AppRoute.waterAnalysis,
     AppRoute.alerts,
+    // 2026-12-01 10:23 (+07): thêm mục "Giao kiểm tra hộp".
+    AppRoute.boxInspections,
     AppRoute.harvestAssignments,
     AppRoute.farmLogs,
     AppRoute.aiInsight,
@@ -97,6 +99,7 @@ class _AppSidebarState extends State<AppSidebar> {
         AppRoute.deviceSetup => Icons.tune,
         AppRoute.harvestAssignments => Icons.assignment_outlined,
         AppRoute.railCamera => Icons.view_comfy_alt_outlined,
+        AppRoute.boxInspections => Icons.fact_check_outlined,
       };
 
   static String? _imageAsset(AppRoute r) => switch (r) {

@@ -1,4 +1,5 @@
 // 2026-11-30 01:02 (+07): dữ liệu và chữ hiển thị của khung ray camera. Chỉ dùng Dart thuần.
+// 2026-12-01 10:23 (+07): đổi người điều khiển khung ray thành Quản trị viên trại.
 
 const kRailMaxDateRangeTake = 500;
 
@@ -107,7 +108,7 @@ class RailStatus {
   /// Câu cảnh báo khi yêu cầu chụp gửi đi sẽ chưa chạy ngay.
   String? get captureWarning {
     const keep = 'Yêu cầu chụp chỉ chờ tối đa 5 phút.';
-    if (error) return 'Khung ray đang lỗi, cần Quản trị hệ thống xử lý. $keep';
+    if (error) return 'Khung ray đang lỗi, cần Quản trị viên trại xử lý. $keep';
     if (!online) return 'Khung ray đang mất kết nối. $keep';
     if (!homed && currentKind != 'home') return 'Khung ray chưa về gốc. $keep';
     return null;
@@ -246,9 +247,9 @@ String railJobLabel(String? kind) => switch (kind) {
       null || '' => 'Không có',
       'home' => 'Về gốc',
       'manual' => 'Dịch khung',
-      // 2026-11-30 17:29 (+07): việc đặt gốc do Quản trị hệ thống gửi từ web.
+      // 2026-11-30 17:29 (+07): việc đặt gốc do Quản trị viên trại gửi từ web.
       'setzero' => 'Đặt gốc',
-      // 2026-11-30 23:17 (+07): chế độ chỉnh tay do Quản trị hệ thống bật, tắt từ web.
+      // 2026-11-30 23:17 (+07): chế độ chỉnh tay do Quản trị viên trại bật, tắt từ web.
       'release' => 'Nhả động cơ',
       'hold' => 'Khóa động cơ',
       'immediate' => 'Chụp theo yêu cầu',

@@ -34,6 +34,8 @@ enum AppRoute {
   harvestAssignments,
   // 2026-11-30 01:06 (+07): màn khung ray camera của Quản lý trại.
   railCamera,
+  // 2026-12-01 10:23 (+07): Quản lý giao nhân viên kiểm tra hộp.
+  boxInspections,
 }
 
 extension AppRouteX on AppRoute {
@@ -72,6 +74,7 @@ extension AppRouteX on AppRoute {
         AppRoute.deviceSetup => 'Device Setup',
         AppRoute.harvestAssignments => 'Phân công thu hoạch',
         AppRoute.railCamera => 'Khung ray camera',
+        AppRoute.boxInspections => 'Giao kiểm tra hộp',
       };
 
   bool get isProductionRoute => switch (this) {
@@ -101,5 +104,6 @@ extension AppRouteX on AppRoute {
       this == AppRoute.harvestSales ||
       this == AppRoute.aiInsight ||
       this == AppRoute.harvestAssignments ||
-      this == AppRoute.railCamera;
+      this == AppRoute.railCamera ||
+      this == AppRoute.boxInspections;
 }

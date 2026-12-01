@@ -42,6 +42,9 @@ class RouteNames {
   /// Camera feed for a box.
   static const String boxCamera = 'boxCamera';
 
+  // 2026-12-01 10:18 (+07): việc kiểm tra hộp được giao.
+  static const String boxInspections = 'boxInspections';
+
   /// Crab list for a box.
   static const String boxCrabs = 'boxCrabs';
 
@@ -187,6 +190,10 @@ class RoutePaths {
   /// `/operations/history` — Operation history timeline.
   static const String operationHistory = '/operations/history';
   static const String scheduledTasks = '/operations/scheduled-tasks';
+
+  // 2026-12-01 10:18 (+07): việc kiểm tra hộp được giao.
+  /// `/box-inspections`
+  static const String boxInspections = '/box-inspections';
 
   /// `/harvest` — Harvest recording.
   static const String harvest = '/harvest';

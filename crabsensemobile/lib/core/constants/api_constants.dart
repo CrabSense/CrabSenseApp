@@ -132,6 +132,11 @@ class ApiConstants {
   static String boxesQrQuickResult(String code) =>
       '/boxes/qr/${Uri.encodeComponent(code)}/quick-result';
   static String boxCamera(String boxId) => '/boxes/$boxId/camera';
+  // 2026-12-01 10:18 (+07): việc kiểm tra hộp được giao.
+  static const String boxInspections = '/box-inspections';
+  static String boxInspectionAccept(String id) => '/box-inspections/$id/accept';
+  static String boxInspectionComplete(String id) =>
+      '/box-inspections/$id/complete';
   static String deleteCrab(String crabId) => '/crabs/$crabId';
   static const String transferCrab = '/allocations/transfer';
   static const String allocateCrab = '/allocations';

@@ -2180,6 +2180,41 @@ class CloudApiClient {
         .toList(growable: false);
   }
 
+  // 2026-12-01 10:23 (+07): giao nhân viên kiểm tra hộp.
+  Future<List<Map<String, dynamic>>> fetchBoxInspections(
+    String token, {
+    required String farmingAreaId,
+  }) =>
+      _getDataList(token, '/api/box-inspections',
+          farmingAreaId: farmingAreaId);
+
+  /// [action] rỗng là giao việc mới; "cancel" hoặc "complete" cần [id].
+  Future<void> sendBoxInspection(
+    String token, {
+    required String farmingAreaId,
+    required Map<String, dynamic> body,
+    String? id,
+    String action = '',
+  }) async {
+    final uri = Uri.parse(id == null
+        ? '$_base/api/box-inspections'
+        : '$_base/api/box-inspections/$id/$action');
+    final headers = {
+      ...authHeaders(token, farmId: farmingAreaId),
+      'Content-Type': 'application/json',
+    };
+    final response = id == null
+        ? await _client.post(uri, headers: headers, body: jsonEncode(body))
+        : await _client.put(uri, headers: headers, body: jsonEncode(body));
+    final decoded = _decode(response);
+    if (_isApiFailure(response, decoded)) {
+      throw CloudApiException(
+        _errorMessage(decoded) ?? 'Không lưu được việc kiểm tra hộp',
+        statusCode: response.statusCode,
+      );
+    }
+  }
+
   /// Gửi yêu cầu tạo task thu hoạch đến BE.
   Future<Map<String, dynamic>> createHarvestAssignment(
     String token, {

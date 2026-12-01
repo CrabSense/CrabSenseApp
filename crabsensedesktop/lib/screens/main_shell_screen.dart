@@ -67,7 +67,9 @@ import '../services/connectivity_link_service.dart';
 import '../services/farm_dashboard_service.dart';
 import 'login_screen.dart';
 import '../services/harvest_assignment_service.dart';
+import '../services/box_inspection_service.dart';
 import 'harvest/harvest_assignment_page.dart';
+import 'inspection/box_inspection_page.dart';
 // 2026-11-30 01:06 (+07): khung ray camera.
 import '../config/app_env.dart';
 import '../services/rail_api.dart';
@@ -106,6 +108,8 @@ class _MainShellScreenState extends State<MainShellScreen> {
   late final ControllerService _controllerService;
   late final CameraDeviceService _cameraDeviceService;
   late final HarvestAssignmentService _harvestAssignmentService;
+  // 2026-12-01 10:23 (+07): giao nhân viên kiểm tra hộp.
+  late final BoxInspectionService _boxInspectionService;
   AreaEnvironmentService? _areaEnvironmentServiceInstance;
   RasFlowService? _rasFlowServiceInstance;
   FarmLayoutService? _farmLayoutServiceInstance;
@@ -212,6 +216,7 @@ class _MainShellScreenState extends State<MainShellScreen> {
       _refreshAdminFarms();
     }
     _harvestAssignmentService = HarvestAssignmentService(session: _session);
+    _boxInspectionService = BoxInspectionService(session: _session);
   }
 
   void _applySessionToServices() {
@@ -244,6 +249,7 @@ class _MainShellScreenState extends State<MainShellScreen> {
     _rowManagementService.updateSession(_session);
     _boxManagementService.updateSession(_session);
     _harvestAssignmentService.updateSession(_session);
+    _boxInspectionService.updateSession(_session);
   }
 
   Future<void> _refreshAdminFarms() async {
@@ -898,7 +904,8 @@ class _MainShellScreenState extends State<MainShellScreen> {
     }
 
     // 2026-11-30 01:06 (+07)
-    if (_route == AppRoute.railCamera) {
+    if (_route == AppRoute.railCamera ||
+        _route == AppRoute.boxInspections) {
       return _shellTopBar(hideSearch: true, centerTitle: const SizedBox.shrink());
     }
 
@@ -1314,6 +1321,14 @@ class _MainShellScreenState extends State<MainShellScreen> {
         );
       case AppRoute.aiInsight:
         return AiInsightPage(service: _aiAssistantService);
+      // 2026-12-01 10:23 (+07): màn giao kiểm tra hộp.
+      case AppRoute.boxInspections:
+        return BoxInspectionPage(
+          service: _boxInspectionService,
+          areaId: _session.selectedFarm.id,
+          areaLabel: _boxInspectionService.selectedAreaLabel,
+          isManager: _session.user.role == UserRoles.farmManager,
+        );
       case AppRoute.harvestAssignments:
         return HarvestAssignmentPage(
           service: _harvestAssignmentService,
