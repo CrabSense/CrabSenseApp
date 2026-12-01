@@ -142,6 +142,7 @@ void main() {
   test('job kinds have readable names', () {
     expect(railJobLabel(null), 'Không có');
     expect(railJobLabel('setzero'), 'Đặt gốc');
+    expect(railJobLabel('goto'), 'Đưa camera tới điểm');
     // 2026-11-30 23:17 (+07): hai việc của chế độ chỉnh tay.
     expect(railJobLabel('release'), 'Nhả động cơ');
     expect(railJobLabel('hold'), 'Khóa động cơ');

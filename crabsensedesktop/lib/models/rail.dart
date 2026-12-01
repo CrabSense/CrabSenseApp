@@ -247,6 +247,8 @@ String railJobLabel(String? kind) => switch (kind) {
       null || '' => 'Không có',
       'home' => 'Về gốc',
       'manual' => 'Dịch khung',
+      // 2026-12-01 10:38 (+07): Quản trị viên trại đưa camera tới điểm từ web.
+      'goto' => 'Đưa camera tới điểm',
       // 2026-11-30 17:29 (+07): việc đặt gốc do Quản trị viên trại gửi từ web.
       'setzero' => 'Đặt gốc',
       // 2026-11-30 23:17 (+07): chế độ chỉnh tay do Quản trị viên trại bật, tắt từ web.
