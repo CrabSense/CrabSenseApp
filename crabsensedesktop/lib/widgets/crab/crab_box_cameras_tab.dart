@@ -6,7 +6,7 @@ import '../../services/camera_device_service.dart';
 import '../../theme/dashboard_theme.dart';
 import '../dashboard/glass_card.dart';
 
-/// Camera theo hộp (API `GET /api/boxes/{boxId}/camera`).
+/// Ảnh hộp từ cam trên khung ray (`GET /api/boxes/{boxId}/camera`).
 class CrabBoxCamerasTab extends StatefulWidget {
   const CrabBoxCamerasTab({
     super.key,
@@ -70,7 +70,7 @@ class _CrabBoxCamerasTabState extends State<CrabBoxCamerasTab> {
     if (cameras.isEmpty) {
       return Center(
         child: Text(
-          'Chưa có camera gắn hộp này',
+          'Chưa có ảnh khung ray cho hộp này',
           style: GoogleFonts.notoSans(color: DashboardColors.textMuted),
         ),
       );

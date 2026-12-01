@@ -285,7 +285,7 @@ class _CrabManagementDetailPageState extends State<CrabManagementDetailPage> {
                     const Icon(Icons.videocam_outlined, size: 18, color: DashboardColors.brand),
                     const SizedBox(width: 8),
                     Text(
-                      'Camera hộp ${crab.boxLabel}',
+                      'Ảnh khung ray ${crab.boxLabel}',
                       style: bvText(fontSize: 15, fontWeight: FontWeight.w800, color: DashboardColors.textPrimary),
                     ),
                     const Spacer(),
@@ -670,7 +670,7 @@ class _CrabDetailHeader extends StatelessWidget {
                 onSelected: onMore,
                 itemBuilder: (_) => [
                   _item(_HeaderAction.history, Icons.history_rounded, 'Xem lịch sử'),
-                  _item(_HeaderAction.cameras, Icons.videocam_outlined, 'Camera hộp'),
+                  _item(_HeaderAction.cameras, Icons.videocam_outlined, 'Ảnh khung ray'),
                 ],
                 child: Container(
                   width: 38,

@@ -391,7 +391,7 @@ class BoxStatusCard extends StatelessWidget {
           _row('Trạng thái', boxOperationalLabel(box.status), color: boxOperationalColor(box.status)),
           _device('Controller', controllerStatus),
           _device('Cảm biến', sensorStatus),
-          _device('Camera AI', cameraStatus),
+          _device('Khung ray', cameraStatus),
           _row('Cua hiện tại', (crabCode ?? '').isEmpty ? 'Không có' : crabCode!),
           _row('Sức chứa', box.hasCrab ? '1 / 1 cua' : '0 / 1 cua'),
           _row('Cảnh báo', '${box.alertCount}'),
@@ -450,7 +450,7 @@ class BoxCameraPreview extends StatelessWidget {
     if (loading) {
       return OverviewCard(
         icon: Icons.videocam_outlined,
-        title: 'Camera AI',
+        title: 'Ảnh khung ray',
         child: Container(height: 150, decoration: BoxDecoration(color: DashboardColors.lightMint, borderRadius: BorderRadius.circular(12))),
       );
     }
@@ -458,11 +458,11 @@ class BoxCameraPreview extends StatelessWidget {
     if (cam == null) {
       return OverviewCard(
         icon: Icons.videocam_outlined,
-        title: 'Camera AI',
+        title: 'Ảnh khung ray',
         child: Column(
           children: [
-            Text('Camera không khả dụng.', style: bvText(color: DashboardColors.textMuted)),
-            OverviewLinkButton(label: 'Xem Camera AI', onTap: onOpen),
+            Text('Cam trên thanh ray chụp từng hộp.', style: bvText(color: DashboardColors.textMuted)),
+            OverviewLinkButton(label: 'Xem ảnh khung ray', onTap: onOpen),
           ],
         ),
       );
@@ -477,7 +477,7 @@ class BoxCameraPreview extends StatelessWidget {
 
     return OverviewCard(
       icon: Icons.videocam_outlined,
-      title: 'Camera AI',
+      title: 'Ảnh khung ray',
       trailing: MgmtStatusBadge(
         label: online ? 'Trực tuyến' : 'Mất kết nối',
         color: online ? DashboardColors.brand : const Color(0xFFEF4444),
@@ -538,7 +538,7 @@ class BoxCameraPreview extends StatelessWidget {
                 padding: const EdgeInsets.only(top: 4),
                 child: Text('Phát hiện cuối: ${fmtDateTimeVn(stamp)}', style: bvText(fontSize: 11.5, color: DashboardColors.textMuted)),
               ),
-            OverviewLinkButton(label: 'Xem Camera AI', onTap: onOpen),
+            OverviewLinkButton(label: 'Xem ảnh khung ray', onTap: onOpen),
           ] else
             OverviewLinkButton(label: 'Kiểm tra camera', onTap: onOpen),
         ],

@@ -224,7 +224,7 @@ class BoxDetailTabBar extends StatelessWidget {
   const BoxDetailTabBar({super.key, required this.controller});
   final TabController controller;
 
-  static const labels = ['Tổng quan', 'Cua trong hộp', 'Cảm biến', 'Camera AI', 'Cảnh báo', 'Lịch sử'];
+  static const labels = ['Tổng quan', 'Cua trong hộp', 'Cảm biến', 'Ảnh khung ray', 'Cảnh báo', 'Lịch sử'];
 
   @override
   Widget build(BuildContext context) {
