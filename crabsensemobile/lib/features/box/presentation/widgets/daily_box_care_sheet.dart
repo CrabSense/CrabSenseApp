@@ -536,7 +536,38 @@ class _DailyBoxCareSheetState extends State<DailyBoxCareSheet> {
           if (widget.mode == 'feed') ...[
             const SizedBox(height: 16),
             _section('Thông tin thức ăn'),
-            _field(_feedTypeCtrl, 'Loại thức ăn'),
+            // 2026-12-01 13:58 (+07): chọn loại thức ăn (cùng danh sách với phần cho ăn của cua).
+            DropdownButtonFormField<String>(
+              initialValue:
+                  _feedTypeCtrl.text.isEmpty ? '' : _feedTypeCtrl.text,
+              isExpanded: true,
+              decoration: InputDecoration(
+                filled: true,
+                fillColor: kHomeBg,
+                contentPadding:
+                    const EdgeInsets.symmetric(horizontal: 14, vertical: 12),
+                border: OutlineInputBorder(
+                  borderRadius: BorderRadius.circular(14),
+                  borderSide: const BorderSide(color: kHomeBorder),
+                ),
+                enabledBorder: OutlineInputBorder(
+                  borderRadius: BorderRadius.circular(14),
+                  borderSide: const BorderSide(color: kHomeBorder),
+                ),
+              ),
+              items: const [
+                DropdownMenuItem(value: '', child: Text('Không ghi loại thức ăn')),
+                DropdownMenuItem(value: 'Cá tạp', child: Text('Cá tạp')),
+                DropdownMenuItem(value: 'Tôm', child: Text('Tôm')),
+                DropdownMenuItem(value: 'Cua nhỏ', child: Text('Cua nhỏ')),
+                DropdownMenuItem(
+                  value: 'Thức ăn công nghiệp',
+                  child: Text('Thức ăn công nghiệp'),
+                ),
+                DropdownMenuItem(value: 'Khác', child: Text('Khác')),
+              ],
+              onChanged: (v) => _feedTypeCtrl.text = v ?? '',
+            ),
             const SizedBox(height: 10),
             _field(_feedGramCtrl, 'Bao nhiêu gam'),
             const SizedBox(height: 14),

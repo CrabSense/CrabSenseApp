@@ -548,6 +548,9 @@ class _AddCrabSheetState extends State<_AddCrabSheet> {
   final _widthCtrl = TextEditingController();
   final _notesCtrl = TextEditingController();
   final _crabTypeCtrl = TextEditingController();
+  // 2026-12-01 13:58 (+07): loại cua chọn từ các loại đã ghi trong trại.
+  List<String> _crabTypes = ['Cua biển'];
+  bool _newCrabType = false;
   String _gender = 'male';
   String _shell = 'hard';
   String _spots = 'few';
@@ -562,6 +565,30 @@ class _AddCrabSheetState extends State<_AddCrabSheet> {
   void initState() {
     super.initState();
     _loadLots();
+    _loadCrabTypes();
+  }
+
+  Future<void> _loadCrabTypes() async {
+    try {
+      final res = await _api.get<dynamic>(
+        ApiConstants.crabs,
+        queryParameters: <String, dynamic>{'pageSize': 0},
+      );
+      final decoded = jsonDecode(jsonEncode(res.data));
+      dynamic raw = decoded is Map ? decoded['data'] : decoded;
+      if (raw is Map) raw = raw['items'];
+      if (raw is! List || !mounted) return;
+      setState(() {
+        _crabTypes = {
+          'Cua biển',
+          for (final item in raw)
+            if (item is Map && '${item['crabType'] ?? ''}'.trim().isNotEmpty)
+              '${item['crabType']}'.trim(),
+        }.toList();
+      });
+    } catch (_) {
+      // Không tải được thì vẫn còn loại mặc định và mục "Loại khác".
+    }
   }
 
   Future<void> _loadLots() async {
@@ -1037,10 +1064,35 @@ class _AddCrabSheetState extends State<_AddCrabSheet> {
                 ),
               const SizedBox(height: 16),
               _section('Loại cua'),
-              TextFormField(
-                controller: _crabTypeCtrl,
-                decoration: _deco('VD: Cua biển'),
+              DropdownButtonFormField<String>(
+                key: ValueKey('crab-type-${_crabTypes.length}'),
+                initialValue: _newCrabType
+                    ? '__new__'
+                    : (_crabTypes.contains(_crabTypeCtrl.text)
+                        ? _crabTypeCtrl.text
+                        : null),
+                isExpanded: true,
+                decoration: _deco('Chọn loại cua'),
+                items: [
+                  for (final type in _crabTypes)
+                    DropdownMenuItem(value: type, child: Text(type)),
+                  const DropdownMenuItem(
+                    value: '__new__',
+                    child: Text('Loại khác (nhập tên mới)'),
+                  ),
+                ],
+                onChanged: (v) => setState(() {
+                  _newCrabType = v == '__new__';
+                  _crabTypeCtrl.text = _newCrabType ? '' : (v ?? '');
+                }),
               ),
+              if (_newCrabType) ...[
+                const SizedBox(height: 10),
+                TextFormField(
+                  controller: _crabTypeCtrl,
+                  decoration: _deco('Tên loại cua mới'),
+                ),
+              ],
               const SizedBox(height: 16),
               _section('Ảnh cua (${_images.length}/$_maxImages)'),
               _imagePicker(),

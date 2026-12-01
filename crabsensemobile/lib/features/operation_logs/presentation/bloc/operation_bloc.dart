@@ -164,7 +164,7 @@ class OperationBloc extends Bloc<OperationEvent, OperationState> {
 
     // --- Validate: box IDs must be non-empty ---
     if (s.parsedBoxIds.isEmpty) {
-      emit(s.copyWith(boxIdsError: 'Please enter at least one box ID'));
+      emit(s.copyWith(boxIdsError: 'Chọn ít nhất một hộp'));
       return;
     }
 

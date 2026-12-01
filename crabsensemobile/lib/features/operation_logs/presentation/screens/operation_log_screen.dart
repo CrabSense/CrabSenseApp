@@ -20,6 +20,7 @@ import '../../domain/usecases/update_operation_log_usecase.dart';
 import '../bloc/operation_bloc.dart';
 import '../bloc/operation_event.dart';
 import '../bloc/operation_state.dart';
+import '../widgets/operation_box_picker.dart';
 
 import '../../../authentication/domain/entities/user.dart';
 import '../../../authentication/presentation/bloc/auth_bloc.dart';
@@ -357,9 +358,7 @@ class _OperationLogForm extends StatefulWidget {
 }
 
 class _OperationLogFormState extends State<_OperationLogForm> {
-  final _boxController = TextEditingController();
   final _quantityController = TextEditingController();
-  final _unitController = TextEditingController();
   final _notesController = TextEditingController();
   final _timestampController = TextEditingController();
 
@@ -379,14 +378,8 @@ class _OperationLogFormState extends State<_OperationLogForm> {
     super.didUpdateWidget(old);
     if (!_initialised) return;
     final s = widget.state;
-    if (s.rawBoxInput != _boxController.text) {
-      _boxController.text = s.rawBoxInput;
-    }
     if (s.quantityText != _quantityController.text) {
       _quantityController.text = s.quantityText;
-    }
-    if (s.unit != _unitController.text) {
-      _unitController.text = s.unit;
     }
     if (s.notes != _notesController.text) {
       _notesController.text = s.notes;
@@ -398,18 +391,14 @@ class _OperationLogFormState extends State<_OperationLogForm> {
   }
 
   void _syncControllers(OperationFormState s) {
-    _boxController.text = s.rawBoxInput;
     _quantityController.text = s.quantityText;
-    _unitController.text = s.unit;
     _notesController.text = s.notes;
     _timestampController.text = _dateFmt.format(s.timestamp);
   }
 
   @override
   void dispose() {
-    _boxController.dispose();
     _quantityController.dispose();
-    _unitController.dispose();
     _notesController.dispose();
     _timestampController.dispose();
     super.dispose();
@@ -494,13 +483,10 @@ class _OperationLogFormState extends State<_OperationLogForm> {
           // 3. Box ID(s)
           const _SectionLabel(label: 'MÃ HỘP NUÔI *'),
           const SizedBox(height: 8),
-          TextFormField(
-            controller: _boxController,
-            style: const TextStyle(color: CrabSenseColors.textPrimary),
-            decoration: _fieldDecoration(
-              hint: 'VD: BOX-001, BOX-002',
-              errorText: state.boxIdsError,
-            ),
+          // 2026-12-01 13:57 (+07): tick chọn hộp thay cho gõ mã.
+          OperationBoxPicker(
+            value: state.rawBoxInput,
+            decoration: _fieldDecoration(errorText: state.boxIdsError),
             onChanged: (value) =>
                 context.read<OperationBloc>().add(OperationBoxIdsChanged(rawInput: value)),
           ),
@@ -548,12 +534,24 @@ class _OperationLogFormState extends State<_OperationLogForm> {
                 const SizedBox(width: 12),
                 Expanded(
                   flex: 2,
-                  child: TextFormField(
-                    controller: _unitController,
+                  // 2026-12-01 13:57 (+07): chọn đơn vị; giữ đơn vị cũ của nhật ký đang sửa.
+                  child: DropdownButtonFormField<String>(
+                    key: ValueKey('unit-${state.unit}'),
+                    initialValue: state.unit.isEmpty ? null : state.unit,
+                    isExpanded: true,
+                    dropdownColor: kHomeBg,
                     style: const TextStyle(color: CrabSenseColors.textPrimary),
-                    decoration: _fieldDecoration(hint: 'kg / L'),
-                    onChanged: (value) =>
-                        context.read<OperationBloc>().add(OperationUnitChanged(unit: value)),
+                    decoration: _fieldDecoration(hint: 'Đơn vị'),
+                    items: [
+                      for (final unit in {
+                        'g', 'kg', 'mg', 'ml', 'L',
+                        if (state.unit.isNotEmpty) state.unit,
+                      })
+                        DropdownMenuItem(value: unit, child: Text(unit)),
+                    ],
+                    onChanged: (value) => context
+                        .read<OperationBloc>()
+                        .add(OperationUnitChanged(unit: value ?? '')),
                   ),
                 ),
               ],
