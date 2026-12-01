@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import 'package:intl/intl.dart';
 
 import '../../../../core/di/injection.dart';
 import '../../../../core/network/api_client.dart';
@@ -13,9 +14,11 @@ class AiInferenceJobsDialog extends StatefulWidget {
 }
 
 class _AiInferenceJobsDialogState extends State<AiInferenceJobsDialog> {
-  final _media = TextEditingController();
-  final _service = TextEditingController();
+  // 2026-12-01 13:48 (+07): chọn ảnh và dịch vụ AI từ danh sách của hệ thống, không gõ mã.
   final _form = GlobalKey<FormState>();
+  List<Map<String, dynamic>> _images = [];
+  String? _mediaId;
+  String? _serviceId;
   bool _busy = false;
   String? _error;
   List<Map<String, dynamic>> _jobs = [];
@@ -30,13 +33,6 @@ class _AiInferenceJobsDialogState extends State<AiInferenceJobsDialog> {
   void initState() {
     super.initState();
     _load();
-  }
-
-  @override
-  void dispose() {
-    _media.dispose();
-    _service.dispose();
-    super.dispose();
   }
 
   Map<String, dynamic> _data(dynamic body) {
@@ -58,7 +54,48 @@ class _AiInferenceJobsDialogState extends State<AiInferenceJobsDialog> {
     }
   }
 
-  Future<void> _load() => _run(_fetchJobs);
+  Future<void> _load() => _run(() async {
+    await _fetchImages();
+    await _fetchJobs();
+  });
+
+  Future<void> _fetchImages() async {
+    final res = await sl<ApiClient>().safeGet<dynamic>('$_endpoint/options');
+    if (res.failure != null) throw Exception(res.failure!.message);
+    final items = _data(res.data.data)['images'];
+    if (items is! List) throw Exception('Thiếu danh sách ảnh cho AI');
+    if (!mounted) return;
+    setState(() {
+      _images = items.whereType<Map>()
+          .map((item) => Map<String, dynamic>.from(item)).toList();
+      _pickImage(_images.any((i) => i['mediaId'] == _mediaId) ? _mediaId : null);
+    });
+  }
+
+  List<Map<String, dynamic>> _servicesOf(String? mediaId) {
+    for (final image in _images) {
+      if (image['mediaId'] != mediaId) continue;
+      final services = image['services'];
+      if (services is! List) break;
+      return services.whereType<Map>()
+          .map((item) => Map<String, dynamic>.from(item)).toList();
+    }
+    return [];
+  }
+
+  /// Chỉ một dịch vụ sẵn sàng thì chọn luôn.
+  void _pickImage(String? mediaId) {
+    _mediaId = mediaId;
+    final services = _servicesOf(mediaId);
+    if (services.any((s) => s['id'] == _serviceId)) return;
+    _serviceId = services.length == 1 ? services.first['id'].toString() : null;
+  }
+
+  String _imageLabel(Map<String, dynamic> image) {
+    final taken = DateTime.tryParse(image['createdAt']?.toString() ?? '');
+    final when = taken == null ? '' : ' · ${DateFormat('dd/MM HH:mm').format(taken.toLocal())}';
+    return 'Hộp ${image['boxCode']} · ${image['deviceCode']}$when';
+  }
 
   Future<void> _fetchJobs() async {
     final res = await sl<ApiClient>().safeGet<dynamic>(
@@ -79,8 +116,8 @@ class _AiInferenceJobsDialogState extends State<AiInferenceJobsDialog> {
       final res = await sl<ApiClient>().safePost<dynamic>(
         _endpoint,
         data: {
-          'mediaId': _media.text.trim(),
-          if (_service.text.trim().isNotEmpty) 'aiServiceId': _service.text.trim(),
+          'mediaId': _mediaId,
+          if (_serviceId != null) 'aiServiceId': _serviceId,
         },
       );
       if (res.failure != null) throw Exception(res.failure!.message);
@@ -106,18 +143,13 @@ class _AiInferenceJobsDialogState extends State<AiInferenceJobsDialog> {
     });
   });
 
-  String? _validate(String? value, {bool optional = false}) {
-    final v = value?.trim() ?? '';
-    if (optional && v.isEmpty) return null;
-    return _guid.hasMatch(v) ? null : 'Nhập UUID hợp lệ';
-  }
-
   @override
   Widget build(BuildContext context) {
     final job = _selected;
     final detection = _detection;
+    final services = _servicesOf(_mediaId);
     return AlertDialog(
-      title: const Text('Phân tích AI từ media'),
+      title: const Text('Phân tích AI từ ảnh'),
       content: SizedBox(
         width: 440,
         child: SingleChildScrollView(
@@ -127,20 +159,48 @@ class _AiInferenceJobsDialogState extends State<AiInferenceJobsDialog> {
               mainAxisSize: MainAxisSize.min,
               crossAxisAlignment: CrossAxisAlignment.stretch,
               children: [
-                const Text('Dùng Media ID ảnh/video đã lưu, có camera và hộp nguồn. Hệ thống kiểm tra quyền khu nuôi và worker sẵn sàng.'),
+                const Text('Chọn ảnh đã chụp của một hộp trong khu bạn phụ trách.'),
                 const SizedBox(height: 12),
-                TextFormField(
-                  controller: _media,
-                  decoration: const InputDecoration(labelText: 'Media ID'),
-                  validator: _validate,
+                DropdownButtonFormField<String>(
+                  key: ValueKey('image-$_mediaId-${_images.length}'),
+                  initialValue: _mediaId,
+                  isExpanded: true,
+                  decoration: const InputDecoration(labelText: 'Ảnh cần phân tích'),
+                  items: [
+                    for (final image in _images)
+                      DropdownMenuItem(
+                        value: image['mediaId'].toString(),
+                        child: Text(_imageLabel(image), overflow: TextOverflow.ellipsis),
+                      ),
+                  ],
+                  onChanged: _busy ? null : (id) => setState(() => _pickImage(id)),
+                  validator: (id) => id == null ? 'Chọn ảnh' : null,
                 ),
-                TextFormField(
-                  controller: _service,
-                  decoration: const InputDecoration(labelText: 'AI Service ID (tùy chọn)'),
-                  validator: (v) => _validate(v, optional: true),
-                ),
+                if (!_busy && _images.isEmpty && _error == null)
+                  const Text('Chưa có ảnh nào gắn với hộp và camera.'),
+                if (services.isNotEmpty)
+                  DropdownButtonFormField<String>(
+                    key: ValueKey('service-$_mediaId-$_serviceId'),
+                    initialValue: _serviceId,
+                    isExpanded: true,
+                    decoration: const InputDecoration(labelText: 'Dịch vụ AI'),
+                    items: [
+                      for (final service in services)
+                        DropdownMenuItem(
+                          value: service['id'].toString(),
+                          child: Text(service['name'].toString(), overflow: TextOverflow.ellipsis),
+                        ),
+                    ],
+                    onChanged: _busy ? null : (id) => setState(() => _serviceId = id),
+                    validator: (id) => id == null ? 'Chọn dịch vụ AI' : null,
+                  ),
+                if (_mediaId != null && services.isEmpty)
+                  const Text('Chưa có dịch vụ AI sẵn sàng cho camera của ảnh này. Báo Quản trị hệ thống.'),
                 const SizedBox(height: 12),
-                FilledButton(onPressed: _busy ? null : _submit, child: const Text('Gửi yêu cầu')),
+                FilledButton(
+                  onPressed: _busy || services.isEmpty ? null : _submit,
+                  child: const Text('Gửi yêu cầu'),
+                ),
                 if (_busy) const LinearProgressIndicator(),
                 if (_error != null) Text(_error!, style: TextStyle(color: Theme.of(context).colorScheme.error)),
                 if (job != null) ...[

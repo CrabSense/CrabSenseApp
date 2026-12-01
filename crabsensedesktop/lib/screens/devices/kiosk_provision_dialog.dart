@@ -264,13 +264,18 @@ class KioskSectionState extends State<KioskSection> {
     final state = '${item['linkStatus'] ?? item['edgeState']}';
     final ip = item['ipAddress']?.toString();
     final pending = state == 'Pending';
+    // 2026-12-01 13:50 (+07): controller khung ray không duyệt riêng; Chủ trại chọn nó khi thêm khung.
+    final railBoard = code.toLowerCase().startsWith('railcam-');
     return Padding(
       padding: const EdgeInsets.only(bottom: 8),
       child: Row(
         children: [
           Expanded(child: Text('$code  ·  $state${ip == null ? '' : '  ·  $ip'}', style: bvText(fontSize: 13))),
           if (pending) ...[
-            TextButton(onPressed: () => _decide(id, true), child: const Text('Duyệt')),
+            if (railBoard)
+              Text('Chủ trại chọn khi thêm khung ray', style: bvText(fontSize: 12, color: DashboardColors.textMuted))
+            else
+              TextButton(onPressed: () => _decide(id, true), child: const Text('Duyệt')),
             TextButton(onPressed: () => _decide(id, false), child: const Text('Từ chối')),
           ],
         ],

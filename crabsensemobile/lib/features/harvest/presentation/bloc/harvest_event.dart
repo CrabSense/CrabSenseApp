@@ -59,6 +59,31 @@ class HarvestBoxIdChanged extends HarvestEvent {
   List<Object?> get props => [boxId];
 }
 
+/// 2026-12-01 13:50 (+07): chọn hộp từ danh sách; mã cua và số đo lấy theo cua đang ở hộp.
+class HarvestBoxSelected extends HarvestEvent {
+  const HarvestBoxSelected({
+    required this.boxCode,
+    required this.boxGuid,
+    required this.farmId,
+    this.crabId,
+    this.weightBefore,
+    this.lengthBefore,
+    this.widthBefore,
+  });
+
+  final String boxCode;
+  final String boxGuid;
+  final String farmId;
+  final String? crabId;
+  final double? weightBefore;
+  final double? lengthBefore;
+  final double? widthBefore;
+
+  @override
+  List<Object?> get props =>
+      [boxCode, boxGuid, farmId, crabId, weightBefore, lengthBefore, widthBefore];
+}
+
 /// Fired when the farm ID input changes.
 class HarvestFarmIdChanged extends HarvestEvent {
   const HarvestFarmIdChanged({required this.farmId});

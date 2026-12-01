@@ -25,8 +25,6 @@ import '../widgets/home_skeleton.dart';
 import '../widgets/home_palette.dart';
 import '../widgets/offline_banner.dart';
 import '../widgets/section_error_card.dart';
-// 2026-12-01 10:18 (+07): thẻ việc kiểm tra hộp được giao.
-import '../../../inspection/presentation/widgets/home_inspection_card.dart';
 import '../../../notifications/presentation/providers/unread_notifications_provider.dart';
 
 /// Farm Command Center — Home (layout cũ, palette Neofarm)
@@ -216,10 +214,6 @@ class _HomeScreenState extends ConsumerState<HomeScreen> {
                                 context.push(RoutePaths.operationHistory),
                           ),
                         ],
-                        const SizedBox(height: 18),
-
-                        // 2026-12-01 10:18 (+07): việc kiểm tra hộp quản lý trại đã giao.
-                        HomeInspectionCard(reloadToken: data.lastSyncedAt),
                         const SizedBox(height: 18),
 
                         // Highlight #3: Quick Actions Grid (2x2 phone / 1x4 tablet)

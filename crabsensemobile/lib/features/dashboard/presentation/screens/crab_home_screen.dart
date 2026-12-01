@@ -21,6 +21,7 @@ import '../../../home/domain/models/home_models.dart';
 import '../../../home/presentation/providers/home_provider.dart';
 import '../../../home/presentation/widgets/home_palette.dart';
 import '../../../home/presentation/widgets/water_quality_overview.dart';
+import '../../../inspection/presentation/widgets/home_inspection_card.dart';
 import '../../../water_quality/data/repositories/scoped_history_service.dart';
 
 class CrabHomeScreen extends ConsumerStatefulWidget {
@@ -145,6 +146,11 @@ class _CrabHomeScreenState extends ConsumerState<CrabHomeScreen> {
                   const SizedBox(height: 10),
                   _tasksAndQuick(data, isFarmStaff: isFarmStaff),
                   const SizedBox(height: 10),
+                  // 2026-12-01 13:50 (+07): việc kiểm tra hộp quản lý giao, đặt trên trang chủ Nhân viên đang dùng.
+                  if (isFarmStaff) ...[
+                    HomeInspectionCard(reloadToken: data.lastSyncedAt),
+                    const SizedBox(height: 10),
+                  ],
                   if (data.recentActivities.isNotEmpty) ...[
                     _recentActivityCard(data),
                     const SizedBox(height: 10),

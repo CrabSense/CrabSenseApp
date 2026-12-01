@@ -38,6 +38,7 @@ class HarvestBloc extends Bloc<HarvestEvent, HarvestState> {
     on<LoadHarvestForm>(_onLoadForm);
     on<HarvestKeepRaisingChanged>(_onKeepRaisingChanged);
     on<HarvestBoxIdChanged>(_onBoxIdChanged);
+    on<HarvestBoxSelected>(_onBoxSelected);
     on<HarvestFarmIdChanged>(_onFarmIdChanged);
     on<HarvestWeightChanged>(_onWeightChanged);
     on<HarvestCrabCountChanged>(_onCrabCountChanged);
@@ -93,6 +94,23 @@ class HarvestBloc extends Bloc<HarvestEvent, HarvestState> {
     final s = _formState;
     if (s == null) return;
     emit(s.copyWith(boxId: event.boxId, clearBoxIdError: true));
+  }
+
+  void _onBoxSelected(HarvestBoxSelected event, Emitter<HarvestState> emit) {
+    final s = _formState;
+    if (s == null) return;
+    emit(s.copyWith(
+      boxId: event.boxCode,
+      boxGuid: event.boxGuid,
+      farmId: event.farmId,
+      crabId: event.crabId,
+      weightBefore: event.weightBefore,
+      lengthBefore: event.lengthBefore,
+      widthBefore: event.widthBefore,
+      replaceCrab: true,
+      clearBoxIdError: true,
+      clearSubmissionError: true,
+    ));
   }
 
   void _onFarmIdChanged(HarvestFarmIdChanged event, Emitter<HarvestState> emit) {
@@ -173,7 +191,7 @@ class HarvestBloc extends Bloc<HarvestEvent, HarvestState> {
 
     // Validate Box ID (Requirement 11.1)
     if (s.boxId.trim().isEmpty) {
-      boxIdErr = 'Box selection is required';
+      boxIdErr = 'Chọn hộp';
       hasError = true;
     }
 

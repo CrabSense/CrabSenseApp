@@ -129,6 +129,8 @@ class HarvestFormState extends HarvestState {
     bool clearCrabCountError = false,
     bool clearDateError = false,
     bool clearSubmissionError = false,
+    // 2026-12-01 13:50 (+07): đổi hộp thì thay hẳn cua và số đo, kể cả khi hộp mới không có.
+    bool replaceCrab = false,
   }) {
     return HarvestFormState(
       boxId: boxId ?? this.boxId,
@@ -140,13 +142,13 @@ class HarvestFormState extends HarvestState {
       notes: notes ?? this.notes,
       photoPaths: photoPaths ?? this.photoPaths,
       keepRaising: keepRaising ?? this.keepRaising,
-      crabId: crabId ?? this.crabId,
+      crabId: replaceCrab ? crabId : (crabId ?? this.crabId),
       boxGuid: boxGuid ?? this.boxGuid,
       lengthText: lengthText ?? this.lengthText,
       widthText: widthText ?? this.widthText,
-      weightBefore: weightBefore ?? this.weightBefore,
-      lengthBefore: lengthBefore ?? this.lengthBefore,
-      widthBefore: widthBefore ?? this.widthBefore,
+      weightBefore: replaceCrab ? weightBefore : (weightBefore ?? this.weightBefore),
+      lengthBefore: replaceCrab ? lengthBefore : (lengthBefore ?? this.lengthBefore),
+      widthBefore: replaceCrab ? widthBefore : (widthBefore ?? this.widthBefore),
       boxIdError: clearBoxIdError ? null : (boxIdError ?? this.boxIdError),
       weightError: clearWeightError ? null : (weightError ?? this.weightError),
       crabCountError: clearCrabCountError ? null : (crabCountError ?? this.crabCountError),

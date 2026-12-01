@@ -5,10 +5,12 @@ import 'package:crabsensemobile/core/platform/io_export.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
+import 'package:go_router/go_router.dart';
 import 'package:image_picker/image_picker.dart';
 import 'package:intl/intl.dart';
 
 import '../../../../shared/widgets/local_file_image.dart';
+import '../../../../app/routes.dart';
 import '../../../../app/theme.dart';
 import '../../../../core/di/injection.dart';
 import '../../../../core/constants/api_constants.dart';
@@ -22,6 +24,7 @@ import '../../domain/entities/harvest.dart';
 import '../bloc/harvest_bloc.dart';
 import '../bloc/harvest_event.dart';
 import '../bloc/harvest_state.dart';
+import '../widgets/harvest_box_picker.dart';
 import 'harvest_assignments_screen.dart';
 
 /// Screen for recording harvest data in CrabSense.
@@ -403,17 +406,15 @@ class _HarvestView extends StatelessWidget {
   Widget _buildBoxAndFarmInputs(BuildContext context, HarvestFormState state) {
     return Column(
       children: [
-        TextFormField(
-          initialValue: state.boxId,
-          style: const TextStyle(color: CrabSenseColors.textPrimary),
+        // 2026-12-01 13:50 (+07): chọn hộp từ danh sách hoặc quét QR, không gõ mã hộp.
+        HarvestBoxPicker(
+          state: state,
           decoration: _fieldDecoration(
-            label: 'Mã hộp *',
-            hint: 'VD: BOX-101',
+            label: 'Hộp *',
             errorText: state.boxIdError,
             prefixIcon: const Icon(Icons.grid_view_rounded, color: kHomeBlueLight),
           ),
-          onChanged: (val) =>
-              context.read<HarvestBloc>().add(HarvestBoxIdChanged(boxId: val)),
+          onScan: () => context.push(RoutePaths.scanner),
         ),
         const SizedBox(height: 12),
         TextFormField(
