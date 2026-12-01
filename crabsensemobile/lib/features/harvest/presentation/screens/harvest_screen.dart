@@ -22,8 +22,7 @@ import '../../domain/entities/harvest.dart';
 import '../bloc/harvest_bloc.dart';
 import '../bloc/harvest_event.dart';
 import '../bloc/harvest_state.dart';
-import 'harvest_assignments_screen.dart';
-
+import '../widgets/harvest_assignments_screen.dart';
 /// Screen for recording harvest data in CrabSense.
 ///
 /// Captures harvest metrics including box ID, total weight, crab count,

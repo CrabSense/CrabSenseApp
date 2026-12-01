@@ -421,6 +421,7 @@ class HarvestSalesService extends ChangeNotifier {
       }.toList()
         ..sort();
   List<HarvestSlip> get harvests => List.unmodifiable(_harvests);
+  List<HarvestSlipDetail> get allHarvestSlips => List.unmodifiable(_harvests);
   List<HarvestSlipDetail> get harvestSlips => filteredHarvests;
 
   List<HarvestSlipDetail> get filteredHarvests {
@@ -1854,6 +1855,8 @@ class HarvestSalesService extends ChangeNotifier {
           (json['harvestSlipCode'] ?? json['HarvestSlipCode'] ?? '').toString(),
       lotCode: (json['lotCode'] ?? json['LotCode'] ?? '').toString(),
       isSoftshell: json['isSoftshell'] == true || json['IsSoftshell'] == true,
+      crabStatus:
+          (json['crabStatus'] ?? json['CrabStatus'] ?? 'Harvested').toString(),
       eligibility: el.contains('REVIEW')
           ? SaleEligibility.review
           : el.contains('NOT')

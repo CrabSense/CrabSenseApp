@@ -199,27 +199,40 @@ class CrabRecord {
 
   // Unknown, missing and legacy quarantined records remain non-actionable.
   static CrabLifecycleStatus lifecycleFromBackend(Map<String, dynamic> json) {
-    final status = (json['status'] ?? json['lifecycleStatus'] ?? json['lifecycle_status'] ?? '').toString().toUpperCase();
+    final status =
+        (json['crabStatus'] ??
+                json['CrabStatus'] ??
+                json['status'] ??
+                json['lifecycleStatus'] ??
+                json['lifecycle_status'] ??
+                '')
+            .toString()
+            .toUpperCase();
     if (status == 'DEAD') return CrabLifecycleStatus.dead;
-    if (status == 'HARVESTED' || status == 'SOLD') return CrabLifecycleStatus.harvested;
+    if (status == 'HARVESTED' || status == 'SOLD')
+      return CrabLifecycleStatus.harvested;
     if (status == 'MISSING') return CrabLifecycleStatus.missing;
     if (status == 'QUARANTINED') return CrabLifecycleStatus.unknown;
     if (status == 'ALIVE' || status == 'MOLTING') {
-      final condition = (json['condition'] ?? '').toString().toUpperCase();
-      if (condition == 'SOFTSHELL' || condition == 'SOFT_SHELL') {
-        return CrabLifecycleStatus.readyToHarvest;
-      }
-      return status == 'MOLTING' ? CrabLifecycleStatus.molting : CrabLifecycleStatus.growing;
+      return status == 'MOLTING'
+          ? CrabLifecycleStatus.molting
+          : CrabLifecycleStatus.growing;
     }
     return CrabLifecycleStatusX.fromString(status);
   }
 
-  bool get canRecordOperations => lifecycleStatus == CrabLifecycleStatus.growing ||
+  bool get canRecordOperations =>
+      lifecycleStatus == CrabLifecycleStatus.growing ||
       lifecycleStatus == CrabLifecycleStatus.molting ||
       lifecycleStatus == CrabLifecycleStatus.readyToHarvest;
 
-  bool get needsHealthWatch => canRecordOperations &&
-      const {CrabHealthStatus.monitoring, CrabHealthStatus.alert, CrabHealthStatus.weak}.contains(healthStatus);
+  bool get needsHealthWatch =>
+      canRecordOperations &&
+      const {
+        CrabHealthStatus.monitoring,
+        CrabHealthStatus.alert,
+        CrabHealthStatus.weak,
+      }.contains(healthStatus);
 
   /// Format: "92 × 74 mm"
   String get sizeLabel {
@@ -265,11 +278,21 @@ class CrabRecord {
       code: asStr(json['code']),
       batch: CrabBatchRef(
         id: asStr(batchJson['id'] ?? json['batchId'] ?? json['crabLotId']),
-        name: asStr(batchJson['code'] ?? batchJson['name'] ?? json['lotName'] ?? json['lotCode'] ?? batchJson['id']),
+        name: asStr(
+          batchJson['code'] ??
+              batchJson['name'] ??
+              json['lotName'] ??
+              json['lotCode'] ??
+              batchJson['id'],
+        ),
       ),
       location: CrabLocationRef(
-        farmAreaId: asStr(farmAreaJson['id'] ?? json['farmingAreaId'] ?? json['farmAreaId']),
-        farmAreaName: asStr(farmAreaJson['name'] ?? json['areaName'] ?? json['farmAreaName']),
+        farmAreaId: asStr(
+          farmAreaJson['id'] ?? json['farmingAreaId'] ?? json['farmAreaId'],
+        ),
+        farmAreaName: asStr(
+          farmAreaJson['name'] ?? json['areaName'] ?? json['farmAreaName'],
+        ),
         rowId: asStr(rowJson['id'] ?? json['farmingRowId'] ?? json['rowId']),
         rowName: asStr(rowJson['name'] ?? json['rowName']),
         boxId: asStr(boxJson['id'] ?? json['boxId']),
@@ -282,15 +305,26 @@ class CrabRecord {
       ),
       gender: CrabGenderX.fromString(asStr(json['gender'])),
       weightGram: asDouble(json['weightGram'] ?? json['weight']),
-      shellWidthMm: asDouble(json['carapaceWidthMm'] ?? json['shellWidthMm'] ?? json['shellWidth']),
-      shellLengthMm: asDouble(json['carapaceLengthMm'] ?? json['shellLengthMm'] ?? json['shellLength']),
+      shellWidthMm: asDouble(
+        json['carapaceWidthMm'] ?? json['shellWidthMm'] ?? json['shellWidth'],
+      ),
+      shellLengthMm: asDouble(
+        json['carapaceLengthMm'] ??
+            json['shellLengthMm'] ??
+            json['shellLength'],
+      ),
       moltCount: asInt(json['moltCount'] ?? json['moltingCount']),
       healthStatus: CrabHealthStatusX.fromString(
-        asStr(json['healthStatus'] ?? json['health_status'] ?? json['condition']),
+        asStr(
+          json['healthStatus'] ?? json['health_status'] ?? json['condition'],
+        ),
       ),
       lifecycleStatus: lifecycleFromBackend(json),
       enteredAt:
-          parseDate(json['stockedAt'] ?? json['enteredAt'] ?? json['createdAt']) ?? DateTime.now(),
+          parseDate(
+            json['stockedAt'] ?? json['enteredAt'] ?? json['createdAt'],
+          ) ??
+          DateTime.now(),
       updatedAt: parseDate(json['updatedAt']) ?? DateTime.now(),
       lastMoltAt: parseDate(json['moltedAt'] ?? json['lastMoltAt']),
       note: (json['notes'] ?? json['note'])?.toString(),
@@ -332,16 +366,16 @@ class CrabKpiSummary {
       growing: crabs
           .where((c) => c.lifecycleStatus == CrabLifecycleStatus.growing)
           .length,
-      monitoring: crabs
-          .where((c) => c.needsHealthWatch)
-          .length,
+      monitoring: crabs.where((c) => c.needsHealthWatch).length,
       molting: crabs
           .where((c) => c.lifecycleStatus == CrabLifecycleStatus.molting)
           .length,
       readyToHarvest: crabs
           .where((c) => c.lifecycleStatus == CrabLifecycleStatus.readyToHarvest)
           .length,
-      missing: crabs.where((c) => c.lifecycleStatus == CrabLifecycleStatus.missing).length,
+      missing: crabs
+          .where((c) => c.lifecycleStatus == CrabLifecycleStatus.missing)
+          .length,
       dead: crabs
           .where((c) => c.lifecycleStatus == CrabLifecycleStatus.dead)
           .length,
@@ -411,7 +445,8 @@ class CrabFilterState {
       gender == null &&
       lifecycleStatus == null &&
       healthStatus == null &&
-      quickStatus == null && !quickHealthWatch;
+      quickStatus == null &&
+      !quickHealthWatch;
 
   CrabFilterState copyWith({
     String? searchQuery,

@@ -83,7 +83,8 @@ class SalesKpiRow extends StatelessWidget {
         value: formatVnd(kpi.revenueTodayVnd),
         color: DashboardColors.brand,
         trend: pct(kpi.revenueTrendPercent),
-        trendColor: kpi.revenueTrendPercent >= 0 ? DashboardColors.brand : _kRed,
+        trendColor:
+            kpi.revenueTrendPercent >= 0 ? DashboardColors.brand : _kRed,
       ),
       card(
         focus: SalesKpiFocus.sold,
@@ -136,9 +137,19 @@ class SalesKpiRow extends StatelessWidget {
         }
         return Column(
           children: [
-            Row(children: [children[0], const SizedBox(width: 12), children[1], const SizedBox(width: 12), children[2]]),
+            Row(children: [
+              children[0],
+              const SizedBox(width: 12),
+              children[1],
+              const SizedBox(width: 12),
+              children[2]
+            ]),
             const SizedBox(height: 12),
-            Row(children: [children[3], const SizedBox(width: 12), children[4]]),
+            Row(children: [
+              children[3],
+              const SizedBox(width: 12),
+              children[4]
+            ]),
           ],
         );
       },
@@ -187,7 +198,11 @@ class _SalesKpiCard extends StatelessWidget {
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
-                Text(label, style: bvText(fontSize: 12, fontWeight: FontWeight.w600, color: DashboardColors.textMuted)),
+                Text(label,
+                    style: bvText(
+                        fontSize: 12,
+                        fontWeight: FontWeight.w600,
+                        color: DashboardColors.textMuted)),
                 Row(
                   crossAxisAlignment: CrossAxisAlignment.baseline,
                   textBaseline: TextBaseline.alphabetic,
@@ -197,17 +212,26 @@ class _SalesKpiCard extends StatelessWidget {
                         value,
                         maxLines: 1,
                         overflow: TextOverflow.ellipsis,
-                        style: bvText(fontSize: 20, fontWeight: FontWeight.w800, color: DashboardColors.textPrimary),
+                        style: bvText(
+                            fontSize: 20,
+                            fontWeight: FontWeight.w800,
+                            color: DashboardColors.textPrimary),
                       ),
                     ),
                     if (suffix != null) ...[
                       const SizedBox(width: 4),
-                      Text(suffix!, style: bvText(fontSize: 13, fontWeight: FontWeight.w700)),
+                      Text(suffix!,
+                          style: bvText(
+                              fontSize: 13, fontWeight: FontWeight.w700)),
                     ],
                   ],
                 ),
                 if (trend != null)
-                  Text(trend!, style: bvText(fontSize: 11, fontWeight: FontWeight.w600, color: trendColor ?? DashboardColors.textMuted)),
+                  Text(trend!,
+                      style: bvText(
+                          fontSize: 11,
+                          fontWeight: FontWeight.w600,
+                          color: trendColor ?? DashboardColors.textMuted)),
               ],
             ),
           ),
@@ -228,7 +252,12 @@ class _SalesKpiSkeleton extends StatelessWidget {
       padding: const EdgeInsets.all(16),
       child: Row(
         children: [
-          Container(width: 42, height: 42, decoration: BoxDecoration(color: DashboardColors.mint, borderRadius: BorderRadius.circular(12))),
+          Container(
+              width: 42,
+              height: 42,
+              decoration: BoxDecoration(
+                  color: DashboardColors.mint,
+                  borderRadius: BorderRadius.circular(12))),
           const SizedBox(width: 12),
           Expanded(
             child: Column(
@@ -237,7 +266,8 @@ class _SalesKpiSkeleton extends StatelessWidget {
               children: [
                 Container(height: 10, width: 80, color: DashboardColors.mint),
                 const SizedBox(height: 8),
-                Container(height: 16, width: 56, color: DashboardColors.lightMint),
+                Container(
+                    height: 16, width: 56, color: DashboardColors.lightMint),
               ],
             ),
           ),
@@ -338,8 +368,14 @@ class SalesFilterToolbar extends StatelessWidget {
             },
           ),
           if (onExport != null)
-            MgmtOutlineButton(label: 'Xuất dữ liệu', icon: Icons.download_outlined, onTap: onExport),
-          MgmtPrimaryButton(icon: Icons.add_rounded, label: 'Tạo đơn bán hàng', onTap: onCreate),
+            MgmtOutlineButton(
+                label: 'Xuất dữ liệu',
+                icon: Icons.download_outlined,
+                onTap: onExport),
+          MgmtPrimaryButton(
+              icon: Icons.add_rounded,
+              label: 'Tạo đơn bán hàng',
+              onTap: onCreate),
         ],
       ),
     );
@@ -365,7 +401,8 @@ class ReadyToSellSection extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final count = service.salesKpi.inventory;
-    final crabs = showAll ? service.readyToSell : service.readyToSell.take(8).toList();
+    final crabs =
+        showAll ? service.readyToSell : service.readyToSell.take(8).toList();
     return Container(
       padding: const EdgeInsets.fromLTRB(16, 14, 16, 16),
       decoration: mgmtCardDeco(radius: 16),
@@ -376,33 +413,46 @@ class ReadyToSellSection extends StatelessWidget {
             children: [
               Text(
                 'Cua chờ bán ($count)',
-                style: bvText(fontSize: 15, fontWeight: FontWeight.w800, color: DashboardColors.textPrimary),
+                style: bvText(
+                    fontSize: 15,
+                    fontWeight: FontWeight.w800,
+                    color: DashboardColors.textPrimary),
               ),
               const Spacer(),
               TextButton(
                 onPressed: onToggleShowAll,
                 child: Text(
                   showAll ? 'Thu gọn' : 'Xem tất cả →',
-                  style: bvText(fontSize: 12.5, fontWeight: FontWeight.w700, color: DashboardColors.brand),
+                  style: bvText(
+                      fontSize: 12.5,
+                      fontWeight: FontWeight.w700,
+                      color: DashboardColors.brand),
                 ),
               ),
             ],
           ),
           const SizedBox(height: 10),
           if (service.salesError != null && service.inventory.isEmpty)
-            _SalesError(message: 'Không thể tải cua chờ bán.', onRetry: service.reloadSales)
+            _SalesError(
+                message: 'Không thể tải cua chờ bán.',
+                onRetry: service.reloadSales)
           else if (service.salesLoading && service.inventory.isEmpty)
             const _ReadySellSkeleton()
           else if (crabs.isEmpty)
             const MgmtEmptyState(
               icon: Icons.set_meal_outlined,
               title: 'Không có cua chờ bán',
-              message: 'Các cua đã thu hoạch và đủ điều kiện sẽ xuất hiện tại đây.',
+              message:
+                  'Các cua đã thu hoạch và đủ điều kiện sẽ xuất hiện tại đây.',
             )
           else
             LayoutBuilder(
               builder: (context, c) {
-                final cols = c.maxWidth >= 1100 ? 4 : c.maxWidth >= 720 ? 2 : 1;
+                final cols = c.maxWidth >= 1100
+                    ? 4
+                    : c.maxWidth >= 720
+                        ? 2
+                        : 1;
                 return GridView.builder(
                   shrinkWrap: true,
                   physics: const NeverScrollableScrollPhysics(),
@@ -441,14 +491,15 @@ class ReadyToSellCrabCard extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final color = crab.eligibility == SaleEligibility.review ? _kAmber : DashboardColors.brand;
     return Container(
       padding: const EdgeInsets.all(12),
       decoration: BoxDecoration(
         color: selected ? DashboardColors.lightMint : Colors.white,
         borderRadius: BorderRadius.circular(14),
         border: Border.all(
-          color: selected ? DashboardColors.brand.withValues(alpha: 0.35) : DashboardColors.cardBorder,
+          color: selected
+              ? DashboardColors.brand.withValues(alpha: 0.35)
+              : DashboardColors.cardBorder,
         ),
       ),
       child: Row(
@@ -457,7 +508,8 @@ class ReadyToSellCrabCard extends StatelessWidget {
             message: crab.canSelect ? 'Chọn để tạo đơn' : crab.disableReason,
             child: Checkbox(
               value: selected,
-              onChanged: crab.canSelect ? (v) => onToggle(crab, v == true) : null,
+              onChanged:
+                  crab.canSelect ? (v) => onToggle(crab, v == true) : null,
               activeColor: DashboardColors.brand,
               visualDensity: VisualDensity.compact,
             ),
@@ -469,7 +521,8 @@ class ReadyToSellCrabCard extends StatelessWidget {
               color: DashboardColors.lightMint,
               borderRadius: BorderRadius.circular(10),
             ),
-            child: Icon(Icons.set_meal_outlined, color: DashboardColors.brandGreen),
+            child: Icon(Icons.set_meal_outlined,
+                color: DashboardColors.brandGreen),
           ),
           const SizedBox(width: 10),
           Expanded(
@@ -477,18 +530,24 @@ class ReadyToSellCrabCard extends StatelessWidget {
               crossAxisAlignment: CrossAxisAlignment.start,
               mainAxisAlignment: MainAxisAlignment.center,
               children: [
-                Text(crab.code, style: bvText(fontWeight: FontWeight.w800, fontSize: 13.5)),
+                Text(crab.code,
+                    style: bvText(fontWeight: FontWeight.w800, fontSize: 13.5)),
                 Text(
                   crab.harvestCode.isEmpty ? '—' : crab.harvestCode,
                   style: bvText(fontSize: 12, color: DashboardColors.textMuted),
                 ),
-                Text('${crab.weightG} g', style: bvText(fontSize: 12.5, fontWeight: FontWeight.w600)),
+                Text('${crab.weightG} g',
+                    style: bvText(fontSize: 12.5, fontWeight: FontWeight.w600)),
                 Text(
                   '${crab.productLabel} • ${crab.gradeLabel}',
-                  style: bvText(fontSize: 11.5, color: DashboardColors.textMuted),
+                  style:
+                      bvText(fontSize: 11.5, color: DashboardColors.textMuted),
                 ),
                 const SizedBox(height: 4),
-                MgmtStatusBadge(label: saleEligibilityLabel(crab.eligibility), color: color),
+                MgmtStatusBadge(
+                  label: crab.crabStatusLabel,
+                  color: crab.crabStatusColor,
+                ),
               ],
             ),
           ),
@@ -522,7 +581,8 @@ class SalesSelectionBar extends StatelessWidget {
       ),
       child: Row(
         children: [
-          const Icon(Icons.check_circle, color: DashboardColors.brand, size: 20),
+          const Icon(Icons.check_circle,
+              color: DashboardColors.brand, size: 20),
           const SizedBox(width: 8),
           Text(
             'Đã chọn ${crabs.length} cua • ${kg.toStringAsFixed(2)} kg',
@@ -567,7 +627,8 @@ class SalesOrderTable extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final rows = service.pagedSalesOrders;
-    final allOn = rows.isNotEmpty && rows.every((r) => rowSelected.contains(r.id));
+    final allOn =
+        rows.isNotEmpty && rows.every((r) => rowSelected.contains(r.id));
     return Container(
       decoration: mgmtCardDeco(radius: 16),
       clipBehavior: Clip.antiAlias,
@@ -599,7 +660,9 @@ class SalesOrderTable extends StatelessWidget {
           if (service.salesError != null && service.allSalesOrders.isEmpty)
             Padding(
               padding: const EdgeInsets.all(16),
-              child: _SalesError(message: 'Không thể tải danh sách đơn.', onRetry: service.reloadSales),
+              child: _SalesError(
+                  message: 'Không thể tải danh sách đơn.',
+                  onRetry: service.reloadSales),
             )
           else if (service.salesLoading && service.allSalesOrders.isEmpty)
             const _SalesTableSkeleton()
@@ -650,8 +713,10 @@ class SalesOrderTable extends StatelessWidget {
                       DataRow(
                         selected: o.id == selectedId,
                         color: WidgetStateProperty.resolveWith((states) {
-                          if (o.id == selectedId) return DashboardColors.mint.withValues(alpha: 0.55);
-                          if (states.contains(WidgetState.hovered)) return DashboardColors.lightMint;
+                          if (o.id == selectedId)
+                            return DashboardColors.mint.withValues(alpha: 0.55);
+                          if (states.contains(WidgetState.hovered))
+                            return DashboardColors.lightMint;
                           return null;
                         }),
                         onSelectChanged: (_) => onSelect(o),
@@ -661,31 +726,45 @@ class SalesOrderTable extends StatelessWidget {
                             onChanged: (v) => onToggleRow(o, v == true),
                             visualDensity: VisualDensity.compact,
                           )),
-                          DataCell(Text(o.code, style: bvText(fontWeight: FontWeight.w800))),
-                          DataCell(Text(formatHarvestDateTime(o.orderDate), style: bvText(fontSize: 12.5))),
-                          DataCell(Text(o.customerName.isEmpty ? '—' : o.customerName)),
+                          DataCell(Text(o.code,
+                              style: bvText(fontWeight: FontWeight.w800))),
+                          DataCell(Text(formatHarvestDateTime(o.orderDate),
+                              style: bvText(fontSize: 12.5))),
+                          DataCell(Text(
+                              o.customerName.isEmpty ? '—' : o.customerName)),
                           DataCell(Text('${o.crabCount} con')),
-                          DataCell(Text('${o.totalWeightKg.toStringAsFixed(2)} kg')),
-                          DataCell(Text(formatVnd(o.revenueVnd), style: bvText(fontWeight: FontWeight.w700))),
+                          DataCell(
+                              Text('${o.totalWeightKg.toStringAsFixed(2)} kg')),
+                          DataCell(Text(formatVnd(o.revenueVnd),
+                              style: bvText(fontWeight: FontWeight.w700))),
                           DataCell(o.isCancelled
-                              ? Text('—', style: bvText(color: DashboardColors.textMuted))
-                              : MgmtStatusBadge(label: o.paymentStatusLabel, color: salesPaymentUiColor(o.paymentUi))),
-                          DataCell(MgmtStatusBadge(label: o.orderStatusLabel, color: salesOrderUiColor(o.uiStatus))),
+                              ? Text('—',
+                                  style:
+                                      bvText(color: DashboardColors.textMuted))
+                              : MgmtStatusBadge(
+                                  label: o.paymentStatusLabel,
+                                  color: salesPaymentUiColor(o.paymentUi))),
+                          DataCell(MgmtStatusBadge(
+                              label: o.orderStatusLabel,
+                              color: salesOrderUiColor(o.uiStatus))),
                           DataCell(
                             PopupMenuButton<SalesRowAction>(
                               tooltip: '',
-                              icon: const Icon(Icons.more_vert_rounded, size: 18),
+                              icon:
+                                  const Icon(Icons.more_vert_rounded, size: 18),
                               onSelected: (a) => onAction(o, a),
                               itemBuilder: (_) => [
-                                const PopupMenuItem(value: SalesRowAction.detail, child: Text('Xem chi tiết')),
-
-
-
+                                const PopupMenuItem(
+                                    value: SalesRowAction.detail,
+                                    child: Text('Xem chi tiết')),
                                 if (o.isDraft)
-                                  const PopupMenuItem(value: SalesRowAction.complete, child: Text('Hoàn tất đơn')),
+                                  const PopupMenuItem(
+                                      value: SalesRowAction.complete,
+                                      child: Text('Hoàn tất đơn')),
                                 if (!o.isCancelled)
-                                  const PopupMenuItem(value: SalesRowAction.cancel, child: Text('Hủy đơn')),
-
+                                  const PopupMenuItem(
+                                      value: SalesRowAction.cancel,
+                                      child: Text('Hủy đơn')),
                               ],
                             ),
                           ),
@@ -703,8 +782,11 @@ class SalesOrderTable extends StatelessWidget {
                   child: MgmtPagination(
                     page: service.salesPage,
                     totalPages: service.salesTotalPages,
-                    start: service.filteredSalesCount == 0 ? 0 : service.salesPage * service.salesPageSize + 1,
-                    end: ((service.salesPage + 1) * service.salesPageSize).clamp(0, service.filteredSalesCount),
+                    start: service.filteredSalesCount == 0
+                        ? 0
+                        : service.salesPage * service.salesPageSize + 1,
+                    end: ((service.salesPage + 1) * service.salesPageSize)
+                        .clamp(0, service.filteredSalesCount),
                     total: service.filteredSalesCount,
                     onPage: service.setSalesPage,
                     itemLabel: 'đơn',
@@ -713,7 +795,11 @@ class SalesOrderTable extends StatelessWidget {
                 MgmtDropdown<int>(
                   width: 120,
                   valueLabel: '${service.salesPageSize} / trang',
-                  items: const [(10, '10 / trang'), (20, '20 / trang'), (50, '50 / trang')],
+                  items: const [
+                    (10, '10 / trang'),
+                    (20, '20 / trang'),
+                    (50, '50 / trang')
+                  ],
                   onSelected: service.setSalesPageSize,
                 ),
               ],
@@ -768,9 +854,11 @@ class _SalesOrderDetailPanelState extends State<SalesOrderDetailPanel> {
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
-            Text('Chi tiết đơn bán hàng', style: bvText(fontSize: 15, fontWeight: FontWeight.w800)),
+            Text('Chi tiết đơn bán hàng',
+                style: bvText(fontSize: 15, fontWeight: FontWeight.w800)),
             const SizedBox(height: 16),
-            Text('Chọn một đơn để xem khách hàng, thanh toán và nguồn gốc cua.', style: bvText(color: DashboardColors.textMuted)),
+            Text('Chọn một đơn để xem khách hàng, thanh toán và nguồn gốc cua.',
+                style: bvText(color: DashboardColors.textMuted)),
           ],
         ),
       );
@@ -783,8 +871,14 @@ class _SalesOrderDetailPanelState extends State<SalesOrderDetailPanel> {
             padding: const EdgeInsets.fromLTRB(16, 12, 8, 0),
             child: Row(
               children: [
-                Expanded(child: Text('Chi tiết đơn bán hàng', style: bvText(fontSize: 14.5, fontWeight: FontWeight.w800))),
-                IconButton(onPressed: widget.onClose, icon: const Icon(Icons.close_rounded), visualDensity: VisualDensity.compact),
+                Expanded(
+                    child: Text('Chi tiết đơn bán hàng',
+                        style: bvText(
+                            fontSize: 14.5, fontWeight: FontWeight.w800))),
+                IconButton(
+                    onPressed: widget.onClose,
+                    icon: const Icon(Icons.close_rounded),
+                    visualDensity: VisualDensity.compact),
               ],
             ),
           ),
@@ -792,9 +886,12 @@ class _SalesOrderDetailPanelState extends State<SalesOrderDetailPanel> {
             padding: const EdgeInsets.fromLTRB(16, 4, 16, 0),
             child: Row(
               children: [
-                Text(o.code, style: bvText(fontSize: 18, fontWeight: FontWeight.w800)),
+                Text(o.code,
+                    style: bvText(fontSize: 18, fontWeight: FontWeight.w800)),
                 const SizedBox(width: 8),
-                MgmtStatusBadge(label: o.orderStatusLabel, color: salesOrderUiColor(o.uiStatus)),
+                MgmtStatusBadge(
+                    label: o.orderStatusLabel,
+                    color: salesOrderUiColor(o.uiStatus)),
               ],
             ),
           ),
@@ -802,7 +899,9 @@ class _SalesOrderDetailPanelState extends State<SalesOrderDetailPanel> {
             padding: const EdgeInsets.fromLTRB(16, 2, 16, 8),
             child: Align(
               alignment: Alignment.centerLeft,
-              child: Text(formatHarvestDateTime(o.orderDate), style: bvText(fontSize: 12.5, color: DashboardColors.textMuted)),
+              child: Text(formatHarvestDateTime(o.orderDate),
+                  style:
+                      bvText(fontSize: 12.5, color: DashboardColors.textMuted)),
             ),
           ),
           Padding(
@@ -825,7 +924,9 @@ class _SalesOrderDetailPanelState extends State<SalesOrderDetailPanel> {
                         style: bvText(
                           fontSize: 11.5,
                           fontWeight: FontWeight.w700,
-                          color: _tab == e.$1 ? DashboardColors.brand : DashboardColors.textMuted,
+                          color: _tab == e.$1
+                              ? DashboardColors.brand
+                              : DashboardColors.textMuted,
                         ),
                       ),
                     ),
@@ -846,20 +947,26 @@ class _SalesOrderDetailPanelState extends State<SalesOrderDetailPanel> {
                   spacing: 8,
                   runSpacing: 8,
                   children: [
-
-
-                    if (!o.isCancelled) PopupMenuButton<String>(
-                      tooltip: '',
-                      onSelected: (v) {
-                        if (v == 'cancel') widget.onCancel();
-                        if (v == 'complete') widget.onComplete();
-                      },
-                      itemBuilder: (_) => [
-                        if (o.isDraft) const PopupMenuItem(value: 'complete', child: Text('Hoàn tất đơn')),
-                        if (!o.isCancelled) const PopupMenuItem(value: 'cancel', child: Text('Hủy đơn')),
-                      ],
-                      child: MgmtOutlineButton(icon: Icons.more_horiz, label: 'Thao tác khác', onTap: null),
-                    ),
+                    if (!o.isCancelled)
+                      PopupMenuButton<String>(
+                        tooltip: '',
+                        onSelected: (v) {
+                          if (v == 'cancel') widget.onCancel();
+                          if (v == 'complete') widget.onComplete();
+                        },
+                        itemBuilder: (_) => [
+                          if (o.isDraft)
+                            const PopupMenuItem(
+                                value: 'complete', child: Text('Hoàn tất đơn')),
+                          if (!o.isCancelled)
+                            const PopupMenuItem(
+                                value: 'cancel', child: Text('Hủy đơn')),
+                        ],
+                        child: MgmtOutlineButton(
+                            icon: Icons.more_horiz,
+                            label: 'Thao tác khác',
+                            onTap: null),
+                      ),
                   ],
                 ),
               ],
@@ -883,7 +990,8 @@ class _SalesOrderDetailPanelState extends State<SalesOrderDetailPanel> {
         _kv('Tạm tính', formatVnd(o.subtotalVnd)),
         _kv('Giảm giá', formatVnd(o.discountVnd)),
         _kv('Thành tiền', formatVnd(o.revenueVnd)),
-        _kv('Ghi chú', (o.notes == null || o.notes!.trim().isEmpty) ? '—' : o.notes!),
+        _kv('Ghi chú',
+            (o.notes == null || o.notes!.trim().isEmpty) ? '—' : o.notes!),
         const SizedBox(height: 10),
         Text('Nguồn gốc', style: bvText(fontWeight: FontWeight.w800)),
         const SizedBox(height: 6),
@@ -895,10 +1003,16 @@ class _SalesOrderDetailPanelState extends State<SalesOrderDetailPanel> {
             children: [
               for (final code in o.harvestCodes)
                 ActionChip(
-                  label: Text(code, style: bvText(fontSize: 12, fontWeight: FontWeight.w700, color: DashboardColors.brand)),
+                  label: Text(code,
+                      style: bvText(
+                          fontSize: 12,
+                          fontWeight: FontWeight.w700,
+                          color: DashboardColors.brand)),
                   backgroundColor: DashboardColors.mint,
                   side: BorderSide.none,
-                  onPressed: widget.onOpenHarvest == null ? null : () => widget.onOpenHarvest!(code),
+                  onPressed: widget.onOpenHarvest == null
+                      ? null
+                      : () => widget.onOpenHarvest!(code),
                 ),
             ],
           ),
@@ -909,24 +1023,31 @@ class _SalesOrderDetailPanelState extends State<SalesOrderDetailPanel> {
           Container(
             margin: const EdgeInsets.only(bottom: 8),
             padding: const EdgeInsets.all(10),
-            decoration: BoxDecoration(color: DashboardColors.lightMint, borderRadius: BorderRadius.circular(12)),
+            decoration: BoxDecoration(
+                color: DashboardColors.lightMint,
+                borderRadius: BorderRadius.circular(12)),
             child: Row(
               children: [
                 Container(
                   width: 44,
                   height: 44,
-                  decoration: BoxDecoration(color: Colors.white, borderRadius: BorderRadius.circular(10)),
-                  child: const Icon(Icons.set_meal_outlined, color: DashboardColors.brandGreen),
+                  decoration: BoxDecoration(
+                      color: Colors.white,
+                      borderRadius: BorderRadius.circular(10)),
+                  child: const Icon(Icons.set_meal_outlined,
+                      color: DashboardColors.brandGreen),
                 ),
                 const SizedBox(width: 10),
                 Expanded(
                   child: Column(
                     crossAxisAlignment: CrossAxisAlignment.start,
                     children: [
-                      Text(l.crabCode.isEmpty ? '—' : l.crabCode, style: bvText(fontWeight: FontWeight.w800)),
+                      Text(l.crabCode.isEmpty ? '—' : l.crabCode,
+                          style: bvText(fontWeight: FontWeight.w800)),
                       Text(
                         '${l.boxCode.isEmpty ? '—' : l.boxCode}  ·  ${l.weightG} g',
-                        style: bvText(fontSize: 12, color: DashboardColors.textMuted),
+                        style: bvText(
+                            fontSize: 12, color: DashboardColors.textMuted),
                       ),
                       Text(l.typeLabel, style: bvText(fontSize: 12)),
                       const SizedBox(height: 4),
@@ -944,7 +1065,9 @@ class _SalesOrderDetailPanelState extends State<SalesOrderDetailPanel> {
       ];
 
   List<Widget> _pay(SalesOrderDetail o) => [
-        MgmtStatusBadge(label: o.paymentStatusLabel, color: salesPaymentUiColor(o.paymentUi)),
+        MgmtStatusBadge(
+            label: o.paymentStatusLabel,
+            color: salesPaymentUiColor(o.paymentUi)),
         const SizedBox(height: 10),
         _kv('Phương thức', o.paymentMethodLabel),
         _kv('Đã thanh toán', formatVnd(o.paidVnd)),
@@ -953,7 +1076,8 @@ class _SalesOrderDetailPanelState extends State<SalesOrderDetailPanel> {
 
   List<Widget> _history(SalesOrderDetail o) => [
         _kv('Tạo đơn', formatHarvestDateTime(o.orderDate)),
-        if (o.isCompleted) _kv('Hoàn thành', formatHarvestDateTime(o.orderDate)),
+        if (o.isCompleted)
+          _kv('Hoàn thành', formatHarvestDateTime(o.orderDate)),
         if (o.isCancelled) _kv('Đã hủy', 'Đơn đã chuyển sang Đã hủy'),
         _kv('Người bán', o.sellerName.isEmpty ? '—' : o.sellerName),
       ];
@@ -964,7 +1088,8 @@ class _SalesOrderDetailPanelState extends State<SalesOrderDetailPanel> {
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          Text(k, style: bvText(fontSize: 11.5, color: DashboardColors.textMuted)),
+          Text(k,
+              style: bvText(fontSize: 11.5, color: DashboardColors.textMuted)),
           Text(v, style: bvText(fontSize: 13, fontWeight: FontWeight.w600)),
         ],
       ),
@@ -987,7 +1112,9 @@ class _ReadySellSkeleton extends StatelessWidget {
       children: List.generate(
         4,
         (_) => Container(
-          decoration: BoxDecoration(color: DashboardColors.lightMint, borderRadius: BorderRadius.circular(14)),
+          decoration: BoxDecoration(
+              color: DashboardColors.lightMint,
+              borderRadius: BorderRadius.circular(14)),
         ),
       ),
     );
@@ -1007,7 +1134,9 @@ class _SalesTableSkeleton extends StatelessWidget {
           (_) => Container(
             height: 42,
             margin: const EdgeInsets.only(bottom: 8),
-            decoration: BoxDecoration(color: DashboardColors.lightMint, borderRadius: BorderRadius.circular(8)),
+            decoration: BoxDecoration(
+                color: DashboardColors.lightMint,
+                borderRadius: BorderRadius.circular(8)),
           ),
         ),
       ),
@@ -1024,7 +1153,9 @@ class _SalesError extends StatelessWidget {
   Widget build(BuildContext context) {
     return Container(
       padding: const EdgeInsets.all(14),
-      decoration: BoxDecoration(color: _kRed.withValues(alpha: 0.06), borderRadius: BorderRadius.circular(12)),
+      decoration: BoxDecoration(
+          color: _kRed.withValues(alpha: 0.06),
+          borderRadius: BorderRadius.circular(12)),
       child: Row(
         children: [
           const Icon(Icons.warning_amber_rounded, color: _kRed),
@@ -1092,7 +1223,8 @@ class _SalesTabState extends State<SalesTab> {
     if (focus == SalesKpiFocus.waitingSale) {
       final ctx = _readyKey.currentContext;
       if (ctx != null) {
-        Scrollable.ensureVisible(ctx, duration: const Duration(milliseconds: 350));
+        Scrollable.ensureVisible(ctx,
+            duration: const Duration(milliseconds: 350));
       }
     }
   }
@@ -1131,7 +1263,8 @@ class _SalesTabState extends State<SalesTab> {
     if (ok != true || !mounted) return;
     try {
       await service.cancelSaleOrder(order.id);
-      if (mounted) _toast('Đã hủy ${order.code}. Cua trở lại chờ bán nếu đã bán.');
+      if (mounted)
+        _toast('Đã hủy ${order.code}. Cua trở lại chờ bán nếu đã bán.');
     } catch (e) {
       if (mounted) _toast('$e');
     }
@@ -1189,7 +1322,9 @@ class _SalesTabState extends State<SalesTab> {
           children: [
             SalesKpiRow(
               kpi: svc.salesKpi,
-              loading: svc.salesLoading && svc.salesKpi.inventory == 0 && svc.allSalesOrders.isEmpty,
+              loading: svc.salesLoading &&
+                  svc.salesKpi.inventory == 0 &&
+                  svc.allSalesOrders.isEmpty,
               onTap: _onKpi,
             ),
             const SizedBox(height: 14),
@@ -1249,7 +1384,8 @@ class _SalesTabState extends State<SalesTab> {
                         }),
                         onToggleAll: (v) => setState(() {
                           if (v) {
-                            _rowSelected.addAll(svc.pagedSalesOrders.map((e) => e.id));
+                            _rowSelected
+                                .addAll(svc.pagedSalesOrders.map((e) => e.id));
                           } else {
                             for (final e in svc.pagedSalesOrders) {
                               _rowSelected.remove(e.id);
@@ -1265,7 +1401,8 @@ class _SalesTabState extends State<SalesTab> {
                         order: detail,
                         onClose: () => setState(() => _detail = null),
                         onPrint: () {
-                          if (detail != null) _toast('In hóa đơn ${detail.code}');
+                          if (detail != null)
+                            _toast('In hóa đơn ${detail.code}');
                         },
                         onPdf: () {
                           if (detail != null) _toast('Tải PDF ${detail.code}');
