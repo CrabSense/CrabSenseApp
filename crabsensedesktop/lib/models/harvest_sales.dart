@@ -376,6 +376,7 @@ class InventoryCrab {
     this.harvestCode = '',
     this.lotCode = '',
     this.isSoftshell = false,
+    this.crabStatus = 'Harvested',
     this.eligibility = SaleEligibility.ready,
     this.busyInOrder = false,
   });
@@ -390,6 +391,7 @@ class InventoryCrab {
   final String harvestCode;
   final String lotCode;
   final bool isSoftshell;
+  final String crabStatus;
   final SaleEligibility eligibility;
   final bool busyInOrder;
 
@@ -397,6 +399,27 @@ class InventoryCrab {
       crabType.trim().isEmpty ? 'Cua biển' : crabType.trim();
 
   String get productLabel => isSoftshell ? 'Cua lột' : 'Cua thịt';
+
+  String get crabStatusLabel => switch (crabStatus.toLowerCase()) {
+        'alive' => 'Đang sống',
+        'molting' => 'Đang lột xác',
+        'dead' => 'Đã chết',
+        'quarantined' => 'Cách ly',
+        'harvested' => 'Đã thu hoạch',
+        'missing' => 'Thất lạc',
+        'sold' => 'Đã bán',
+        _ => crabStatus.isEmpty ? 'Không rõ trạng thái' : crabStatus,
+      };
+
+  Color get crabStatusColor => switch (crabStatus.toLowerCase()) {
+        'alive' => DashboardColors.healthy,
+        'molting' => DashboardColors.molting,
+        'dead' || 'missing' => DashboardColors.risk,
+        'quarantined' => DashboardColors.monitoring,
+        'harvested' => const Color(0xFF2495E8),
+        'sold' => DashboardColors.brand,
+        _ => DashboardColors.textMuted,
+      };
 
   String get gradeLabel => switch (grade.trim().toUpperCase()) {
         'A' || 'GRADE_1' || '1' => 'Loại 1',
@@ -451,7 +474,10 @@ class HarvestSlipDetail extends HarvestSlip {
 
   final String status;
   final DateTime? executionCompletedAt;
-  final String? createdBy, adjustmentRequestedByUserId, executionShortfallReason, adjustmentReason;
+  final String? createdBy,
+      adjustmentRequestedByUserId,
+      executionShortfallReason,
+      adjustmentReason;
   final int? approvedQuantity, executionShortfallCount;
   final String? rejectionReason;
   final List<HarvestLineItem> lines;
@@ -479,7 +505,9 @@ class HarvestSlipDetail extends HarvestSlip {
       };
 
   String get classificationLabel {
-    final grades = lines.map((l) => l.grade.trim().toUpperCase()).where((g) => g.isNotEmpty);
+    final grades = lines
+        .map((l) => l.grade.trim().toUpperCase())
+        .where((g) => g.isNotEmpty);
     if (grades.isEmpty) return '—';
     final first = grades.first;
     return switch (first) {
@@ -492,12 +520,13 @@ class HarvestSlipDetail extends HarvestSlip {
 
   String get _state => status.trim().toLowerCase();
   String get statusLabel => switch (_state) {
-    'pendingapproval' => 'Chờ duyệt',
-    'approved' => 'Đã duyệt, chờ Staff',
-    'rejected' => 'Đã từ chối',
-    'inprogress' when executionCompletedAt != null => 'Chờ Manager xác nhận',
-    _ => harvestUiStatusLabel(uiStatus),
-  };
+        'pendingapproval' => 'Chờ duyệt',
+        'approved' => 'Đã duyệt, chờ Staff',
+        'rejected' => 'Đã từ chối',
+        'inprogress' when executionCompletedAt != null =>
+          'Chờ Manager xác nhận',
+        _ => harvestUiStatusLabel(uiStatus),
+      };
   bool get isDraft => uiStatus == HarvestUiStatus.draft;
   bool get isPending => uiStatus == HarvestUiStatus.pending;
   bool get isInProgress => uiStatus == HarvestUiStatus.inProgress;
@@ -505,10 +534,15 @@ class HarvestSlipDetail extends HarvestSlip {
   bool get isCancelled => uiStatus == HarvestUiStatus.cancelled;
   bool get canTransferToSale => isCompleted && lines.isNotEmpty;
   bool get canApprove => _state == 'pendingapproval' || _state == 'planned';
-  bool get canComplete => _state == 'inprogress' && executionCompletedAt != null;
+  bool get canComplete =>
+      _state == 'inprogress' && executionCompletedAt != null;
   bool get canCancel => canApprove;
-  bool get canDelete => const {'pendingapproval','planned','rejected','cancelled'}.contains(_state);
-
+  bool get canDelete => const {
+        'pendingapproval',
+        'planned',
+        'rejected',
+        'cancelled'
+      }.contains(_state);
 }
 
 String harvestUiStatusLabel(HarvestUiStatus s) => switch (s) {
@@ -531,19 +565,27 @@ Color harvestUiStatusColor(HarvestUiStatus s) => switch (s) {
       HarvestUiStatus.cancelled => DashboardColors.risk,
     };
 
-HarvestUiStatus parseHarvestUiStatus(String raw, {required bool stillInInventory}) {
+HarvestUiStatus parseHarvestUiStatus(String raw,
+    {required bool stillInInventory}) {
   final s = raw.toLowerCase();
-  if (s == 'rejected' || s.contains('cancel') || s.contains('hủy')) return HarvestUiStatus.cancelled;
-  if (s.contains('progress') || s.contains('đang')) return HarvestUiStatus.inProgress;
-  if (s == 'approved' || s.contains('pending') || s.contains('chờ thực')) return HarvestUiStatus.pending;
+  if (s == 'rejected' || s.contains('cancel') || s.contains('hủy'))
+    return HarvestUiStatus.cancelled;
+  if (s.contains('progress') || s.contains('đang'))
+    return HarvestUiStatus.inProgress;
+  if (s == 'approved' || s.contains('pending') || s.contains('chờ thực'))
+    return HarvestUiStatus.pending;
   if (s.contains('plan') || s.contains('draft') || s.contains('nháp')) {
     return HarvestUiStatus.draft;
   }
   if (s.contains('complete') || s.contains('hoàn')) {
-    return stillInInventory ? HarvestUiStatus.waitingSale : HarvestUiStatus.completed;
+    return stillInInventory
+        ? HarvestUiStatus.waitingSale
+        : HarvestUiStatus.completed;
   }
   if (s.contains('sale') || s.contains('bán')) {
-    return stillInInventory ? HarvestUiStatus.waitingSale : HarvestUiStatus.transferred;
+    return stillInInventory
+        ? HarvestUiStatus.waitingSale
+        : HarvestUiStatus.transferred;
   }
   return HarvestUiStatus.pending;
 }
@@ -601,7 +643,9 @@ class HarvestLineItem {
       if (rowName.trim().isNotEmpty) rowName.trim(),
       if (boxCode.trim().isNotEmpty) boxCode.trim(),
     ];
-    return parts.isEmpty ? (boxCode.isEmpty ? '—' : boxCode) : parts.join(' → ');
+    return parts.isEmpty
+        ? (boxCode.isEmpty ? '—' : boxCode)
+        : parts.join(' → ');
   }
 }
 
@@ -711,9 +755,10 @@ class SalesOrderDetail {
     return (subtotalVnd / totalWeightKg).round();
   }
 
-  List<String> get harvestCodes =>
-      {for (final l in lines) if (l.harvestCode.isNotEmpty) l.harvestCode}
-          .toList();
+  List<String> get harvestCodes => {
+        for (final l in lines)
+          if (l.harvestCode.isNotEmpty) l.harvestCode
+      }.toList();
 
   HarvestProductType get productType {
     if (lines.isEmpty) return HarvestProductType.meat;
@@ -775,7 +820,8 @@ class SalesOrderLineItem {
   final double? lengthMm;
   final String? imageUrl;
 
-  String get typeLabel => crabType.trim().isEmpty ? 'Cua biển' : crabType.trim();
+  String get typeLabel =>
+      crabType.trim().isEmpty ? 'Cua biển' : crabType.trim();
 }
 
 String salesOrderUiLabel(SalesOrderUiStatus s) => switch (s) {

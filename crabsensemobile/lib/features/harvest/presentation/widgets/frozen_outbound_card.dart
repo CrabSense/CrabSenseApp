@@ -1,0 +1,529 @@
+import 'package:dio/dio.dart';
+import 'package:flutter/material.dart';
+
+import '../../../../core/di/injection.dart';
+import '../../../../core/network/api_client.dart';
+
+class FrozenOutboundCard extends StatefulWidget {
+  const FrozenOutboundCard({super.key, required this.areaId});
+
+  final String areaId;
+
+  @override
+  State<FrozenOutboundCard> createState() => _FrozenOutboundCardState();
+}
+
+class _FrozenOutboundCardState extends State<FrozenOutboundCard> {
+  final _api = sl<ApiClient>();
+
+  List<Map<String, dynamic>> _lots = [];
+  List<Map<String, dynamic>> _transactions = [];
+  bool _loading = false;
+  bool _busy = false;
+  String? _error;
+
+  @override
+  void initState() {
+    super.initState();
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      _refresh();
+    });
+  }
+
+  String _text(Map row, String key) {
+    final pascal = '${key[0].toUpperCase()}${key.substring(1)}';
+    return (row[key] ?? row[pascal] ?? '').toString();
+  }
+
+  num _number(Map row, String key) {
+    final pascal = '${key[0].toUpperCase()}${key.substring(1)}';
+    final value = row[key] ?? row[pascal];
+    return value is num ? value : num.tryParse('$value') ?? 0;
+  }
+
+  dynamic _data(Object? body) {
+    if (body is! Map) {
+      throw StateError('Phản hồi API không hợp lệ.');
+    }
+
+    final success = body['success'] ?? body['Success'];
+    if (success == false) {
+      throw StateError(
+        (body['message'] ?? body['Message'] ?? 'API trả về lỗi.').toString(),
+      );
+    }
+
+    return body['data'] ?? body['Data'] ?? body;
+  }
+
+  List<Map<String, dynamic>> _rows(Object? value) {
+    if (value is! List) {
+      throw StateError('API không trả về danh sách hợp lệ.');
+    }
+
+    return value.whereType<Map>().map(Map<String, dynamic>.from).toList();
+  }
+
+  String _errorMessage(Object error) {
+    if (error is DioException) {
+      final body = error.response?.data;
+      if (body is Map) {
+        final message = body['message'] ?? body['Message'];
+        if (message != null) {
+          return message.toString();
+        }
+      }
+      return error.message ?? 'Không thể kết nối đến máy chủ.';
+    }
+
+    return error.toString();
+  }
+
+  String _statusLabel(String status) => switch (status.trim().toLowerCase()) {
+    'available' => 'Sẵn sàng xuất',
+    'reserved' => 'Reserved — đang giữ cho phiếu xuất',
+    'shipped' => 'Shipped — đã xuất hết',
+    'expired' => 'Hết hạn',
+    'pendingapproval' => 'Chờ Manager duyệt',
+    'approved' => 'Đã duyệt — chờ Staff giao',
+    'completed' => 'Đã thực hiện',
+    'rejected' => 'Bị từ chối',
+    _ => status.isEmpty ? 'Không rõ' : status,
+  };
+
+  Future<void> _refresh() async {
+    if (!mounted) {
+      return;
+    }
+
+    setState(() {
+      _loading = true;
+      _error = null;
+    });
+
+    try {
+      final responses = await Future.wait([
+        _api.get<dynamic>('/frozen-lots'),
+        _api.get<dynamic>('/frozen-storage-transactions'),
+      ]);
+
+      final lots = _rows(
+        _data(responses[0].data),
+      ).where((row) => _text(row, 'farmingAreaId') == widget.areaId).toList();
+
+      final transactions = _rows(
+        _data(responses[1].data),
+      ).where((row) => _text(row, 'farmingAreaId') == widget.areaId).toList();
+
+      if (!mounted) {
+        return;
+      }
+      setState(() {
+        _lots = lots;
+        _transactions = transactions;
+      });
+    } on Object catch (error) {
+      if (mounted) {
+        setState(() => _error = _errorMessage(error));
+      }
+    } finally {
+      if (mounted) {
+        setState(() => _loading = false);
+      }
+    }
+  }
+
+  Future<Map<String, dynamic>> _loadLatestLot(String lotId) async {
+    final response = await _api.get<dynamic>('/frozen-lots');
+    final rows = _rows(_data(response.data));
+
+    for (final lot in rows) {
+      if (_text(lot, 'id') == lotId &&
+          _text(lot, 'farmingAreaId') == widget.areaId) {
+        return lot;
+      }
+    }
+
+    throw StateError('Không tìm thấy lô trong khu nuôi hiện tại.');
+  }
+
+  Future<Map<String, dynamic>> _loadLatestTransaction(
+    String transactionId,
+  ) async {
+    final response = await _api.get<dynamic>('/frozen-storage-transactions');
+    final rows = _rows(_data(response.data));
+
+    for (final row in rows) {
+      if (_text(row, 'id') == transactionId &&
+          _text(row, 'farmingAreaId') == widget.areaId) {
+        return row;
+      }
+    }
+
+    throw StateError('Không tìm thấy phiếu xuất trong khu nuôi hiện tại.');
+  }
+
+  bool _hasOpenOutboundTransaction(
+    String lotId, [
+    Iterable<Map<String, dynamic>>? transactions,
+  ]) => (transactions ?? _transactions).any((row) {
+    final type = _text(row, 'type').toLowerCase();
+    final status = _text(row, 'status').toLowerCase();
+
+    return _text(row, 'frozenLotId') == lotId &&
+        type == 'outbound' &&
+        const {'pendingapproval', 'approved'}.contains(status);
+  });
+
+  Future<void> _runAction(
+    Future<void> Function() action, {
+    required String successMessage,
+  }) async {
+    if (_busy) {
+      return;
+    }
+
+    setState(() {
+      _busy = true;
+      _error = null;
+    });
+
+    try {
+      await action();
+      if (!mounted) {
+        return;
+      }
+
+      // Tải lại từ BE; không tự đoán trạng thái mới của phiếu hoặc lô.
+      await _refresh();
+
+      if (!mounted) {
+        return;
+      }
+      ScaffoldMessenger.of(
+        context,
+      ).showSnackBar(SnackBar(content: Text(successMessage)));
+    } on Object catch (error) {
+      if (mounted) {
+        setState(() => _error = _errorMessage(error));
+      }
+    } finally {
+      if (mounted) {
+        setState(() => _busy = false);
+      }
+    }
+  }
+
+  Future<void> _createOutbound(Map<String, dynamic> displayedLot) async {
+    final lotId = _text(displayedLot, 'id');
+    if (lotId.isEmpty || _busy) {
+      return;
+    }
+
+    final accepted = await showDialog<bool>(
+      context: context,
+      builder: (dialogContext) => AlertDialog(
+        title: const Text('Lập phiếu xuất toàn bộ lô?'),
+        content: Text(
+          'Lô ${_text(displayedLot, 'lotCode')}: '
+          '${_text(displayedLot, 'quantity')} cua · '
+          '${_text(displayedLot, 'weightKg')} kg.\n\n'
+          'Phiếu gồm toàn bộ tồn hiện tại. Lô sẽ ngừng nhận cua '
+          'trong thời gian chờ duyệt.',
+        ),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.pop(dialogContext, false),
+            child: const Text('Hủy'),
+          ),
+          FilledButton(
+            onPressed: () => Navigator.pop(dialogContext, true),
+            child: const Text('Lập phiếu'),
+          ),
+        ],
+      ),
+    );
+
+    if (!mounted || accepted != true || _busy) {
+      return;
+    }
+
+    await _runAction(() async {
+      final lot = await _loadLatestLot(lotId);
+      final quantity = _number(lot, 'quantity').toInt();
+      final weightKg = _number(lot, 'weightKg');
+
+      if (_text(lot, 'status').toLowerCase() != 'available' ||
+          quantity <= 0 ||
+          weightKg <= 0) {
+        throw StateError('Lô không còn ở trạng thái sẵn sàng xuất.');
+      }
+
+      final transactionResponse = await _api.get<dynamic>(
+        '/frozen-storage-transactions',
+      );
+      final latestTransactions = _rows(
+        _data(transactionResponse.data),
+      ).where((row) => _text(row, 'farmingAreaId') == widget.areaId).toList();
+
+      if (_hasOpenOutboundTransaction(lotId, latestTransactions)) {
+        throw StateError('Lô đã có phiếu xuất đang chờ xử lý.');
+      }
+
+      await _api.post<dynamic>(
+        '/frozen-storage-transactions',
+        data: {
+          'frozenLotId': lotId,
+          'type': 'Outbound',
+          'requestedQuantity': quantity,
+          'requestedWeightKg': weightKg,
+          'notes': 'Staff lập phiếu xuất toàn bộ lô.',
+        },
+      );
+    }, successMessage: 'Đã lập phiếu xuất, chờ Manager duyệt.');
+  }
+
+  num _round3(num value) => (value * 1000).round() / 1000;
+
+  bool _hasHarvestVoucher(Map<String, dynamic> lot) {
+    final voucherId = _text(lot, 'harvestVoucherId').trim();
+    return voucherId.isNotEmpty && voucherId != '—';
+  }
+
+  Future<void> _executeOutbound(
+    Map<String, dynamic> displayedTransaction,
+  ) async {
+    final transactionId = _text(displayedTransaction, 'id');
+    final lotId = _text(displayedTransaction, 'frozenLotId');
+    if (transactionId.isEmpty || lotId.isEmpty || _busy) {
+      return;
+    }
+
+    final accepted = await showDialog<bool>(
+      context: context,
+      builder: (dialogContext) => AlertDialog(
+        title: const Text('Xác nhận giao toàn bộ lô?'),
+        content: const Text(
+          'Ứng dụng sẽ tự gửi toàn bộ barcode Available trong lô. '
+          'Staff không cần chọn từng con.',
+        ),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.pop(dialogContext, false),
+            child: const Text('Hủy'),
+          ),
+          FilledButton(
+            onPressed: () => Navigator.pop(dialogContext, true),
+            child: const Text('Xác nhận giao'),
+          ),
+        ],
+      ),
+    );
+
+    if (!mounted || accepted != true || _busy) {
+      return;
+    }
+
+    await _runAction(() async {
+      final transaction = await _loadLatestTransaction(transactionId);
+      final lot = await _loadLatestLot(lotId);
+
+      if (_text(transaction, 'type').toLowerCase() != 'outbound' ||
+          _text(transaction, 'status').toLowerCase() != 'approved') {
+        throw StateError('Chỉ thực hiện được phiếu xuất đã được duyệt.');
+      }
+
+      if (_text(lot, 'status').toLowerCase() != 'reserved') {
+        throw StateError(
+          'Lô chưa ở trạng thái Reserved. Hãy tải lại sau khi Manager duyệt.',
+        );
+      }
+
+      final quantity = _number(lot, 'quantity').toInt();
+      final weightKg = _number(lot, 'weightKg');
+
+      final approvedQuantity = _number(transaction, 'approvedQuantity') > 0
+          ? _number(transaction, 'approvedQuantity').toInt()
+          : _number(transaction, 'requestedQuantity').toInt();
+      final approvedWeight = _number(transaction, 'approvedWeightKg') > 0
+          ? _number(transaction, 'approvedWeightKg')
+          : _number(transaction, 'requestedWeightKg');
+
+      if (quantity != approvedQuantity ||
+          _round3(weightKg) != _round3(approvedWeight)) {
+        throw StateError(
+          'Tồn lô không khớp số lượng/trọng lượng đã duyệt. '
+          'Không thể xuất tự động.',
+        );
+      }
+
+      final response = await _api.get<dynamic>(
+        '/frozen-lots/$lotId/crab-items',
+      );
+      final items = _rows(_data(response.data));
+      final availableItems = items
+          .where(
+            (item) => _text(item, 'stockState').toLowerCase() == 'available',
+          )
+          .toList();
+
+      final payload = <String, dynamic>{
+        'actualQuantity': quantity,
+        'actualWeightKg': weightKg,
+        'notes': 'Staff xác nhận giao toàn bộ lô.',
+      };
+
+      if (items.isNotEmpty) {
+        // Lô có barcode: gửi toàn bộ barcode Available, không cho chọn lẻ.
+        final barcodeWeightKg = _round3(
+          availableItems.fold<num>(
+                0,
+                (sum, item) => sum + _number(item, 'weightGram'),
+              ) /
+              1000,
+        );
+
+        if (availableItems.length != quantity ||
+            barcodeWeightKg != _round3(weightKg)) {
+          throw StateError(
+            'Barcode Available không khớp tồn lô. '
+            'Cần đối soát barcode trước khi giao.',
+          );
+        }
+
+        final barcodeIds = availableItems
+            .map((item) => _text(item, 'id'))
+            .where((id) => id.isNotEmpty)
+            .toList();
+
+        if (barcodeIds.length != quantity) {
+          throw StateError('Danh sách barcode có ID không hợp lệ.');
+        }
+
+        payload['frozenCrabItemIds'] = barcodeIds;
+      } else if (_hasHarvestVoucher(lot)) {
+        // Lô có Voucher cần barcode; không cho bỏ qua bước kiểm tra.
+        throw StateError(
+          'Lô có Voucher thu hoạch nhưng không tải được barcode.',
+        );
+      }
+
+      await _api.post<dynamic>(
+        '/frozen-storage-transactions/$transactionId/execute',
+        data: payload,
+      );
+    }, successMessage: 'Đã xác nhận giao hàng. Đang cập nhật tồn kho.');
+  }
+
+  Widget _lotCard(Map<String, dynamic> lot) {
+    final lotId = _text(lot, 'id');
+    final status = _text(lot, 'status');
+    final canCreate =
+        status.toLowerCase() == 'available' &&
+        _number(lot, 'quantity') > 0 &&
+        !_hasOpenOutboundTransaction(lotId);
+
+    return Card(
+      child: ListTile(
+        title: Text('${_text(lot, 'lotCode')} · ${_statusLabel(status)}'),
+        subtitle: Text(
+          'Tồn: ${_text(lot, 'quantity')} cua · '
+          '${_text(lot, 'weightKg')} kg',
+        ),
+        trailing: canCreate
+            ? FilledButton(
+                onPressed: _busy ? null : () => _createOutbound(lot),
+                child: const Text('Lập phiếu xuất'),
+              )
+            : null,
+      ),
+    );
+  }
+
+  Widget _transactionCard(Map<String, dynamic> transaction) {
+    final status = _text(transaction, 'status').toLowerCase();
+    final type = _text(transaction, 'type').toLowerCase();
+    final canExecute = type == 'outbound' && status == 'approved';
+
+    return Card(
+      child: ListTile(
+        title: Text(
+          '${_text(transaction, 'transactionCode')} · '
+          '${_statusLabel(_text(transaction, 'status'))}',
+        ),
+        subtitle: Text(
+          'Yêu cầu: ${_text(transaction, 'requestedQuantity')} cua · '
+          '${_text(transaction, 'requestedWeightKg')} kg',
+        ),
+        trailing: canExecute
+            ? FilledButton(
+                onPressed: _busy ? null : () => _executeOutbound(transaction),
+                child: const Text('Xác nhận giao'),
+              )
+            : null,
+      ),
+    );
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final outboundTransactions = _transactions
+        .where((row) => _text(row, 'type').toLowerCase() == 'outbound')
+        .toList();
+
+    return Card(
+      child: Padding(
+        padding: const EdgeInsets.all(16),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            Row(
+              children: [
+                Expanded(
+                  child: Text(
+                    'Xuất kho đông lạnh',
+                    style: Theme.of(context).textTheme.titleMedium,
+                  ),
+                ),
+                IconButton(
+                  onPressed: _busy || _loading ? null : _refresh,
+                  tooltip: 'Tải lại',
+                  icon: const Icon(Icons.refresh),
+                ),
+              ],
+            ),
+            const Text(
+              'Phiếu xuất gồm toàn bộ số lượng và trọng lượng hiện có '
+              'trong lô. Manager cần duyệt trước khi Staff xác nhận giao.',
+            ),
+            if (_loading) const LinearProgressIndicator(),
+            if (_error != null) ...[
+              const SizedBox(height: 8),
+              Text(
+                _error!,
+                style: TextStyle(color: Theme.of(context).colorScheme.error),
+              ),
+            ],
+            const SizedBox(height: 12),
+            Text(
+              'Các lô trong khu (${_lots.length})',
+              style: Theme.of(context).textTheme.titleSmall,
+            ),
+            if (!_loading && _lots.isEmpty)
+              const Text('Không có lô trong khu nuôi này.'),
+            for (final lot in _lots) _lotCard(lot),
+            const SizedBox(height: 12),
+            Text(
+              'Phiếu xuất (${outboundTransactions.length})',
+              style: Theme.of(context).textTheme.titleSmall,
+            ),
+            if (!_loading && outboundTransactions.isEmpty)
+              const Text('Chưa có phiếu xuất.'),
+            for (final transaction in outboundTransactions)
+              _transactionCard(transaction),
+          ],
+        ),
+      ),
+    );
+  }
+}

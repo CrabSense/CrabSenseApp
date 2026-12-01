@@ -5,6 +5,16 @@ String _text(Map<String, dynamic> row, String key) =>
     HarvestSalesService.frozenText(row, key);
 num? _number(Map<String, dynamic> row, String key) =>
     HarvestSalesService.frozenNumber(row, key);
+String _frozenLotStatusLabel(String status) {
+  return switch (status.trim().toLowerCase()) {
+    'available' => 'Sẵn sàng',
+    'reserved' => 'Reserved — đã giữ cho phiếu xuất',
+    'shipped' => 'Shipped — đã xuất hết',
+    'expired' => 'Hết hạn',
+    _ => status.isEmpty ? 'Không rõ' : status,
+  };
+}
+
 String _date(DateTime date) => date.toIso8601String().split('T').first;
 String _dateField(Map<String, dynamic> row, String key) {
   final date = DateTime.tryParse(_text(row, key));
@@ -327,7 +337,9 @@ class _FrozenLotCardState extends State<FrozenLotCard> {
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
-                Text('${_text(lot, "lotCode")} · ${_text(lot, "status")}',
+                Text(
+                    '${_text(lot, "lotCode")} · '
+                    '${_frozenLotStatusLabel(_text(lot, "status"))}',
                     style: const TextStyle(fontWeight: FontWeight.bold)),
                 // Giúp Manager nhận biết lô đang được Assignment sử dụng.
                 if ((lot['isOpenForInbound'] ?? lot['IsOpenForInbound']) ==

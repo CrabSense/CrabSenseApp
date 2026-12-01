@@ -14,7 +14,9 @@ import '../../../../widgets/branded_loading_screen.dart';
 import '../../../authentication/domain/entities/user.dart';
 import '../../../authentication/presentation/bloc/auth_bloc.dart';
 import '../../../authentication/presentation/bloc/auth_state.dart';
-import '../../../harvest/presentation/screens/harvest_assignments_screen.dart';
+import '../../../harvest/presentation/screens/frozen_inbound_screen.dart';
+import '../../../harvest/presentation/screens/frozen_outbound_screen.dart';
+import '../../../harvest/presentation/widgets/harvest_assignments_screen.dart';
 import '../../../home/domain/models/home_models.dart';
 import '../../../home/presentation/providers/home_provider.dart';
 import '../../../home/presentation/widgets/home_palette.dart';
@@ -1278,6 +1280,94 @@ class _CrabHomeScreenState extends ConsumerState<CrabHomeScreen> {
                         ),
                         Text(
                           'Xem và xử lý nhiệm vụ được giao',
+                          style: TextStyle(
+                            fontSize: 8,
+                            color: Color(0xFF708090),
+                          ),
+                        ),
+                      ],
+                    ),
+                  ),
+                  Icon(
+                    Icons.chevron_right_rounded,
+                    color: Color(0xFF708090),
+                    size: 18,
+                  ),
+                ],
+              ),
+            ),
+          ),
+          const Divider(height: 14),
+          InkWell(
+            onTap: () => Navigator.of(context).push(
+              MaterialPageRoute<void>(
+                builder: (_) => const FrozenOutboundScreen(),
+              ),
+            ),
+            borderRadius: BorderRadius.circular(8),
+            child: const Padding(
+              padding: EdgeInsets.symmetric(vertical: 6),
+              child: Row(
+                children: [
+                  Icon(Icons.local_shipping_outlined, color: blue, size: 18),
+                  SizedBox(width: 7),
+                  Expanded(
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        Text(
+                          'Xuất kho đông lạnh',
+                          style: TextStyle(
+                            fontSize: 10,
+                            fontWeight: FontWeight.w700,
+                          ),
+                        ),
+                        Text(
+                          'Lập phiếu và xác nhận giao cua',
+                          style: TextStyle(
+                            fontSize: 8,
+                            color: Color(0xFF708090),
+                          ),
+                        ),
+                      ],
+                    ),
+                  ),
+                  Icon(
+                    Icons.chevron_right_rounded,
+                    color: Color(0xFF708090),
+                    size: 18,
+                  ),
+                ],
+              ),
+            ),
+          ),
+          const Divider(height: 14),
+          InkWell(
+            onTap: () => Navigator.of(context).push(
+              MaterialPageRoute<void>(
+                builder: (_) => const FrozenInboundScreen(),
+              ),
+            ),
+            borderRadius: BorderRadius.circular(8),
+            child: const Padding(
+              padding: EdgeInsets.symmetric(vertical: 6),
+              child: Row(
+                children: [
+                  Icon(Icons.move_to_inbox_outlined, color: blue, size: 18),
+                  SizedBox(width: 7),
+                  Expanded(
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        Text(
+                          'Xác nhận nhập kho đông lạnh',
+                          style: TextStyle(
+                            fontSize: 10,
+                            fontWeight: FontWeight.w700,
+                          ),
+                        ),
+                        Text(
+                          'Xác nhận cua từ Voucher đã hoàn tất',
                           style: TextStyle(
                             fontSize: 8,
                             color: Color(0xFF708090),

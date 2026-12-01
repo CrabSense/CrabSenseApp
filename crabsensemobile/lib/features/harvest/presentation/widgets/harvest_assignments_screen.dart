@@ -5,7 +5,6 @@ import 'package:flutter/material.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
 import 'package:image_picker/image_picker.dart';
 import 'package:share_plus/share_plus.dart';
-
 import '../../../../core/di/injection.dart';
 import '../../../../core/network/api_client.dart';
 import '../../../authentication/domain/entities/user.dart';
