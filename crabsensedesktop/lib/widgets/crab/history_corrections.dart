@@ -5,6 +5,34 @@ import '../../services/cloud_api_client.dart';
 String _v(Map<String,dynamic> row,String key) =>
   (row[key] ?? row[key[0].toUpperCase()+key.substring(1)])?.toString() ?? '';
 
+// 2026-12-01 13:52 (+07): chọn ngày giờ bằng lịch và đồng hồ, không gõ chuỗi ISO 8601.
+String _shownTime(String raw) {
+  final t = DateTime.tryParse(raw.trim())?.toLocal();
+  if (t == null) return 'Chưa chọn';
+  String two(int n) => n.toString().padLeft(2, '0');
+  return '${two(t.day)}/${two(t.month)}/${t.year} ${two(t.hour)}:${two(t.minute)}';
+}
+
+Widget _timeField(BuildContext context, String label, TextEditingController value, StateSetter change) => InkWell(
+  onTap: () async {
+    final now = DateTime.now();
+    final first = DateTime(2020);
+    var initial = DateTime.tryParse(value.text.trim())?.toLocal() ?? now;
+    if (initial.isAfter(now)) initial = now;
+    if (initial.isBefore(first)) initial = first;
+    final day = await showDatePicker(context: context, initialDate: initial, firstDate: first, lastDate: now);
+    if (day == null || !context.mounted) return;
+    final time = await showTimePicker(context: context, initialTime: TimeOfDay.fromDateTime(initial));
+    if (time == null || !context.mounted) return;
+    final picked = DateTime(day.year, day.month, day.day, time.hour, time.minute);
+    change(() => value.text = picked.toUtc().toIso8601String());
+  },
+  child: InputDecorator(
+    decoration: InputDecoration(labelText: label, suffixIcon: const Icon(Icons.event)),
+    child: Text(_shownTime(value.text)),
+  ),
+);
+
 Future<bool?> showHistoryCorrections(BuildContext context, CrabService service, {
   required String entityId, required bool byBox, required String label,
 }) => showDialog<bool>(context:context,barrierDismissible:false,
@@ -72,8 +100,8 @@ class _HistoryCorrectionsState extends State<_HistoryCorrections> {
         content:SizedBox(width:480,child:SingleChildScrollView(child:Column(mainAxisSize:MainAxisSize.min,children:[
           const Text('Chỉ sửa lịch sử, không thay đổi trạng thái vận hành hiện tại. Backend lưu audit.'),
           if(!voiding)...[
-            TextField(controller:start,decoration:const InputDecoration(labelText:'Thời điểm (ISO 8601, có múi giờ)')),
-            if(kind=='allocations'&&hasEnd)TextField(controller:end,decoration:const InputDecoration(labelText:'Thời điểm kết thúc')),
+            _timeField(ctx,'Thời điểm',start,change),
+            if(kind=='allocations'&&hasEnd)_timeField(ctx,'Thời điểm kết thúc',end,change),
             if(kind=='allocations'&&!hasEnd)const Text('Phân bổ đang mở: không được đóng bằng hiệu chỉnh.'),
             if(kind!='allocations')DropdownButtonFormField<String>(value:status,
               decoration:const InputDecoration(labelText:'Kết quả / trạng thái'),
@@ -135,8 +163,8 @@ class _HistoryCorrectionsState extends State<_HistoryCorrections> {
       if(_error!=null)Text(_error!,style:TextStyle(color:Theme.of(context).colorScheme.error)),
       Expanded(child:_rows.isEmpty?const Center(child:Text('Không có bản ghi trong phạm vi hiện tại.')):ListView(
         children:[for(final row in _rows) Card(child:ListTile(
-          title:Text(_kind=='allocations'?'${_v(row,"startTime")} → ${_v(row,"endTime").isEmpty?"Đang mở":_v(row,"endTime")}':
-            _kind=='moltings'?'${_v(row,"moltTime")} · ${_v(row,"result")}':'${_v(row,"changedAt")} · ${_v(row,"newStatus")}'),
+          title:Text(_kind=='allocations'?'${_shownTime(_v(row,"startTime"))} → ${_v(row,"endTime").isEmpty?"Đang mở":_shownTime(_v(row,"endTime"))}':
+            _kind=='moltings'?'${_shownTime(_v(row,"moltTime"))} · ${_v(row,"result")}':'${_shownTime(_v(row,"changedAt"))} · ${_v(row,"newStatus")}'),
           subtitle:Text('ID: ${_v(row,"id")}\n${_v(row,"isVoided").toLowerCase()=="true"?"Đã vô hiệu: ${_v(row,"voidReason")}":_v(row,_kind=="status-history"?"reason":"notes")}'),
           trailing:Wrap(children:[
             if(_v(row,'isVoided').toLowerCase()!='true')TextButton(onPressed:_busy?null:()=>_edit(row),child:const Text('Sửa')),

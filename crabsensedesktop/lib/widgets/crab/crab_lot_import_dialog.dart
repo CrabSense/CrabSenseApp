@@ -48,7 +48,8 @@ class _CrabLotImportDialogState extends State<_CrabLotImportDialog> {
   final _other = TextEditingController(text: '0');
   final _dead = TextEditingController(text: '0');
   final _notes = TextEditingController();
-  final _area = TextEditingController();
+  // 2026-12-01 13:52 (+07): khu nhập chọn trong danh sách khu được phân công.
+  String? _areaId;
   final _transport = TextEditingController();
 
   DateTime _importDate = DateTime.now();
@@ -65,6 +66,8 @@ class _CrabLotImportDialogState extends State<_CrabLotImportDialog> {
     for (final c in [_quantity, _totalKg, _price, _shipping, _other]) {
       c.addListener(() => setState(() {}));
     }
+    final current = widget.service.farmId;
+    if (widget.service.assignedFarms.any((f) => f.id == current)) _areaId = current;
     _refreshCode();
   }
 
@@ -81,7 +84,6 @@ class _CrabLotImportDialogState extends State<_CrabLotImportDialog> {
     _other.dispose();
     _dead.dispose();
     _notes.dispose();
-    _area.dispose();
     _transport.dispose();
     super.dispose();
   }
@@ -260,7 +262,6 @@ class _CrabLotImportDialogState extends State<_CrabLotImportDialog> {
 
     setState(() => _saving = true);
     final extra = <String>[
-      if (_area.text.trim().isNotEmpty) 'Khu vực nhập: ${_area.text.trim()}',
       if (_transport.text.trim().isNotEmpty)
         'Phương thức: ${_transport.text.trim()}',
     ];
@@ -290,6 +291,7 @@ class _CrabLotImportDialogState extends State<_CrabLotImportDialog> {
       deadOnArrival: dead,
       notes: noteParts.isEmpty ? null : noteParts.join('\n'),
       imagePaths: _imagePaths,
+      farmingAreaId: _areaId,
     );
     if (!mounted) return;
     if (lot == null) {
@@ -487,12 +489,19 @@ class _CrabLotImportDialogState extends State<_CrabLotImportDialog> {
                             crossAxisAlignment: CrossAxisAlignment.stretch,
                             children: [
                               _label('Khu vực nhập', required: true),
-                              TextFormField(
-                                controller: _area,
-                                decoration: _dec(hint: 'FARM-005'),
-                                validator: (v) => (v == null || v.trim().isEmpty)
-                                    ? '⚠ Vui lòng chọn khu vực nhập.'
-                                    : null,
+                              DropdownButtonFormField<String>(
+                                initialValue: _areaId,
+                                isExpanded: true,
+                                decoration: _dec(hint: 'Chọn khu'),
+                                items: [
+                                  for (final farm in widget.service.assignedFarms)
+                                    DropdownMenuItem(
+                                      value: farm.id,
+                                      child: Text('${farm.code} · ${farm.name}', overflow: TextOverflow.ellipsis),
+                                    ),
+                                ],
+                                onChanged: (id) => setState(() => _areaId = id),
+                                validator: (v) => v == null ? '⚠ Vui lòng chọn khu vực nhập.' : null,
                               ),
                             ],
                           );
