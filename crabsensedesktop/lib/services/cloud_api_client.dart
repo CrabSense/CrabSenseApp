@@ -1,5 +1,6 @@
 import 'dart:async';
 import 'dart:convert';
+import 'dart:typed_data';
 
 import 'package:http/http.dart' as http;
 import 'package:http_parser/http_parser.dart';
@@ -879,6 +880,27 @@ class CloudApiClient {
           String token, String lotId, {required String farmingAreaId}) =>
       _getDataList(token, '/api/frozen-lots/$lotId/crab-items',
           farmingAreaId: farmingAreaId);
+
+  Future<Uint8List> fetchFrozenBarcodePng(
+    String token,
+    String barcodeValue,
+  ) async {
+    final barcode = barcodeValue.trim();
+    if (barcode.isEmpty) throw CloudApiException('Thiếu mã barcode.');
+    final uri = Uri.parse(
+      '$_base/api/frozen-lots/crab-items/barcode/'
+      '${Uri.encodeComponent(barcode)}/image.png',
+    );
+    final response = await _client.get(uri, headers: authHeaders(token));
+    if (response.statusCode != 200) {
+      final body = _decode(response);
+      throw CloudApiException(
+        _errorMessage(body) ?? 'Không tải được ảnh barcode.',
+        statusCode: response.statusCode,
+      );
+    }
+    return response.bodyBytes;
+  }
 
   Future<List<Map<String, dynamic>>> fetchFrozenAdjustments(
           String token, String lotId, {required String farmingAreaId}) =>
