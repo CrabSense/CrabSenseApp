@@ -125,6 +125,8 @@ class RailSlot {
     required this.paused,
     required this.stopStatus,
     this.pauseReason,
+    this.stopX,
+    this.stopZ,
   });
 
   factory RailSlot.fromJson(Map<String, dynamic> json) => RailSlot(
@@ -136,6 +138,8 @@ class RailSlot {
         paused: json['paused'] == true,
         stopStatus: _text(json['stopStatus']) ?? 'missing',
         pauseReason: _text(json['pauseReason']),
+        stopX: _num(json['stopX']),
+        stopZ: _num(json['stopZ']),
       );
 
   final String boxId;
@@ -146,10 +150,10 @@ class RailSlot {
   final bool paused;
   final String stopStatus;
   final String? pauseReason;
+  final double? stopX;
+  final double? stopZ;
 
   bool get stopValid => stopStatus == 'valid';
-
-  String get cellName => 'Tầng ${tier + 1} · Cột ${column + 1}';
 }
 
 class RailRun {
@@ -311,8 +315,61 @@ List<RailRun> runsWithImage(Iterable<RailRun> runs, {String? boxId}) {
   return result;
 }
 
-/// Lưới tầng × cột; ô trống là null.
+// 2026-12-01 19:26 (+07): lưới vẽ hộp theo chỗ nằm thật (điểm dừng) giống sơ đồ Hiệu chuẩn trên web.
+String railCellName(int tier, int column) =>
+    'Tầng ${tier + 1} · Cột ${column + 1}';
+
+// Hai điểm lệch nhau không quá mức này là cùng một hàng hoặc cột.
+const _sameLineMm = 50.0;
+
+List<double> _stopLines(Iterable<double> values) {
+  final sorted = values.toList()..sort();
+  return [
+    for (var i = 0; i < sorted.length; i++)
+      if (i == 0 || sorted[i] - sorted[i - 1] > _sameLineMm) sorted[i],
+  ];
+}
+
+int _lineOf(List<double> starts, double value) =>
+    starts.where((start) => start <= value).length - 1;
+
+/// Xếp theo điểm dừng: Z lớn ở trên, X nhỏ bên trái. null khi điểm dừng không
+/// tạo đúng số hàng, số cột hoặc hai hộp trùng chỗ.
+List<List<RailSlot?>>? _gridByStop(
+    int tiers, int columns, List<RailSlot> slots) {
+  final taught =
+      slots.where((s) => s.stopX != null && s.stopZ != null).toList();
+  final xs = _stopLines(taught.map((s) => s.stopX!));
+  final zs = _stopLines(taught.map((s) => s.stopZ!));
+  if (taught.isEmpty || xs.length != columns || zs.length != tiers) return null;
+  final grid = List.generate(
+      tiers, (_) => List<RailSlot?>.filled(columns, null, growable: false));
+  for (final s in taught) {
+    final row = tiers - 1 - _lineOf(zs, s.stopZ!);
+    final column = _lineOf(xs, s.stopX!);
+    if (grid[row][column] != null) return null;
+    grid[row][column] = s;
+  }
+  // Ô trống và hộp chưa có điểm dừng lấp vào các chỗ còn lại theo thứ tự.
+  final free = [
+    for (var cell = 0; cell < tiers * columns; cell++)
+      if (grid[cell ~/ columns][cell % columns] == null) cell,
+  ];
+  var next = 0;
+  for (var cell = 0; cell < tiers * columns; cell++) {
+    final here = slots
+        .where((s) => s.tier == cell ~/ columns && s.column == cell % columns)
+        .firstOrNull;
+    if (here != null && taught.contains(here)) continue;
+    final at = free[next++];
+    grid[at ~/ columns][at % columns] = here;
+  }
+  return grid;
+}
+
+/// Lưới tầng × cột; ô trống là null. Chưa đủ điểm dừng thì theo ô đã lưu.
 List<List<RailSlot?>> railGrid(int tiers, int columns, List<RailSlot> slots) =>
+    _gridByStop(tiers, columns, slots) ??
     [
       for (var tier = 0; tier < tiers; tier++)
         [
@@ -322,6 +379,17 @@ List<List<RailSlot?>> railGrid(int tiers, int columns, List<RailSlot> slots) =>
                 .firstOrNull,
         ],
     ];
+
+/// Tên ô của một hộp theo chỗ vẽ trên lưới.
+String railSlotCellName(
+    int tiers, int columns, List<RailSlot> slots, RailSlot slot) {
+  final grid = railGrid(tiers, columns, slots);
+  for (var tier = 0; tier < grid.length; tier++) {
+    final column = grid[tier].indexWhere((s) => s?.boxId == slot.boxId);
+    if (column >= 0) return railCellName(tier, column);
+  }
+  return railCellName(slot.tier, slot.column);
+}
 
 /// Giá trị gửi lên máy chủ cho bộ lọc ngày: giờ tại trại, không ghi múi giờ.
 String railDayQuery(DateTime day, {required bool end}) {

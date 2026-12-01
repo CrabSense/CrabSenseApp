@@ -135,7 +135,48 @@ void main() {
     expect(grid[0][1]!.boxCode, 'H-01');
     expect(grid[0][0], isNull);
     expect(grid[1][1], isNull);
-    expect(slot().cellName, 'Tầng 1 · Cột 2');
+    expect(railCellName(0, 1), 'Tầng 1 · Cột 2');
+  });
+
+  // 2026-12-01 19:26 (+07): lưới xếp hộp đúng chỗ như sơ đồ Hiệu chuẩn.
+  test('the rack grid follows the taught stops', () {
+    RailSlot box(int n, int tier, int column, num? x, num? z) => slot({
+          'boxId': '$n',
+          'boxCode': '$n',
+          'tier': tier,
+          'column': column,
+          'stopX': x,
+          'stopZ': z,
+        });
+    final rack = [
+      box(1, 0, 0, 130, 150),
+      box(2, 0, 1, 130, 300),
+      box(3, 1, 0, 130, 450),
+      box(4, 1, 1, 430, 450),
+      box(5, 2, 0, 430, 300),
+      box(6, 2, 1, 430, 150),
+    ];
+    List<List<String?>> codes(List<RailSlot> slots) => railGrid(3, 2, slots)
+        .map((row) => row.map((s) => s?.boxCode).toList())
+        .toList();
+    const byStop = [
+      ['3', '4'],
+      ['2', '5'],
+      ['1', '6'],
+    ];
+    expect(codes(rack), byStop);
+    expect(railSlotCellName(3, 2, rack, rack.first), 'Tầng 3 · Cột 1');
+    expect(codes([...rack.take(5), box(6, 2, 1, null, null)]), byStop);
+    expect(codes(rack.take(2).toList()), [
+      ['1', '2'],
+      [null, null],
+      [null, null],
+    ]);
+    expect(codes([...rack.take(5), box(6, 2, 1, 430, 300)]), [
+      ['1', '2'],
+      ['3', '4'],
+      ['5', '6'],
+    ]);
   });
 
   // 2026-11-30 17:30 (+07): tên việc đang chạy, kể cả đặt gốc.

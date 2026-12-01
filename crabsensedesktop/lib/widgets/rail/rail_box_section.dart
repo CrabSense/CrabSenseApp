@@ -1,5 +1,6 @@
 // 2026-11-30 01:05 (+07): "Ảnh chụp qua khung ray" trong thẻ camera của hộp:
 // ảnh theo thời gian, trạng thái yêu cầu, chụp ngay và hủy khi còn chờ.
+// 2026-12-01 19:26 (+07): tên ô lấy theo chỗ hộp được vẽ, xếp giống sơ đồ Hiệu chuẩn.
 import 'package:flutter/material.dart';
 
 import '../../models/rail.dart';
@@ -221,7 +222,9 @@ class _RailBoxSectionState extends State<RailBoxSection> {
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
-          line('Vị trí trên giá', text(slot.cellName)),
+          line(
+              'Vị trí trên giá',
+              text(railSlotCellName(rail.tiers, rail.columns, s.slots, slot))),
           line(
             'Chụp theo lịch',
             text(!slot.enabled

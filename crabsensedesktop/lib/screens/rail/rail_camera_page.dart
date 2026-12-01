@@ -1,6 +1,7 @@
 // 2026-11-30 01:05 (+07): màn "Khung ray camera" của Quản lý trại: chụp theo hộp,
 // trạng thái (chỉ xem) và lịch sử chụp.
 // 2026-12-01 10:23 (+07): đổi người điều khiển khung ray thành Quản trị viên trại.
+// 2026-12-01 19:26 (+07): tên ô lấy theo chỗ hộp được vẽ, xếp giống sơ đồ Hiệu chuẩn.
 import 'package:flutter/material.dart';
 
 import '../../models/rail.dart';
@@ -267,6 +268,7 @@ class _CaptureTab extends StatelessWidget {
                       : _boxCard(
                           context,
                           grid[tier][column]!,
+                          railCellName(tier, column),
                           latest[grid[tier][column]!.boxId],
                           requests[grid[tier][column]!.boxId],
                         ),
@@ -280,6 +282,7 @@ class _CaptureTab extends StatelessWidget {
   Widget _boxCard(
     BuildContext context,
     RailSlot slot,
+    String cellName,
     RailRun? image,
     RailCapture? request,
   ) {
@@ -346,8 +349,8 @@ class _CaptureTab extends StatelessWidget {
           ),
           Text(
             image == null
-                ? '${slot.cellName} · chưa có ảnh'
-                : '${slot.cellName} · chụp ${railWhen(image.takenAt)}',
+                ? '$cellName · chưa có ảnh'
+                : '$cellName · chụp ${railWhen(image.takenAt)}',
             maxLines: 1,
             overflow: TextOverflow.ellipsis,
             style: bvText(fontSize: 11.5, color: DashboardColors.textMuted),
@@ -493,7 +496,7 @@ class _EmptyCell extends StatelessWidget {
         border: Border.all(color: DashboardColors.cardBorder),
       ),
       child: Text(
-        'Tầng ${tier + 1} · Cột ${column + 1}\nÔ trống',
+        '${railCellName(tier, column)}\nÔ trống',
         textAlign: TextAlign.center,
         style: bvText(fontSize: 12, color: DashboardColors.textMuted),
       ),
