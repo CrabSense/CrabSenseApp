@@ -127,6 +127,9 @@ class AuthLocalDataSourceImpl implements AuthLocalDataSource {
 
   // Web IndexedDB can lag behind writes; keep tokens in RAM so Dio
   // attaches JWT immediately after login.
+  // 2026-12-03 16:40 (+07): giữ cả user trong RAM — trên web secure storage đôi khi
+  // ném OperationError khi đọc lại (giải mã lỗi), làm Home không tải được.
+  UserModel? _memUser;
   String? _memAccessToken;
   String? _memRefreshToken;
 
@@ -160,6 +163,7 @@ class AuthLocalDataSourceImpl implements AuthLocalDataSource {
   @override
   Future<void> cacheUser(UserModel user) async {
     onCredentialsChanged?.call();
+    _memUser = user;
     try {
       final userJson = jsonEncode(user.toJson());
       await _write(_keyUser, userJson);
@@ -170,6 +174,8 @@ class AuthLocalDataSourceImpl implements AuthLocalDataSource {
 
   @override
   Future<UserModel> getCachedUser() async {
+    final mem = _memUser;
+    if (mem != null) return mem;
     try {
       final userJson = await _read(_keyUser);
       if (userJson == null) {
@@ -180,6 +186,8 @@ class AuthLocalDataSourceImpl implements AuthLocalDataSource {
       return UserModel.fromJson(userMap);
     } catch (e) {
       if (e is CacheException) rethrow;
+      // Bản lưu hỏng/không giải mã được: xoá để lần đăng nhập sau ghi lại sạch.
+      try { await _delete(_keyUser); } catch (_) {}
       throw CacheException(message: 'Failed to retrieve cached user: $e');
     }
   }
@@ -288,6 +296,7 @@ class AuthLocalDataSourceImpl implements AuthLocalDataSource {
   @override
   Future<void> clearAuthData() async {
     onCredentialsChanged?.call();
+    _memUser = null;
     _memAccessToken = null;
     _memRefreshToken = null;
     try {
