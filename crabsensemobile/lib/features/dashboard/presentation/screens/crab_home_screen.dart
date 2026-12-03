@@ -1,3 +1,4 @@
+import '../../../../core/errors/exceptions.dart';
 import 'dart:async';
 import 'dart:math' as math;
 
@@ -77,8 +78,10 @@ class _CrabHomeScreenState extends ConsumerState<CrabHomeScreen> {
         showBackground: false,
       ),
       error: (error, _) {
+        // 2026-12-03 16:40 (+07): phiên lưu hỏng (CacheException) cũng đưa về đăng nhập.
         final unauthorized =
-            error is DioException && error.response?.statusCode == 401;
+            (error is DioException && error.response?.statusCode == 401) ||
+                error is CacheException;
         if (unauthorized) {
           WidgetsBinding.instance.addPostFrameCallback((_) {
             if (context.mounted) {
