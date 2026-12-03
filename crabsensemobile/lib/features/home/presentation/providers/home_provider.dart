@@ -1,4 +1,5 @@
 import 'dart:async';
+import 'package:flutter/foundation.dart' show debugPrint;
 
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
@@ -91,6 +92,8 @@ class HomeNotifier extends StateNotifier<AsyncValue<HomeStateData>> {
       if (!_current(generation)) return;
       state = AsyncValue.data(data);
     } catch (error, stackTrace) {
+      // 2026-12-03 16:30 (+07): in nguyên nhân lỗi Home ra console để chẩn đoán (trước đây bị nuốt).
+      debugPrint('[Home] loadData failed: $error\n$stackTrace');
       if (_current(generation)) state = AsyncValue.error(error, stackTrace);
     }
   }
