@@ -48,8 +48,16 @@ class _CrabLotImportDialogState extends State<_CrabLotImportDialog> {
   final _other = TextEditingController(text: '0');
   final _dead = TextEditingController(text: '0');
   final _notes = TextEditingController();
-  final _area = TextEditingController();
+  // 2026-12-01 13:52 (+07): khu nhập chọn trong danh sách khu được phân công.
+  String? _areaId;
   final _transport = TextEditingController();
+  // 2026-12-03 16:20 (+07): nhà cung cấp chọn từ các lô đã nhập (hoặc "Khác" để gõ mới);
+  // phương thức vận chuyển chọn từ danh sách cố định.
+  static const _otherSupplier = '__other__';
+  static const _transports = ['Xe lạnh', 'Xe thường', 'Xe bồn nước', 'Thuyền', 'Khác'];
+  late final List<String> _suppliers;
+  String? _supplierPick;
+  String? _transportPick;
 
   DateTime _importDate = DateTime.now();
   TimeOfDay _importTime = TimeOfDay.now();
@@ -65,6 +73,13 @@ class _CrabLotImportDialogState extends State<_CrabLotImportDialog> {
     for (final c in [_quantity, _totalKg, _price, _shipping, _other]) {
       c.addListener(() => setState(() {}));
     }
+    _suppliers = {
+      for (final l in widget.service.lots)
+        if ((l.supplierName ?? '').trim().isNotEmpty) l.supplierName!.trim(),
+    }.toList()
+      ..sort();
+    final current = widget.service.farmId;
+    if (widget.service.assignedFarms.any((f) => f.id == current)) _areaId = current;
     _refreshCode();
   }
 
@@ -81,7 +96,6 @@ class _CrabLotImportDialogState extends State<_CrabLotImportDialog> {
     _other.dispose();
     _dead.dispose();
     _notes.dispose();
-    _area.dispose();
     _transport.dispose();
     super.dispose();
   }
@@ -260,7 +274,6 @@ class _CrabLotImportDialogState extends State<_CrabLotImportDialog> {
 
     setState(() => _saving = true);
     final extra = <String>[
-      if (_area.text.trim().isNotEmpty) 'Khu vực nhập: ${_area.text.trim()}',
       if (_transport.text.trim().isNotEmpty)
         'Phương thức: ${_transport.text.trim()}',
     ];
@@ -290,6 +303,7 @@ class _CrabLotImportDialogState extends State<_CrabLotImportDialog> {
       deadOnArrival: dead,
       notes: noteParts.isEmpty ? null : noteParts.join('\n'),
       imagePaths: _imagePaths,
+      farmingAreaId: _areaId,
     );
     if (!mounted) return;
     if (lot == null) {
@@ -429,13 +443,32 @@ class _CrabLotImportDialogState extends State<_CrabLotImportDialog> {
                             crossAxisAlignment: CrossAxisAlignment.stretch,
                             children: [
                               _label('Nhà cung cấp', required: true),
-                              TextFormField(
-                                controller: _supplier,
-                                decoration: _dec(hint: 'Nhà Duy'),
-                                validator: (v) => (v == null || v.trim().isEmpty)
-                                    ? '⚠ Vui lòng nhập nhà cung cấp.'
+                              DropdownButtonFormField<String>(
+                                initialValue: _supplierPick,
+                                isExpanded: true,
+                                decoration: _dec(hint: 'Chọn nhà cung cấp'),
+                                items: [
+                                  for (final n in _suppliers) DropdownMenuItem(value: n, child: Text(n, overflow: TextOverflow.ellipsis)),
+                                  const DropdownMenuItem(value: _otherSupplier, child: Text('Khác (nhập mới)…')),
+                                ],
+                                onChanged: (v) => setState(() {
+                                  _supplierPick = v;
+                                  _supplier.text = v == _otherSupplier ? '' : (v ?? '');
+                                }),
+                                validator: (v) => (_supplier.text.trim().isEmpty && v != _otherSupplier)
+                                    ? '⚠ Vui lòng chọn nhà cung cấp.'
                                     : null,
                               ),
+                              if (_supplierPick == _otherSupplier) ...[
+                                const SizedBox(height: 8),
+                                TextFormField(
+                                  controller: _supplier,
+                                  decoration: _dec(hint: 'Tên nhà cung cấp mới'),
+                                  validator: (v) => (v == null || v.trim().isEmpty)
+                                      ? '⚠ Vui lòng nhập nhà cung cấp.'
+                                      : null,
+                                ),
+                              ],
                             ],
                           );
                           if (!two) {
@@ -487,12 +520,19 @@ class _CrabLotImportDialogState extends State<_CrabLotImportDialog> {
                             crossAxisAlignment: CrossAxisAlignment.stretch,
                             children: [
                               _label('Khu vực nhập', required: true),
-                              TextFormField(
-                                controller: _area,
-                                decoration: _dec(hint: 'FARM-005'),
-                                validator: (v) => (v == null || v.trim().isEmpty)
-                                    ? '⚠ Vui lòng chọn khu vực nhập.'
-                                    : null,
+                              DropdownButtonFormField<String>(
+                                initialValue: _areaId,
+                                isExpanded: true,
+                                decoration: _dec(hint: 'Chọn khu'),
+                                items: [
+                                  for (final farm in widget.service.assignedFarms)
+                                    DropdownMenuItem(
+                                      value: farm.id,
+                                      child: Text('${farm.code} · ${farm.name}', overflow: TextOverflow.ellipsis),
+                                    ),
+                                ],
+                                onChanged: (id) => setState(() => _areaId = id),
+                                validator: (v) => v == null ? '⚠ Vui lòng chọn khu vực nhập.' : null,
                               ),
                             ],
                           );
@@ -511,9 +551,15 @@ class _CrabLotImportDialogState extends State<_CrabLotImportDialog> {
                       ),
                       const SizedBox(height: 16),
                       _label('Phương thức vận chuyển'),
-                      TextFormField(
-                        controller: _transport,
-                        decoration: _dec(hint: 'Xe lạnh'),
+                      DropdownButtonFormField<String>(
+                        initialValue: _transportPick,
+                        isExpanded: true,
+                        decoration: _dec(hint: 'Chọn phương thức'),
+                        items: [for (final t in _transports) DropdownMenuItem(value: t, child: Text(t))],
+                        onChanged: (v) => setState(() {
+                          _transportPick = v;
+                          _transport.text = v ?? '';
+                        }),
                       ),
                       const SizedBox(height: 16),
                       LayoutBuilder(

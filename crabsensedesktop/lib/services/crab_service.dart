@@ -126,6 +126,8 @@ class CrabService extends ChangeNotifier {
 
   String get token => _session.token;
   String get farmId => _session.selectedFarm.id;
+  // 2026-12-01 13:52 (+07): khu được phân công, để chọn khu nhập lô.
+  List<FarmSummary> get assignedFarms => List.unmodifiable(_session.farms);
   List<FarmingBatchRecord> get lots => List.unmodifiable(_lots);
   List<FarmingBatchRecord> get availableLots =>
       _lots.where((l) => l.remainingCount > 0).toList();
@@ -676,11 +678,18 @@ class CrabService extends ChangeNotifier {
     int deadOnArrival = 0,
     String? notes,
     List<String> imagePaths = const [],
+    String? farmingAreaId,
   }) async {
-    if (!canManageCurrentArea) { _error = 'Chỉ Manager trong khu được phân công được tạo lô.'; if (!_disposed) notifyListeners(); return null; }
+    final area = farmingAreaId ?? farmId;
+    // 2026-12-01 13:52 (+07): khu nhập chọn được, nhưng vẫn phải là khu được phân công.
+    if (_disposed || _session.user.role != UserRoles.farmManager ||
+        !_session.farms.any((f) => f.id == area)) {
+      _error = 'Chỉ Manager trong khu được phân công được tạo lô.';
+      if (!_disposed) notifyListeners();
+      return null;
+    }
     final generation = _scopeGeneration;
     final auth = token;
-    final area = farmId;
     try {
       var lot = await _api.createCrabLot(
         auth,
@@ -707,7 +716,7 @@ class CrabService extends ChangeNotifier {
           lot = await _api.fetchCrabLot(auth, lot.id);
         }
       }
-      if (_current(generation)) {
+      if (_current(generation) && area == farmId) {
         _lots = [lot, ..._lots.where((l) => l.id != lot.id)];
         notifyListeners();
       }

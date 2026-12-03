@@ -857,7 +857,9 @@ class MgmtEmptyState extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    return Container(
+    // 2026-12-03 16:25 (+07): cuộn dọc khi khung thấp để không bị tràn (BOTTOM OVERFLOWED).
+    return SingleChildScrollView(
+      child: Container(
       padding: const EdgeInsets.symmetric(vertical: 44),
       decoration: mgmtCardDeco(radius: 18),
       child: Column(
@@ -893,6 +895,7 @@ class MgmtEmptyState extends StatelessWidget {
           ],
         ],
       ),
+    ),
     );
   }
 }
