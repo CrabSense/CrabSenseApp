@@ -7,6 +7,7 @@ import '../../../authentication/presentation/bloc/auth_state.dart';
 import '../widgets/frozen_area_dropdown.dart';
 import '../widgets/frozen_outbound_card.dart';
 
+
 class FrozenOutboundScreen extends StatefulWidget {
   const FrozenOutboundScreen({super.key});
 

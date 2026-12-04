@@ -3,6 +3,7 @@ import 'package:flutter/material.dart';
 
 import '../../../../core/di/injection.dart';
 import '../../../../core/network/api_client.dart';
+import 'package:mobile_scanner/mobile_scanner.dart';
 
 class FrozenOutboundCard extends StatefulWidget {
   const FrozenOutboundCard({super.key, required this.areaId});
@@ -21,6 +22,17 @@ class _FrozenOutboundCardState extends State<FrozenOutboundCard> {
   bool _loading = false;
   bool _busy = false;
   String? _error;
+  late final MobileScannerController _barcodeController =
+      MobileScannerController(formats: const [BarcodeFormat.code128]);
+
+  bool _scanningLot = false;
+  bool _barcodeHandled = false;
+
+  @override
+  void dispose() {
+    _barcodeController.dispose();
+    super.dispose();
+  }
 
   @override
   void initState() {
@@ -212,6 +224,65 @@ class _FrozenOutboundCardState extends State<FrozenOutboundCard> {
         setState(() => _busy = false);
       }
     }
+  }
+
+  // Xử lý quét barcode lô cua. Nếu quét được, sẽ lập phiếu xuất toàn bộ lô.
+  Future<void> _onLotBarcodeDetected(BarcodeCapture capture) async {
+    if (!_scanningLot || _busy || _barcodeHandled) return;
+
+    final barcode = capture.barcodes
+        .map((item) => item.rawValue?.trim())
+        .whereType<String>()
+        .firstWhere((value) => value.isNotEmpty, orElse: () => '');
+
+    if (barcode.isEmpty) return;
+
+    _barcodeHandled = true;
+    await _barcodeController.stop();
+
+    try {
+      final response = await _api.get<dynamic>(
+        '/frozen-lots/barcode/${Uri.encodeComponent(barcode)}',
+      );
+      final rawLot = _data(response.data);
+
+      if (rawLot is! Map) {
+        throw StateError('API không trả về thông tin lô hợp lệ.');
+      }
+
+      final lot = Map<String, dynamic>.from(rawLot);
+      if (_text(lot, 'farmingAreaId') != widget.areaId) {
+        throw StateError('Lô này không thuộc khu đang chọn.');
+      }
+      if (_text(lot, 'status').toLowerCase() != 'available') {
+        throw StateError('Lô không ở trạng thái sẵn sàng xuất.');
+      }
+
+      if (mounted) {
+        setState(() {
+          _scanningLot = false;
+          _error = null;
+        });
+      }
+
+      // Hàm này hiện có hộp thoại xác nhận trước khi tạo phiếu.
+      await _createOutbound(lot);
+    } on Object catch (error) {
+      if (mounted) {
+        setState(() {
+          _scanningLot = false;
+          _error = _errorMessage(error);
+        });
+      }
+    }
+  }
+
+  Future<void> _startLotScanner() async {
+    _barcodeHandled = false;
+    setState(() {
+      _error = null;
+      _scanningLot = true;
+    });
   }
 
   Future<void> _createOutbound(Map<String, dynamic> displayedLot) async {
@@ -492,6 +563,33 @@ class _FrozenOutboundCardState extends State<FrozenOutboundCard> {
                 ),
               ],
             ),
+            OutlinedButton.icon(
+              onPressed: _busy || _loading || _scanningLot
+                  ? null
+                  : _startLotScanner,
+              icon: const Icon(Icons.qr_code_scanner),
+              label: const Text('Quét barcode lô'),
+            ),
+            if (_scanningLot) ...[
+              const SizedBox(height: 12),
+              SizedBox(
+                height: 240,
+                child: ClipRRect(
+                  borderRadius: BorderRadius.circular(12),
+                  child: MobileScanner(
+                    controller: _barcodeController,
+                    onDetect: _onLotBarcodeDetected,
+                  ),
+                ),
+              ),
+              TextButton(
+                onPressed: () async {
+                  await _barcodeController.stop();
+                  if (mounted) setState(() => _scanningLot = false);
+                },
+                child: const Text('Hủy quét'),
+              ),
+            ],
             const Text(
               'Phiếu xuất gồm toàn bộ số lượng và trọng lượng hiện có '
               'trong lô. Manager cần duyệt trước khi Staff xác nhận giao.',
