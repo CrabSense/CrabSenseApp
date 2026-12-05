@@ -34,6 +34,15 @@ void main() {
     expect(CrabLifecycleSummary.fromJson({'missing': 2, 'recovered': 1})
         .of(CrabHistoryEventFilter.missing), 3);
   });
+  test('pending death stays pending, not alive or dead', () {
+    expect(
+      resolveCrabLifecycleStatus({'status': 'PendingDeath', 'isAlive': false}),
+      'pendingdeath',
+    );
+    expect(mapLifecycleStatus(status: 'PendingDeath'), CrabLifecycleStatus.pendingDeath);
+    expect(mapLifeStatus('pendingdeath'), CrabLifeStatus.pendingDeath);
+  });
+
   test('missing lifecycle labels and colors are distinct from death', () {
     expect(resolveCrabLifecycleStatus({'status': 'Missing', 'isAlive': false}), 'missing');
     expect(mapLifeStatus('missing'), CrabLifeStatus.missing);

@@ -212,7 +212,7 @@ String? _normalizeLifecycle(String raw) {
   }
   if (key == 'missing') return 'missing';
   if (key.contains('pendingdeath') || key.contains('pending_death')) {
-    return 'alive';
+    return 'pendingdeath';
   }
   if (key.contains('dead') ||
       key.contains('chet') ||
