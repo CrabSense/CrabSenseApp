@@ -80,16 +80,22 @@ class AppTopBar extends StatelessWidget {
       ],
     );
 
-    return Container(
+    return Padding(
+      padding: const EdgeInsets.fromLTRB(12, 12, 12, 0),
+      child: Container(
       height: subtitle != null ? 88 : 80,
       padding: const EdgeInsets.symmetric(horizontal: 24),
       decoration: BoxDecoration(
-        color: DashboardColors.lightMint.withValues(alpha: 0.65),
-        border: Border(
-          bottom: BorderSide(
-            color: DashboardColors.cardBorder.withValues(alpha: 0.7),
+        color: Colors.white,
+        borderRadius: BorderRadius.circular(16),
+        border: Border.all(color: const Color(0x1A147E75)),
+        boxShadow: const [
+          BoxShadow(
+            color: Color(0x0F164850),
+            blurRadius: 18,
+            offset: Offset(0, 6),
           ),
-        ),
+        ],
       ),
       child: Row(
         children: [
@@ -180,6 +186,7 @@ class AppTopBar extends StatelessWidget {
             ),
           ),
         ],
+      ),
       ),
     );
   }

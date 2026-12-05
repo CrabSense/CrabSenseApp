@@ -132,34 +132,64 @@ class _CrabIconPainter extends CustomPainter {
   }
 
   void _drawCrab(Canvas canvas, Paint stroke, Paint fill) {
-    canvas.drawOval(
-      Rect.fromCenter(center: const Offset(12, 13), width: 12, height: 9),
+    // Nhìn từ trên: mai, mắt cuống, càng kẹp, 3 chân mỗi bên.
+    canvas.drawRRect(
+      RRect.fromRectAndRadius(
+        Rect.fromCenter(center: const Offset(12, 13.2), width: 10.5, height: 7),
+        const Radius.circular(3.2),
+      ),
       stroke,
     );
-    canvas.drawCircle(const Offset(9.5, 9.5), 0.8, fill);
-    canvas.drawCircle(const Offset(14.5, 9.5), 0.8, fill);
-    // Càng.
-    canvas.drawPath(
-      Path()
-        ..moveTo(6, 12)
-        ..lineTo(3, 8)
-        ..moveTo(18, 12)
-        ..lineTo(21, 8),
-      stroke,
-    );
-    // Chân.
-    canvas.drawPath(
-      Path()
-        ..moveTo(7.5, 15.5)
-        ..lineTo(4, 18)
-        ..moveTo(9, 17)
-        ..lineTo(6.5, 20.5)
-        ..moveTo(16.5, 15.5)
-        ..lineTo(20, 18)
-        ..moveTo(15, 17)
-        ..lineTo(17.5, 20.5),
-      stroke,
-    );
+    canvas.drawLine(const Offset(9.4, 9.8), const Offset(8.4, 6.6), stroke);
+    canvas.drawLine(const Offset(14.6, 9.8), const Offset(15.6, 6.6), stroke);
+    canvas.drawCircle(const Offset(8.1, 5.5), 1.45, stroke);
+    canvas.drawCircle(const Offset(15.9, 5.5), 1.45, stroke);
+    canvas.drawCircle(const Offset(8.1, 5.5), 0.45, fill);
+    canvas.drawCircle(const Offset(15.9, 5.5), 0.45, fill);
+
+    void pincer(bool left) {
+      final s = left ? 1.0 : -1.0;
+      final root = Offset(12 - s * 5.1, 11.2);
+      final joint = Offset(12 - s * 8.2, 8.6);
+      canvas.drawLine(root, joint, stroke);
+      canvas.drawPath(
+        Path()
+          ..moveTo(joint.dx, joint.dy)
+          ..quadraticBezierTo(
+            12 - s * 10.2,
+            6.4,
+            12 - s * 8.6,
+            4.8,
+          )
+          ..moveTo(joint.dx, joint.dy)
+          ..quadraticBezierTo(
+            12 - s * 7.2,
+            6.6,
+            12 - s * 7.4,
+            4.6,
+          ),
+        stroke,
+      );
+    }
+
+    pincer(true);
+    pincer(false);
+
+    void leg(double side, double y0, double xMid, double yMid, double xTip, double yTip) {
+      canvas.drawPath(
+        Path()
+          ..moveTo(12 + side * 4.6, y0)
+          ..lineTo(12 + side * xMid, yMid)
+          ..lineTo(12 + side * xTip, yTip),
+        stroke,
+      );
+    }
+
+    for (final s in [-1.0, 1.0]) {
+      leg(s, 14.2, 7.4, 15.6, 8.6, 18.6);
+      leg(s, 15.4, 6.6, 17.4, 7.4, 20.6);
+      leg(s, 16.2, 4.8, 18.2, 4.6, 21.4);
+    }
   }
 
   void _drawWarning(Canvas canvas, Paint stroke) {

@@ -393,9 +393,9 @@ class _BrandCopy extends StatelessWidget {
             begin: Alignment.centerLeft,
             end: Alignment.centerRight,
             colors: [
-              Color(0xFF1B8A4A),
-              Color(0xFF1A8A85),
-              Color(0xFF1A6FB5),
+              Color(0xFF3FA83F),
+              Color(0xFF147E75),
+              Color(0xFF0F6F86),
             ],
           ).createShader(bounds),
           child: Text(
@@ -407,7 +407,6 @@ class _BrandCopy extends StatelessWidget {
               fontWeight: FontWeight.w800,
               height: 1.05,
               letterSpacing: -0.6,
-              shadows: _LoginInk.softGlow,
             ),
           ),
         ),
@@ -600,6 +599,29 @@ class _LoginCard extends StatelessWidget {
                           height: 1.4,
                         ),
                       ),
+                      const SizedBox(height: 16),
+                      Center(
+                        child: SizedBox(
+                          width: 120,
+                          height: 3,
+                          child: DecoratedBox(
+                            decoration: BoxDecoration(
+                              color: const Color(0xFFE4EEEB),
+                              borderRadius: BorderRadius.circular(999),
+                            ),
+                            child: Center(
+                              child: Container(
+                                width: 60,
+                                height: 3,
+                                decoration: BoxDecoration(
+                                  color: const Color(0xFF147E75),
+                                  borderRadius: BorderRadius.circular(999),
+                                ),
+                              ),
+                            ),
+                          ),
+                        ),
+                      ),
                       const SizedBox(height: 24),
                       const _FieldLabel('Tên đăng nhập'),
                       const SizedBox(height: 7),
@@ -671,7 +693,7 @@ class _LoginCard extends StatelessWidget {
                           TextButton(
                             onPressed: () {},
                             style: TextButton.styleFrom(
-                              foregroundColor: const Color(0xFF2B6F9A),
+                              foregroundColor: const Color(0xFF147E75),
                               padding: EdgeInsets.zero,
                               minimumSize: Size.zero,
                               tapTargetSize: MaterialTapTargetSize.shrinkWrap,
