@@ -3,7 +3,6 @@ import 'package:google_fonts/google_fonts.dart';
 
 import '../../models/dashboard_ui.dart';
 import '../../theme/dashboard_theme.dart';
-import '../shared/ai_assistant_avatar.dart';
 import 'glass_card.dart';
 
 class EnvironmentPanel extends StatelessWidget {
@@ -391,10 +390,12 @@ class _CrabAssistantCardState extends State<CrabAssistantCard>
                         ),
                       ],
                     ),
-                    child: const AiAssistantAvatar(
-                      size: 56,
-                      fit: BoxFit.cover,
-                      borderRadius: BorderRadius.all(Radius.circular(28)),
+                    child: Image.asset(
+                      'assets/images/logo.png',
+                      width: 40,
+                      height: 40,
+                      errorBuilder: (_, __, ___) =>
+                          const Icon(Icons.waves_outlined, size: 28),
                     ),
                   ),
                   if (!_eyesOpen)

@@ -1,3 +1,4 @@
+import 'crab_icon_kind.dart';
 import 'package:flutter/material.dart';
 
 import '../theme/dashboard_theme.dart';
@@ -36,15 +37,15 @@ extension CrabConditionX on CrabCondition {
         CrabCondition.weak => '🟡',
       };
 
-  String get iconAsset => switch (this) {
-        CrabCondition.empty => 'assets/icon_tab/icon-box-empty.png',
-        CrabCondition.problem || CrabCondition.weak =>
-          'assets/icon_tab/icon-carb-warning.png',
+  // 2026-12-05 12:25 (+07): icon vẽ bằng code thay cho PNG do AI tạo.
+  CrabIconKind get iconKind => switch (this) {
+        CrabCondition.empty => CrabIconKind.boxEmpty,
+        CrabCondition.problem || CrabCondition.weak => CrabIconKind.crabWarning,
         CrabCondition.premolt ||
         CrabCondition.molting ||
         CrabCondition.softshell =>
-          'assets/icon_tab/icon-crab-lt.png',
-        CrabCondition.normal => 'assets/icon_tab/iocn-crab-normal.png',
+          CrabIconKind.crabMolting,
+        CrabCondition.normal => CrabIconKind.crabNormal,
       };
 
   Color get color => switch (this) {

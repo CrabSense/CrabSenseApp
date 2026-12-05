@@ -4,6 +4,7 @@ import 'package:google_fonts/google_fonts.dart';
 import '../../models/box_status.dart';
 import '../../models/farm_layout.dart';
 import '../../theme/dashboard_theme.dart';
+import '../common/crab_icon.dart';
 
 /// Ô hộp trên bản đồ: mã + số cua + icon trạng thái.
 class FarmMapBoxTile extends StatelessWidget {
@@ -71,16 +72,7 @@ class FarmMapBoxTile extends StatelessWidget {
               ),
               const SizedBox(height: 4),
               Expanded(
-                child: Image.asset(
-                  status.iconAsset,
-                  fit: BoxFit.contain,
-                  filterQuality: FilterQuality.medium,
-                  errorBuilder: (_, __, ___) => Icon(
-                    empty ? Icons.inventory_2_outlined : Icons.pets,
-                    color: color,
-                    size: 28,
-                  ),
-                ),
+                child: CrabIcon(kind: status.iconKind, size: 22, color: status.color),
               ),
               const SizedBox(height: 2),
               if (!empty)

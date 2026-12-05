@@ -5,6 +5,8 @@ import '../../models/box_list_item.dart';
 import '../../models/crab_condition.dart';
 import '../../theme/dashboard_theme.dart';
 import '../dashboard/glass_card.dart';
+import '../common/crab_icon.dart';
+import '../../models/crab_icon_kind.dart';
 
 class BoxOverviewCard extends StatelessWidget {
   const BoxOverviewCard({
@@ -89,12 +91,10 @@ class BoxOverviewCard extends StatelessWidget {
             const SizedBox(height: 6),
             Row(
               children: [
-                Image.asset(
-                  condition.iconAsset,
-                  width: 20,
-                  height: 20,
-                  fit: BoxFit.contain,
-                  filterQuality: FilterQuality.medium,
+                CrabIcon(
+                  kind: condition.iconKind,
+                  size: 20,
+                  color: condition.color,
                 ),
                 const SizedBox(width: 6),
                 Text(
@@ -133,12 +133,10 @@ class BoxOverviewCard extends StatelessWidget {
           ] else ...[
             Row(
               children: [
-                Image.asset(
-                  'assets/icon_tab/icon-box-empty.png',
-                  width: 20,
-                  height: 20,
-                  fit: BoxFit.contain,
-                  filterQuality: FilterQuality.medium,
+                CrabIcon(
+                  kind: CrabIconKind.boxEmpty,
+                  size: 20,
+                  color: DashboardColors.textMuted,
                 ),
                 const SizedBox(width: 6),
                 Text(

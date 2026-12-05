@@ -7,6 +7,7 @@ import '../../models/crab_box.dart';
 import '../../models/farm_layout.dart';
 import '../../theme/dashboard_theme.dart';
 import '../../utils/app_formatters.dart';
+import '../common/crab_icon.dart';
 
 /// Popup xem nhanh tình trạng hộp trên bản đồ trại.
 void showBoxDetailDrawer(
@@ -310,18 +311,7 @@ class _BoxQuickPanel extends StatelessWidget {
       ),
       child: Row(
         children: [
-          Image.asset(
-            box.status.iconAsset,
-            width: 36,
-            height: 36,
-            fit: BoxFit.contain,
-            filterQuality: FilterQuality.medium,
-            errorBuilder: (_, __, ___) => Icon(
-              Icons.circle,
-              size: 12,
-              color: box.status.color,
-            ),
-          ),
+          CrabIcon(kind: box.status.iconKind, size: 36, color: box.status.color),
           const SizedBox(width: 10),
           Expanded(
             child: Text(

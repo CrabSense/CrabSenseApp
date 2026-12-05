@@ -3,6 +3,8 @@ import 'package:google_fonts/google_fonts.dart';
 
 import '../../navigation/app_route.dart';
 import '../../theme/dashboard_theme.dart';
+import '../common/crab_icon.dart';
+import '../../models/crab_icon_kind.dart';
 
 class AppSidebar extends StatefulWidget {
   const AppSidebar({
@@ -19,15 +21,6 @@ class AppSidebar extends StatefulWidget {
   final VoidCallback onLogout;
   final VoidCallback? onUpgradeSensorKit;
   final VoidCallback? onOpenDeviceSetup;
-
-  static const farmMapIcon = 'assets/icon_tab/tab_camp_map.png';
-  static const dashboardIcon = 'assets/icon_tab/tab_dashboard.png';
-  static const crabManagementIcon = 'assets/icon_tab/tab_crab_management.png';
-  static const rasControlIcon = 'assets/icon_tab/tab_RAS_control.png';
-  static const controllerIcon = 'assets/icon_tab/tab_manage_controll.png';
-  static const realtimeIcon = 'assets/icon_tab/tab_real-time_monitoring.png';
-  static const waterAnalysisIcon = 'assets/icon_tab/tab_water_analysis.png';
-  static const warningSystemIcon = 'assets/icon_tab/tab_warning_system.png';
 
   @override
   State<AppSidebar> createState() => _AppSidebarState();
@@ -96,17 +89,18 @@ class _AppSidebarState extends State<AppSidebar> {
         AppRoute.harvestAssignments => Icons.assignment_outlined,
       };
 
-  static String? _imageAsset(AppRoute r) => switch (r) {
-        AppRoute.dashboard => AppSidebar.dashboardIcon,
-        AppRoute.farmAreas => AppSidebar.farmMapIcon,
+  // Icon route dùng CrabIcon vẽ bằng code thay PNG do AI tạo.
+  static CrabIconKind? _iconKind(AppRoute r) => switch (r) {
+        AppRoute.dashboard => CrabIconKind.dashboard,
+        AppRoute.farmAreas => CrabIconKind.farmMap,
         AppRoute.productionCrabManagement ||
         AppRoute.crabManagementDetail =>
-          AppSidebar.crabManagementIcon,
-        AppRoute.devices => AppSidebar.rasControlIcon,
-        AppRoute.controllers => AppSidebar.controllerIcon,
-        AppRoute.environment => AppSidebar.realtimeIcon,
-        AppRoute.waterAnalysis => AppSidebar.waterAnalysisIcon,
-        AppRoute.alerts => AppSidebar.warningSystemIcon,
+          CrabIconKind.crabManagement,
+        AppRoute.devices => CrabIconKind.rasControl,
+        AppRoute.controllers => CrabIconKind.controller,
+        AppRoute.environment => CrabIconKind.realtime,
+        AppRoute.waterAnalysis => CrabIconKind.waterAnalysis,
+        AppRoute.alerts => CrabIconKind.warningSystem,
         _ => null,
       };
 
@@ -132,42 +126,29 @@ class _AppSidebarState extends State<AppSidebar> {
   Widget build(BuildContext context) {
     final width = _collapsed ? _collapsedWidth : _expandedWidth;
 
-    return AnimatedContainer(
+    return Padding(
+      padding: const EdgeInsets.fromLTRB(12, 12, 0, 12),
+      child: AnimatedContainer(
       duration: const Duration(milliseconds: 220),
       curve: Curves.easeOutCubic,
       width: width,
-      child: DecoratedBox(
-        decoration: const BoxDecoration(
-          gradient: LinearGradient(
-            begin: Alignment.topCenter,
-            end: Alignment.bottomCenter,
-            colors: [Color(0xFFF7FFFC), Color(0xFFEAF8F3)],
+      decoration: BoxDecoration(
+        color: const Color(0xFFFFFFFA),
+        borderRadius: BorderRadius.circular(24),
+        border: Border.all(color: Colors.white),
+        boxShadow: const [
+          BoxShadow(
+            color: Color(0x1A164850),
+            blurRadius: 30,
+            offset: Offset(0, 8),
           ),
-          border: Border(
-            right: BorderSide(color: Color(0xFFD7EBE3)),
-          ),
-        ),
-        child: LayoutBuilder(
+        ],
+      ),
+      child: LayoutBuilder(
           builder: (context, constraints) {
             // Trong lúc animate, dùng layout hẹp theo width thực tế.
             final narrow = constraints.maxWidth < 140;
-            return Stack(
-              fit: StackFit.expand,
-              children: [
-                if (!narrow)
-                  Align(
-                    alignment: Alignment.bottomCenter,
-                    child: IgnorePointer(
-                      child: Image.asset(
-                        'assets/images/background_tabslidebar.png',
-                        width: constraints.maxWidth,
-                        fit: BoxFit.fitWidth,
-                        alignment: Alignment.bottomCenter,
-                        errorBuilder: (_, __, ___) => const SizedBox.shrink(),
-                      ),
-                    ),
-                  ),
-                Column(
+            return Column(
                   crossAxisAlignment: CrossAxisAlignment.stretch,
                   children: [
                     Padding(
@@ -185,13 +166,13 @@ class _AppSidebarState extends State<AppSidebar> {
                           narrow ? 8 : 12,
                           4,
                           narrow ? 8 : 12,
-                          narrow ? 12 : 180,
+                          12,
                         ),
                         children: [
                           for (final route in _routes)
                             _SidebarTile(
                               icon: _icon(route),
-                              imageAsset: _imageAsset(route),
+                              iconKind: _iconKind(route),
                               label: route.label,
                               active: _isActive(route),
                               collapsed: narrow,
@@ -269,8 +250,6 @@ class _AppSidebarState extends State<AppSidebar> {
                       ),
                     ),
                   ],
-                ),
-              ],
             );
           },
         ),
@@ -280,46 +259,50 @@ class _AppSidebarState extends State<AppSidebar> {
 
   Widget _expandedHeader() {
     final text = GoogleFonts.beVietnamPro;
-    return Row(
-      crossAxisAlignment: CrossAxisAlignment.start,
+    return Column(
       children: [
-        Expanded(
-          child: Column(
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              Image.asset(
-                'assets/images/logo.png',
-                height: 48,
-                fit: BoxFit.contain,
-                alignment: Alignment.centerLeft,
-                errorBuilder: (_, __, ___) => Text(
-                  'CrabSense',
-                  style: text(
-                    color: DashboardColors.brand,
-                    fontSize: 18,
-                    fontWeight: FontWeight.w800,
-                  ),
-                ),
-              ),
-              const SizedBox(height: 6),
-              Text(
-                'Smart Farming for a Cleaner Ocean',
-                style: text(
-                  color: DashboardColors.textMuted,
-                  fontSize: 10.5,
-                  fontWeight: FontWeight.w500,
-                  height: 1.3,
-                ),
-              ),
-            ],
+        Align(
+          alignment: Alignment.centerRight,
+          child: IconButton(
+            tooltip: 'Thu gọn menu',
+            onPressed: () => setState(() => _collapsed = true),
+            icon: Icon(
+              Icons.chevron_left_rounded,
+              color: DashboardColors.textMuted,
+            ),
           ),
         ),
-        IconButton(
-          tooltip: 'Thu gọn menu',
-          onPressed: () => setState(() => _collapsed = true),
-          icon: Icon(
-            Icons.menu_open_rounded,
-            color: DashboardColors.textMuted,
+        Image.asset(
+          'assets/images/logo.png',
+          height: 64,
+          fit: BoxFit.contain,
+          errorBuilder: (_, __, ___) => Text(
+            'CrabSense',
+            style: text(
+              color: DashboardColors.brand,
+              fontSize: 18,
+              fontWeight: FontWeight.w800,
+            ),
+          ),
+        ),
+        const SizedBox(height: 4),
+        Text(
+          'CrabSense',
+          style: text(
+            color: const Color(0xFF153B56),
+            fontSize: 22,
+            fontWeight: FontWeight.w800,
+          ),
+        ),
+        const SizedBox(height: 4),
+        Text(
+          'Trại nuôi cua lột thông minh',
+          textAlign: TextAlign.center,
+          style: text(
+            color: const Color(0xFF526F79),
+            fontSize: 11,
+            fontWeight: FontWeight.w500,
+            height: 1.3,
           ),
         ),
       ],
@@ -350,13 +333,13 @@ class _SidebarTile extends StatelessWidget {
     required this.label,
     required this.active,
     required this.onTap,
-    this.imageAsset,
+    this.iconKind,
     this.collapsed = false,
     this.danger = false,
   });
 
   final IconData icon;
-  final String? imageAsset;
+  final CrabIconKind? iconKind;
   final String label;
   final bool active;
   final bool collapsed;
@@ -392,7 +375,7 @@ class _SidebarTile extends StatelessWidget {
                 if (narrow) {
                   return Center(
                     child: _leading(
-                      size: imageAsset != null ? 28 : 22,
+                      size: iconKind != null ? 28 : 22,
                       color: accent,
                     ),
                   );
@@ -400,7 +383,7 @@ class _SidebarTile extends StatelessWidget {
                 return Row(
                   children: [
                     _leading(
-                      size: imageAsset != null ? 26 : 20,
+                      size: iconKind != null ? 26 : 20,
                       color: accent,
                     ),
                     const SizedBox(width: 10),
@@ -434,17 +417,9 @@ class _SidebarTile extends StatelessWidget {
   }
 
   Widget _leading({required double size, required Color color}) {
-    if (imageAsset != null) {
-      return ClipRRect(
-        borderRadius: BorderRadius.circular(size * 0.22),
-        child: Image.asset(
-          imageAsset!,
-          width: size,
-          height: size,
-          fit: BoxFit.cover,
-          filterQuality: FilterQuality.high,
-        ),
-      );
+    final kind = iconKind;
+    if (kind != null) {
+      return CrabIcon(kind: kind, size: size, color: color);
     }
     return Icon(icon, size: size, color: color);
   }

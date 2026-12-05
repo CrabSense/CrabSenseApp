@@ -1,5 +1,3 @@
-import 'dart:ui' show ImageFilter;
-
 import 'package:flutter/material.dart';
 import 'package:google_fonts/google_fonts.dart';
 
@@ -7,6 +5,7 @@ import '../models/auth_models.dart';
 import '../services/cloud_api_client.dart';
 import '../services/cloud_auth_service.dart';
 import 'login_screen.dart';
+import 'login_waves.dart';
 import 'main_shell_screen.dart';
 
 /// Palette CrabSense — smart aquaculture.
@@ -149,35 +148,11 @@ class _FarmSelectScreenState extends State<FarmSelectScreen> {
   @override
   Widget build(BuildContext context) {
     return Scaffold(
-      backgroundColor: _FarmInk.mint,
+      backgroundColor: loginWaveBase,
       body: Stack(
         fit: StackFit.expand,
         children: [
-          ImageFiltered(
-            imageFilter: ImageFilter.blur(sigmaX: 2.5, sigmaY: 2.5),
-            child: Image.asset(
-              'assets/images/login_background.png',
-              fit: BoxFit.cover,
-              alignment: Alignment.center,
-              filterQuality: FilterQuality.high,
-            ),
-          ),
-          DecoratedBox(
-            decoration: BoxDecoration(
-              color: const Color(0xFF0A5C48).withValues(alpha: 0.12),
-            ),
-          ),
-          // Slogan thương hiệu — góc trên phải, phóng to.
-          const Positioned(
-            top: 28,
-            right: 36,
-            child: IgnorePointer(
-              child: _KnockoutBlackImage(
-                asset: 'assets/images/login/slogan_right_tv.png',
-                height: 160,
-              ),
-            ),
-          ),
+          const LoginWaves(),
           SafeArea(
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.start,
@@ -188,25 +163,19 @@ class _FarmSelectScreenState extends State<FarmSelectScreen> {
                     onPressed: _goBackToLogin,
                     icon: const Icon(
                       Icons.arrow_back_rounded,
-                      color: Colors.white,
+                      color: Color(0xFF147E75),
                       size: 20,
                     ),
                     label: Text(
                       'Quay lại',
                       style: GoogleFonts.beVietnamPro(
-                        color: Colors.white,
+                        color: const Color(0xFF147E75),
                         fontSize: 14.5,
                         fontWeight: FontWeight.w600,
-                        shadows: [
-                          Shadow(
-                            color: Colors.black.withValues(alpha: 0.35),
-                            blurRadius: 8,
-                          ),
-                        ],
                       ),
                     ),
                     style: TextButton.styleFrom(
-                      foregroundColor: Colors.white,
+                      foregroundColor: const Color(0xFF147E75),
                       padding: const EdgeInsets.symmetric(
                         horizontal: 8,
                         vertical: 8,
@@ -274,47 +243,20 @@ class _FarmSelectCard extends StatelessWidget {
   Widget build(BuildContext context) {
     return Container(
       decoration: BoxDecoration(
-        color: _FarmInk.card,
-        borderRadius: BorderRadius.circular(24),
-        border: Border.all(
-          color: Colors.white.withValues(alpha: 0.8),
-          width: 1.2,
-        ),
-        boxShadow: [
+        color: Colors.white,
+        borderRadius: BorderRadius.circular(28),
+        border: Border.all(color: const Color(0xFFE1EFEB)),
+        boxShadow: const [
           BoxShadow(
-            color: _FarmInk.primary.withValues(alpha: 0.14),
-            blurRadius: 36,
-            offset: const Offset(0, 16),
-          ),
-          BoxShadow(
-            color: Colors.black.withValues(alpha: 0.08),
-            blurRadius: 20,
-            offset: const Offset(0, 6),
+            color: Color(0x1A164850),
+            blurRadius: 50,
+            offset: Offset(0, 20),
           ),
         ],
       ),
-      child: ClipRRect(
-        borderRadius: BorderRadius.circular(24),
-        child: Stack(
-          children: [
-            const Positioned(
-              right: -8,
-              bottom: -12,
-              child: _CardDecor(),
-            ),
-            Positioned(
-              left: 0,
-              right: 0,
-              bottom: 0,
-              height: 40,
-              child: CustomPaint(painter: _WavePainter()),
-            ),
-            Padding(
-              padding: const EdgeInsets.fromLTRB(36, 28, 36, 30),
-              child: _buildContent(context),
-            ),
-          ],
-        ),
+      child: Padding(
+        padding: const EdgeInsets.fromLTRB(36, 28, 36, 30),
+        child: _buildContent(context),
       ),
     );
   }
@@ -733,146 +675,3 @@ class _CtaButton extends StatelessWidget {
   }
 }
 
-class _CardDecor extends StatelessWidget {
-  const _CardDecor();
-
-  @override
-  Widget build(BuildContext context) {
-    return SizedBox(
-      width: 180,
-      height: 140,
-      child: Stack(
-        children: [
-          Positioned(
-            right: 28,
-            bottom: 40,
-            child: Icon(
-              Icons.eco_rounded,
-              size: 40,
-              color: _FarmInk.mintBright.withValues(alpha: 0.22),
-            ),
-          ),
-          Positioned(
-            right: 68,
-            bottom: 28,
-            child: Icon(
-              Icons.eco_rounded,
-              size: 26,
-              color: _FarmInk.green.withValues(alpha: 0.16),
-            ),
-          ),
-          Positioned(
-            right: 36,
-            bottom: 78,
-            child: _Bubble(size: 9, opacity: 0.2),
-          ),
-          Positioned(
-            right: 80,
-            bottom: 58,
-            child: _Bubble(size: 6, opacity: 0.16),
-          ),
-        ],
-      ),
-    );
-  }
-}
-
-class _Bubble extends StatelessWidget {
-  const _Bubble({required this.size, required this.opacity});
-
-  final double size;
-  final double opacity;
-
-  @override
-  Widget build(BuildContext context) {
-    return Container(
-      width: size,
-      height: size,
-      decoration: BoxDecoration(
-        shape: BoxShape.circle,
-        color: _FarmInk.mintBright.withValues(alpha: opacity),
-        border: Border.all(
-          color: Colors.white.withValues(alpha: opacity + 0.08),
-        ),
-      ),
-    );
-  }
-}
-
-class _WavePainter extends CustomPainter {
-  @override
-  void paint(Canvas canvas, Size size) {
-    final paint = Paint()
-      ..color = _FarmInk.mintBright.withValues(alpha: 0.1)
-      ..style = PaintingStyle.fill;
-
-    final path = Path()
-      ..moveTo(0, size.height * 0.55)
-      ..quadraticBezierTo(
-        size.width * 0.3,
-        size.height * 0.1,
-        size.width * 0.55,
-        size.height * 0.5,
-      )
-      ..quadraticBezierTo(
-        size.width * 0.8,
-        size.height * 0.9,
-        size.width,
-        size.height * 0.35,
-      )
-      ..lineTo(size.width, size.height)
-      ..lineTo(0, size.height)
-      ..close();
-    canvas.drawPath(path, paint);
-  }
-
-  @override
-  bool shouldRepaint(covariant CustomPainter oldDelegate) => false;
-}
-
-/// PNG nền đen → trong suốt (giống màn login).
-class _KnockoutBlackImage extends StatelessWidget {
-  const _KnockoutBlackImage({
-    required this.asset,
-    this.height,
-  });
-
-  final String asset;
-  final double? height;
-
-  static const _knockout = ColorFilter.matrix(<double>[
-    1,
-    0,
-    0,
-    0,
-    0,
-    0,
-    1,
-    0,
-    0,
-    0,
-    0,
-    0,
-    1,
-    0,
-    0,
-    0.33,
-    0.5,
-    0.17,
-    0,
-    0,
-  ]);
-
-  @override
-  Widget build(BuildContext context) {
-    return ColorFiltered(
-      colorFilter: _knockout,
-      child: Image.asset(
-        asset,
-        height: height,
-        fit: BoxFit.contain,
-        filterQuality: FilterQuality.high,
-      ),
-    );
-  }
-}
