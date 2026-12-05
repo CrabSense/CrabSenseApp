@@ -1,3 +1,5 @@
+import 'dart:ui' show ImageFilter;
+
 import 'package:flutter/material.dart';
 
 /// Cùng path/gradient với CrabSenseFE `src/pages/LoginWaves.jsx` (viewBox 1672×941).
@@ -34,10 +36,15 @@ class _LoginWavesPainter extends CustomPainter {
   void paint(Canvas canvas, Size size) {
     canvas.save();
     canvas.scale(size.width / _vb.width, size.height / _vb.height);
+    // 2026-12-05 14:30 (+07): nền dashboard (drawBase=false) làm mềm mép sóng bằng blur nhẹ.
     if (opacity < 1) {
       canvas.saveLayer(
         Offset.zero & _vb,
-        Paint()..color = Color.fromRGBO(0, 0, 0, opacity),
+        Paint()
+          ..color = Color.fromRGBO(0, 0, 0, opacity)
+          ..imageFilter = drawBase
+              ? null
+              : ImageFilter.blur(sigmaX: 6, sigmaY: 6),
       );
     }
 
