@@ -59,17 +59,8 @@ class _AuthSplash extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     return Scaffold(
-      backgroundColor: const Color(0xFFF1F5F9),
-      body: Stack(
-        fit: StackFit.expand,
-        children: [
-          Image.asset(
-            'assets/images/login/Nen_Login.png',
-            fit: BoxFit.cover,
-            alignment: Alignment.center,
-            filterQuality: FilterQuality.high,
-          ),
-          Center(
+      backgroundColor: const Color(0xFFF7FBFB),
+      body: Center(
             child: Column(
               mainAxisSize: MainAxisSize.min,
               children: [
@@ -94,8 +85,6 @@ class _AuthSplash extends StatelessWidget {
                 ),
               ],
             ),
-          ),
-        ],
       ),
     );
   }

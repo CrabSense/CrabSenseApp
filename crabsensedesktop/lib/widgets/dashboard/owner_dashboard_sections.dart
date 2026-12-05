@@ -10,7 +10,6 @@ import '../../models/water_analysis.dart';
 import '../../models/water_quality.dart';
 import '../shared/mgmt_ui.dart' show fmtDateTimeVn;
 import '../../theme/dashboard_theme.dart';
-import '../shared/ai_assistant_avatar.dart';
 import 'glass_card.dart';
 
 TextStyle _bv({
@@ -48,95 +47,56 @@ class OwnerWelcome extends StatelessWidget {
     final now = DateTime.now();
     final dateLabel = _viLongDate(now);
 
-    return ClipRRect(
-      borderRadius: BorderRadius.circular(18),
-      child: SizedBox(
-        height: 142,
-        child: Stack(
-          fit: StackFit.expand,
-          children: [
-            Image.asset(
-              'assets/images/background_chao_user.png',
-              fit: BoxFit.cover,
-              alignment: Alignment.centerRight,
-              errorBuilder: (_, __, ___) => Container(
-                decoration: const BoxDecoration(
-                  gradient: LinearGradient(
-                    colors: [Color(0xFFF7FFFC), Color(0xFFDDF7EE)],
-                  ),
-                ),
-              ),
+    return Container(
+      height: 142,
+      padding: const EdgeInsets.fromLTRB(28, 22, 28, 22),
+      decoration: BoxDecoration(
+        color: Colors.white,
+        borderRadius: BorderRadius.circular(18),
+        border: Border.all(color: const Color(0xFFE1EFEB)),
+        boxShadow: const [
+          BoxShadow(
+            color: Color(0x14164850),
+            blurRadius: 20,
+            offset: Offset(0, 8),
+          ),
+        ],
+      ),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        mainAxisAlignment: MainAxisAlignment.center,
+        children: [
+          Text(
+            'Chào $first!',
+            style: _bv(
+              color: DashboardColors.textPrimary,
+              fontSize: 24,
+              fontWeight: FontWeight.w800,
             ),
-            DecoratedBox(
-              decoration: BoxDecoration(
-                gradient: LinearGradient(
-                  begin: Alignment.centerLeft,
-                  end: Alignment.centerRight,
-                  colors: [
-                    Colors.white,
-                    Colors.white.withValues(alpha: 0.92),
-                    Colors.white.withValues(alpha: 0.35),
-                    Colors.transparent,
-                  ],
-                  stops: const [0.0, 0.28, 0.55, 0.82],
-                ),
-              ),
+          ),
+          const SizedBox(height: 6),
+          Text(
+            'Hôm nay là $dateLabel',
+            style: _bv(
+              color: DashboardColors.textPrimary,
+              fontSize: 13.5,
+              fontWeight: FontWeight.w600,
             ),
-            Padding(
-              padding: const EdgeInsets.fromLTRB(28, 22, 28, 22),
-              child: Row(
-                children: [
-                  Expanded(
-                    flex: 3,
-                    child: Column(
-                      crossAxisAlignment: CrossAxisAlignment.start,
-                      mainAxisAlignment: MainAxisAlignment.center,
-                      children: [
-                        Row(
-                          children: [
-                            const Text('☀️', style: TextStyle(fontSize: 18)),
-                            const SizedBox(width: 8),
-                            Text(
-                              'Chào $first!',
-                              style: _bv(
-                                color: DashboardColors.textPrimary,
-                                fontSize: 24,
-                                fontWeight: FontWeight.w800,
-                              ),
-                            ),
-                          ],
-                        ),
-                        const SizedBox(height: 6),
-                        Text(
-                          'Hôm nay là $dateLabel',
-                          style: _bv(
-                            color: DashboardColors.textPrimary,
-                            fontSize: 13.5,
-                            fontWeight: FontWeight.w600,
-                          ),
-                        ),
-                        const SizedBox(height: 4),
-                        Text(
-                          stable
-                              ? 'Cùng CrabSense kiểm soát trại nuôi hiệu quả hơn mỗi ngày.'
-                              : statusMessage,
-                          maxLines: 2,
-                          overflow: TextOverflow.ellipsis,
-                          style: _bv(
-                            color: DashboardColors.textMuted,
-                            fontSize: 12.5,
-                            height: 1.35,
-                          ),
-                        ),
-                      ],
-                    ),
-                  ),
-                  const Spacer(),
-                ],
-              ),
+          ),
+          const SizedBox(height: 4),
+          Text(
+            stable
+                ? 'Cùng CrabSense kiểm soát trại nuôi hiệu quả hơn mỗi ngày.'
+                : statusMessage,
+            maxLines: 2,
+            overflow: TextOverflow.ellipsis,
+            style: _bv(
+              color: DashboardColors.textMuted,
+              fontSize: 12.5,
+              height: 1.35,
             ),
-          ],
-        ),
+          ),
+        ],
       ),
     );
   }
@@ -904,7 +864,12 @@ class OwnerAssistantCard extends StatelessWidget {
         children: [
           Row(
             children: [
-              const AiAssistantAvatar(size: 40),
+              Image.asset(
+                'assets/images/logo.png',
+                width: 40,
+                height: 40,
+                errorBuilder: (_, __, ___) => const Icon(Icons.waves_outlined),
+              ),
               const SizedBox(width: 10),
               Text(
                 'Trợ lý Cua',
