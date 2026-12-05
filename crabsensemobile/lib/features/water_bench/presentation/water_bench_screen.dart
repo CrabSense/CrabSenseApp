@@ -5,6 +5,7 @@ import '../../authentication/domain/entities/user.dart';
 import '../../home/presentation/widgets/home_palette.dart';
 import '../data/water_bench_service.dart';
 import '../data/water_bench_model.dart';
+import 'sensor_diagnostic_panel.dart';
 
 class WaterBenchScreen extends StatefulWidget {
   const WaterBenchScreen({super.key,required this.user,required this.api,this.initialAreaId,this.service});
@@ -143,6 +144,8 @@ class _WaterBenchScreenState extends State<WaterBenchScreen> {
               ],
               const Text('Lịch không xác nhận phần cứng đã chạy.',style:TextStyle(color:kHomeTextSub)),
             ]),
+            if(_area!=null) SensorDiagnosticPanel(key:ValueKey((widget.user,_area)),
+              load:()=>_service.sensorDiagnostics(widget.user,_area!)),
             _card('Phiên phân tích',[
               if(overview.batches.isEmpty)const Text('Chưa có phiên.')else
                 DropdownButtonFormField<String>(key:ValueKey(_batch?.key),value:_batch?.key,isExpanded:true,

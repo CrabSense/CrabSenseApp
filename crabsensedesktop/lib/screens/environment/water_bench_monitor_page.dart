@@ -4,6 +4,7 @@ import '../../models/auth_models.dart';
 import '../../models/water_bench_monitor.dart';
 import '../../services/water_bench_monitor_service.dart';
 import '../../theme/dashboard_theme.dart';
+import 'sensor_diagnostic_panel.dart';
 
 class WaterBenchMonitorPage extends StatefulWidget {
   const WaterBenchMonitorPage({super.key, required this.session, this.service});
@@ -201,6 +202,9 @@ class _WaterBenchMonitorPageState extends State<WaterBenchMonitorPage> {
               _note('Lịch cấu hình không xác nhận thiết bị đã thực thi.'),
             ],
           ]),
+          const SizedBox(height: 16),
+          SensorDiagnosticPanel(key: ValueKey((widget.session.user.id, widget.session.user.role, widget.session.token, widget.session.selectedFarm.id)),
+            load: () => _service.sensorDiagnostics(widget.session)),
           const SizedBox(height: 16),
           _panel('Lịch sử phiên (tối đa 50)', [
             if (overview.batches.isEmpty) const Text('Chưa có phiên phân tích.')

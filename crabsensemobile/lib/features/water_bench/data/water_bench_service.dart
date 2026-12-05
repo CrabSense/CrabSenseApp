@@ -55,6 +55,8 @@ class StaffWaterBenchService {
     if(!benchGuid(area)||_allowed[user.id]?.contains(area)!=true)throw StateError('Khu nuôi chưa được cấp quyền.');
     return '/areas/$area/water-bench';
   }
+  Future<BenchJson> sensorDiagnostics(User user,String area) async =>
+      _object(await _read('${_scope(user,area)}/sensor-diagnostics'));
   Future<BenchOverview> overview(User user,String area) async {
     final p=_scope(user,area);
     final data=await Future.wait([_read('$p/station'),_read('$p/batches')]);
