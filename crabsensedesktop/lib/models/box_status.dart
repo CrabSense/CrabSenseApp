@@ -1,3 +1,4 @@
+import 'crab_icon_kind.dart';
 import 'package:flutter/material.dart';
 
 import '../theme/dashboard_theme.dart';
@@ -49,12 +50,11 @@ extension BoxStatusX on BoxStatus {
         BoxStatus.empty => '⚪',
       };
 
-  String get iconAsset => switch (this) {
-        BoxStatus.empty || BoxStatus.deceased =>
-          'assets/icon_tab/icon-box-empty.png',
-        BoxStatus.alert || BoxStatus.watch =>
-          'assets/icon_tab/icon-carb-warning.png',
-        BoxStatus.molting => 'assets/icon_tab/icon-crab-lt.png',
-        BoxStatus.normal => 'assets/icon_tab/iocn-crab-normal.png',
+  // 2026-12-05 12:25 (+07): icon vẽ bằng code thay cho PNG do AI tạo.
+  CrabIconKind get iconKind => switch (this) {
+        BoxStatus.empty || BoxStatus.deceased => CrabIconKind.boxEmpty,
+        BoxStatus.alert || BoxStatus.watch => CrabIconKind.crabWarning,
+        BoxStatus.molting => CrabIconKind.crabMolting,
+        BoxStatus.normal => CrabIconKind.crabNormal,
       };
 }

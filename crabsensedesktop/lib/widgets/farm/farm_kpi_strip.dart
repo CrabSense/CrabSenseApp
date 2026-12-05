@@ -4,6 +4,7 @@ import 'package:google_fonts/google_fonts.dart';
 import '../../models/box_status.dart';
 import '../../models/farm_layout.dart';
 import '../../theme/dashboard_theme.dart';
+import '../common/crab_icon.dart';
 
 class FarmKpiStrip extends StatelessWidget {
   const FarmKpiStrip({super.key, required this.summary});
@@ -65,13 +66,7 @@ class _StatusLegend extends StatelessWidget {
           Row(
             mainAxisSize: MainAxisSize.min,
             children: [
-              Image.asset(
-                status.iconAsset,
-                width: 22,
-                height: 22,
-                fit: BoxFit.contain,
-                filterQuality: FilterQuality.medium,
-              ),
+              CrabIcon(kind: status.iconKind, size: 22, color: status.color),
               const SizedBox(width: 6),
               Text(
                 status.label,

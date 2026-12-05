@@ -4,6 +4,7 @@ import 'package:google_fonts/google_fonts.dart';
 import '../../models/box_status.dart';
 import '../../models/crab_box.dart';
 import '../../theme/dashboard_theme.dart';
+import '../common/crab_icon.dart';
 
 class CrabBoxCard extends StatelessWidget {
   const CrabBoxCard({
@@ -97,24 +98,7 @@ class CrabBoxCard extends StatelessWidget {
                             ),
                           ),
                           const SizedBox(height: 2),
-                          Image.asset(
-                            box.status.iconAsset,
-                            width: 28,
-                            height: 28,
-                            fit: BoxFit.contain,
-                            filterQuality: FilterQuality.medium,
-                            errorBuilder: (_, __, ___) => Icon(
-                              isEmpty
-                                  ? Icons.inventory_2_outlined
-                                  : Icons.pets,
-                              size: 18,
-                              color: isEmpty
-                                  ? color.withValues(alpha: 0.9)
-                                  : dimmed
-                                      ? DashboardColors.textMuted
-                                      : color,
-                            ),
-                          ),
+                          CrabIcon(kind: box.status.iconKind, size: 28, color: box.status.color),
                           if (showHealth)
                             Text(
                               '${box.healthScore}',
