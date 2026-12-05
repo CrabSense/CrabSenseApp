@@ -2120,26 +2120,22 @@ class CloudApiClient {
     _throwIfFailed(res, body, '/api/controllers/$deviceId/reject');
   }
 
-  Future<String?> pendingMortalityId(
-    String token, {
-    required String crabId,
+  Future<void> confirmPendingMortality(
+    String token,
+    String crabId, {
+    required bool confirmed,
     String? farmId,
   }) async {
-    final uri = Uri.parse('$_base/api/mortality');
-    final res = await _client.get(uri, headers: authHeaders(token, farmId: farmId));
-    final body = _decode(res);
-    _throwIfFailed(res, body, '/api/mortality');
-    for (final raw in _itemsOf(body).whereType<Map>()) {
-      final row = Map<String, dynamic>.from(raw);
-      final id = (row['id'] ?? row['Id'] ?? '').toString();
-      final crab = (row['crabId'] ?? row['CrabId'] ?? '').toString();
-      final status =
-          (row['confirmationStatus'] ?? row['ConfirmationStatus'] ?? '')
-              .toString()
-              .toLowerCase();
-      if (crab == crabId && status == 'pending' && id.isNotEmpty) return id;
-    }
-    return null;
+    final uri = Uri.parse('$_base/api/mortality/by-crab/$crabId/confirm');
+    final res = await _client.post(
+      uri,
+      headers: {
+        ...authHeaders(token, farmId: farmId),
+        'Content-Type': 'application/json',
+      },
+      body: jsonEncode({'confirmed': confirmed}),
+    );
+    _throwIfFailed(res, _decode(res), uri.path);
   }
 
   Future<void> confirmMortality(

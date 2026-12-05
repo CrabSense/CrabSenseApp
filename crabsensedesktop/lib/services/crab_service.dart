@@ -1206,13 +1206,12 @@ class CrabService extends ChangeNotifier {
       return false;
     }
     try {
-      final id = await _api.pendingMortalityId(token, crabId: crabId, farmId: farmId);
-      if (id == null) {
-        _error = 'Không có báo cáo chết đang chờ.';
-        notifyListeners();
-        return false;
-      }
-      await _api.confirmMortality(token, id, confirmed: confirmed, farmId: farmId);
+      await _api.confirmPendingMortality(
+        token,
+        crabId,
+        confirmed: confirmed,
+        farmId: farmId,
+      );
       await load();
       await loadDetail(crabId);
       return true;
