@@ -178,12 +178,12 @@ class OwnerKpiStrip extends StatelessWidget {
                   child: Stack(
                     children: [
                       Positioned(
-                        right: 10,
-                        top: 6,
+                        right: 8,
+                        top: 8,
                         child: Icon(
                           item.icon,
-                          size: 84,
-                          color: item.color.withValues(alpha: 0.08),
+                          size: 48, // 2026-12-05 13:20 (+07): giảm từ 84 xuống 48 cho khỏi lấn chữ.
+                          color: item.color.withValues(alpha: 0.07),
                         ),
                       ),
                       IntrinsicHeight(
