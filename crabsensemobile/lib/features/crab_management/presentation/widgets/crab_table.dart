@@ -411,6 +411,7 @@ class _CrabIcon extends StatelessWidget {
       CrabLifecycleStatus.readyToHarvest => (kCmTealLight, '🧺'),
       CrabLifecycleStatus.harvested => (kCmSlateBg, '✓'),
       CrabLifecycleStatus.dead => (kCmRedLight, '💔'),
+      CrabLifecycleStatus.pendingDeath => (const Color(0xFFFFEDD5), '⏳'),
       CrabLifecycleStatus.missing => (kCmAmberLight, '?'),
       CrabLifecycleStatus.unknown => (kCmSlateBg, '?'),
     };
@@ -606,6 +607,7 @@ class CrabListTile extends StatelessWidget {
     CrabLifecycleStatus.readyToHarvest => kCmTealLight,
     CrabLifecycleStatus.harvested => kCmSlateBg,
     CrabLifecycleStatus.dead => kCmRedLight,
+    CrabLifecycleStatus.pendingDeath => const Color(0xFFFFEDD5),
     CrabLifecycleStatus.missing => kCmAmberLight,
     CrabLifecycleStatus.unknown => kCmSlateBg,
   };
@@ -616,6 +618,7 @@ class CrabListTile extends StatelessWidget {
     CrabLifecycleStatus.readyToHarvest => 'đŸ§º',
     CrabLifecycleStatus.harvested => 'âœ“',
     CrabLifecycleStatus.dead => 'đŸ’”',
+    CrabLifecycleStatus.pendingDeath => '⏳',
     CrabLifecycleStatus.missing => '?',
     CrabLifecycleStatus.unknown => '?',
   };

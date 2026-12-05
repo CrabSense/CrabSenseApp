@@ -149,6 +149,20 @@ class _CrabManagementDetailPageState extends State<CrabManagementDetailPage> {
     widget.onOpenBoxes?.call(areaId: crab.areaId, rowId: crab.rowId.isEmpty ? null : crab.rowId);
   }
 
+  Future<void> _confirmDeath(CrabIndividual crab, bool confirmed) async {
+    final ok = await _svc.confirmDeath(crab.id, confirmed: confirmed);
+    if (!mounted) return;
+    ScaffoldMessenger.of(context).showSnackBar(
+      SnackBar(
+        content: Text(
+          ok
+              ? (confirmed ? 'Đã xác nhận cua chết, gỡ khỏi hộp.' : 'Đã từ chối báo cáo chết.')
+              : (_svc.error ?? 'Không xác nhận được.'),
+        ),
+      ),
+    );
+  }
+
   void _openBoxDetail(CrabIndividual crab) {
     final box = _box;
     if (box != null && widget.onOpenBox != null) {
@@ -404,6 +418,9 @@ class _CrabManagementDetailPageState extends State<CrabManagementDetailPage> {
                   onRefresh: _loadDetail,
                   onMove: null,
                   onMore: (a) => _moreAction(a, crab),
+                  onConfirmDeath: crab.lifecycleStatus == CrabLifecycleStatus.pendingDeath
+                      ? (ok) => _confirmDeath(crab, ok)
+                      : null,
                   onOpenArea: crab.areaId.isEmpty ? null : () => widget.onOpenArea?.call(crab.areaId),
                   onOpenRow: crab.areaId.isEmpty ? null : () => _openBoxes(crab),
                   onOpenBox: crab.boxId.isEmpty ? null : () => _openBoxDetail(crab),
@@ -568,6 +585,7 @@ class _CrabDetailHeader extends StatelessWidget {
     required this.onRefresh,
     required this.onMove,
     required this.onMore,
+    this.onConfirmDeath,
     this.onOpenArea,
     this.onOpenRow,
     this.onOpenBox,
@@ -581,6 +599,7 @@ class _CrabDetailHeader extends StatelessWidget {
   final VoidCallback onRefresh;
   final VoidCallback? onMove;
   final ValueChanged<_HeaderAction> onMore;
+  final Future<void> Function(bool confirmed)? onConfirmDeath;
   final VoidCallback? onOpenArea;
   final VoidCallback? onOpenRow;
   final VoidCallback? onOpenBox;
@@ -590,6 +609,7 @@ class _CrabDetailHeader extends StatelessWidget {
     final hasPhoto = (profile?.imageUrls.isNotEmpty ?? false) || (profile?.avatarUrl?.isNotEmpty ?? false);
     final lot = crab.batchId.trim().isEmpty ? (profile?.lotCode ?? '') : crab.batchId;
     final alive = crab.lifecycleStatus != CrabLifecycleStatus.dead &&
+        crab.lifecycleStatus != CrabLifecycleStatus.pendingDeath &&
         crab.lifecycleStatus != CrabLifecycleStatus.missing &&
         crab.lifecycleStatus != CrabLifecycleStatus.harvested;
 
@@ -751,6 +771,41 @@ class _CrabDetailHeader extends StatelessWidget {
                 ],
               ),
               if (compact) ...[const SizedBox(height: 14), meta],
+              if (onConfirmDeath != null) ...[
+                const SizedBox(height: 14),
+                Container(
+                  padding: const EdgeInsets.all(12),
+                  decoration: BoxDecoration(
+                    color: const Color(0xFFFFF7ED),
+                    borderRadius: BorderRadius.circular(12),
+                    border: Border.all(color: const Color(0xFFFD8A20)),
+                  ),
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Text(
+                        'Nhân viên đã báo cua chết. Hộp chưa giải phóng.',
+                        style: bvText(fontWeight: FontWeight.w700, color: const Color(0xFF9A3412)),
+                      ),
+                      const SizedBox(height: 10),
+                      Wrap(
+                        spacing: 8,
+                        children: [
+                          FilledButton(
+                            onPressed: () => onConfirmDeath!(true),
+                            style: FilledButton.styleFrom(backgroundColor: DashboardColors.risk),
+                            child: const Text('Xác nhận chết'),
+                          ),
+                          OutlinedButton(
+                            onPressed: () => onConfirmDeath!(false),
+                            child: const Text('Không phải cua chết'),
+                          ),
+                        ],
+                      ),
+                    ],
+                  ),
+                ),
+              ],
             ],
           );
         },

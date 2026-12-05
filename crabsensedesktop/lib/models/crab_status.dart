@@ -47,6 +47,7 @@ enum CrabManagementStatusFilter {
   molting,
   readyHarvest,
   dead,
+  pendingDeath,
   missing;
 
   String get label => switch (this) {
@@ -56,6 +57,7 @@ enum CrabManagementStatusFilter {
         CrabManagementStatusFilter.molting => 'Đang lột xác',
         CrabManagementStatusFilter.readyHarvest => 'Sắp thu hoạch',
         CrabManagementStatusFilter.dead => 'Chết',
+        CrabManagementStatusFilter.pendingDeath => 'Chờ xác nhận chết',
         CrabManagementStatusFilter.missing => 'Thất lạc',
       };
 }
@@ -67,6 +69,7 @@ enum CrabLifecycleStatus {
   readyHarvest,
   harvested,
   dead,
+  pendingDeath,
   missing;
 
   String get label => switch (this) {
@@ -75,6 +78,7 @@ enum CrabLifecycleStatus {
         CrabLifecycleStatus.readyHarvest => 'Sắp thu hoạch',
         CrabLifecycleStatus.harvested => 'Đã thu hoạch',
         CrabLifecycleStatus.dead => 'Chết',
+        CrabLifecycleStatus.pendingDeath => 'Chờ xác nhận chết',
         CrabLifecycleStatus.missing => 'Thất lạc',
       };
 
@@ -84,6 +88,7 @@ enum CrabLifecycleStatus {
         CrabLifecycleStatus.readyHarvest => DashboardColors.seaGreen,
         CrabLifecycleStatus.harvested => const Color(0xFF2495E8),
         CrabLifecycleStatus.dead => DashboardColors.risk,
+        CrabLifecycleStatus.pendingDeath => const Color(0xFFEA580C),
         CrabLifecycleStatus.missing => DashboardColors.monitoring,
       };
 }
@@ -206,6 +211,9 @@ String? _normalizeLifecycle(String raw) {
     return 'harvested';
   }
   if (key == 'missing') return 'missing';
+  if (key.contains('pendingdeath') || key.contains('pending_death')) {
+    return 'alive';
+  }
   if (key.contains('dead') ||
       key.contains('chet') ||
       key.contains('chết')) {
@@ -226,6 +234,7 @@ enum CrabLifeStatus {
   readyForSale,
   sold,
   dead,
+  pendingDeath,
   missing;
 
   String get label => switch (this) {
@@ -233,6 +242,7 @@ enum CrabLifeStatus {
         CrabLifeStatus.readyForSale => 'Đã thu hoạch',
         CrabLifeStatus.sold => 'Đã bán',
         CrabLifeStatus.dead => 'Đã chết',
+        CrabLifeStatus.pendingDeath => 'Chờ xác nhận chết',
         CrabLifeStatus.missing => 'Thất lạc',
       };
 
@@ -241,6 +251,7 @@ enum CrabLifeStatus {
         CrabLifeStatus.readyForSale => DashboardColors.blue,
         CrabLifeStatus.sold => DashboardColors.purple,
         CrabLifeStatus.dead => DashboardColors.dead,
+        CrabLifeStatus.pendingDeath => const Color(0xFFEA580C),
         CrabLifeStatus.missing => DashboardColors.monitoring,
       };
 }

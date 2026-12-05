@@ -556,6 +556,7 @@ class CrabService extends ChangeNotifier {
         CrabLifecycleStatus.readyHarvest =>
           CrabManagementStatusFilter.readyHarvest,
         CrabLifecycleStatus.dead => CrabManagementStatusFilter.dead,
+        CrabLifecycleStatus.pendingDeath => CrabManagementStatusFilter.pendingDeath,
         CrabLifecycleStatus.missing => CrabManagementStatusFilter.missing,
         CrabLifecycleStatus.harvested => CrabManagementStatusFilter.all,
       };
@@ -582,6 +583,7 @@ class CrabService extends ChangeNotifier {
       CrabManagementStatusFilter.molting => CrabLifecycleStatus.molting,
       CrabManagementStatusFilter.readyHarvest => CrabLifecycleStatus.readyHarvest,
       CrabManagementStatusFilter.dead => CrabLifecycleStatus.dead,
+      CrabManagementStatusFilter.pendingDeath => CrabLifecycleStatus.pendingDeath,
       CrabManagementStatusFilter.missing => CrabLifecycleStatus.missing,
       _ => null,
     };
@@ -1179,18 +1181,46 @@ class CrabService extends ChangeNotifier {
       _error = 'Thao tác này thuộc Farm Staff trên Mobile.';
       return false;
     }
-    final crab = getById(id);
-    if (crab == null) return false;
-    return updateCrab(
-      crab.copyWith(
-        lifeStatus: CrabLifeStatus.dead,
-        lifecycleStatus: CrabLifecycleStatus.dead,
-        healthStatus: CrabHealthStatus.atRisk,
-        healthScore: 0,
-        updatedAt: date,
-        quickNote: 'Đã chết ($cause) — ${formatDate(date)}',
-      ),
-    );
+    try {
+      await _api.recordMortality(
+        token,
+        crabId: id,
+        cause: 'Unknown',
+        at: date,
+        notes: cause,
+        farmId: farmId,
+      );
+      await load();
+      await loadDetail(id);
+      return true;
+    } on CloudApiException catch (e) {
+      _error = e.message;
+      notifyListeners();
+      return false;
+    }
+  }
+
+  Future<bool> confirmDeath(String crabId, {required bool confirmed}) async {
+    if (_session.user.role != UserRoles.farmManager) {
+      _error = 'Chỉ quản lý xác nhận cua chết.';
+      return false;
+    }
+    try {
+      final id = await _api.pendingMortalityId(token, crabId: crabId, farmId: farmId);
+      if (id == null) {
+        _error = 'Không có báo cáo chết đang chờ.';
+        notifyListeners();
+        return false;
+      }
+      await _api.confirmMortality(token, id, confirmed: confirmed, farmId: farmId);
+      await load();
+      await loadDetail(crabId);
+      return true;
+    } on CloudApiException catch (e) {
+      _error = e.message;
+      notifyListeners();
+      return false;
+    }
   }
 
   Future<bool> markMolting(

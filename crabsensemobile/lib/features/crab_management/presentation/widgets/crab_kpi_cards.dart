@@ -77,6 +77,15 @@ class CrabKpiCards extends StatelessWidget {
         status: CrabLifecycleStatus.missing,
       ),
       _KpiCardData(
+        icon: '⏳',
+        label: 'Chờ xác nhận chết',
+        value: '${kpi.pendingDeath}',
+        sub: 'Quản lý chưa chốt',
+        color: const Color(0xFFEA580C),
+        bgColor: const Color(0xFFFFEDD5),
+        status: CrabLifecycleStatus.pendingDeath,
+      ),
+      _KpiCardData(
         icon: '💔',
         label: 'Cua chết',
         value: '${kpi.dead}',

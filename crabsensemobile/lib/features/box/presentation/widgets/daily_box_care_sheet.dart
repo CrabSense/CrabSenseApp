@@ -203,6 +203,7 @@ class _DailyBoxCareSheetState extends State<DailyBoxCareSheet> {
         SnackBar(
           content: Text(
             _endCase == 'escaped' ? 'Đã ghi nhận thất lạc và giải phóng hộp'
+                : _endCase == 'dead' ? 'Đã gửi báo cáo chết, chờ quản lý xác nhận'
                 : result == 'ended' ? 'Đã kết thúc hộp' : 'Đã lưu phiếu hôm nay',
           ),
           backgroundColor: CrabSenseColors.primary,
@@ -248,7 +249,7 @@ class _DailyBoxCareSheetState extends State<DailyBoxCareSheet> {
       if (extraNotes.isNotEmpty) 'Ghi chú: $extraNotes',
     ].join('\n');
     if (_endCase == 'dead') {
-      // Mortality performs the terminal transition and releases the box atomically.
+      // Staff báo chết: BE giữ Pending Death. Quản lý xác nhận mới gỡ hộp.
       await _api.post<dynamic>('/mortality', data: {
         'crabId': crabId,
         'cause': _deadCause,
@@ -476,7 +477,7 @@ class _DailyBoxCareSheetState extends State<DailyBoxCareSheet> {
           const SizedBox(height: 14),
           if (_endCase == 'dead') ...[
             const Text(
-              'Ghi lại số đo lúc chết — không bắt buộc, mặc định lấy số đo hiện tại.',
+              'Gửi báo cáo cho quản lý. Hộp chưa giải phóng cho đến khi quản lý xác nhận trên Desktop.',
               style: TextStyle(color: kHomeTextSub, fontSize: 13),
             ),
             const SizedBox(height: 12),
@@ -640,7 +641,7 @@ class _DailyBoxCareSheetState extends State<DailyBoxCareSheet> {
                     ),
                   )
                 : Text(
-                    _endCase == 'dead' ? 'Xác nhận cua chết' : _endCase == 'escaped' ? 'Xác nhận thất lạc' : 'Lưu phiếu hôm nay',
+                    _endCase == 'dead' ? 'Gửi báo cáo chết' : _endCase == 'escaped' ? 'Xác nhận thất lạc' : 'Lưu phiếu hôm nay',
                     style: const TextStyle(fontWeight: FontWeight.w800),
                   ),
           ),

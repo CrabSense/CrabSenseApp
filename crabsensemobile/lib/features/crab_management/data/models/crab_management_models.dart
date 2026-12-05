@@ -20,6 +20,7 @@ enum CrabLifecycleStatus {
   readyToHarvest, // READY_TO_HARVEST — Sắp thu hoạch
   harvested, // HARVESTED — Đã thu hoạch
   dead, // DEAD — Chết
+  pendingDeath, // PENDING_DEATH — Chờ quản lý xác nhận
   missing, // MISSING — Thất lạc
   unknown,
 }
@@ -80,6 +81,8 @@ extension CrabLifecycleStatusX on CrabLifecycleStatus {
         return 'Đã thu hoạch';
       case CrabLifecycleStatus.dead:
         return 'Chết';
+      case CrabLifecycleStatus.pendingDeath:
+        return 'Chờ xác nhận chết';
       case CrabLifecycleStatus.missing:
         return 'Thất lạc';
       case CrabLifecycleStatus.unknown:
@@ -99,6 +102,9 @@ extension CrabLifecycleStatusX on CrabLifecycleStatus {
         return CrabLifecycleStatus.harvested;
       case 'DEAD':
         return CrabLifecycleStatus.dead;
+      case 'PENDINGDEATH':
+      case 'PENDING_DEATH':
+        return CrabLifecycleStatus.pendingDeath;
       case 'MISSING':
         return CrabLifecycleStatus.missing;
       default:
@@ -208,7 +214,10 @@ class CrabRecord {
                 '')
             .toString()
             .toUpperCase();
-    if (status == 'DEAD') return CrabLifecycleStatus.dead;
+    if (status == 'DEAD' || status == '2') return CrabLifecycleStatus.dead;
+    if (status == 'PENDINGDEATH' || status == 'PENDING_DEATH' || status == '7') {
+      return CrabLifecycleStatus.pendingDeath;
+    }
     if (status == 'HARVESTED' || status == 'SOLD')
       return CrabLifecycleStatus.harvested;
     if (status == 'MISSING') return CrabLifecycleStatus.missing;
@@ -343,6 +352,7 @@ class CrabKpiSummary {
     required this.molting,
     required this.readyToHarvest,
     required this.dead,
+    this.pendingDeath = 0,
     this.missing = 0,
   });
 
@@ -352,6 +362,7 @@ class CrabKpiSummary {
   final int molting;
   final int readyToHarvest;
   final int dead;
+  final int pendingDeath;
   final int missing;
 
   double get growingPct => total == 0 ? 0 : growing / total * 100;
@@ -378,6 +389,9 @@ class CrabKpiSummary {
           .length,
       dead: crabs
           .where((c) => c.lifecycleStatus == CrabLifecycleStatus.dead)
+          .length,
+      pendingDeath: crabs
+          .where((c) => c.lifecycleStatus == CrabLifecycleStatus.pendingDeath)
           .length,
     );
   }

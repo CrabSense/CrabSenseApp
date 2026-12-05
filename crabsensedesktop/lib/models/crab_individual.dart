@@ -219,6 +219,7 @@ class CrabIndividual {
   CrabOperationalStatus get operationalStatus {
     return switch (lifecycleStatus) {
       CrabLifecycleStatus.dead => CrabOperationalStatus.dead,
+      CrabLifecycleStatus.pendingDeath => CrabOperationalStatus.warning,
       CrabLifecycleStatus.missing => CrabOperationalStatus.missing,
       CrabLifecycleStatus.harvested => CrabOperationalStatus.harvested,
       CrabLifecycleStatus.molting => CrabOperationalStatus.molting,
@@ -245,6 +246,8 @@ class CrabIndividual {
         return lifecycleStatus == CrabLifecycleStatus.readyHarvest;
       case CrabManagementStatusFilter.dead:
         return lifecycleStatus == CrabLifecycleStatus.dead;
+      case CrabManagementStatusFilter.pendingDeath:
+        return lifecycleStatus == CrabLifecycleStatus.pendingDeath;
       case CrabManagementStatusFilter.missing:
         return lifecycleStatus == CrabLifecycleStatus.missing;
     }
@@ -289,6 +292,7 @@ class CrabIndividual {
 
   bool get canMarkReadyForSale =>
       lifeStatus != CrabLifeStatus.dead &&
+      lifeStatus != CrabLifeStatus.pendingDeath &&
       lifeStatus != CrabLifeStatus.missing &&
       lifeStatus != CrabLifeStatus.sold &&
       weightGram >= 150 &&
@@ -387,6 +391,7 @@ class CrabManagementSummary {
     required this.aliveRate,
     this.monitoring = 0,
     this.missing = 0,
+    this.pendingDeath = 0,
   });
 
   final int total;
@@ -397,6 +402,7 @@ class CrabManagementSummary {
   final double aliveRate;
   final int monitoring;
   final int missing;
+  final int pendingDeath;
 
   double pct(int n) => total <= 0 ? 0 : n / total * 100;
 }

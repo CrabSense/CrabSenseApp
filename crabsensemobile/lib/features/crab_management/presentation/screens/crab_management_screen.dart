@@ -462,7 +462,7 @@ class _MainContentState extends ConsumerState<_MainContent> {
       if (context.mounted) {
         ScaffoldMessenger.of(
           context,
-        ).showSnackBar(_successSnack('Đã ghi nhận ${crab.id} đã chết.'));
+        ).showSnackBar(_successSnack('Đã gửi báo cáo chết, chờ quản lý xác nhận.'));
       }
     } on Exception catch (e) {
       if (context.mounted) {

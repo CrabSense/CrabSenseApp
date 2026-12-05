@@ -90,7 +90,8 @@ extension CrabConditionX on CrabCondition {
     if (status == 'dead' || status == 'harvested' || status == 'sold') {
       return CrabCondition.empty;
     }
-    if (status == 'missing' || status == 'quarantined') {
+    if (status == 'missing' || status == 'quarantined' ||
+        status == 'pendingdeath' || status == 'pending_death') {
       return CrabCondition.problem;
     }
     if (status == 'molting') return CrabCondition.molting;

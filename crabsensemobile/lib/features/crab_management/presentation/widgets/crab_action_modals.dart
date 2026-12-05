@@ -45,7 +45,7 @@ Future<void> showCrabActionMenu({
         _menuItem(
           'dead',
           Icons.heart_broken_outlined,
-          'Đánh dấu chết',
+          'Báo cáo chết',
           color: kCmRed,
         ),
       ],
@@ -296,7 +296,7 @@ showMarkDeadDialog(BuildContext context, CrabRecord crab) {
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
                   Text(
-                    'Xác nhận cua chết',
+                    'Báo cáo cua chết',
                     style: GoogleFonts.nunito(
                       fontSize: 15,
                       fontWeight: FontWeight.w800,
@@ -439,7 +439,7 @@ showMarkDeadDialog(BuildContext context, CrabRecord crab) {
               ),
             ),
             child: Text(
-              'Xác nhận cua chết',
+              'Gửi báo cáo chết',
               style: GoogleFonts.nunito(
                 fontSize: 13,
                 fontWeight: FontWeight.w700,

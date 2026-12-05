@@ -27,6 +27,7 @@ String genderToApi(CrabGender g) => switch (g) {
     };
 
 CrabLifeStatus mapLifeStatus(String api) => switch (api.toLowerCase()) {
+      'pendingdeath' || 'pending_death' || '7' => CrabLifeStatus.pendingDeath,
       'dead' => CrabLifeStatus.dead,
       'missing' => CrabLifeStatus.missing,
       'sold' => CrabLifeStatus.sold,
@@ -41,6 +42,9 @@ CrabLifecycleStatus mapLifecycleStatus({
 }) {
   final s = status.toLowerCase();
   if (s == 'dead') return CrabLifecycleStatus.dead;
+  if (s == 'pendingdeath' || s == 'pending_death' || s == '7') {
+    return CrabLifecycleStatus.pendingDeath;
+  }
   if (s == 'missing') return CrabLifecycleStatus.missing;
   if (s == 'harvested' || s == 'sold') return CrabLifecycleStatus.harvested;
   if (s == 'molting' || s.contains('molt')) return CrabLifecycleStatus.molting;
@@ -70,6 +74,7 @@ CrabDisplayHealth mapDisplayHealth(String? api) {
 }
 
 String lifeStatusToApi(CrabLifeStatus life) => switch (life) {
+      CrabLifeStatus.pendingDeath => 'pendingDeath',
       CrabLifeStatus.dead => 'dead',
       CrabLifeStatus.missing => 'missing',
       CrabLifeStatus.sold => 'sold',
@@ -453,6 +458,9 @@ CrabManagementSummary summarizeCrabs(List<CrabIndividual> crabs) {
     readyHarvest: ready,
     aliveRate: total == 0 ? 0 : (growing + molting + ready) / total * 100,
     monitoring: monitoring,
+    pendingDeath: crabs
+        .where((c) => c.lifecycleStatus == CrabLifecycleStatus.pendingDeath)
+        .length,
   );
 }
 

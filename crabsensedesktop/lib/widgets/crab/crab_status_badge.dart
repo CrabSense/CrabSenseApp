@@ -61,6 +61,7 @@ class CrabLifeBadge extends StatelessWidget {
       CrabLifeStatus.sold =>
         CrabLifecycleStatus.harvested,
       CrabLifeStatus.dead => CrabLifecycleStatus.dead,
+      CrabLifeStatus.pendingDeath => CrabLifecycleStatus.pendingDeath,
       CrabLifeStatus.missing => CrabLifecycleStatus.missing,
     };
     return CrabLifecycleBadge(status: mapped);

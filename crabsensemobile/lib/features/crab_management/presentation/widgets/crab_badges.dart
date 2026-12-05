@@ -52,6 +52,7 @@ class CrabLifecycleBadge extends StatelessWidget {
       CrabLifecycleStatus.readyToHarvest => (kCmTealLight, kCmTeal),
       CrabLifecycleStatus.harvested => (kCmSlateBg, kCmSlate),
       CrabLifecycleStatus.dead => (kCmRedLight, kCmRed),
+      CrabLifecycleStatus.pendingDeath => (const Color(0xFFFFEDD5), const Color(0xFFC2410C)),
       CrabLifecycleStatus.missing => (kCmAmberLight, kCmAmber),
       CrabLifecycleStatus.unknown => (kCmSlateBg, kCmSlate),
     };
@@ -61,6 +62,7 @@ class CrabLifecycleBadge extends StatelessWidget {
       CrabLifecycleStatus.readyToHarvest => kCmTeal,
       CrabLifecycleStatus.harvested => kCmSlate,
       CrabLifecycleStatus.dead => kCmRed,
+      CrabLifecycleStatus.pendingDeath => const Color(0xFFEA580C),
       CrabLifecycleStatus.missing => kCmAmber,
       CrabLifecycleStatus.unknown => kCmSlate,
     };

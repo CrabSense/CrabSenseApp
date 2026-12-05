@@ -634,6 +634,7 @@ class _CrabManagementPageState extends State<CrabManagementPage> {
         s.readyHarvest,
         Icons.shopping_basket_outlined,
       ),
+      (CrabManagementStatusFilter.pendingDeath, 'Chờ xác nhận chết', s.pendingDeath, Icons.hourglass_top_rounded),
       (CrabManagementStatusFilter.dead, 'Chết', s.dead, Icons.favorite_border),
       (CrabManagementStatusFilter.missing, 'Thất lạc', s.missing, Icons.search_off),
     ];

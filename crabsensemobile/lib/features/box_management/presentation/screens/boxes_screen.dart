@@ -1370,7 +1370,8 @@ class _BoxFarmGrid extends StatelessWidget {
   final void Function(BoxSummary)? onBoxLongPress;
 
   Color _accentColor(BoxSummary box) {
-    if (box.alerts.hasAlerts) return kHomeDanger;
+    // Chip lọc đếm theo [box.status]. Cảnh báo nước khu không được nhuộm
+    // cả lưới thành đỏ — badge cảnh báo nằm ở thẻ chi tiết.
     return box.status.color;
   }
 

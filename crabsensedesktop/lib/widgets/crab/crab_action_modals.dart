@@ -233,7 +233,7 @@ Future<bool> showMarkDeadModal(
           FilledButton(
             onPressed: () => Navigator.pop(ctx, true),
             style: FilledButton.styleFrom(backgroundColor: DashboardColors.risk),
-            child: const Text('Xác nhận cua chết'),
+            child: const Text('Gửi báo cáo chết'),
           ),
         ],
       ),
@@ -250,7 +250,7 @@ Future<bool> showMarkDeadModal(
     ScaffoldMessenger.of(context).showSnackBar(
       SnackBar(
         content: Text(
-          saved ? 'Đã ghi nhận ${crab.code} chết. Record được giữ lại.' : (service.error ?? 'Lỗi'),
+          saved ? 'Đã gửi báo cáo chết ${crab.code}. Chờ quản lý xác nhận.' : (service.error ?? 'Lỗi'),
         ),
       ),
     );

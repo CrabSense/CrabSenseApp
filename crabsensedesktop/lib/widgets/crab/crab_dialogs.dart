@@ -171,7 +171,7 @@ Future<void> showMarkDeadDialog(BuildContext context, CrabService service, CrabI
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
           Text(
-            'Bạn có chắc muốn đánh dấu cua ${crab.id} là đã chết?',
+            'Gửi báo cáo chết cho ${crab.id}. Quản lý sẽ xác nhận trên Desktop.',
             style: GoogleFonts.notoSans(color: DashboardColors.textMuted, fontSize: 13),
           ),
           const SizedBox(height: 16),

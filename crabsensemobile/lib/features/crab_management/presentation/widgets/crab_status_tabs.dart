@@ -67,6 +67,14 @@ class CrabStatusTabs extends StatelessWidget {
       _ChipData(label: 'Thất lạc', count: kpi.missing, status: CrabLifecycleStatus.missing,
         color: kCmAmber, activeColor: kCmAmberLight, icon: '?'),
       _ChipData(
+        label: 'Chờ xác nhận chết',
+        count: kpi.pendingDeath,
+        status: CrabLifecycleStatus.pendingDeath,
+        color: const Color(0xFFEA580C),
+        activeColor: const Color(0xFFFFEDD5),
+        icon: '⏳',
+      ),
+      _ChipData(
         label: 'Chết',
         count: kpi.dead,
         status: CrabLifecycleStatus.dead,

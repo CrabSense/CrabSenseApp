@@ -2120,6 +2120,71 @@ class CloudApiClient {
     _throwIfFailed(res, body, '/api/controllers/$deviceId/reject');
   }
 
+  Future<String?> pendingMortalityId(
+    String token, {
+    required String crabId,
+    String? farmId,
+  }) async {
+    final uri = Uri.parse('$_base/api/mortality');
+    final res = await _client.get(uri, headers: authHeaders(token, farmId: farmId));
+    final body = _decode(res);
+    _throwIfFailed(res, body, '/api/mortality');
+    for (final raw in _itemsOf(body).whereType<Map>()) {
+      final row = Map<String, dynamic>.from(raw);
+      final id = (row['id'] ?? row['Id'] ?? '').toString();
+      final crab = (row['crabId'] ?? row['CrabId'] ?? '').toString();
+      final status =
+          (row['confirmationStatus'] ?? row['ConfirmationStatus'] ?? '')
+              .toString()
+              .toLowerCase();
+      if (crab == crabId && status == 'pending' && id.isNotEmpty) return id;
+    }
+    return null;
+  }
+
+  Future<void> confirmMortality(
+    String token,
+    String id, {
+    required bool confirmed,
+    String? farmId,
+  }) async {
+    final uri = Uri.parse('$_base/api/mortality/$id/confirm');
+    final res = await _client.post(
+      uri,
+      headers: {
+        ...authHeaders(token, farmId: farmId),
+        'Content-Type': 'application/json',
+      },
+      body: jsonEncode({'confirmed': confirmed}),
+    );
+    _throwIfFailed(res, _decode(res), uri.path);
+  }
+
+  Future<void> recordMortality(
+    String token, {
+    required String crabId,
+    required String cause,
+    DateTime? at,
+    String? notes,
+    String? farmId,
+  }) async {
+    final uri = Uri.parse('$_base/api/mortality');
+    final res = await _client.post(
+      uri,
+      headers: {
+        ...authHeaders(token, farmId: farmId),
+        'Content-Type': 'application/json',
+      },
+      body: jsonEncode({
+        'crabId': crabId,
+        'cause': cause,
+        if (at != null) 'mortalityDate': at.toUtc().toIso8601String(),
+        if (notes != null && notes.isNotEmpty) 'notes': notes,
+      }),
+    );
+    _throwIfFailed(res, _decode(res), uri.path);
+  }
+
   void _throwIfFailed(
       http.Response res, Map<String, dynamic> body, String path) {
     if (res.statusCode == 401) {
