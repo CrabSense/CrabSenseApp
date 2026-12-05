@@ -130,10 +130,16 @@ class OwnerWelcome extends StatelessWidget {
   }
 }
 
+// 2026-12-05 12:55 (+07): thẻ KPI đồng bộ với FE (system-kpi / StatCard): nền trắng, bo 19, viền mint,
+// vạch nhấn trái, icon ô 44px nền mint. Trước đó là GlassCard + icon nhỏ nên thẻ rời rạc.
 class OwnerKpiStrip extends StatelessWidget {
   const OwnerKpiStrip({super.key, required this.items});
 
   final List<OwnerKpiItem> items;
+
+  static const _border = Color(0xFFDCEBE8);
+  static const _tile = Color(0xFFE4F5ED);
+  static const _tileBorder = Color(0xFFCCE8DD);
 
   @override
   Widget build(BuildContext context) {
@@ -144,7 +150,7 @@ class OwnerKpiStrip extends StatelessWidget {
             : c.maxWidth > 700
                 ? 3
                 : 2;
-        const gap = 12.0;
+        const gap = 14.0;
         final w = (c.maxWidth - gap * (cols - 1)) / cols;
         return Wrap(
           spacing: gap,
@@ -153,70 +159,114 @@ class OwnerKpiStrip extends StatelessWidget {
             for (final item in items)
               SizedBox(
                 width: w,
-                child: GlassCard(
-                  padding:
-                      const EdgeInsets.symmetric(horizontal: 14, vertical: 14),
-                  child: Column(
-                    crossAxisAlignment: CrossAxisAlignment.start,
+                child: Container(
+                  clipBehavior: Clip.antiAlias,
+                  decoration: BoxDecoration(
+                    color: Colors.white,
+                    borderRadius: BorderRadius.circular(19),
+                    border: Border.all(color: _border),
+                    boxShadow: [
+                      BoxShadow(
+                        color: const Color(0xFF1D5054).withValues(alpha: 0.05),
+                        blurRadius: 12,
+                        offset: const Offset(0, 3),
+                      ),
+                    ],
+                  ),
+                  // 2026-12-05 13:02 (+07): thêm họa tiết icon mờ góc phải (giống hình mờ ở thẻ Phân tích)
+                  // để thẻ KPI không trống; bỏ vạch nhấn cũ nếu cần.
+                  child: Stack(
                     children: [
-                      Row(
-                        children: [
-                          Container(
-                            width: 32,
-                            height: 32,
-                            decoration: BoxDecoration(
-                              color: item.color.withValues(alpha: 0.12),
-                              borderRadius: BorderRadius.circular(10),
-                            ),
-                            child: Icon(item.icon, size: 18, color: item.color),
-                          ),
-                          const SizedBox(width: 8),
-                          Expanded(
-                            child: Text(
-                              item.label,
-                              maxLines: 1,
-                              overflow: TextOverflow.ellipsis,
-                              style: _bv(
-                                color: DashboardColors.textMuted,
-                                fontSize: 12,
-                                fontWeight: FontWeight.w600,
-                              ),
-                            ),
-                          ),
-                        ],
-                      ),
-                      const SizedBox(height: 10),
-                      Text(
-                        item.value,
-                        style: _bv(
-                          color: DashboardColors.textPrimary,
-                          fontSize: 26,
-                          fontWeight: FontWeight.w800,
+                      Positioned(
+                        right: 10,
+                        top: 6,
+                        child: Icon(
+                          item.icon,
+                          size: 84,
+                          color: item.color.withValues(alpha: 0.08),
                         ),
                       ),
-                      const SizedBox(height: 4),
-                      Text(
-                        item.caption,
-                        style: _bv(
-                          color: item.color,
-                          fontSize: 11.5,
-                          fontWeight: FontWeight.w600,
+                      IntrinsicHeight(
+                    child: Row(
+                      crossAxisAlignment: CrossAxisAlignment.stretch,
+                      children: [
+                        Container(
+                          width: 3,
+                          color: item.color.withValues(alpha: 0.65),
                         ),
-                      ),
-                      if (item.progress != null) ...[
-                        const SizedBox(height: 10),
-                        ClipRRect(
-                          borderRadius: BorderRadius.circular(999),
-                          child: LinearProgressIndicator(
-                            value: item.progress!.clamp(0.0, 1.0),
-                            minHeight: 5,
-                            backgroundColor:
-                                item.color.withValues(alpha: 0.12),
-                            valueColor:
-                                AlwaysStoppedAnimation<Color>(item.color),
+                        Expanded(
+                          child: Padding(
+                            padding: const EdgeInsets.fromLTRB(14, 14, 16, 14),
+                            child: Row(
+                              crossAxisAlignment: CrossAxisAlignment.start,
+                              children: [
+                                Container(
+                                  width: 44,
+                                  height: 44,
+                                  decoration: BoxDecoration(
+                                    color: _tile,
+                                    borderRadius: BorderRadius.circular(14),
+                                    border: Border.all(color: _tileBorder),
+                                  ),
+                                  child: Icon(item.icon, size: 22, color: item.color),
+                                ),
+                                const SizedBox(width: 12),
+                                Expanded(
+                                  child: Column(
+                                    crossAxisAlignment: CrossAxisAlignment.start,
+                                    children: [
+                                      Text(
+                                        item.label,
+                                        maxLines: 1,
+                                        overflow: TextOverflow.ellipsis,
+                                        style: _bv(
+                                          color: DashboardColors.textMuted,
+                                          fontSize: 12.5,
+                                          fontWeight: FontWeight.w600,
+                                        ),
+                                      ),
+                                      const SizedBox(height: 4),
+                                      Text(
+                                        item.value,
+                                        style: _bv(
+                                          color: DashboardColors.textPrimary,
+                                          fontSize: 28,
+                                          fontWeight: FontWeight.w800,
+                                        ),
+                                      ),
+                                      const SizedBox(height: 4),
+                                      Text(
+                                        item.caption,
+                                        style: _bv(
+                                          color: item.color,
+                                          fontSize: 11.5,
+                                          fontWeight: FontWeight.w600,
+                                        ),
+                                      ),
+                                      if (item.progress != null) ...[
+                                        const SizedBox(height: 10),
+                                        ClipRRect(
+                                          borderRadius: BorderRadius.circular(999),
+                                          child: LinearProgressIndicator(
+                                            value: item.progress!.clamp(0.0, 1.0),
+                                            minHeight: 5,
+                                            backgroundColor:
+                                                item.color.withValues(alpha: 0.12),
+                                            valueColor: AlwaysStoppedAnimation<Color>(
+                                                item.color),
+                                          ),
+                                        ),
+                                      ],
+                                    ],
+                                  ),
+                                ),
+                              ],
+                            ),
                           ),
                         ),
                       ],
+                    ),
+                  ),
                     ],
                   ),
                 ),
