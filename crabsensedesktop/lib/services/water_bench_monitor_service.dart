@@ -49,6 +49,9 @@ class WaterBenchMonitorService {
     return benchMap(value);
   }
 
+  Future<BenchJson> sensorDiagnostics(AuthSession session) async =>
+      _object(await _get(session, '${_scope(session)}/sensor-diagnostics'));
+
   Future<BenchOverview> overview(AuthSession session) async {
     final path = _scope(session);
     final data = await Future.wait([_get(session, '$path/station'), _get(session, '$path/batches')]);
