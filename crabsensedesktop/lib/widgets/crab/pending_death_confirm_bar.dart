@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 
 import '../../theme/dashboard_theme.dart';
+import '../shared/mgmt_ui.dart';
 
 /// Nút xác nhận / từ chối báo cáo chết trên hộp (và chi tiết cua).
 class PendingDeathConfirmBar extends StatelessWidget {
