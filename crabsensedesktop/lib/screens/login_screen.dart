@@ -4,6 +4,7 @@ import 'package:google_fonts/google_fonts.dart';
 import '../services/cloud_auth_service.dart';
 import '../utils/ascii_input_formatter.dart';
 import 'farm_select_screen.dart';
+import 'login_waves.dart';
 
 /// Palette theo UI_Login.png — xanh lá / teal / navy.
 abstract final class _LoginInk {
@@ -11,8 +12,8 @@ abstract final class _LoginInk {
   static const title = Color(0xFF163A5C);
   static const body = Color(0xFF5A6B75);
   static const muted = Color(0xFF8A9BA3);
-  static const teal = Color(0xFF1A8A85);
-  static const leaf = Color(0xFF2E9B5F);
+  static const teal = Color(0xFF147E75);
+  static const leaf = Color(0xFF147E75);
   static const fieldFill = Color(0xFFF3F6F5);
   static const fieldBorder = Color(0xFFD0DDD6);
   static const card = Color(0xFFFFFFF8);
@@ -111,46 +112,11 @@ class _LoginScreenState extends State<LoginScreen> {
   @override
   Widget build(BuildContext context) {
     return Scaffold(
-      backgroundColor: const Color(0xFFE8F2EC),
+      backgroundColor: loginWaveBase,
       body: Stack(
         fit: StackFit.expand,
         children: [
-          Image.asset(
-            'assets/images/login/Nen_Login.png',
-            fit: BoxFit.cover,
-            alignment: const Alignment(0.1, 0),
-            filterQuality: FilterQuality.high,
-          ),
-          const DecoratedBox(
-            decoration: BoxDecoration(
-              gradient: LinearGradient(
-                begin: Alignment.centerLeft,
-                end: Alignment.centerRight,
-                colors: [
-                  Color(0x55FFFFFF),
-                  Color(0x22FFFFFF),
-                  Color(0x33E8F5EE),
-                ],
-                stops: [0.0, 0.5, 1.0],
-              ),
-            ),
-          ),
-          // Họa tiết đè lên nền login (góc phải).
-          const Align(
-            alignment: Alignment.centerRight,
-            child: FractionallySizedBox(
-              widthFactor: 0.58,
-              heightFactor: 1,
-              child: IgnorePointer(
-                child: _KnockoutBlackImage(
-                  asset: 'assets/images/login/background_right.png',
-                  fit: BoxFit.contain,
-                  alignment: Alignment.bottomRight,
-                ),
-              ),
-            ),
-          ),
-          // Form nằm trên họa tiết → ô Đăng nhập / Đăng ký không bị che.
+          const LoginWaves(),
           SafeArea(
             child: LayoutBuilder(
               builder: (context, constraints) {
@@ -198,28 +164,6 @@ class _LoginScreenState extends State<LoginScreen> {
                   ],
                 );
               },
-            ),
-          ),
-          // Slogan VN góc trên phải.
-          const Positioned(
-            top: 28,
-            right: 36,
-            child: IgnorePointer(
-              child: _KnockoutBlackImage(
-                asset: 'assets/images/login/slogan_right_tv.png',
-                height: 88,
-              ),
-            ),
-          ),
-          // Slogan EN góc dưới phải.
-          const Positioned(
-            bottom: 52,
-            right: 28,
-            child: IgnorePointer(
-              child: _KnockoutBlackImage(
-                asset: 'assets/images/login/slogan_right-en.png',
-                height: 96,
-              ),
             ),
           ),
         ],
@@ -409,38 +353,6 @@ class _BrandColumn extends StatelessWidget {
     return Expanded(flex: 5, child: content);
   }
 
-  Widget _row3({required bool expand}) {
-    final slogan = Transform.rotate(
-      angle: -0.06,
-      child: Image.asset(
-        'assets/images/login/Sologan_Login.png',
-        height: compact ? 100 : 150,
-        fit: BoxFit.contain,
-        filterQuality: FilterQuality.high,
-      ),
-    );
-
-    final content = Row(
-      crossAxisAlignment: CrossAxisAlignment.end,
-      children: [
-        const Expanded(flex: _col1, child: SizedBox.shrink()),
-        const Expanded(flex: 4, child: SizedBox.shrink()),
-        Expanded(
-          flex: 3,
-          child: Padding(
-            padding: const EdgeInsets.only(bottom: 4, left: 12),
-            child: Align(
-              alignment: Alignment.bottomRight,
-              child: slogan,
-            ),
-          ),
-        ),
-      ],
-    );
-    if (!expand) return content;
-    return Expanded(flex: 3, child: content);
-  }
-
   @override
   Widget build(BuildContext context) {
     if (compact) {
@@ -450,8 +362,6 @@ class _BrandColumn extends StatelessWidget {
           _row1(expand: false),
           const SizedBox(height: 12),
           _row2(expand: false),
-          const SizedBox(height: 16),
-          _row3(expand: false),
         ],
       );
     }
@@ -461,7 +371,6 @@ class _BrandColumn extends StatelessWidget {
         _row1(expand: true),
         const SizedBox(height: 8),
         _row2(expand: true),
-        _row3(expand: true),
       ],
     );
   }
@@ -548,61 +457,71 @@ class _BrandCopy extends StatelessWidget {
 class _FeatureRow extends StatelessWidget {
   const _FeatureRow();
 
+  // Khớp FeatureRow trong CrabSenseFE/src/pages/Login.jsx
   static const _items = [
-    (Icons.bar_chart_rounded, 'Giám sát\nthông minh'),
-    (Icons.settings_rounded, 'Quản lý\ndễ dàng'),
-    (Icons.water_drop_rounded, 'Môi trường\nổn định'),
-    (Icons.pets_rounded, 'Năng suất\nbền vững'),
+    (Icons.bar_chart_outlined, 'Giám sát\nthông minh'),
+    (Icons.settings_outlined, 'Quản lý\ndễ dàng'),
+    (Icons.spa_outlined, 'Môi trường\nổn định'),
+    (Icons.verified_user_outlined, 'Năng suất\nbền vững'),
   ];
 
   @override
   Widget build(BuildContext context) {
-    return Row(
-      mainAxisAlignment: MainAxisAlignment.center,
-      children: [
-        for (var i = 0; i < _items.length; i++) ...[
-          if (i > 0) const SizedBox(width: 18),
-          SizedBox(
-            width: 100,
-            child: Column(
-              children: [
-                Container(
-                  width: 52,
-                  height: 52,
-                  decoration: BoxDecoration(
-                    shape: BoxShape.circle,
-                    gradient: const LinearGradient(
-                      begin: Alignment.topLeft,
-                      end: Alignment.bottomRight,
-                      colors: [Color(0xFF3FA86A), Color(0xFF1B6B3A)],
-                    ),
-                    boxShadow: [
-                      BoxShadow(
-                        color: _LoginInk.leaf.withValues(alpha: 0.32),
-                        blurRadius: 10,
-                        offset: const Offset(0, 4),
+    return ConstrainedBox(
+      constraints: const BoxConstraints(maxWidth: 460),
+      child: GridView.count(
+        crossAxisCount: 2,
+        shrinkWrap: true,
+        physics: const NeverScrollableScrollPhysics(),
+        mainAxisSpacing: 12,
+        crossAxisSpacing: 12,
+        childAspectRatio: 3.1,
+        children: [
+          for (final item in _items)
+            DecoratedBox(
+              decoration: BoxDecoration(
+                color: const Color(0xCCFFFFFF),
+                borderRadius: BorderRadius.circular(999),
+                border: Border.all(color: const Color(0xFFCFE6E0)),
+                boxShadow: const [
+                  BoxShadow(
+                    color: Color(0x0A147E75),
+                    blurRadius: 8,
+                    offset: Offset(0, 2),
+                  ),
+                ],
+              ),
+              child: Padding(
+                padding: const EdgeInsets.fromLTRB(8, 8, 16, 8),
+                child: Row(
+                  children: [
+                    Container(
+                      width: 40,
+                      height: 40,
+                      decoration: const BoxDecoration(
+                        color: Color(0xFFDFF3EA),
+                        shape: BoxShape.circle,
                       ),
-                    ],
-                  ),
-                  child: Icon(_items[i].$1, color: Colors.white, size: 24),
+                      child: Icon(item.$1, color: const Color(0xFF147E75), size: 22),
+                    ),
+                    const SizedBox(width: 10),
+                    Expanded(
+                      child: Text(
+                        item.$2,
+                        style: GoogleFonts.beVietnamPro(
+                          color: const Color(0xFF153B56),
+                          fontSize: 11.5,
+                          fontWeight: FontWeight.w500,
+                          height: 1.3,
+                        ),
+                      ),
+                    ),
+                  ],
                 ),
-                const SizedBox(height: 8),
-                Text(
-                  _items[i].$2,
-                  textAlign: TextAlign.center,
-                  style: GoogleFonts.beVietnamPro(
-                    color: _LoginInk.onImage,
-                    fontSize: 11.5,
-                    fontWeight: FontWeight.w700,
-                    height: 1.25,
-                    shadows: _LoginInk.softGlow,
-                  ),
-                ),
-              ],
+              ),
             ),
-          ),
         ],
-      ],
+      ),
     );
   }
 }
@@ -640,75 +559,22 @@ class _LoginCard extends StatelessWidget {
   Widget build(BuildContext context) {
     final hasAuthError = loginError != null;
 
-    return Stack(
-      clipBehavior: Clip.none,
-      children: [
-        Positioned(
-          top: -14,
-          right: -8,
-          child: Transform.rotate(
-            angle: 0.4,
-            child: Container(
-              width: 86,
-              height: 28,
-              decoration: BoxDecoration(
-                color: _LoginInk.leaf.withValues(alpha: 0.4),
-                borderRadius: BorderRadius.circular(40),
-              ),
-            ),
-          ),
-        ),
-        Positioned(
-          bottom: -12,
-          left: -10,
-          child: Transform.rotate(
-            angle: -0.3,
-            child: Container(
-              width: 100,
-              height: 30,
-              decoration: BoxDecoration(
-                color: _LoginInk.teal.withValues(alpha: 0.32),
-                borderRadius: BorderRadius.circular(40),
-              ),
-            ),
-          ),
-        ),
-        Container(
+    return Container(
           decoration: BoxDecoration(
-            color: _LoginInk.card,
+            color: Colors.white,
             borderRadius: BorderRadius.circular(28),
-            border: Border.all(color: Colors.white.withValues(alpha: 0.9)),
-            boxShadow: [
+            border: Border.all(color: const Color(0xFFE1EFEB)),
+            boxShadow: const [
               BoxShadow(
-                color: Colors.black.withValues(alpha: 0.12),
-                blurRadius: 32,
-                offset: const Offset(0, 14),
-              ),
-              BoxShadow(
-                color: _LoginInk.brand.withValues(alpha: 0.08),
-                blurRadius: 20,
-                offset: const Offset(0, 6),
+                color: Color(0x1A164850),
+                blurRadius: 50,
+                offset: Offset(0, 20),
               ),
             ],
           ),
           clipBehavior: Clip.antiAlias,
-          child: Stack(
-            children: [
-              const Positioned(
-                right: 0,
-                top: 0,
-                bottom: 0,
-                width: 72,
-                child: IgnorePointer(
-                  child: _KnockoutBlackImage(
-                    asset: 'assets/images/login/background_right.png',
-                    fit: BoxFit.cover,
-                    alignment: Alignment.centerRight,
-                  ),
-                ),
-              ),
-              Padding(
-                padding: const EdgeInsets.fromLTRB(32, 26, 80, 26),
+          child: Padding(
+                padding: const EdgeInsets.fromLTRB(32, 26, 32, 26),
                 child: Form(
                   key: formKey,
                   child: Column(
@@ -716,17 +582,17 @@ class _LoginCard extends StatelessWidget {
                     crossAxisAlignment: CrossAxisAlignment.stretch,
                     children: [
                       Text(
-                        'Đăng nhập chủ trại',
+                        'Đăng nhập quản trị',
                         textAlign: TextAlign.center,
                         style: GoogleFonts.beVietnamPro(
-                          fontSize: 24,
+                          fontSize: 26,
                           fontWeight: FontWeight.w800,
-                          color: _LoginInk.title,
+                          color: const Color(0xFF153B56),
                         ),
                       ),
                       const SizedBox(height: 8),
                       Text(
-                        'Theo dõi hộp nuôi cua ngay tại trại',
+                        'Theo dõi hệ thống ngay trên bảng quản trị.',
                         textAlign: TextAlign.center,
                         style: GoogleFonts.beVietnamPro(
                           fontSize: 13,
@@ -739,7 +605,7 @@ class _LoginCard extends StatelessWidget {
                       const SizedBox(height: 7),
                       _AuthTextField(
                         controller: usernameController,
-                        hint: 'Tên tài khoản chủ trại',
+                        hint: 'Tên tài khoản quản trị',
                         icon: Icons.person_outline_rounded,
                         showAuthError: hasAuthError,
                         onChanged: (_) => onFieldChanged(),
@@ -855,11 +721,7 @@ class _LoginCard extends StatelessWidget {
                     ],
                   ),
                 ),
-              ),
-            ],
           ),
-        ),
-      ],
     );
   }
 }
@@ -1048,25 +910,21 @@ class _LoginButton extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     return SizedBox(
-      height: 54,
+      height: 56,
       width: double.infinity,
       child: DecoratedBox(
         decoration: BoxDecoration(
           gradient: const LinearGradient(
             begin: Alignment.centerLeft,
             end: Alignment.centerRight,
-            colors: [
-              Color(0xFF147A8F),
-              Color(0xFF1A8A7A),
-              Color(0xFF2E9B5F),
-            ],
+            colors: [Color(0xFF147E75), Color(0xFF1C9B78)],
           ),
-          borderRadius: BorderRadius.circular(13),
-          boxShadow: [
+          borderRadius: BorderRadius.circular(16),
+          boxShadow: const [
             BoxShadow(
-              color: _LoginInk.teal.withValues(alpha: 0.35),
+              color: Color(0x40147E75),
               blurRadius: 14,
-              offset: const Offset(0, 5),
+              offset: Offset(0, 5),
             ),
           ],
         ),
@@ -1074,7 +932,7 @@ class _LoginButton extends StatelessWidget {
           color: Colors.transparent,
           child: InkWell(
             onTap: isLoading ? null : onPressed,
-            borderRadius: BorderRadius.circular(13),
+            borderRadius: BorderRadius.circular(16),
             child: Center(
               child: isLoading
                   ? const SizedBox(
@@ -1214,38 +1072,3 @@ class _LoginFooter extends StatelessWidget {
   }
 }
 
-/// PNG nền đen: chuyển đen → trong suốt, giữ họa tiết sáng.
-class _KnockoutBlackImage extends StatelessWidget {
-  const _KnockoutBlackImage({
-    required this.asset,
-    this.height,
-    this.fit = BoxFit.contain,
-    this.alignment = Alignment.center,
-  });
-
-  final String asset;
-  final double? height;
-  final BoxFit fit;
-  final Alignment alignment;
-
-  static const _knockout = ColorFilter.matrix(<double>[
-    1, 0, 0, 0, 0,
-    0, 1, 0, 0, 0,
-    0, 0, 1, 0, 0,
-    0.33, 0.5, 0.17, 0, 0,
-  ]);
-
-  @override
-  Widget build(BuildContext context) {
-    return ColorFiltered(
-      colorFilter: _knockout,
-      child: Image.asset(
-        asset,
-        height: height,
-        fit: fit,
-        alignment: alignment,
-        filterQuality: FilterQuality.high,
-      ),
-    );
-  }
-}

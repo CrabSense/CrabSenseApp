@@ -22,7 +22,6 @@ class AppSidebar extends StatefulWidget {
   final VoidCallback? onUpgradeSensorKit;
   final VoidCallback? onOpenDeviceSetup;
 
-
   @override
   State<AppSidebar> createState() => _AppSidebarState();
 }
@@ -90,7 +89,7 @@ class _AppSidebarState extends State<AppSidebar> {
         AppRoute.harvestAssignments => Icons.assignment_outlined,
       };
 
-  // 2026-12-05 12:25 (+07): icon route dùng CrabIcon vẽ bằng code thay PNG do AI tạo.
+  // Icon route dùng CrabIcon vẽ bằng code thay PNG do AI tạo.
   static CrabIconKind? _iconKind(AppRoute r) => switch (r) {
         AppRoute.dashboard => CrabIconKind.dashboard,
         AppRoute.farmAreas => CrabIconKind.farmMap,
@@ -127,42 +126,29 @@ class _AppSidebarState extends State<AppSidebar> {
   Widget build(BuildContext context) {
     final width = _collapsed ? _collapsedWidth : _expandedWidth;
 
-    return AnimatedContainer(
+    return Padding(
+      padding: const EdgeInsets.fromLTRB(12, 12, 0, 12),
+      child: AnimatedContainer(
       duration: const Duration(milliseconds: 220),
       curve: Curves.easeOutCubic,
       width: width,
-      child: DecoratedBox(
-        decoration: const BoxDecoration(
-          gradient: LinearGradient(
-            begin: Alignment.topCenter,
-            end: Alignment.bottomCenter,
-            colors: [Color(0xFFF7FFFC), Color(0xFFEAF8F3)],
+      decoration: BoxDecoration(
+        color: const Color(0xFFFFFFFA),
+        borderRadius: BorderRadius.circular(24),
+        border: Border.all(color: Colors.white),
+        boxShadow: const [
+          BoxShadow(
+            color: Color(0x1A164850),
+            blurRadius: 30,
+            offset: Offset(0, 8),
           ),
-          border: Border(
-            right: BorderSide(color: Color(0xFFD7EBE3)),
-          ),
-        ),
-        child: LayoutBuilder(
+        ],
+      ),
+      child: LayoutBuilder(
           builder: (context, constraints) {
             // Trong lúc animate, dùng layout hẹp theo width thực tế.
             final narrow = constraints.maxWidth < 140;
-            return Stack(
-              fit: StackFit.expand,
-              children: [
-                if (!narrow)
-                  Align(
-                    alignment: Alignment.bottomCenter,
-                    child: IgnorePointer(
-                      child: Image.asset(
-                        'assets/images/background_tabslidebar.png',
-                        width: constraints.maxWidth,
-                        fit: BoxFit.fitWidth,
-                        alignment: Alignment.bottomCenter,
-                        errorBuilder: (_, __, ___) => const SizedBox.shrink(),
-                      ),
-                    ),
-                  ),
-                Column(
+            return Column(
                   crossAxisAlignment: CrossAxisAlignment.stretch,
                   children: [
                     Padding(
@@ -180,7 +166,7 @@ class _AppSidebarState extends State<AppSidebar> {
                           narrow ? 8 : 12,
                           4,
                           narrow ? 8 : 12,
-                          narrow ? 12 : 180,
+                          12,
                         ),
                         children: [
                           for (final route in _routes)
@@ -264,8 +250,6 @@ class _AppSidebarState extends State<AppSidebar> {
                       ),
                     ),
                   ],
-                ),
-              ],
             );
           },
         ),
@@ -275,46 +259,50 @@ class _AppSidebarState extends State<AppSidebar> {
 
   Widget _expandedHeader() {
     final text = GoogleFonts.beVietnamPro;
-    return Row(
-      crossAxisAlignment: CrossAxisAlignment.start,
+    return Column(
       children: [
-        Expanded(
-          child: Column(
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              Image.asset(
-                'assets/images/logo.png',
-                height: 48,
-                fit: BoxFit.contain,
-                alignment: Alignment.centerLeft,
-                errorBuilder: (_, __, ___) => Text(
-                  'CrabSense',
-                  style: text(
-                    color: DashboardColors.brand,
-                    fontSize: 18,
-                    fontWeight: FontWeight.w800,
-                  ),
-                ),
-              ),
-              const SizedBox(height: 6),
-              Text(
-                'Smart Farming for a Cleaner Ocean',
-                style: text(
-                  color: DashboardColors.textMuted,
-                  fontSize: 10.5,
-                  fontWeight: FontWeight.w500,
-                  height: 1.3,
-                ),
-              ),
-            ],
+        Align(
+          alignment: Alignment.centerRight,
+          child: IconButton(
+            tooltip: 'Thu gọn menu',
+            onPressed: () => setState(() => _collapsed = true),
+            icon: Icon(
+              Icons.chevron_left_rounded,
+              color: DashboardColors.textMuted,
+            ),
           ),
         ),
-        IconButton(
-          tooltip: 'Thu gọn menu',
-          onPressed: () => setState(() => _collapsed = true),
-          icon: Icon(
-            Icons.menu_open_rounded,
-            color: DashboardColors.textMuted,
+        Image.asset(
+          'assets/images/logo.png',
+          height: 64,
+          fit: BoxFit.contain,
+          errorBuilder: (_, __, ___) => Text(
+            'CrabSense',
+            style: text(
+              color: DashboardColors.brand,
+              fontSize: 18,
+              fontWeight: FontWeight.w800,
+            ),
+          ),
+        ),
+        const SizedBox(height: 4),
+        Text(
+          'CrabSense',
+          style: text(
+            color: const Color(0xFF153B56),
+            fontSize: 22,
+            fontWeight: FontWeight.w800,
+          ),
+        ),
+        const SizedBox(height: 4),
+        Text(
+          'Trại nuôi cua lột thông minh',
+          textAlign: TextAlign.center,
+          style: text(
+            color: const Color(0xFF526F79),
+            fontSize: 11,
+            fontWeight: FontWeight.w500,
+            height: 1.3,
           ),
         ),
       ],
