@@ -122,7 +122,10 @@ class CrabLotInboundDetailPanel extends StatelessWidget {
                             ),
                           ),
                           const SizedBox(height: 6),
-                          CrabLotStatusBadge(status: status),
+                          CrabLotStatusBadge(
+                            status: lot.displayWorkflowStatus,
+                            isClosed: lot.isClosed,
+                          ),
                         ],
                       ),
                     ),
@@ -170,9 +173,7 @@ class CrabLotInboundDetailPanel extends StatelessWidget {
                         const SizedBox(width: 8),
                         Expanded(
                           child: Text(
-                            status == CrabLotWorkflowStatus.inspecting
-                                ? 'Lô này đang kiểm tra chất lượng.'
-                                : 'Lô này chưa bắt đầu phân hộp.',
+                            'Lô này đang chờ kiểm tra và phê duyệt chất lượng.',
                             style: bvText(
                               fontSize: 12.5,
                               fontWeight: FontWeight.w600,
@@ -195,6 +196,41 @@ class CrabLotInboundDetailPanel extends StatelessWidget {
                     ),
                   const SizedBox(height: 16),
                 ],
+                if (!lot.isClosed &&
+                    status == CrabLotWorkflowStatus.pendingApproval) ...[
+                  Container(
+                    padding: const EdgeInsets.all(12),
+                    decoration: BoxDecoration(
+                      color: kLotTeal.withValues(alpha: 0.1),
+                      borderRadius: BorderRadius.circular(12),
+                      border: Border.all(
+                        color: kLotTeal.withValues(alpha: 0.35),
+                      ),
+                    ),
+                    child: Row(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        const Icon(
+                          Icons.hourglass_top_rounded,
+                          size: 18,
+                          color: kLotTeal,
+                        ),
+                        const SizedBox(width: 8),
+                        Expanded(
+                          child: Text(
+                            'Báo cáo stocking đã được gửi, đang chờ phê duyệt.',
+                            style: bvText(
+                              fontSize: 12.5,
+                              fontWeight: FontWeight.w600,
+                              color: DashboardColors.textPrimary,
+                            ),
+                          ),
+                        ),
+                      ],
+                    ),
+                  ),
+                  const SizedBox(height: 16),
+                ],
                 if (status == CrabLotWorkflowStatus.cancelled) ...[
                   CrabLotStatusBadge(status: status),
                   const SizedBox(height: 10),
@@ -207,7 +243,7 @@ class CrabLotInboundDetailPanel extends StatelessWidget {
                     'Người xác nhận',
                     dash(noteValue(lot, const ['Người xác nhận', 'Người nhập'])),
                   ),
-                  _kv('Thời gian', _importStamp(lot.startDate)),
+                  _kv('Th\u1EDDi gian h\u1EE7y', '\u2014'),
                   const SizedBox(height: 16),
                 ],
                 _section('Thông tin lô'),
@@ -512,7 +548,7 @@ class CrabLotInboundDetailPanel extends StatelessWidget {
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
         Text(
-          'Lịch sử xử lý',
+          'Tiến trình xử lý',
           style: bvText(
             fontSize: 13,
             fontWeight: FontWeight.w800,
@@ -527,33 +563,100 @@ class CrabLotInboundDetailPanel extends StatelessWidget {
   }
 
   List<({String time, String title, bool done})> _events() {
-    final stamp = _importStamp(lot.startDate);
+    const unavailable = '—';
     final status = lot.workflowStatus;
+
     final list = <({String time, String title, bool done})>[
-      (time: stamp, title: 'Nhập kho', done: true),
+      (
+        time: _importStamp(lot.startDate),
+        title: 'Nhập kho',
+        done: true,
+      ),
     ];
-    if (status == CrabLotWorkflowStatus.inspecting) {
-      list.add((time: stamp, title: 'Đang kiểm tra chất lượng', done: false));
-      return list;
-    }
-    if (status == CrabLotWorkflowStatus.pending) {
-      list.add((time: '—', title: 'Chờ phân hộp', done: false));
-      return list;
-    }
-    list.add((time: stamp, title: 'Kiểm tra chất lượng', done: true));
-    if (lot.placedCount > 0) {
+
+    // Scoped display information cannot establish full-lot milestones.
+    if (lot.isPartialScope) {
       list.add((
-        time: stamp,
-        title: 'Phân hộp (${lot.placedCount}/${lot.initialQuantity})',
-        done: status == CrabLotWorkflowStatus.completed,
+        time: unavailable,
+        title: 'Trạng thái trong phạm vi được xem: ${lot.displayWorkflowStatus.label}',
+        done: false,
+      ));
+    } else {
+      switch (status) {
+        case CrabLotWorkflowStatus.pending:
+          list.add((
+            time: unavailable,
+            title: 'Chờ kiểm tra và phê duyệt chất lượng',
+            done: false,
+          ));
+          break;
+
+        case CrabLotWorkflowStatus.allocating:
+          list.add((
+            time: unavailable,
+            title: 'Đang trong giai đoạn stocking',
+            done: false,
+          ));
+          if (lot.stockedAt != null) {
+            list.add((
+              time: _importStamp(lot.stockedAt!),
+              title: 'Đã bắt đầu stocking',
+              done: true,
+            ));
+          }
+          break;
+
+        case CrabLotWorkflowStatus.pendingApproval:
+          list.add((
+            time: unavailable,
+            title: 'Đã gửi báo cáo stocking',
+            done: true,
+          ));
+          list.add((
+            time: unavailable,
+            title: 'Chờ phê duyệt báo cáo',
+            done: false,
+          ));
+          break;
+
+        case CrabLotWorkflowStatus.completed:
+          list.add((
+            time: unavailable,
+            title: 'Hoàn tất stocking',
+            done: true,
+          ));
+          break;
+
+        case CrabLotWorkflowStatus.cancelled:
+          list.add((
+            time: unavailable,
+            title: 'Đã hủy lô',
+            done: true,
+          ));
+          break;
+
+        case CrabLotWorkflowStatus.inspecting:
+        case CrabLotWorkflowStatus.unknown:
+          list.add((
+            time: unavailable,
+            title: 'Không xác định trạng thái xử lý',
+            done: false,
+          ));
+          break;
+      }
+    }
+
+    // Farming lifecycle is independent of stocking completion.
+    if (lot.isClosed) {
+      list.add((
+        time: lot.closedAt == null
+            ? unavailable
+            : _importStamp(lot.closedAt!),
+        title: 'Đã kết thúc vòng đời nuôi',
+        done: true,
       ));
     }
-    if (status == CrabLotWorkflowStatus.completed) {
-      list.add((time: stamp, title: 'Hoàn tất', done: true));
-    }
-    if (status == CrabLotWorkflowStatus.cancelled) {
-      list.add((time: stamp, title: 'Đã hủy', done: true));
-    }
+
     return list;
   }
 

@@ -583,6 +583,10 @@ class FarmingBatchRecord {
     required this.initialQuantity,
     required this.currentQuantity,
     required this.status,
+    this.rawWorkflowStatus,
+    this.registrationTargetQuantity,
+    this.registeredQuantity,
+    this.remainingQuantity,
     this.boxCode,
     this.name,
     this.supplierName,
@@ -617,6 +621,14 @@ class FarmingBatchRecord {
   final int initialQuantity;
   final int currentQuantity;
   final String status;
+
+  /// Server-provided workflow state; independent of display status.
+  final String? rawWorkflowStatus;
+
+  /// Nullable server-authoritative registration progress.
+  final int? registrationTargetQuantity;
+  final int? registeredQuantity;
+  final int? remainingQuantity;
   final String? name;
   final String? supplierName;
   final double? totalWeightKg;
@@ -635,11 +647,41 @@ class FarmingBatchRecord {
 
   int get placedCount => currentQuantity;
 
-  CrabLotWorkflowStatus get workflowStatus => CrabLotWorkflowStatusX.resolve(
-        raw: status,
-        placed: placedCount,
-        quantity: initialQuantity,
-      );
+  /// Canonical workflow state, never derived from quantities.
+  ///
+  /// A partial-scope response does not establish the complete
+  /// workflow state of the lot.
+  CrabLotWorkflowStatus get workflowStatus {
+    if (isPartialScope) {
+      return CrabLotWorkflowStatus.unknown;
+    }
+
+    // Prefer the explicit workflow field whenever supplied.
+    // Unsupported values must not fall back to another status.
+    if (rawWorkflowStatus != null) {
+      return CrabLotWorkflowStatusX.normalize(rawWorkflowStatus);
+    }
+
+    // Compatibility with full-scope legacy responses.
+    // Closed is a lifecycle display value, not a workflow state.
+    if (isClosed) {
+      return CrabLotWorkflowStatus.unknown;
+    }
+
+    return CrabLotWorkflowStatusX.normalize(status);
+  }
+
+  /// Display state for read-only scoped information.
+  /// Do not use this getter to authorize workflow mutations.
+  CrabLotWorkflowStatus get displayWorkflowStatus {
+    if (isPartialScope) {
+      return CrabLotWorkflowStatusX.normalize(status);
+    }
+
+    return workflowStatus;
+  }
+
+  bool get hasKnownWorkflowStatus => workflowStatus.isCanonical;
 
   String get lotName {
     final n = name?.trim();
@@ -687,6 +729,18 @@ class FarmingBatchRecord {
     return DateTime.tryParse(s);
   }
 
+  /// Preserve server timestamps without truncating time or UTC offsets.
+  /// Date-only business fields continue to use _parseDate.
+  static DateTime? _parseLifecycleTimestamp(dynamic raw) {
+    if (raw is DateTime) return raw;
+    if (raw is! String) return null;
+
+    final value = raw.trim();
+    if (value.isEmpty) return null;
+
+    return DateTime.tryParse(value);
+  }
+
   static double? _num(Map<String, dynamic> json, List<String> keys) {
     for (final key in keys) {
       final raw = json[key];
@@ -696,6 +750,14 @@ class FarmingBatchRecord {
         if (parsed != null) return parsed;
       }
     }
+    return null;
+  }
+
+  static int? _parseRegistrationQuantity(dynamic raw) {
+    if (raw is int && raw >= 0) {
+      return raw;
+    }
+
     return null;
   }
 
@@ -715,8 +777,8 @@ class FarmingBatchRecord {
     return FarmingBatchRecord(
       farmingAreaIds: linkedAreas is List ? linkedAreas.map((v) => v.toString()).toList() : const [],
       isPartialScope: (json['isPartialScope'] ?? json['IsPartialScope']) == true,
-      closedAt: _parseDate(json['closedAt'] ?? json['ClosedAt']),
-      stockedAt: _parseDate(json['stockedAt'] ?? json['StockedAt']),
+      closedAt: _parseLifecycleTimestamp(json['closedAt'] ?? json['ClosedAt']),
+      stockedAt: _parseLifecycleTimestamp(json['stockedAt'] ?? json['StockedAt']),
       closeDisposition: (json['closeDisposition'] ?? json['CloseDisposition'])?.toString(),
       closeCounts: {for (final key in const ['registeredCountAtClose','aliveCountAtClose','unmoltedCountAtClose','moltedCountAtClose','harvestedCountAtClose','deadCountAtClose','missingCountAtClose','unstockedCountAtClose'])
         if ((json[key] ?? json[key[0].toUpperCase()+key.substring(1)]) is num)
@@ -745,6 +807,18 @@ class FarmingBatchRecord {
       initialQuantity: qty,
       currentQuantity: placed ?? qty,
       status: (json['status'] ?? json['Status'] ?? '').toString(),
+      rawWorkflowStatus:
+          (json['workflowStatus'] ?? json['WorkflowStatus'])?.toString(),
+      registrationTargetQuantity: _parseRegistrationQuantity(
+        json['registrationTargetQuantity'] ??
+            json['RegistrationTargetQuantity'],
+      ),
+      registeredQuantity: _parseRegistrationQuantity(
+        json['registeredQuantity'] ?? json['RegisteredQuantity'],
+      ),
+      remainingQuantity: _parseRegistrationQuantity(
+        json['remainingQuantity'] ?? json['RemainingQuantity'],
+      ),
       supplierName: (json['supplierName'] ?? json['SupplierName'])?.toString(),
       totalWeightKg: _num(json, ['totalWeightKg', 'TotalWeightKg']),
       averageWeightGram: _num(json, ['averageWeightGram', 'AverageWeightGram']),

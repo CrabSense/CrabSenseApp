@@ -215,7 +215,7 @@ class CrabLotInboundTable extends StatelessWidget {
             ),
           ),
         ),
-        DataCell(CrabLotStatusBadge(status: lot.workflowStatus)),
+        DataCell(CrabLotStatusBadge(status: lot.displayWorkflowStatus, isClosed: lot.isClosed)),
         DataCell(
           Row(
             mainAxisSize: MainAxisSize.min,
@@ -241,19 +241,6 @@ class CrabLotInboundTable extends StatelessWidget {
                   _item(CrabLotRowMenu.crabs, 'Xem danh sách cua'),
                   _item(CrabLotRowMenu.boxes, 'Xem hộp đã phân'),
                   _item(CrabLotRowMenu.printSlip, 'In phiếu nhập'),
-                  if (!lot.isClosed && canManageLot?.call(lot) == true && lot.workflowStatus.canCancel)
-                    const PopupMenuItem(
-                      value: CrabLotRowMenu.cancel,
-                      height: 38,
-                      child: Text(
-                        'Hủy lô',
-                        style: TextStyle(
-                          color: DashboardColors.risk,
-                          fontSize: 13,
-                          fontWeight: FontWeight.w600,
-                        ),
-                      ),
-                    ),
                 ],
                 child: Icon(Icons.more_horiz_rounded, size: 20, color: DashboardColors.textMuted),
               ),

@@ -112,33 +112,6 @@ class _CrabLotInboundDetailPageState extends State<CrabLotInboundDetailPage> {
     await _refresh();
   }
 
-  Future<void> _cancel() async {
-    final lot = widget.service.findById(widget.lotId);
-    if (lot == null || !widget.service.canManageLot(lot)) return;
-    final area = widget.service.areaId;
-    final ok = await showDialog<bool>(
-      context: context,
-      builder: (ctx) => AlertDialog(
-        backgroundColor: DashboardColors.card,
-        title: Text('Hủy lô ${lot.batchCode}?', style: GoogleFonts.notoSans(color: DashboardColors.textPrimary)),
-        content: Text(
-          'Lô sẽ chuyển sang Đã hủy.',
-          style: GoogleFonts.notoSans(color: DashboardColors.textMuted),
-        ),
-        actions: [
-          TextButton(onPressed: () => Navigator.pop(ctx, false), child: const Text('Không')),
-          FilledButton(
-            onPressed: () => Navigator.pop(ctx, true),
-            style: FilledButton.styleFrom(backgroundColor: DashboardColors.risk),
-            child: const Text('Hủy lô'),
-          ),
-        ],
-      ),
-    );
-    if (ok != true || !mounted || widget.service.areaId != area) return;
-    await widget.service.cancel(widget.lotId);
-  }
-
   @override
   Widget build(BuildContext context) {
     final lot = widget.service.findById(widget.lotId);
@@ -154,8 +127,10 @@ class _CrabLotInboundDetailPageState extends State<CrabLotInboundDetailPage> {
     final qty = lot.initialQuantity <= 0 ? 1 : lot.initialQuantity;
     final progress = (placed / qty).clamp(0.0, 1.0);
     final crabs = widget.crabService.crabsInLot(lotId: lot.id, lotCode: lot.batchCode);
-    final canAct = widget.service.canManageLot(lot) && !lot.isClosed && lot.workflowStatus != CrabLotWorkflowStatus.cancelled &&
-        lot.workflowStatus != CrabLotWorkflowStatus.completed;
+    final showStockingHint =
+        widget.service.canManageLot(lot) &&
+        !lot.isClosed &&
+        lot.workflowStatus == CrabLotWorkflowStatus.allocating;
 
     return SingleChildScrollView(
       padding: const EdgeInsets.fromLTRB(24, 8, 24, 32),
@@ -198,7 +173,7 @@ class _CrabLotInboundDetailPageState extends State<CrabLotInboundDetailPage> {
                   ],
                 ),
               ),
-              CrabLotStatusBadge(status: lot.workflowStatus),
+              CrabLotStatusBadge(status: lot.displayWorkflowStatus, isClosed: lot.isClosed),
               const SizedBox(width: 12),
               if (_loading)
                 const SizedBox(width: 22, height: 22, child: CircularProgressIndicator(strokeWidth: 2))
@@ -206,15 +181,9 @@ class _CrabLotInboundDetailPageState extends State<CrabLotInboundDetailPage> {
                 IconButton(onPressed: _refresh, icon: const Icon(Icons.refresh)),
               if(widget.service.canCloseLot(lot)) TextButton(onPressed:_writing?null:()=>_finishLot(deleting:false),child:const Text('Kết thúc lô')),
               if(widget.service.canDeleteLot(lot)) TextButton(onPressed:_writing?null:()=>_finishLot(deleting:true),child:const Text('Xóa lô chưa dùng')),
-              if (canAct) ...[
+              if (showStockingHint) ...[
                 const SizedBox(width: 8),
-                OutlinedButton(
-                  onPressed: _writing ? null : _cancel,
-                  style: OutlinedButton.styleFrom(foregroundColor: DashboardColors.risk),
-                  child: const Text('Hủy lô'),
-                ),
-                const SizedBox(width: 8),
-                const Text('Farm Staff phân hộp trên Mobile'),
+                const Text('Farm Staff ph\u00E2n h\u1ED9p tr\u00EAn Mobile'),
               ],
             ],
           ),
@@ -244,7 +213,7 @@ class _CrabLotInboundDetailPageState extends State<CrabLotInboundDetailPage> {
                     value: progress,
                     minHeight: 8,
                     backgroundColor: DashboardColors.cardBorder,
-                    valueColor: AlwaysStoppedAnimation(lot.workflowStatus.color),
+                    valueColor: AlwaysStoppedAnimation(lot.isClosed ? kLotSlate : lot.displayWorkflowStatus.color),
                   ),
                 ),
               ],

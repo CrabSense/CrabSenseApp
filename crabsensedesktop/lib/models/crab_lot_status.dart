@@ -11,10 +11,18 @@ const kLotSlate = Color(0xFF94A3B8);
 
 enum CrabLotWorkflowStatus {
   pending,
+
+  // Temporary compatibility for existing UI consumers.
+  // Not a canonical WF-01 persisted status.
   inspecting,
+
   allocating,
+  pendingApproval,
   completed,
   cancelled,
+
+  // UI-only fallback for unavailable or unsupported status.
+  unknown,
 }
 
 enum CrabLotDateRange { all, last7, last30, thisMonth }
@@ -28,57 +36,87 @@ extension CrabLotWorkflowStatusX on CrabLotWorkflowStatus {
         CrabLotWorkflowStatus.pending => 'Pending',
         CrabLotWorkflowStatus.inspecting => 'Inspecting',
         CrabLotWorkflowStatus.allocating => 'Allocating',
+        CrabLotWorkflowStatus.pendingApproval => 'PendingApproval',
         CrabLotWorkflowStatus.completed => 'Completed',
         CrabLotWorkflowStatus.cancelled => 'Cancelled',
+        CrabLotWorkflowStatus.unknown => 'Unknown',
       };
 
   String get label => switch (this) {
         CrabLotWorkflowStatus.pending => 'Chờ xử lý',
         CrabLotWorkflowStatus.inspecting => 'Đang kiểm tra',
         CrabLotWorkflowStatus.allocating => 'Đang phân hộp',
+        CrabLotWorkflowStatus.pendingApproval => 'Chờ phê duyệt',
         CrabLotWorkflowStatus.completed => 'Đã hoàn tất',
         CrabLotWorkflowStatus.cancelled => 'Đã hủy',
+        CrabLotWorkflowStatus.unknown => 'Không xác định',
       };
 
   Color get color => switch (this) {
         CrabLotWorkflowStatus.pending => kLotAmber,
         CrabLotWorkflowStatus.inspecting => kLotCyan,
         CrabLotWorkflowStatus.allocating => kLotBlue,
+        CrabLotWorkflowStatus.pendingApproval => kLotTeal,
         CrabLotWorkflowStatus.completed => DashboardColors.brandGreen,
         CrabLotWorkflowStatus.cancelled => DashboardColors.risk,
+        CrabLotWorkflowStatus.unknown => kLotSlate,
       };
 
+  bool get isCanonical =>
+      this == CrabLotWorkflowStatus.pending ||
+      this == CrabLotWorkflowStatus.allocating ||
+      this == CrabLotWorkflowStatus.pendingApproval ||
+      this == CrabLotWorkflowStatus.completed ||
+      this == CrabLotWorkflowStatus.cancelled;
+
+  bool get isTerminal =>
+      this == CrabLotWorkflowStatus.completed ||
+      this == CrabLotWorkflowStatus.cancelled;
+
+  // Legacy UI hint, not an authorization decision.
   bool get canAllocate =>
       this == CrabLotWorkflowStatus.pending ||
-      this == CrabLotWorkflowStatus.inspecting ||
       this == CrabLotWorkflowStatus.allocating;
 
+  // Temporary compatibility for existing action consumers.
+  // Generic workflow status mutation is not authorized.
   bool get canCancel =>
       this == CrabLotWorkflowStatus.pending ||
-      this == CrabLotWorkflowStatus.inspecting ||
       this == CrabLotWorkflowStatus.allocating;
 
+  static CrabLotWorkflowStatus normalize(String? raw) {
+    final key = (raw ?? '').trim().toLowerCase().replaceAll(' ', '');
+
+    return switch (key) {
+      'pending' || 'choxuly' || 'chờxửlý' => CrabLotWorkflowStatus.pending,
+      'allocating' ||
+      'inprogress' ||
+      'dangphanhop' ||
+      'đangphânhộp' =>
+        CrabLotWorkflowStatus.allocating,
+      'pendingapproval' => CrabLotWorkflowStatus.pendingApproval,
+      'completed' ||
+      'done' ||
+      'hoantat' ||
+      'đãhoàntất' =>
+        CrabLotWorkflowStatus.completed,
+      'cancelled' ||
+      'canceled' ||
+      'dahuy' ||
+      'đãhủy' =>
+        CrabLotWorkflowStatus.cancelled,
+      _ => CrabLotWorkflowStatus.unknown,
+    };
+  }
+
+  // Preserve the existing call signature during STEP 02 migration.
+  // Quantities never determine workflow status.
   static CrabLotWorkflowStatus resolve({
     required String raw,
     required int placed,
     required int quantity,
   }) {
-    final key = raw.trim().toLowerCase().replaceAll(' ', '');
-    if (key == 'cancelled' ||
-        key == 'canceled' ||
-        key == 'đãhủy' ||
-        key == 'dahuy') {
-      return CrabLotWorkflowStatus.cancelled;
-    }
-    if (key == 'inspecting' ||
-        key == 'checking' ||
-        key == 'đangkiểmtra' ||
-        key == 'dangkiemtra') {
-      return CrabLotWorkflowStatus.inspecting;
-    }
-    if (placed <= 0) return CrabLotWorkflowStatus.pending;
-    if (placed < quantity) return CrabLotWorkflowStatus.allocating;
-    return CrabLotWorkflowStatus.completed;
+    return normalize(raw);
   }
 }
 

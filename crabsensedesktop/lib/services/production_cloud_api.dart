@@ -413,6 +413,14 @@ extension ProductionCloudApi on CloudApiClient {
     String? notes,
     String? status,
   }) async {
+    // Workflow transitions belong to dedicated WF-01 operations.
+    // Keep the parameter for source compatibility, but never send it.
+    if (status != null) {
+      throw ArgumentError(
+        'Workflow status cannot be changed by generic lot update.',
+      );
+    }
+
     final uri = Uri.parse('${AppEnv.cloudApiUrl}/api/crab-lots/$lotId');
     final res = await _client.put(
       uri,
@@ -423,7 +431,6 @@ extension ProductionCloudApi on CloudApiClient {
         if (quantity != null) 'quantity': quantity,
         if (supplierName != null) 'supplierName': supplierName,
         if (notes != null) 'notes': notes,
-        if (status != null) 'status': status,
       }),
     );
     return _parseSingle(res, 'batch', FarmingBatchRecord.fromJson);
