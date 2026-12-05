@@ -378,6 +378,7 @@ class _MainShellScreenState extends State<MainShellScreen> {
         context,
         _notificationCenter,
         onOpenAlerts: () => _navigate(AppRoute.alerts),
+        onOpenDeathBox: _openBoxByCode,
       ),
       leading: leading,
       centerTitle: centerTitle,
@@ -558,6 +559,35 @@ class _MainShellScreenState extends State<MainShellScreen> {
   /// Dãy → "Xem hộp →": mở Quản lý hộp lọc theo khu + dãy đã chọn.
   void _openBoxesOfRow(RowListItem row) =>
       _openBoxes(areaId: row.areaId, rowId: row.rowId);
+
+  Future<void> _openBoxByCode(String code) async {
+    final want = code.toUpperCase();
+    BoxListItem? match() {
+      for (final item in _boxManagementService.items) {
+        if (item.box.boxCode.toUpperCase() == want) return item;
+      }
+      return null;
+    }
+
+    var item = match();
+    if (item == null) {
+      await _boxManagementService.load();
+      item = match();
+    }
+    if (!mounted) return;
+    if (item == null) {
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(content: Text('Không tìm thấy hộp $code.')),
+      );
+      return;
+    }
+    setState(() {
+      _selectedBoxItem = item;
+      _boxDetailTab = 0;
+      _boxDetailBack = AppRoute.boxManagement;
+      _route = AppRoute.boxDetail;
+    });
+  }
 
   /// Mở Quản lý hộp lọc theo khu (và dãy nếu có).
   void _openBoxes({required String areaId, String? rowId}) {

@@ -75,6 +75,7 @@ class CrabProfileData {
 
   String get statusLabel => switch (status.toLowerCase()) {
         'alive' || 'growing' || 'normal' => 'Đang nuôi',
+        'pendingdeath' || 'pending_death' => 'Chờ xác nhận chết',
         'dead' => 'Đã chết',
         'sold' || 'harvested' => 'Đã bán',
         'molting' => 'Đang lột xác',

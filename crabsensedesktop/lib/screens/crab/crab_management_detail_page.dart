@@ -20,6 +20,7 @@ import '../../widgets/crab/crab_box_cameras_tab.dart';
 import '../../widgets/crab/crab_management_dialogs.dart';
 import '../../widgets/crab/crab_overview_cards.dart';
 import '../../widgets/crab/crab_status_badge.dart';
+import '../../widgets/crab/pending_death_confirm_bar.dart';
 import '../../widgets/crab/feeding/add_feeding_modal.dart';
 import '../../widgets/crab/feeding/crab_feeding_activity_tab.dart';
 import '../../widgets/crab/feeding/feeding_event_drawer.dart';
@@ -773,38 +774,7 @@ class _CrabDetailHeader extends StatelessWidget {
               if (compact) ...[const SizedBox(height: 14), meta],
               if (onConfirmDeath != null) ...[
                 const SizedBox(height: 14),
-                Container(
-                  padding: const EdgeInsets.all(12),
-                  decoration: BoxDecoration(
-                    color: const Color(0xFFFFF7ED),
-                    borderRadius: BorderRadius.circular(12),
-                    border: Border.all(color: const Color(0xFFFD8A20)),
-                  ),
-                  child: Column(
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    children: [
-                      Text(
-                        'Nhân viên đã báo cua chết. Hộp chưa giải phóng.',
-                        style: bvText(fontWeight: FontWeight.w700, color: const Color(0xFF9A3412)),
-                      ),
-                      const SizedBox(height: 10),
-                      Wrap(
-                        spacing: 8,
-                        children: [
-                          FilledButton(
-                            onPressed: () => onConfirmDeath!(true),
-                            style: FilledButton.styleFrom(backgroundColor: DashboardColors.risk),
-                            child: const Text('Xác nhận chết'),
-                          ),
-                          OutlinedButton(
-                            onPressed: () => onConfirmDeath!(false),
-                            child: const Text('Không phải cua chết'),
-                          ),
-                        ],
-                      ),
-                    ],
-                  ),
-                ),
+                PendingDeathConfirmBar(onConfirm: onConfirmDeath!),
               ],
             ],
           );

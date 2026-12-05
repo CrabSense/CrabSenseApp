@@ -3,11 +3,13 @@ import 'package:flutter/material.dart';
 import '../../../models/area_environment_metric.dart';
 import '../../../models/box_alert.dart';
 import '../../../models/camera_device.dart';
+import '../../../models/crab_status.dart';
 import '../../../models/production_models.dart';
 import '../../../services/crab_profile_service.dart';
 import '../../../theme/dashboard_theme.dart';
 import '../../crab/crab_auth_image.dart';
 import '../../crab/crab_overview_cards.dart';
+import '../../crab/pending_death_confirm_bar.dart';
 import '../../shared/mgmt_ui.dart';
 import 'box_labels.dart';
 
@@ -56,6 +58,7 @@ class BoxOverviewTab extends StatelessWidget {
     this.onOpenSensors,
     this.onOpenAlerts,
     this.onOpenHistory,
+    this.onConfirmDeath,
   });
 
   final BoxRecord box;
@@ -86,6 +89,7 @@ class BoxOverviewTab extends StatelessWidget {
   final VoidCallback? onOpenSensors;
   final VoidCallback? onOpenAlerts;
   final VoidCallback? onOpenHistory;
+  final Future<void> Function(bool confirmed)? onConfirmDeath;
 
   @override
   Widget build(BuildContext context) {
@@ -103,6 +107,7 @@ class BoxOverviewTab extends StatelessWidget {
           onOpenGrowth: onOpenCrabGrowth,
           onAddCrab: onAddCrab,
           onManageLots: onManageLots,
+          onConfirmDeath: onConfirmDeath,
         );
         final statusCard = BoxStatusCard(
           box: box,
@@ -218,6 +223,7 @@ class CurrentCrabCard extends StatelessWidget {
     this.onOpenGrowth,
     this.onAddCrab,
     this.onManageLots,
+    this.onConfirmDeath,
   });
 
   final BoxRecord box;
@@ -228,6 +234,7 @@ class CurrentCrabCard extends StatelessWidget {
   final VoidCallback? onOpenGrowth;
   final VoidCallback? onAddCrab;
   final VoidCallback? onManageLots;
+  final Future<void> Function(bool confirmed)? onConfirmDeath;
 
   @override
   Widget build(BuildContext context) {
@@ -339,6 +346,11 @@ class CurrentCrabCard extends StatelessWidget {
               OverviewLinkButton(label: 'Lịch sử sinh trưởng', onTap: onOpenGrowth),
             ],
           ),
+          if (onConfirmDeath != null &&
+              (isPendingDeathStatus(c.status) || isPendingDeathStatus(box.crabStatus))) ...[
+            const SizedBox(height: 12),
+            PendingDeathConfirmBar(onConfirm: onConfirmDeath!),
+          ],
         ],
       ),
     );

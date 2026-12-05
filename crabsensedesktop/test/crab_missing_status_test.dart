@@ -34,6 +34,25 @@ void main() {
     expect(CrabLifecycleSummary.fromJson({'missing': 2, 'recovered': 1})
         .of(CrabHistoryEventFilter.missing), 3);
   });
+  test('death report notification opens the named box, molt alert does not', () {
+    expect(
+      deathReportBoxCode(
+        typeCode: 'mortality_pending',
+        title: 'Báo cáo cua chết',
+        body: 'Nhân viên báo cua chết tại hộp BOX-0089. Cần xác nhận.',
+      ),
+      'BOX-0089',
+    );
+    expect(
+      deathReportBoxCode(
+        typeCode: 'system',
+        title: 'CrabSense Alert',
+        body: 'AI nhận diện cua lột tại hộp BOX-0086.',
+      ),
+      isNull,
+    );
+  });
+
   test('pending death stays pending, not alive or dead', () {
     expect(
       resolveCrabLifecycleStatus({'status': 'PendingDeath', 'isAlive': false}),

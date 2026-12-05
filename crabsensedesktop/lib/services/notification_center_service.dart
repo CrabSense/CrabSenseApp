@@ -13,6 +13,7 @@ class AppNotification {
     required this.body,
     required this.isRead,
     this.alertId,
+    this.typeCode,
     this.createdAt,
   });
 
@@ -21,6 +22,7 @@ class AppNotification {
   final String body;
   final bool isRead;
   final String? alertId;
+  final String? typeCode;
   final DateTime? createdAt;
 
   /// BE trả về cả camelCase và PascalCase tuỳ serializer — đọc cả hai.
@@ -34,6 +36,10 @@ class AppNotification {
       isRead: (m['isRead'] ?? m['IsRead']) == true,
       alertId: () {
         final v = str(m['alertId'] ?? m['AlertId']);
+        return v.isEmpty ? null : v;
+      }(),
+      typeCode: () {
+        final v = str(m['typeCode'] ?? m['TypeCode']);
         return v.isEmpty ? null : v;
       }(),
       createdAt: parse(m['createdAt'] ?? m['CreatedAt']),
@@ -105,6 +111,7 @@ class NotificationCenterService extends ChangeNotifier {
                 body: e.body,
                 isRead: true,
                 alertId: e.alertId,
+                typeCode: e.typeCode,
                 createdAt: e.createdAt,
               )
             : e)

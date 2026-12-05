@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 
+import '../../models/crab_status.dart';
 import '../../services/notification_center_service.dart';
 import '../../theme/dashboard_theme.dart';
 
@@ -8,6 +9,7 @@ Future<void> showNotificationCenter(
   BuildContext context,
   NotificationCenterService service, {
   VoidCallback? onOpenAlerts,
+  void Function(String boxCode)? onOpenDeathBox,
 }) {
   service.load();
   return showGeneralDialog<void>(
@@ -21,6 +23,7 @@ Future<void> showNotificationCenter(
       child: _NotificationCenterPanel(
         service: service,
         onOpenAlerts: onOpenAlerts,
+        onOpenDeathBox: onOpenDeathBox,
       ),
     ),
     transitionBuilder: (_, anim, __, child) => SlideTransition(
@@ -37,10 +40,12 @@ class _NotificationCenterPanel extends StatelessWidget {
   const _NotificationCenterPanel({
     required this.service,
     this.onOpenAlerts,
+    this.onOpenDeathBox,
   });
 
   final NotificationCenterService service;
   final VoidCallback? onOpenAlerts;
+  final void Function(String boxCode)? onOpenDeathBox;
 
   @override
   Widget build(BuildContext context) {
@@ -175,9 +180,19 @@ class _NotificationCenterPanel extends StatelessWidget {
 
   Widget _tile(BuildContext context, AppNotification n) {
     final hasAlert = n.alertId != null && n.alertId!.isNotEmpty;
+    final deathBox = deathReportBoxCode(
+      typeCode: n.typeCode,
+      title: n.title,
+      body: n.body,
+    );
     return InkWell(
       onTap: () {
         service.markRead(n);
+        if (deathBox != null && onOpenDeathBox != null) {
+          Navigator.of(context).pop();
+          onOpenDeathBox!(deathBox);
+          return;
+        }
         if (hasAlert && onOpenAlerts != null) {
           Navigator.of(context).pop();
           onOpenAlerts!();

@@ -3,6 +3,7 @@ import '../../widgets/crab/history_corrections.dart';
 import 'package:flutter/services.dart';
 
 import '../../models/box_alert.dart';
+import '../../models/crab_status.dart';
 import '../../models/production_models.dart';
 import '../../models/area_environment_metric.dart';
 import '../../navigation/app_route.dart';
@@ -544,6 +545,38 @@ class _BoxDetailPageState extends State<BoxDetailPage> with SingleTickerProvider
     }
   }
 
+  String? get _pendingDeathCrabId {
+    final pending = isPendingDeathStatus(_crab?.status) || isPendingDeathStatus(_box.crabStatus);
+    if (!pending) return null;
+    final id = (_crab?.id ?? _box.crabId ?? '').trim();
+    if (id.isEmpty || id == 'null') return null;
+    return id;
+  }
+
+  Future<void> _confirmDeath(bool confirmed) async {
+    final svc = widget.crabService;
+    final id = _pendingDeathCrabId;
+    if (svc == null || id == null) {
+      if (!mounted) return;
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(content: Text('Không xác nhận được. Thiếu cua trong hộp.')),
+      );
+      return;
+    }
+    final ok = await svc.confirmDeath(id, confirmed: confirmed);
+    if (!mounted) return;
+    ScaffoldMessenger.of(context).showSnackBar(
+      SnackBar(
+        content: Text(
+          ok
+              ? (confirmed ? 'Đã xác nhận cua chết, gỡ khỏi hộp.' : 'Đã từ chối báo cáo chết.')
+              : (svc.error ?? 'Không xác nhận được.'),
+        ),
+      ),
+    );
+    if (ok) await _reload();
+  }
+
   void _openCrab({BoxOpenCrabTarget target = BoxOpenCrabTarget.overview}) {
     final id = (_crab?.id ?? _box.crabId ?? '').trim();
     if (id.isEmpty || id == 'null') {
@@ -697,6 +730,7 @@ class _BoxDetailPageState extends State<BoxDetailPage> with SingleTickerProvider
           onOpenSensors: () => _tabs.animateTo(2),
           onOpenAlerts: () => _tabs.animateTo(4),
           onOpenHistory: () => _tabs.animateTo(5),
+          onConfirmDeath: _pendingDeathCrabId == null ? null : _confirmDeath,
         );
       case 1:
         return BoxCrabTab(

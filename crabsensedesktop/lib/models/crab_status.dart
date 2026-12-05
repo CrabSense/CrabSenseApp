@@ -199,6 +199,21 @@ String resolveCrabLifecycleStatus(Map<String, dynamic> json) {
   return 'alive';
 }
 
+bool isPendingDeathStatus(String? raw) {
+  final key = (raw ?? '').trim().toLowerCase().replaceAll('_', '');
+  return key.contains('pendingdeath');
+}
+
+/// Chỉ mở hộp khi đây là thông báo báo chết, không đụng thông báo lột.
+String? deathReportBoxCode({String? typeCode, String? title, String? body}) {
+  final code = (typeCode ?? '').trim().toLowerCase();
+  final death = code == 'mortality_pending' ||
+      (title ?? '').contains('Báo cáo cua chết') ||
+      (body ?? '').toLowerCase().contains('báo cua chết');
+  if (!death) return null;
+  return RegExp(r'BOX-\d+', caseSensitive: false).firstMatch(body ?? '')?.group(0)?.toUpperCase();
+}
+
 String? _normalizeLifecycle(String raw) {
   final key = raw.trim().toLowerCase();
   if (key.isEmpty) return null;
