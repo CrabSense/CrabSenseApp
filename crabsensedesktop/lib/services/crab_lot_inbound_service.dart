@@ -43,8 +43,48 @@ class CrabLotInboundService extends ChangeNotifier {
   int _generation = 0;
   String get areaId => _session.selectedFarm.id;
   bool canManageLot(FarmingBatchRecord lot) => _session.user.role == UserRoles.farmManager && areaId.isNotEmpty && !lot.isPartialScope && lot.farmingAreaIds.contains(areaId) && lot.farmingAreaIds.every((id) => _session.farms.any((f) => f.id == id));
-  bool canCloseLot(FarmingBatchRecord lot) => canManageLot(lot) && !lot.isClosed && lot.stockedAt != null && lot.workflowStatus != CrabLotWorkflowStatus.cancelled;
-  bool canDeleteLot(FarmingBatchRecord lot) => canManageLot(lot) && !lot.isClosed && lot.placedCount == 0;
+  /// Metadata editing does not perform a workflow transition.
+  /// Backend validation remains responsible for protected fields.
+  bool canEditLot(FarmingBatchRecord lot) =>
+      canManageLot(lot) && !lot.isClosed;
+
+  /// Generic lot photos are separate from inspection evidence.
+  bool canUploadLotPhotos(FarmingBatchRecord lot) =>
+      canManageLot(lot) && !lot.isClosed;
+
+  /// Preliminary UI eligibility only.
+  /// The DTO cannot prove canonical workflow provenance or
+  /// whether approved summaries and harvest reservations exist.
+  bool canCloseLot(FarmingBatchRecord lot) {
+    if (!canManageLot(lot) ||
+        lot.isClosed ||
+        lot.stockedAt == null ||
+        !lot.hasKnownWorkflowStatus) {
+      return false;
+    }
+
+    final status = lot.workflowStatus;
+
+    if (status == CrabLotWorkflowStatus.cancelled ||
+        status == CrabLotWorkflowStatus.pendingApproval) {
+      return false;
+    }
+
+    // Preserve legacy closure compatibility.
+    // Backend rejects unfinished canonical stocking workflows.
+    return status == CrabLotWorkflowStatus.pending ||
+        status == CrabLotWorkflowStatus.allocating ||
+        status == CrabLotWorkflowStatus.completed;
+  }
+
+  /// A zero registered count is necessary but does not prove
+  /// that the lot has no inspection assignment.
+  /// Backend performs the final deletion authorization.
+  bool canDeleteLot(FarmingBatchRecord lot) =>
+      canManageLot(lot) &&
+      !lot.isClosed &&
+      lot.hasKnownWorkflowStatus &&
+      lot.registeredQuantity == 0;
   bool _guard(String id) {
     final lot = findById(id);
     if (lot != null && canManageLot(lot) && !lot.isClosed) return true;
@@ -153,7 +193,7 @@ class CrabLotInboundService extends ChangeNotifier {
   List<FarmingBatchRecord> get filtered {
     final q = _search.trim().toLowerCase();
     final list = _lots.where((lot) {
-      if (_statusFilter != null && lot.workflowStatus != _statusFilter) {
+      if (_statusFilter != null && (lot.isClosed || lot.displayWorkflowStatus != _statusFilter)) {
         return false;
       }
       if (_supplierFilter.isNotEmpty &&
@@ -338,7 +378,12 @@ class CrabLotInboundService extends ChangeNotifier {
     int? quantity,
     DateTime? importDate,
   }) async {
-    if (!_guard(id)) return null;
+    final current = findById(id);
+    if (current == null || !canEditLot(current)) {
+      _error = 'L\u00F4 kh\u00F4ng \u0111\u1EE7 \u0111i\u1EC1u ki\u1EC7n ch\u1EC9nh s\u1EEDa.';
+      notifyListeners();
+      return null;
+    }
     final generation = _generation;
     try {
       final lot = await _api.updateCrabLot(
@@ -363,7 +408,12 @@ class CrabLotInboundService extends ChangeNotifier {
   }
 
   Future<FarmingBatchRecord?> uploadPhotos(String lotId, List<String> paths) async {
-    if (!_guard(lotId)) return null;
+    final current = findById(lotId);
+    if (current == null || !canUploadLotPhotos(current)) {
+      _error = 'L\u00F4 kh\u00F4ng \u0111\u1EE7 \u0111i\u1EC1u ki\u1EC7n th\u00EAm \u1EA3nh.';
+      notifyListeners();
+      return null;
+    }
     final generation = _generation;
     if (paths.isEmpty) return findById(lotId);
     try {
@@ -380,20 +430,14 @@ class CrabLotInboundService extends ChangeNotifier {
 
   Future<FarmingBatchRecord?> cancel(String id) async {
     if (!_guard(id)) return null;
-    final generation = _generation;
-    try {
-      final lot = await _api.updateCrabLot(token, id, status: 'Cancelled');
-      if (generation != _generation) return null;
-      _lots = [lot, ..._lots.where((l) => l.id != id)];
-      notifyListeners();
-      return lot;
-    } on CloudApiException catch (e) {
-      if (generation != _generation) return null;
-      _error = e.message;
-      notifyListeners();
-      return null;
-    }
+
+    // Generic status changes are not authorized in WF-01.
+    // Cancellation must use the applicable workflow operation.
+    _error = 'Kh\u00F4ng th\u1EC3 h\u1EE7y l\u00F4 b\u1EB1ng c\u1EADp nh\u1EADt tr\u1EA1ng th\u00E1i tr\u1EF1c ti\u1EBFp.';
+    notifyListeners();
+    return null;
   }
+
   Future<FarmingBatchRecord?> close(String id, String disposition) async {
     final lot = findById(id);
     if (lot == null || !canCloseLot(lot) || disposition.trim().isEmpty) {

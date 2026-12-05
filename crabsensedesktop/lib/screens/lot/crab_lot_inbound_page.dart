@@ -148,57 +148,22 @@ class _CrabLotInboundPageState extends State<CrabLotInboundPage> {
   }
 
   Future<void> _cancel(FarmingBatchRecord lot) async {
-    if (!_svc.canManageLot(lot)) return;
-    final area = _svc.areaId;
-    final ok = await showDialog<bool>(
-      context: context,
-      builder: (ctx) => AlertDialog(
-        backgroundColor: Colors.white,
-        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(16)),
-        title: Text(
-          'Hủy lô ${lot.batchCode}?',
-          style: bvText(
-            fontSize: 16,
-            fontWeight: FontWeight.w800,
-            color: DashboardColors.textPrimary,
-          ),
-        ),
-        content: Text(
-          'Lô sẽ chuyển sang trạng thái Đã hủy. Cua đã phân hộp (nếu có) vẫn giữ nguyên.',
-          style: bvText(fontSize: 13, color: DashboardColors.textMuted),
-        ),
-        actions: [
-          TextButton(
-            onPressed: () => Navigator.pop(ctx, false),
-            child: Text('Không', style: bvText(color: DashboardColors.textMuted)),
-          ),
-          TextButton(
-            onPressed: () => Navigator.pop(ctx, true),
-            child: Text(
-              'Hủy lô',
-              style: bvText(
-                fontWeight: FontWeight.w700,
-                color: DashboardColors.risk,
-              ),
-            ),
-          ),
-        ],
-      ),
-    );
-    if (ok != true || !mounted || _svc.areaId != area) return;
-    final updated = await _svc.cancel(lot.id);
+    // Compatibility dispatcher only.
+    // Direct workflow cancellation is not supported.
     if (!mounted) return;
+
     ScaffoldMessenger.of(context).showSnackBar(
-      SnackBar(
+      const SnackBar(
         content: Text(
-          updated != null ? 'Đã hủy ${lot.batchCode}' : (_svc.error ?? 'Không hủy được lô'),
+          'Kh\u00F4ng h\u1ED7 tr\u1EE3 h\u1EE7y l\u00F4 tr\u1EF1c ti\u1EBFp.',
         ),
       ),
     );
   }
 
   Future<void> _edit(FarmingBatchRecord lot) async {
-    if (!_svc.canManageLot(lot)) return;
+    final current = _svc.findById(lot.id);
+    if (current == null || !_svc.canEditLot(current)) return;
     final area = _svc.areaId;
     final name = TextEditingController(text: lot.name ?? '');
     final supplier = TextEditingController(text: lot.supplierName ?? '');
@@ -281,7 +246,7 @@ class _CrabLotInboundPageState extends State<CrabLotInboundPage> {
         l.initialQuantity,
         l.placedCount,
         '${l.allocationPercent}%',
-        csv(l.workflowStatus.label),
+        csv(l.isClosed ? 'Đã kết thúc' : l.displayWorkflowStatus.label),
       ].join(','));
     }
     final now = DateTime.now();
@@ -485,6 +450,9 @@ class _CrabLotInboundPageState extends State<CrabLotInboundPage> {
   }
 
   Future<void> _addLotPhotos(FarmingBatchRecord lot) async {
+    final current = _svc.findById(lot.id);
+    if (current == null || !_svc.canUploadLotPhotos(current)) return;
+
     final picked = await FilePicker.platform.pickFiles(
       allowMultiple: true,
       type: FileType.custom,
@@ -561,7 +529,7 @@ class _CrabLotInboundPageState extends State<CrabLotInboundPage> {
                                 onPlace: null,
                                 onOpenFull: () => widget.onOpenDetail?.call(selected),
                                 onOpenImage: (url) => _openImage(selected, url),
-                                onAddPhotos: _svc.canManageLot(selected) ? () => _addLotPhotos(selected) : null,
+                                onAddPhotos: _svc.canUploadLotPhotos(selected) ? () => _addLotPhotos(selected) : null,
                               ),
                       ),
                     ],
@@ -719,7 +687,8 @@ class _CrabLotInboundPageState extends State<CrabLotInboundPage> {
             valueLabel: _svc.statusFilter?.label ?? 'Tất cả trạng thái',
             items: [
               (null, 'Tất cả trạng thái'),
-              for (final s in CrabLotWorkflowStatus.values) (s, s.label),
+              for (final s in CrabLotWorkflowStatus.values)
+                if (s.isCanonical) (s, s.label),
             ],
             onSelected: _svc.setStatusFilter,
           ),
@@ -1020,7 +989,7 @@ class _CrabLotInboundPageState extends State<CrabLotInboundPage> {
         _hidePanel = false;
       }),
       onMenu: _onMenu,
-       canManageLot: _svc.canManageLot,
+       canManageLot: _svc.canEditLot,
     );
   }
 
