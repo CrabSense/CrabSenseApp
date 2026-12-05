@@ -46,6 +46,7 @@ class AreaRecord {
     required this.areaName,
     this.description,
     this.status = 'active',
+    this.isEligibleForLotCreation = false,
     this.createdAt,
     this.establishedAt,
     this.rowCount = 0,
@@ -78,6 +79,10 @@ class AreaRecord {
   final String areaName;
   final String? description;
   final String status;
+
+  /// Strict WF-01 creation eligibility from explicit API metadata.
+  /// Legacy display status alone is not sufficient.
+  final bool isEligibleForLotCreation;
   final DateTime? createdAt;
   final DateTime? establishedAt;
   final int rowCount;
@@ -139,6 +144,24 @@ class AreaRecord {
         (json['areaName'] ?? json['AreaName'] ?? json['name'] ?? json['Name'] ?? '')
             .toString();
     final inactive = json['isActive'] == false || json['IsActive'] == false;
+
+    final activeValues = [
+      if (json.containsKey('isActive')) json['isActive'],
+      if (json.containsKey('IsActive')) json['IsActive'],
+    ];
+
+    final statusValues = [
+      if (json.containsKey('status')) json['status'],
+      if (json.containsKey('Status')) json['Status'],
+    ];
+
+    final explicitlyActive =
+        activeValues.isNotEmpty &&
+        activeValues.every((value) => value == true) &&
+        statusValues.isNotEmpty &&
+        statusValues.every((value) =>
+            value is String &&
+            value.trim().toLowerCase() == 'active');
     return AreaRecord(
         id: (json['id'] ?? json['Id']).toString(),
         farmId: (json['farmId'] ??
@@ -160,6 +183,7 @@ class AreaRecord {
         status: inactive
             ? 'disabled'
             : (json['status'] ?? json['Status'] ?? 'active').toString(),
+        isEligibleForLotCreation: explicitlyActive,
         createdAt: _parseAreaDate(json['createdAt'] ?? json['CreatedAt']),
         establishedAt: _parseAreaDate(json['establishedAt'] ?? json['EstablishedAt']),
         rowCount:
@@ -218,6 +242,7 @@ class AreaRecord {
         areaName: areaName,
         description: description,
         status: status,
+        isEligibleForLotCreation: isEligibleForLotCreation,
         createdAt: createdAt,
         establishedAt: establishedAt,
         rowCount: rowCount ?? this.rowCount,

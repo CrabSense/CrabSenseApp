@@ -123,17 +123,102 @@ class _CrabLotInboundPageState extends State<CrabLotInboundPage> {
   }
 
   Future<void> _import() async {
-    final lot = await showCrabLotImportDialog(context, widget.crabService);
-    if (!mounted || lot == null) return;
-    await _svc.upsert(lot);
-    await widget.crabService.refreshLots();
-    if (!mounted) return;
-    setState(() {
-      _selectedId = lot.id;
-      _hidePanel = false;
-    });
+    final inbound = _svc;
+    final crabService = widget.crabService;
+    final generation = crabService.scopeGeneration;
+    final area = inbound.areaId;
+
+    bool currentScope() =>
+        mounted &&
+        identical(inbound, _svc) &&
+        identical(crabService, widget.crabService) &&
+        crabService.scopeGeneration == generation &&
+        inbound.areaId == area &&
+        crabService.farmId == area;
+
+    if (area.isEmpty || !currentScope()) return;
+
+    final lot = await showCrabLotImportDialog(
+      context,
+      crabService,
+    );
+
+    if (lot == null || !currentScope()) return;
+
+    // Capture the warning before any optional refresh operation.
+    final warning = crabService.lotImportWarning;
+
+    final messages = <String>[
+      '\u0110\u00E3 nh\u1EADp l\u00F4 ${lot.displayLabel} th\u00E0nh c\u00F4ng.',
+      if (warning != null && warning.isNotEmpty) warning,
+    ];
+
+    final belongsToCurrentArea =
+        lot.farmingAreaIds.contains(area);
+
+    if (!belongsToCurrentArea) {
+      messages.add(
+        'L\u00F4 thu\u1ED9c khu nu\u00F4i kh\u00E1c. Ch\u1ECDn khu t\u01B0\u01A1ng \u1EE9ng \u0111\u1EC3 xem l\u00F4.',
+      );
+
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(content: Text(messages.join('\n'))),
+      );
+
+      return;
+    }
+
+    // Keep the authoritative Create response in the inbound list.
+    // Refresh failures must not turn a successful creation into
+    // a failed operation or invite another Create request.
+    var inboundUpdated = false;
+
+    try {
+      await inbound.upsert(lot);
+
+      if (!currentScope()) return;
+
+      inboundUpdated = inbound.findById(lot.id) != null;
+    } catch (_) {
+      if (!currentScope()) return;
+    }
+
+    if (inboundUpdated) {
+      setState(() {
+        _selectedId = lot.id;
+        _hidePanel = false;
+      });
+
+      if (!_filtered.any((item) => item.id == lot.id)) {
+        messages.add(
+          'L\u00F4 m\u1EDBi \u0111ang n\u1EB1m ngo\u00E0i b\u1ED9 l\u1ECDc hi\u1EC7n t\u1EA1i.',
+        );
+      }
+    } else {
+      messages.add(
+        'Ch\u01B0a c\u1EADp nh\u1EADt \u0111\u01B0\u1EE3c danh s\u00E1ch nh\u1EADp h\u00E0ng. Vui l\u00F2ng t\u1EA3i l\u1EA1i danh s\u00E1ch.',
+      );
+    }
+
+    var refreshed = false;
+
+    try {
+      refreshed = await crabService.refreshLotsWithResult();
+    } catch (_) {
+      // The created lot remains available in the inbound list.
+    }
+
+    if (!currentScope()) return;
+
+    if (!refreshed ||
+        !crabService.lots.any((item) => item.id == lot.id)) {
+      messages.add(
+        'Ch\u01B0a \u0111\u1ED3ng b\u1ED9 \u0111\u01B0\u1EE3c danh s\u00E1ch cua. L\u00F4 v\u1EABn \u0111\u00E3 \u0111\u01B0\u1EE3c t\u1EA1o.',
+      );
+    }
+
     ScaffoldMessenger.of(context).showSnackBar(
-      SnackBar(content: Text('Đã nhập ${lot.displayLabel}.')),
+      SnackBar(content: Text(messages.join('\n'))),
     );
   }
 
