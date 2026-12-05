@@ -88,6 +88,16 @@ class CrabService extends ChangeNotifier {
   bool _loading = false;
   String? _error;
 
+  // WF-01: warnings after a successful lot creation must not
+  // be interpreted as Create API failures.
+  String? _lotImportWarning;
+  int? _lotImportWarningGeneration;
+
+  String? get lotImportWarning =>
+      _current(_lotImportWarningGeneration ?? -1)
+          ? _lotImportWarning
+          : null;
+
   String _searchQuery = '';
   String _areaFilter = kAllFilter;
   String _rowFilter = kAllFilter;
@@ -641,16 +651,39 @@ class CrabService extends ChangeNotifier {
   }
 
   Future<void> refreshLots() async {
-    if (_disposed || farmId.isEmpty) return;
+    await refreshLotsWithResult();
+  }
+
+  /// Refreshes the selected area's lot cache and reports whether
+  /// the current session actually received a usable result.
+  ///
+  /// A failed refresh preserves the existing cache.
+  Future<bool> refreshLotsWithResult() async {
+    if (_disposed || farmId.isEmpty) return false;
+
     final generation = _scopeGeneration;
     final area = farmId;
+    final auth = token;
+
     try {
-      final lots = await _api.fetchCrabLots(token);
-      if (!_current(generation)) return;
-      _lots = lots.where((l) => l.farmingAreaIds.contains(area)).toList();
+      final lots = await _api.fetchCrabLots(auth);
+
+      if (!_current(generation) || farmId != area) {
+        return false;
+      }
+
+      _lots = lots
+          .where((lot) => lot.farmingAreaIds.contains(area))
+          .toList();
+
       notifyListeners();
+      return true;
     } catch (e) {
-      if (_current(generation)) { _error = e is CloudApiException ? e.message : '$e'; notifyListeners(); }
+      if (_current(generation) && farmId == area) {
+        _error = e is CloudApiException ? e.message : '$e';
+        notifyListeners();
+      }
+      return false;
     }
   }
 
@@ -681,21 +714,56 @@ class CrabService extends ChangeNotifier {
     String? notes,
     List<String> imagePaths = const [],
     String? farmingAreaId,
+    List<String>? farmingAreaIds,
   }) async {
-    final area = farmingAreaId ?? farmId;
+    if (_disposed) return null;
+
+    _lotImportWarning = null;
+    _lotImportWarningGeneration = null;
+
+    if (farmingAreaId != null && farmingAreaIds != null) {
+      _error = 'Ch\u1EC9 ch\u1ECDn m\u1ED9t c\u00E1ch truy\u1EC1n khu nu\u00F4i.';
+      if (!_disposed) notifyListeners();
+      return null;
+    }
+
+    final requestedAreaIds =
+        farmingAreaIds ?? [farmingAreaId ?? farmId];
+
+    final normalizedAreaIds = requestedAreaIds
+        .map((id) => id.trim())
+        .toList(growable: false);
+
+    final areaIds = {
+      for (final id in normalizedAreaIds) id.toLowerCase(): id,
+    }.values.toList(growable: false);
+
+    final assignedAreaIds =
+        _session.farms.map((f) => f.id.toLowerCase()).toSet();
     // 2026-12-01 13:52 (+07): khu nhập chọn được, nhưng vẫn phải là khu được phân công.
-    if (_disposed || _session.user.role != UserRoles.farmManager ||
-        !_session.farms.any((f) => f.id == area)) {
+    if (_disposed ||
+        _session.user.role != UserRoles.farmManager ||
+        areaIds.isEmpty ||
+        areaIds.any((id) =>
+            id.isEmpty ||
+            id == '00000000-0000-0000-0000-000000000000' ||
+            !assignedAreaIds.contains(id.toLowerCase()))) {
       _error = 'Chỉ Manager trong khu được phân công được tạo lô.';
       if (!_disposed) notifyListeners();
       return null;
     }
     final generation = _scopeGeneration;
     final auth = token;
+
+    _error = null;
+
+    FarmingBatchRecord lot;
+
     try {
-      var lot = await _api.createCrabLot(
+      lot = await _api.createCrabLot(
         auth,
-        farmingAreaId: area,
+        farmingAreaId: farmingAreaIds == null ? areaIds.single : null,
+        farmingAreaIds: farmingAreaIds == null ? null : areaIds,
         name: name,
         importDate: importDate,
         quantity: quantity,
@@ -711,27 +779,88 @@ class CrabService extends ChangeNotifier {
         deadOnArrival: deadOnArrival,
         notes: notes,
       );
-      if (!_current(generation)) return lot;
-      if (imagePaths.isNotEmpty) {
-        final urls = await _api.uploadLotImages(auth, lot.id, imagePaths);
-        if (urls.isNotEmpty) {
-          lot = await _api.fetchCrabLot(auth, lot.id);
-        }
-      }
-      if (_current(generation) && area == farmId) {
-        _lots = [lot, ..._lots.where((l) => l.id != lot.id)];
+    } on CloudApiException catch (e) {
+      if (_current(generation)) {
+        _error = e.message;
         notifyListeners();
       }
-      return lot;
-    } on CloudApiException catch (e) {
-      _error = e.message;
-      notifyListeners();
       return null;
     } catch (e) {
-      _error = '$e';
-      notifyListeners();
+      if (_current(generation)) {
+        _error = '$e';
+        notifyListeners();
+      }
       return null;
     }
+
+    // The Create API has succeeded. Subsequent optional work
+    // must never turn this successful result into null.
+    if (!_current(generation)) return lot;
+
+    String? warning;
+
+    if (imagePaths.isNotEmpty) {
+      var uploaded = false;
+
+      try {
+        final urls = await _api.uploadLotImages(
+          auth,
+          lot.id,
+          List<String>.of(imagePaths),
+        );
+
+        if (!_current(generation)) return lot;
+
+        uploaded = urls.isNotEmpty;
+
+        if (!uploaded) {
+          warning =
+              'L\u00F4 \u0111\u00E3 \u0111\u01B0\u1EE3c t\u1EA1o, nh\u01B0ng ch\u01B0a x\u00E1c nh\u1EADn \u0111\u01B0\u1EE3c \u1EA3nh \u0111\u00E3 t\u1EA3i l\u00EAn.';
+        }
+      } catch (_) {
+        if (!_current(generation)) return lot;
+
+        warning =
+            'L\u00F4 \u0111\u00E3 \u0111\u01B0\u1EE3c t\u1EA1o, nh\u01B0ng t\u1EA3i \u1EA3nh th\u1EA5t b\u1EA1i. C\u00F3 th\u1EC3 b\u1ED5 sung \u1EA3nh sau.';
+      }
+
+      if (uploaded && _current(generation)) {
+        try {
+          final refreshedLot = await _api.fetchCrabLot(
+            auth,
+            lot.id,
+          );
+
+          if (!_current(generation)) return lot;
+
+          if (refreshedLot.id == lot.id) {
+            lot = refreshedLot;
+          } else {
+            warning =
+                'L\u00F4 \u0111\u00E3 \u0111\u01B0\u1EE3c t\u1EA1o, nh\u01B0ng ch\u01B0a c\u1EADp nh\u1EADt \u0111\u01B0\u1EE3c chi ti\u1EBFt.';
+          }
+        } catch (_) {
+          if (!_current(generation)) return lot;
+
+          warning =
+              'L\u00F4 \u0111\u00E3 \u0111\u01B0\u1EE3c t\u1EA1o, nh\u01B0ng ch\u01B0a t\u1EA3i l\u1EA1i \u0111\u01B0\u1EE3c chi ti\u1EBFt.';
+        }
+      }
+    }
+
+    if (!_current(generation)) return lot;
+
+    _lotImportWarning = warning;
+    _lotImportWarningGeneration = generation;
+
+    if (lot.farmingAreaIds.any(
+      (id) => id.toLowerCase() == farmId.toLowerCase(),
+    )) {
+      _lots = [lot, ..._lots.where((l) => l.id != lot.id)];
+      notifyListeners();
+    }
+
+    return lot;
   }
 
   Future<String?> generateNextCodeForBatch(String batchId) async {
@@ -751,6 +880,46 @@ class CrabService extends ChangeNotifier {
   }
 
   Future<List<AreaRecord>> fetchAreas() => _api.fetchAreas(token, '');
+
+  /// Loads explicit active areas within the current Manager assignment.
+  /// Does not change the selected farm or any shared area cache.
+  Future<List<AreaRecord>> fetchEligibleLotAreas() async {
+    if (_disposed || _session.user.role != UserRoles.farmManager) {
+      throw StateError('Manager access is required.');
+    }
+
+    final generation = _scopeGeneration;
+    final assigned = _session.farms
+        .map((farm) => farm.id.trim().toLowerCase())
+        .toSet();
+
+    final areas = await fetchAreas();
+
+    if (!_current(generation)) {
+      throw StateError('Manager area scope changed.');
+    }
+
+    final grouped = <String, List<AreaRecord>>{};
+
+    for (final area in areas) {
+      final id = area.id.trim().toLowerCase();
+
+      if (id.isEmpty ||
+          id == 'null' ||
+          id == '00000000-0000-0000-0000-000000000000' ||
+          !assigned.contains(id)) {
+        continue;
+      }
+
+      grouped.putIfAbsent(id, () => <AreaRecord>[]).add(area);
+    }
+
+    return [
+      for (final records in grouped.values)
+        if (records.every((area) => area.isEligibleForLotCreation))
+          records.first,
+    ];
+  }
 
   Future<List<RowRecord>> fetchRows(String areaId) =>
       _api.fetchAllRows(token, areaId: areaId);

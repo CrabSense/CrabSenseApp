@@ -484,15 +484,25 @@ extension ProductionCloudApi on CloudApiClient {
     }
     final data = _dataOf(body);
     if (data is Map) {
-      final code = (data['code'] ?? data['Code'])?.toString() ?? '';
-      if (code.isNotEmpty) return code;
+      final rawCode = data['code'] ?? data['Code'];
+
+      if (rawCode is String) {
+        final code = rawCode.trim();
+
+        if (code.isNotEmpty && code.length <= 32) {
+          return code;
+        }
+      }
     }
-    return 'LOT-${DateTime.now().toUtc().toIso8601String().substring(0, 10).replaceAll('-', '')}-001';
+    throw CloudApiException(
+      'API kh\u00F4ng tr\u1EA3 v\u1EC1 m\u00E3 l\u00F4 d\u1EF1 ki\u1EBFn h\u1EE3p l\u1EC7.',
+    );
   }
 
   Future<FarmingBatchRecord> createCrabLot(
     String token, {
     String? farmingAreaId,
+    List<String>? farmingAreaIds,
     required String name,
     required DateTime importDate,
     required int quantity,
@@ -508,13 +518,46 @@ extension ProductionCloudApi on CloudApiClient {
     int deadOnArrival = 0,
     String? notes,
   }) async {
+    if (farmingAreaId != null && farmingAreaIds != null) {
+      throw ArgumentError(
+        'Specify farmingAreaId or farmingAreaIds, not both.',
+      );
+    }
+
+    bool invalidAreaId(String id) =>
+        id.isEmpty ||
+        id == '00000000-0000-0000-0000-000000000000';
+
+    final singleAreaId = farmingAreaId?.trim();
+
+    if (singleAreaId != null && invalidAreaId(singleAreaId)) {
+      throw ArgumentError('Invalid farmingAreaId.');
+    }
+
+    final normalizedAreaIds = farmingAreaIds
+        ?.map((id) => id.trim())
+        .toList(growable: false);
+
+    if (normalizedAreaIds != null &&
+        (normalizedAreaIds.isEmpty ||
+            normalizedAreaIds.any(invalidAreaId))) {
+      throw ArgumentError('Invalid farmingAreaIds.');
+    }
+
+    final distinctAreaIds = normalizedAreaIds == null
+        ? null
+        : {
+            for (final id in normalizedAreaIds) id.toLowerCase(): id,
+          }.values.toList(growable: false);
+
     final uri = Uri.parse('${AppEnv.cloudApiUrl}/api/crab-lots');
     final res = await _client.post(
       uri,
       headers: {...authHeaders(token), 'Content-Type': 'application/json'},
       body: jsonEncode({
         'name': name,
-        if (farmingAreaId != null && farmingAreaId.isNotEmpty) 'farmingAreaId': farmingAreaId,
+        if (singleAreaId != null) 'farmingAreaId': singleAreaId,
+        if (distinctAreaIds != null) 'farmingAreaIds': distinctAreaIds,
         'importDate': importDate.toUtc().toIso8601String(),
         'quantity': quantity,
         if (lotCode != null && lotCode.isNotEmpty) 'lotCode': lotCode,
