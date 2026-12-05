@@ -1343,6 +1343,18 @@ class HarvestSalesService extends ChangeNotifier {
     return rows;
   }
 
+  Future<Uint8List> loadFrozenBarcodePng(String barcodeValue) async {
+    final area = areaId;
+    final generation = _generation;
+    _requireFrozenArea(area);
+    final bytes = await _api.fetchFrozenBarcodePng(token, barcodeValue);
+    _requireFrozenArea(area);
+    if (generation != _generation) {
+      throw CloudApiException('Khu nuôi hoặc phiên đã thay đổi.');
+    }
+    return bytes;
+  }
+
   Future<List<Map<String, dynamic>>> loadFrozenAdjustments(
       Map<String, dynamic> lot) async {
     final id = _requireFrozenRow(lot);
@@ -1453,6 +1465,31 @@ class HarvestSalesService extends ChangeNotifier {
         .where((r) =>
             (r['farmingAreaId'] ?? r['FarmingAreaId']).toString() == area)
         .toList();
+  }
+
+  Future<HarvestSlipDetail> loadFrozenInboundVoucherDetail(
+    String voucherId,
+  ) async {
+    final area = areaId;
+    final generation = _generation;
+    _requireFrozenArea(area);
+    if (voucherId.trim().isEmpty) {
+      throw CloudApiException('Thiếu mã Voucher nhập kho.');
+    }
+
+    final detail = await _api.fetchHarvestAdjustmentSource(
+      _session.token,
+      voucherId,
+      areaId: area,
+    );
+    _requireFrozenArea(area);
+    if (generation != _generation ||
+        frozenText(detail, 'farmingAreaId') != area ||
+        frozenText(detail, 'id') != voucherId) {
+      throw CloudApiException('Voucher không thuộc khu đang xem.');
+    }
+
+    return _voucherToSlip(detail, const <String>{});
   }
 
   Future<void> decideFrozen(Map<String, dynamic> row,

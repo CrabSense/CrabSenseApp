@@ -711,9 +711,47 @@ class _HarvestAssignmentPageState extends State<HarvestAssignmentPage> {
         return 'Hoàn tất';
       case 'cancelled':
         return 'Đã hủy';
+      case 'pendingreview':
+        return 'Chờ duyệt';
       default:
-        return status.isEmpty ? 'Chưa rõ trạng thái' : status;
+        return 'Chưa rõ trạng thái';
     }
+  }
+
+  String _assignmentLineStatusLabel(Object? raw) {
+    final status = raw?.toString() ?? '';
+    switch (status.trim().toLowerCase()) {
+      case 'assigned':
+        return 'Được giao';
+      case 'eligible':
+        return 'Đủ điều kiện';
+      case 'inprogress':
+        return 'Đang xử lý';
+      case 'harvested':
+        return 'Đã thu hoạch';
+      case 'deferred':
+        return 'Tiếp tục nuôi';
+      case 'died':
+        return 'Đã chết';
+      case 'ineligible':
+        return 'Không đủ điều kiện';
+      case 'skipped':
+        return 'Đã loại khỏi nhiệm vụ';
+      case 'cancelled':
+        return 'Đã hủy';
+      default:
+        return 'Chưa rõ trạng thái';
+    }
+  }
+
+  String _assignmentOutcomeLabel(Object? raw) {
+    final outcome = raw?.toString() ?? '';
+    return switch (outcome.trim().toLowerCase()) {
+      'harvested' => 'Thu hoạch',
+      'continueraising' => 'Tiếp tục nuôi',
+      'died' => 'Đã chết',
+      _ => 'Chưa xử lý',
+    };
   }
 
   Future<void> _openAssignment(Map<String, dynamic> item) async {
@@ -748,7 +786,10 @@ class _HarvestAssignmentPageState extends State<HarvestAssignmentPage> {
                         child: Column(
                       crossAxisAlignment: CrossAxisAlignment.start,
                       children: [
-                        Text('Trạng thái: ${detail['status'] ?? '—'}'),
+                        Text(
+                          'Trạng thái: '
+                          '${_assignmentStatusLabel((detail['status'] ?? '').toString())}',
+                        ),
                         Text('Ghi chú: ${detail['notes'] ?? '—'}'),
                         if (detail['submittedAt'] != null)
                           Text('Gửi lúc: ${detail['submittedAt']}'),
@@ -761,9 +802,9 @@ class _HarvestAssignmentPageState extends State<HarvestAssignmentPage> {
                           for (final line in lines.whereType<Map>())
                             ListTile(
                                 title: Text(
-                                    '${line['crabCode'] ?? '—'} · ${line['status'] ?? '—'}'),
+                                    '${line['crabCode'] ?? line['CrabCode'] ?? '—'} · ${_assignmentLineStatusLabel(line['status'] ?? line['Status'])}'),
                                 subtitle: Text(
-                                    'Hộp: ${line['boxCode'] ?? '—'} · Kết quả: ${line['outcome'] ?? '—'} · ${line['weightGram'] ?? line['pendingWeightGram'] ?? '—'} g\n${line['eligibilityReason'] ?? ''}')),
+                                    'Hộp: ${line['boxCode'] ?? line['BoxCode'] ?? '—'} · Kết quả: ${_assignmentOutcomeLabel(line['outcome'] ?? line['Outcome'])} · ${line['weightGram'] ?? line['WeightGram'] ?? line['pendingWeightGram'] ?? line['PendingWeightGram'] ?? '—'} g\n${line['notes'] ?? line['Notes'] ?? line['eligibilityReason'] ?? line['EligibilityReason'] ?? ''}')),
                         if (audit is List && audit.isNotEmpty) ...[
                           const Divider(),
                           const Text('Lịch sử xử lý'),

@@ -49,8 +49,8 @@ class _QRScannerScreenState extends ConsumerState<QRScannerScreen> {
     WidgetsBinding.instance.addPostFrameCallback((_) {
       if (!mounted) return;
       context.read<ScannerBloc>().add(
-            CameraPermissionRequested(context: context),
-          );
+        CameraPermissionRequested(context: context),
+      );
     });
   }
 
@@ -163,10 +163,10 @@ class _QRScannerScreenState extends ConsumerState<QRScannerScreen> {
             Text(
               'HƯỚNG DẪN QUÉT QR',
               style: Theme.of(ctx).textTheme.titleMedium?.copyWith(
-                    color: kHomeBlueLight,
-                    fontWeight: FontWeight.w800,
-                    letterSpacing: 0.8,
-                  ),
+                color: kHomeBlueLight,
+                fontWeight: FontWeight.w800,
+                letterSpacing: 0.8,
+              ),
             ),
             const SizedBox(height: 12),
             const Text(
@@ -174,10 +174,7 @@ class _QRScannerScreenState extends ConsumerState<QRScannerScreen> {
               '2. Giữ ổn định trong đủ sáng.\n'
               '3. Dùng Album để quét từ ảnh có sẵn.\n'
               '4. Quét liên tục giữ camera mở sau mỗi lần quét.',
-              style: TextStyle(
-                color: Colors.white70,
-                height: 1.45,
-              ),
+              style: TextStyle(color: Colors.white70, height: 1.45),
             ),
           ],
         ),
@@ -192,14 +189,7 @@ class _QRScannerScreenState extends ConsumerState<QRScannerScreen> {
 
     switch (action) {
       case ScanQuickAction.details:
-        context.push(
-          RoutePaths.boxCrabs(
-            boxId,
-            boxCode: state.result.code.trim().isEmpty
-                ? null
-                : state.result.code.trim(),
-          ),
-        );
+        context.push(RoutePaths.boxDetails(boxId));
       case ScanQuickAction.aiDetection:
         unawaited(_openAiDetection(boxId));
       case ScanQuickAction.water:
@@ -239,9 +229,7 @@ class _QRScannerScreenState extends ConsumerState<QRScannerScreen> {
     if (!mounted) return;
 
     if (result.failure != null) {
-      messenger.showSnackBar(
-        SnackBar(content: Text(result.failure!.message)),
-      );
+      messenger.showSnackBar(SnackBar(content: Text(result.failure!.message)));
       context.push(RoutePaths.boxDetails(boxId));
       return;
     }
@@ -258,7 +246,8 @@ class _QRScannerScreenState extends ConsumerState<QRScannerScreen> {
     String? mediaId;
     for (final raw in list) {
       if (raw is! Map) continue;
-      final mid = (raw['mediaId'] ?? raw['MediaId'] ?? raw['videoId'])?.toString();
+      final mid = (raw['mediaId'] ?? raw['MediaId'] ?? raw['videoId'])
+          ?.toString();
       if (mid != null && mid.isNotEmpty) {
         mediaId = mid;
         break;
@@ -266,17 +255,12 @@ class _QRScannerScreenState extends ConsumerState<QRScannerScreen> {
     }
 
     if (mediaId != null) {
-      context.push(
-        RoutePaths.aiResults(mediaId),
-        extra: {'boxId': boxId},
-      );
+      context.push(RoutePaths.aiResults(mediaId), extra: {'boxId': boxId});
       return;
     }
 
     messenger.showSnackBar(
-      const SnackBar(
-        content: Text('Chưa có kết quả AI cho hộp này.'),
-      ),
+      const SnackBar(content: Text('Chưa có kết quả AI cho hộp này.')),
     );
     context.push(RoutePaths.boxDetails(boxId));
   }
@@ -399,8 +383,8 @@ class _QRScannerScreenState extends ConsumerState<QRScannerScreen> {
       onViewAnalysis: () =>
           context.push(RoutePaths.boxInspect(state.result.boxId)),
       onRescanHistory: (e) => context.read<ScannerBloc>().add(
-            RescanFromHistory(rawValue: e.rawValue),
-          ),
+        RescanFromHistory(rawValue: e.rawValue),
+      ),
       onSync: () =>
           context.read<ScannerBloc>().add(const SyncWhenOnlineRequested()),
     );
@@ -410,7 +394,7 @@ class _QRScannerScreenState extends ConsumerState<QRScannerScreen> {
   Widget build(BuildContext context) {
     final isTabletLandscape =
         MediaQuery.sizeOf(context).shortestSide >= 600 &&
-            MediaQuery.orientationOf(context) == Orientation.landscape;
+        MediaQuery.orientationOf(context) == Orientation.landscape;
 
     return BlocConsumer<ScannerBloc, ScannerState>(
       listenWhen: (prev, next) =>
@@ -425,15 +409,9 @@ class _QRScannerScreenState extends ConsumerState<QRScannerScreen> {
         }
         if (state is QuickResultReady) {
           await HapticFeedback.mediumImpact();
-          // Vào theo dõi cua / phiếu hộp ngay sau khi quét thành công.
+          // Vào chi tiết & chăm sóc
           if (context.mounted) {
-            final code = state.result.code.trim();
-            await context.push(
-              RoutePaths.boxCrabs(
-                state.result.boxId,
-                boxCode: code.isEmpty ? null : code,
-              ),
-            );
+            await context.push(RoutePaths.boxDetails(state.result.boxId));
             if (context.mounted) {
               context.read<ScannerBloc>().add(const ScannerReset());
             }
@@ -443,21 +421,17 @@ class _QRScannerScreenState extends ConsumerState<QRScannerScreen> {
           _onFailure(state);
         }
         if (state is ScannerError) {
-          _onFailure(
-            BoxFetchFailure(message: state.message, code: state.code),
-          );
+          _onFailure(BoxFetchFailure(message: state.message, code: state.code));
         }
         if (state is ScanQueuedOffline) {
           ScaffoldMessenger.of(context).showSnackBar(
             SnackBar(
-              content: const Text(
-                'Dữ liệu ngoại tuyến — đã lưu để đồng bộ.',
-              ),
+              content: const Text('Dữ liệu ngoại tuyến — đã lưu để đồng bộ.'),
               action: SnackBarAction(
                 label: 'Đồng bộ',
-                onPressed: () => context
-                    .read<ScannerBloc>()
-                    .add(const SyncWhenOnlineRequested()),
+                onPressed: () => context.read<ScannerBloc>().add(
+                  const SyncWhenOnlineRequested(),
+                ),
               ),
             ),
           );
@@ -470,8 +444,8 @@ class _QRScannerScreenState extends ConsumerState<QRScannerScreen> {
           return PermissionView(
             isPermanentlyDenied: state is ScannerPermissionPermanentlyDenied,
             onRetry: () => context.read<ScannerBloc>().add(
-                  CameraPermissionRequested(context: context),
-                ),
+              CameraPermissionRequested(context: context),
+            ),
             onCancel: () {
               if (context.canPop()) {
                 context.pop();
@@ -507,20 +481,17 @@ class _QRScannerScreenState extends ConsumerState<QRScannerScreen> {
                 farmLabel: _farmLabel(state),
                 isTorchOn: state.isFlashlightOn,
                 continuousScan: state.continuousScan,
-                onToggleTorch: () => context
-                    .read<ScannerBloc>()
-                    .add(const FlashlightToggled()),
+                onToggleTorch: () =>
+                    context.read<ScannerBloc>().add(const FlashlightToggled()),
                 onToggleFacing: () {
-                  context
-                      .read<ScannerBloc>()
-                      .add(const CameraFacingToggled());
+                  context.read<ScannerBloc>().add(const CameraFacingToggled());
                   unawaited(_switchFacing());
                 },
                 onOpenAlbum: _openAlbum,
                 onHelp: _showHelp,
-                onToggleContinuous: () => context
-                    .read<ScannerBloc>()
-                    .add(const ContinuousScanModeToggled()),
+                onToggleContinuous: () => context.read<ScannerBloc>().add(
+                  const ContinuousScanModeToggled(),
+                ),
               ),
             ),
             if (!isTabletLandscape && state is BoxFetchInProgress)
@@ -547,21 +518,16 @@ class _QRScannerScreenState extends ConsumerState<QRScannerScreen> {
                   child: state is QuickResultReady
                       ? _resultPanel(state, embedded: true)
                       : state is BoxFetchInProgress
-                          ? const ColoredBox(
-                              color: kHomeBg,
-                              child: ScanSkeleton(),
-                            )
-                          : ColoredBox(
-                              color: kHomeBg,
-                              child: Center(
-                                child: Text(
-                                  'Quét QR để xem thông tin hộp',
-                                  style: TextStyle(
-                                    color: const Color(0xFF5A7184),
-                                  ),
-                                ),
-                              ),
+                      ? const ColoredBox(color: kHomeBg, child: ScanSkeleton())
+                      : ColoredBox(
+                          color: kHomeBg,
+                          child: Center(
+                            child: Text(
+                              'Quét QR để xem thông tin hộp',
+                              style: TextStyle(color: const Color(0xFF5A7184)),
                             ),
+                          ),
+                        ),
                 ),
               ],
             ),

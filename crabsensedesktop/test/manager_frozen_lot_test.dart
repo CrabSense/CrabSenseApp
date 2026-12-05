@@ -9,16 +9,30 @@ import '../lib/services/harvest_sales_service.dart';
 
 void main() {
   const farm = FarmSummary(id: 'area-a', code: 'A', name: 'A');
-  const session = AuthSession(token: 'test',
-    user: AuthUser(id: 'manager', email: '', displayName: 'Manager', role: UserRoles.farmManager),
-    farms: [farm], selectedFarm: farm, isOrgAdmin: false);
+  const session = AuthSession(
+      token: 'test',
+      user: AuthUser(
+          id: 'manager',
+          email: '',
+          displayName: 'Manager',
+          role: UserRoles.farmManager),
+      farms: [farm],
+      selectedFarm: farm,
+      isOrgAdmin: false);
   final frozen = DateTime(2026, 11, 24);
   final expiry = DateTime(2027, 1, 24);
-  final lot = <String, dynamic>{'id':'lot-a', 'farmingAreaId':'area-a',
-    'quantity':2, 'weightKg':0.25, 'status':'Available'};
-  setUp(() => dotenv.testLoad(fileInput: 'CLOUD_API_URL=http://localhost:5080'));
+  final lot = <String, dynamic>{
+    'id': 'lot-a',
+    'farmingAreaId': 'area-a',
+    'quantity': 2,
+    'weightKg': 0.25,
+    'status': 'Available'
+  };
+  setUp(
+      () => dotenv.testLoad(fileInput: 'CLOUD_API_URL=http://localhost:5080'));
 
-  test('new lot starts with zero inventory and selected assigned area', () async {
+  test('new lot starts with zero inventory and selected assigned area',
+      () async {
     final client = CloudApiClient(client: MockClient((request) async {
       expect(request.method, 'POST');
       expect(request.url.path, '/api/frozen-lots');
@@ -31,8 +45,11 @@ void main() {
     }));
     final service = HarvestSalesService(session: session, api: client);
     addTearDown(service.dispose);
-    await service.createFrozenLot(expectedArea: 'area-a', code: ' LOT-A ',
-      frozenDate: frozen, expiryDate: expiry);
+    await service.createFrozenLot(
+        expectedArea: 'area-a',
+        code: ' LOT-A ',
+        frozenDate: frozen,
+        expiryDate: expiry);
   });
 
   test('editing metadata preserves existing stock and status', () async {
@@ -48,29 +65,57 @@ void main() {
     }));
     final service = HarvestSalesService(session: session, api: client);
     addTearDown(service.dispose);
-    await service.editFrozenLot(lot, frozenDate: frozen, expiryDate: expiry, location: 'A1');
+    await service.editFrozenLot(lot,
+        frozenDate: frozen, expiryDate: expiry, location: 'A1');
   });
 
-  test('invalid dates, cross area, occupied lot deletion and invalid opening balance are rejected locally', () async {
-    final client = CloudApiClient(client: MockClient((_) async { fail('Unexpected HTTP request'); }));
+  test(
+      'invalid dates, cross area, occupied lot deletion and invalid opening balance are rejected locally',
+      () async {
+    final client = CloudApiClient(client: MockClient((_) async {
+      fail('Unexpected HTTP request');
+    }));
     final service = HarvestSalesService(session: session, api: client);
     addTearDown(service.dispose);
-    await expectLater(service.createFrozenLot(expectedArea: 'area-b', code:'LOT-A',
-      frozenDate: frozen, expiryDate: expiry), throwsA(isA<CloudApiException>()));
-    await expectLater(service.createFrozenLot(expectedArea: 'area-a', code:'LOT-A',
-      frozenDate: expiry, expiryDate: frozen), throwsA(isA<CloudApiException>()));
-    await expectLater(service.editFrozenLot({...lot,'farmingAreaId':'area-b'},
-      frozenDate: frozen, expiryDate: expiry), throwsA(isA<CloudApiException>()));
-    await expectLater(service.deleteFrozenLot(lot), throwsA(isA<CloudApiException>()));
-    await expectLater(service.reconcileFrozenLot(lot, ['item','item'], 'audit'), throwsA(isA<CloudApiException>()));
-    await expectLater(service.verifyFrozenOpeningBalance({
-      'id':'balance-a','farmingAreaId':'area-a','verificationStatus':'Pending',
-      'recordedQuantityDelta':1,'recordedWeightDeltaKg':0.1,
-      'actualCurrentQuantity':2,'actualCurrentWeightKg':0.25,
-    }, 3, 0.5, 'audit'), throwsA(isA<CloudApiException>()));
+    await expectLater(
+        service.createFrozenLot(
+            expectedArea: 'area-b',
+            code: 'LOT-A',
+            frozenDate: frozen,
+            expiryDate: expiry),
+        throwsA(isA<CloudApiException>()));
+    await expectLater(
+        service.createFrozenLot(
+            expectedArea: 'area-a',
+            code: 'LOT-A',
+            frozenDate: expiry,
+            expiryDate: frozen),
+        throwsA(isA<CloudApiException>()));
+    await expectLater(
+        service.editFrozenLot({...lot, 'farmingAreaId': 'area-b'},
+            frozenDate: frozen, expiryDate: expiry),
+        throwsA(isA<CloudApiException>()));
+    await expectLater(
+        service.deleteFrozenLot(lot), throwsA(isA<CloudApiException>()));
+    await expectLater(
+        service.reconcileFrozenLot(lot, ['item', 'item'], 'audit'),
+        throwsA(isA<CloudApiException>()));
+    await expectLater(
+        service.verifyFrozenOpeningBalance({
+          'id': 'balance-a',
+          'farmingAreaId': 'area-a',
+          'verificationStatus': 'Pending',
+          'recordedQuantityDelta': 1,
+          'recordedWeightDeltaKg': 0.1,
+          'actualCurrentQuantity': 2,
+          'actualCurrentWeightKg': 0.25,
+        }, 3, 0.5, 'audit'),
+        throwsA(isA<CloudApiException>()));
   });
 
-  test('verified opening balance sends correct request without adjusting inventory', () async {
+  test(
+      'verified opening balance sends correct request without adjusting inventory',
+      () async {
     final client = CloudApiClient(client: MockClient((request) async {
       expect(request.method, 'POST');
       expect(request.url.path, '/api/frozen-opening-balances/balance-a/verify');
@@ -83,9 +128,55 @@ void main() {
     final service = HarvestSalesService(session: session, api: client);
     addTearDown(service.dispose);
     await service.verifyFrozenOpeningBalance({
-      'id':'balance-a','farmingAreaId':'area-a','verificationStatus':'Pending',
-      'recordedQuantityDelta':1,'recordedWeightDeltaKg':0.1,
-      'actualCurrentQuantity':2,'actualCurrentWeightKg':0.25,
+      'id': 'balance-a',
+      'farmingAreaId': 'area-a',
+      'verificationStatus': 'Pending',
+      'recordedQuantityDelta': 1,
+      'recordedWeightDeltaKg': 0.1,
+      'actualCurrentQuantity': 2,
+      'actualCurrentWeightKg': 0.25,
     }, 1, 0.15, 'verified ledger');
+  });
+
+  test('barcode image is fetched with authorization and returned as PNG bytes',
+      () async {
+    final png = [137, 80, 78, 71, 13, 10, 26, 10];
+    final client = CloudApiClient(client: MockClient((request) async {
+      expect(request.method, 'GET');
+      expect(
+        request.url.path,
+        '/api/frozen-lots/crab-items/barcode/CRAB-001/image.png',
+      );
+      expect(request.headers['authorization'], 'Bearer test');
+      return http.Response.bytes(
+        png,
+        200,
+        headers: {'content-type': 'image/png'},
+      );
+    }));
+    final service = HarvestSalesService(session: session, api: client);
+    addTearDown(service.dispose);
+
+    expect(await service.loadFrozenBarcodePng('CRAB-001'), png);
+  });
+
+  test('barcode image errors are surfaced to the caller', () async {
+    final client = CloudApiClient(client: MockClient((_) async {
+      return http.Response(
+        '{"message":"Barcode không tồn tại."}',
+        404,
+        headers: {'content-type': 'application/json'},
+      );
+    }));
+    final service = HarvestSalesService(session: session, api: client);
+    addTearDown(service.dispose);
+
+    await expectLater(
+      service.loadFrozenBarcodePng('missing'),
+      throwsA(
+        isA<CloudApiException>()
+            .having((error) => error.statusCode, 'statusCode', 404),
+      ),
+    );
   });
 }

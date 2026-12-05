@@ -4,7 +4,9 @@ import 'package:flutter_bloc/flutter_bloc.dart';
 import '../../../authentication/domain/entities/user.dart';
 import '../../../authentication/presentation/bloc/auth_bloc.dart';
 import '../../../authentication/presentation/bloc/auth_state.dart';
+import '../widgets/frozen_area_dropdown.dart';
 import '../widgets/frozen_outbound_card.dart';
+
 
 class FrozenOutboundScreen extends StatefulWidget {
   const FrozenOutboundScreen({super.key});
@@ -51,19 +53,10 @@ class _FrozenOutboundScreenState extends State<FrozenOutboundScreen> {
             style: Theme.of(context).textTheme.bodyMedium,
           ),
           const SizedBox(height: 12),
-          DropdownButtonFormField<String>(
-            initialValue: selectedAreaId,
-            isExpanded: true,
-            decoration: const InputDecoration(labelText: 'Khu nuôi'),
-            items: [
-              for (final areaId in areaIds)
-                DropdownMenuItem(value: areaId, child: Text(areaId)),
-            ],
-            onChanged: (areaId) {
-              if (areaId != null) {
-                setState(() => _areaId = areaId);
-              }
-            },
+          FrozenAreaDropdown(
+            areaIds: areaIds,
+            selectedAreaId: selectedAreaId,
+            onChanged: (areaId) => setState(() => _areaId = areaId),
           ),
           const SizedBox(height: 12),
           FrozenOutboundCard(

@@ -30,10 +30,17 @@ class _HarvestAssignmentsScreenState extends State<HarvestAssignmentsScreen> {
   String? _error;
   String? _owner;
   String? _area;
+  final Map<String, String> _areaNames = {};
+  String? _areaNameError;
   int _version = 0;
   List<Map<String, dynamic>> _completedLabels = [];
+  final Map<String, Map<String, dynamic>> _voucherDetails = {};
+  String? _voucherDetailsError;
+  final Map<String, Map<String, dynamic>> _completedCrabInfo = {};
+  String? _completedCrabInfoError;
   final Map<String, Uint8List> _barcodeImages = {};
   final Map<String, String> _barcodeImageErrors = {};
+  final Set<String> _mortalityRecordedLineIds = {};
 
   User? get _user {
     final auth = context.read<AuthBloc>().state;
@@ -65,15 +72,52 @@ class _HarvestAssignmentsScreenState extends State<HarvestAssignmentsScreen> {
   }
 
   String _status(Map<String, dynamic> row) =>
-      (row['status'] ?? '').toString().toLowerCase();
+      (row['status'] ?? row['Status'] ?? '').toString().toLowerCase();
+  String _assignmentStatusLabel(Map<String, dynamic> row) =>
+      switch (_status(row)) {
+        'assigned' => 'Chờ nhận',
+        'inprogress' => 'Đang thực hiện',
+        'completed' => 'Hoàn tất',
+        'cancelled' => 'Đã hủy',
+        'pendingreview' => 'Chờ duyệt',
+        _ => 'Chưa rõ trạng thái',
+      };
+  String _outcome(Map<String, dynamic> row) =>
+      (row['outcome'] ?? row['Outcome'] ?? '').toString().toLowerCase();
+  String _outcomeLabel(Map<String, dynamic> row) => switch (_outcome(row)) {
+    'harvested' => 'Thu hoạch',
+    'continueraising' => 'Tiếp tục nuôi',
+    'died' => 'Đã chết',
+    _ => 'Chưa xử lý',
+  };
+  String _lineStatusLabel(Map<String, dynamic> row) => switch (_status(row)) {
+    'assigned' => 'Được giao',
+    'eligible' => 'Đủ điều kiện',
+    'inprogress' => 'Đang xử lý',
+    'harvested' => 'Đã thu hoạch',
+    'deferred' => 'Tiếp tục nuôi',
+    'died' => 'Đã chết',
+    'ineligible' => 'Không đủ điều kiện',
+    'skipped' => 'Đã loại khỏi nhiệm vụ',
+    'cancelled' => 'Đã hủy',
+    _ => 'Chưa rõ trạng thái',
+  };
   List<Map<String, dynamic>> get _lines =>
       _detail == null ? [] : _rows(_detail!['lines']);
   bool _activeLine(Map<String, dynamic> line) =>
       const {'assigned', 'eligible', 'inprogress'}.contains(_status(line));
-  // BE chỉ cho hoàn tất khi mọi dòng cua đều có outcome; không bỏ qua dòng
-  // đang ở trạng thái khác để tránh phía mobile báo hoàn tất nhưng BE từ chối.
+  bool _canEditLine(
+    Map<String, dynamic> line,
+    Map<String, dynamic> assignment,
+  ) =>
+      _status(assignment) == 'inprogress' &&
+      _activeLine(line) &&
+      _outcome(line) != 'died';
   bool get _readyToSubmit =>
-      _lines.isNotEmpty && _lines.every((l) => l['outcome'] != null);
+      _lines.isNotEmpty &&
+      _lines.every(
+        (line) => _outcome(line).isNotEmpty || _status(line) == 'skipped',
+      );
   @override
   void initState() {
     super.initState();
@@ -91,9 +135,16 @@ class _HarvestAssignmentsScreenState extends State<HarvestAssignmentsScreen> {
       setState(() {
         _tasks = [];
         _detail = null;
+        _areaNames.clear();
+        _areaNameError = null;
         _completedLabels = [];
+        _voucherDetails.clear();
+        _voucherDetailsError = null;
+        _completedCrabInfo.clear();
+        _completedCrabInfoError = null;
         _barcodeImages.clear();
         _barcodeImageErrors.clear();
+        _mortalityRecordedLineIds.clear();
         _error = 'Phiên Staff đã thay đổi.';
       });
       return;
@@ -137,6 +188,54 @@ class _HarvestAssignmentsScreenState extends State<HarvestAssignmentsScreen> {
     setState(() => _tasks = rows.where(_allowed).toList());
   }
 
+  Future<void> _loadAreaNames() async {
+    final user = _user;
+    if (user == null || user.id != _owner) return;
+    final missingIds = user.assignedFarmIds
+        .toSet()
+        .where((id) => !_areaNames.containsKey(id))
+        .toList();
+    if (missingIds.isEmpty) return;
+
+    final names = <String, String>{};
+    final errors = <String>[];
+    await Future.wait(
+      missingIds.map((id) async {
+        try {
+          final response = await _api.get<dynamic>('/farming-areas/$id');
+          final data = _data(response.data);
+          if (data is! Map) {
+            throw StateError('Thông tin khu nuôi không hợp lệ.');
+          }
+          final name =
+              (data['name'] ?? data['Name'] ?? data['code'] ?? data['Code'])
+                  ?.toString()
+                  .trim();
+          if (name == null || name.isEmpty) {
+            throw StateError('API không trả về tên khu nuôi.');
+          }
+          names[id] = name;
+        } on Object catch (error) {
+          errors.add(error.runtimeType.toString());
+        }
+      }),
+    );
+
+    if (!mounted || _user?.id != _owner) return;
+    setState(() {
+      _areaNames.addAll(names);
+      _areaNameError = errors.isEmpty
+          ? null
+          : 'Không tải được tên của ${errors.length} khu nuôi. '
+                'Vui lòng tải lại màn hình.';
+    });
+  }
+
+  String _areaLabel(String? areaId) {
+    if (areaId == null || areaId.isEmpty) return 'Khu nuôi';
+    return _areaNames[areaId] ?? 'Tên khu chưa tải được';
+  }
+
   Future<void> _fetchDetail(String id) async {
     final dynamic res;
     try {
@@ -156,15 +255,130 @@ class _HarvestAssignmentsScreenState extends State<HarvestAssignmentsScreen> {
     }
     if (_detail?['id']?.toString() != id) {
       _completedLabels = [];
+      _voucherDetails.clear();
+      _voucherDetailsError = null;
+      _completedCrabInfo.clear();
+      _completedCrabInfoError = null;
       _barcodeImages.clear();
       _barcodeImageErrors.clear();
     }
     setState(() => _detail = row);
+    final pendingRefreshes = <Future<void>>[_loadVoucherDetails(row)];
+    if (_status(row) == 'completed') {
+      pendingRefreshes.add(_refreshCompletedCrabInfo());
+    }
+    await Future.wait(pendingRefreshes);
+  }
+
+  Future<void> _loadVoucherDetails(Map<String, dynamic> assignment) async {
+    final rawVouchers = assignment['vouchers'] ?? assignment['Vouchers'];
+    final vouchers = rawVouchers is List
+        ? rawVouchers.whereType<Map>().map(Map<String, dynamic>.from).toList()
+        : <Map<String, dynamic>>[];
+    final details = <String, Map<String, dynamic>>{};
+    var failedCount = 0;
+
+    await Future.wait(
+      vouchers.map((voucher) async {
+        final id = (voucher['id'] ?? voucher['Id'] ?? '').toString();
+        if (id.isEmpty) {
+          failedCount++;
+          return;
+        }
+        try {
+          final response = await _api.get<dynamic>('/harvest-vouchers/$id');
+          final data = _data(response.data);
+          if (data is! Map) {
+            throw StateError('Chi tiết Voucher không hợp lệ.');
+          }
+          details[id] = Map<String, dynamic>.from(data);
+        } on Object {
+          failedCount++;
+        }
+      }),
+    );
+
+    if (!mounted || _user?.id != _owner) return;
+    setState(() {
+      _voucherDetails
+        ..clear()
+        ..addAll(details);
+      _voucherDetailsError = failedCount == 0
+          ? null
+          : 'Không tải được chi tiết của $failedCount Voucher. '
+                'Vui lòng tải lại Assignment.';
+    });
+  }
+
+  Widget _voucherCard(Map<String, dynamic> voucher) {
+    final id = (voucher['id'] ?? voucher['Id'] ?? '').toString();
+    final detail = _voucherDetails[id];
+    final rawLines = detail?['lines'] ?? detail?['Lines'];
+    final lines = rawLines is List
+        ? rawLines.whereType<Map>().map(Map<String, dynamic>.from).toList()
+        : <Map<String, dynamic>>[];
+    final code = voucher['voucherCode'] ?? voucher['VoucherCode'] ?? 'Voucher';
+    final status = voucher['status'] ?? voucher['Status'] ?? '—';
+    final quantity =
+        voucher['totalQuantity'] ?? voucher['TotalQuantity'] ?? '—';
+    final weight = voucher['totalWeightKg'] ?? voucher['TotalWeightKg'] ?? '—';
+
+    return Card(
+      child: Padding(
+        padding: const EdgeInsets.all(12),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Text(
+              'Phiếu $code',
+              style: const TextStyle(fontWeight: FontWeight.w600),
+            ),
+            Text('$status · $quantity cua · $weight kg'),
+            if (detail == null)
+              Text(
+                _voucherDetailsError == null
+                    ? 'Đang tải chi tiết cua...'
+                    : 'Chưa tải được chi tiết cua của Voucher.',
+              )
+            else if (lines.isEmpty)
+              const Text('Voucher chưa có dòng chi tiết cua.')
+            else ...[
+              const SizedBox(height: 8),
+              Text(
+                'Chi tiết cua (${lines.length})',
+                style: const TextStyle(fontWeight: FontWeight.w600),
+              ),
+              for (final line in lines) _voucherLine(line),
+            ],
+          ],
+        ),
+      ),
+    );
+  }
+
+  Widget _voucherLine(Map<String, dynamic> line) {
+    final condition = line['conditionLabel'] ?? line['ConditionLabel'];
+    final isSoftshell = (line['isSoftshell'] ?? line['IsSoftshell']) == true;
+    return ListTile(
+      dense: true,
+      contentPadding: EdgeInsets.zero,
+      title: Text(
+        (line['crabCode'] ?? line['CrabCode'] ?? 'Chưa có mã cua').toString(),
+      ),
+      subtitle: Text(
+        'Hộp ${line['boxCode'] ?? line['BoxCode'] ?? '—'} · '
+        '${line['weightGram'] ?? line['WeightGram'] ?? '—'} g · '
+        'Hạng ${line['grade'] ?? line['Grade'] ?? '—'}'
+        '${condition == null ? '' : ' · $condition'}'
+        '${isSoftshell ? ' · Cua lột mềm' : ''}',
+      ),
+    );
   }
 
   Future<void> _refresh() => _run(() async {
     final id = _detail?['id']?.toString();
     await _fetchList();
+    await _loadAreaNames();
     if (id != null && mounted) await _fetchDetail(id);
   });
   Future<void> _write(String action, Map<String, dynamic> body) =>
@@ -204,6 +418,154 @@ class _HarvestAssignmentsScreenState extends State<HarvestAssignmentsScreen> {
         await _fetchDetail(id);
         await _fetchList();
       });
+
+  Future<Map<String, dynamic>> _loadAssignment(String taskId) async {
+    final response = await _api.get<dynamic>('/harvest-assignments/$taskId');
+    final raw = _data(response.data);
+    if (raw is! Map) {
+      throw StateError('Chi tiết Assignment không hợp lệ.');
+    }
+    final assignment = Map<String, dynamic>.from(raw);
+    if (!_allowed(assignment) ||
+        (assignment['id'] ?? assignment['Id'])?.toString() != taskId) {
+      throw StateError('Nhiệm vụ ngoài phạm vi.');
+    }
+    return assignment;
+  }
+
+  Future<Map<String, dynamic>> _loadCrab(String crabId) async {
+    final response = await _api.get<dynamic>('/crabs/$crabId');
+    final raw = _data(response.data);
+    if (raw is! Map) {
+      throw StateError('Hồ sơ cua trả về không hợp lệ.');
+    }
+    return Map<String, dynamic>.from(raw);
+  }
+
+  bool _isDeadCrab(Map<String, dynamic> crab) =>
+      (crab['crabStatus'] ??
+              crab['CrabStatus'] ??
+              crab['status'] ??
+              crab['Status'])
+          ?.toString()
+          .trim()
+          .toLowerCase() ==
+      'dead';
+
+  Future<void> _recordMortality({
+    required String lineId,
+    required String crabId,
+    required String mortalityDate,
+    required String notes,
+  }) async {
+    if (_mortalityRecordedLineIds.contains(lineId)) return;
+
+    final crab = await _loadCrab(crabId);
+    if (_isDeadCrab(crab)) {
+      _mortalityRecordedLineIds.add(lineId);
+      return;
+    }
+
+    try {
+      final response = await _api.post<dynamic>(
+        '/mortality',
+        data: {
+          'crabId': crabId,
+          'mortalityDate': mortalityDate,
+          'cause': 'Unknown',
+          'notes': notes,
+        },
+      );
+      final body = response.data;
+      if (body is Map && (body['success'] ?? body['Success']) == false) {
+        throw StateError(
+          (body['message'] ?? body['Message'] ?? 'Không ghi nhận được tử vong.')
+              .toString(),
+        );
+      }
+      _mortalityRecordedLineIds.add(lineId);
+    } on DioException {
+      // Xác minh trạng thái sau lỗi mạng để tránh tạo hồ sơ tử vong trùng
+      // nếu máy chủ đã xử lý request nhưng phản hồi không tới được ứng dụng.
+      final currentCrab = await _loadCrab(crabId);
+      if (_isDeadCrab(currentCrab)) {
+        _mortalityRecordedLineIds.add(lineId);
+        return;
+      }
+      rethrow;
+    }
+  }
+
+  Future<bool> _assignmentLineAlreadyDied({
+    required String taskId,
+    required String lineId,
+  }) async {
+    final assignment = await _loadAssignment(taskId);
+    final rawLines = assignment['lines'] ?? assignment['Lines'];
+    if (rawLines is! List) {
+      throw StateError('Assignment không có danh sách dòng cua hợp lệ.');
+    }
+    for (final rawLine in rawLines.whereType<Map>()) {
+      final line = Map<String, dynamic>.from(rawLine);
+      if ((line['id'] ?? line['Id'])?.toString() != lineId) continue;
+      return _outcome(line) == 'died' || _status(line) == 'skipped';
+    }
+    throw StateError('Không tìm thấy cua trong Assignment.');
+  }
+
+  Future<void> _refreshCompletedCrabInfo() async {
+    final lines = _lines
+        .where(
+          (line) =>
+              line['outcome'] != null &&
+              line['outcome'].toString().trim().isNotEmpty,
+        )
+        .toList();
+    final refreshed = <String, Map<String, dynamic>>{};
+    final failures = <String>[];
+
+    await Future.wait(
+      lines.map((line) async {
+        final crabId = (line['crabId'] ?? '').toString();
+        if (crabId.isEmpty || crabId == 'null') return;
+
+        try {
+          final response = await _api.get<dynamic>('/crabs/$crabId');
+          final data = _data(response.data);
+          if (data is! Map) {
+            throw StateError('Hồ sơ cua trả về không hợp lệ.');
+          }
+          refreshed[crabId] = Map<String, dynamic>.from(data);
+        } catch (error) {
+          failures.add('${line['crabCode'] ?? crabId}: $error');
+        }
+      }),
+    );
+
+    if (!mounted || _user?.id != _owner) return;
+    setState(() {
+      _completedCrabInfo
+        ..clear()
+        ..addAll(refreshed);
+      _completedCrabInfoError = failures.isEmpty ? null : failures.join('\n');
+    });
+  }
+
+  String _crabInfoValue(Map<String, dynamic> crab, String key) {
+    final pascal = '${key[0].toUpperCase()}${key.substring(1)}';
+    return (crab[key] ?? crab[pascal] ?? '').toString();
+  }
+
+  String _completedCrabSummary(Map<String, dynamic> line) {
+    final crabId = (line['crabId'] ?? '').toString();
+    final crab = _completedCrabInfo[crabId];
+    if (crab == null) return '';
+
+    return '\nTrạng thái mới: '
+        '${_crabInfoValue(crab, 'status')} · '
+        'Condition: ${_crabInfoValue(crab, 'condition')} · '
+        'Giai đoạn: ${_crabInfoValue(crab, 'moltingStage')}';
+  }
 
   String _labelValue(Map<String, dynamic> label, String key) =>
       (label[key] ?? label['${key[0].toUpperCase()}${key.substring(1)}'] ?? '')
@@ -329,11 +691,12 @@ class _HarvestAssignmentsScreenState extends State<HarvestAssignmentsScreen> {
         _detail == null ||
         !_allowed(_detail!) ||
         _status(_detail!) != 'inprogress' ||
-        !_activeLine(line))
+        !_activeLine(line) ||
+        _outcome(line) == 'died')
       return;
     final taskId = _detail!['id'].toString();
-    final lineId = line['id'].toString();
-    final crabId = line['crabId'].toString();
+    final lineId = (line['id'] ?? line['Id'] ?? '').toString();
+    final crabId = (line['crabId'] ?? line['CrabId'] ?? '').toString();
     if (lineId.isEmpty ||
         crabId.isEmpty ||
         lineId == 'null' ||
@@ -349,8 +712,55 @@ class _HarvestAssignmentsScreenState extends State<HarvestAssignmentsScreen> {
         !_allowed(_detail!) ||
         _status(_detail!) != 'inprogress')
       return;
+    if (result.body['outcome'] == 'Died') {
+      final confirmed = await showDialog<bool>(
+        context: context,
+        builder: (context) => AlertDialog(
+          title: const Text('Xác nhận cua đã chết?'),
+          content: const Text(
+            'Thao tác này sẽ ghi nhận tử vong trước khi gửi kết quả '
+            'Assignment.',
+          ),
+          actions: [
+            TextButton(
+              onPressed: () => Navigator.pop(context, false),
+              child: const Text('Quay lại'),
+            ),
+            FilledButton(
+              onPressed: () => Navigator.pop(context, true),
+              child: const Text('Xác nhận'),
+            ),
+          ],
+        ),
+      );
+      if (confirmed != true || !mounted) return;
+    }
     await _run(() async {
       final body = Map<String, dynamic>.from(result.body);
+      if (body['outcome'] == 'Died') {
+        final alreadyRecorded = await _assignmentLineAlreadyDied(
+          taskId: taskId,
+          lineId: lineId,
+        );
+        if (alreadyRecorded) {
+          await _fetchDetail(taskId);
+          return;
+        }
+        final mortalityDate = body.remove('mortalityDate')?.toString();
+        final mortalityNotes = body.remove('mortalityNotes')?.toString();
+        if (mortalityDate == null || mortalityNotes == null) {
+          throw StateError('Thiếu thông tin ghi nhận tử vong.');
+        }
+        await _recordMortality(
+          lineId: lineId,
+          crabId: crabId,
+          mortalityDate: mortalityDate,
+          notes: mortalityNotes,
+        );
+        body['notes'] = body['moltConfirmed'] == true
+            ? 'Đã ghi nhận tử vong; có dấu hiệu cua đã lột trước khi chết'
+            : 'Đã ghi nhận tử vong';
+      }
       if (result.photos.isNotEmpty) {
         // Ảnh được tải lên trước; chỉ gửi kết quả sau khi nhận đủ URL ảnh.
         // Nhờ vậy payload kết quả không lưu URL rỗng hoặc thiếu ảnh.
@@ -416,30 +826,56 @@ class _HarvestAssignmentsScreenState extends State<HarvestAssignmentsScreen> {
         _status(row) != 'inprogress' ||
         !_readyToSubmit)
       return;
-    final yes = await showDialog<bool>(
-      context: context,
-      builder: (ctx) => AlertDialog(
-        title: const Text('Hoàn tất nhiệm vụ?'),
-        content: const Text(
-          'Sau khi hoàn tất, kết quả sẽ được ghi nhận: cua thu hoạch tạo phiếu thu hoạch; cua nuôi tiếp được cập nhật thông tin lột nếu đã xác nhận. Assignment sẽ chuyển sang Hoàn thành.',
+    final notesController = TextEditingController();
+    String? voucherNotes;
+    try {
+      voucherNotes = await showDialog<String>(
+        context: context,
+        builder: (ctx) => AlertDialog(
+          title: const Text('Hoàn tất nhiệm vụ?'),
+          content: SizedBox(
+            width: 400,
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                const Text(
+                  'Cua thu hoạch tạo phiếu; cua nuôi tiếp được cập nhật theo '
+                  'kết quả; cua chết được loại khỏi nhiệm vụ.',
+                ),
+                TextField(
+                  controller: notesController,
+                  maxLines: 3,
+                  decoration: const InputDecoration(
+                    labelText: 'Ghi chú phiếu thu hoạch (tùy chọn)',
+                  ),
+                ),
+              ],
+            ),
+          ),
+          actions: [
+            TextButton(
+              onPressed: () => Navigator.pop(ctx),
+              child: const Text('Kiểm tra lại'),
+            ),
+            FilledButton(
+              onPressed: () => Navigator.pop(ctx, notesController.text.trim()),
+              child: const Text('Hoàn tất'),
+            ),
+          ],
         ),
-        actions: [
-          TextButton(
-            onPressed: () => Navigator.pop(ctx, false),
-            child: const Text('Kiểm tra lại'),
-          ),
-          FilledButton(
-            onPressed: () => Navigator.pop(ctx, true),
-            child: const Text('Hoàn tất'),
-          ),
-        ],
-      ),
-    );
+      );
+    } finally {
+      notesController.dispose();
+    }
     // BE thực hiện các thay đổi nghiệp vụ trong bước này: tạo voucher cho cua
     // Harvested, ghi MoltingRecord khi ContinueRaising đã xác nhận lột và
     // chuyển Assignment sang Completed.
-    if (yes == true && mounted && identical(row, _detail) && _allowed(row))
-      await _write('complete', {});
+    if (voucherNotes != null &&
+        mounted &&
+        identical(row, _detail) &&
+        _allowed(row)) {
+      await _write('complete', {'voucherNotes': voucherNotes});
+    }
   }
 
   @override
@@ -483,7 +919,7 @@ class _HarvestAssignmentsScreenState extends State<HarvestAssignmentsScreen> {
                   child: Text('Tất cả khu được giao'),
                 ),
                 for (final id in auth.user.assignedFarmIds.toSet())
-                  DropdownMenuItem(value: id, child: Text(id)),
+                  DropdownMenuItem(value: id, child: Text(_areaLabel(id))),
               ],
               onChanged: _busy
                   ? null
@@ -495,6 +931,11 @@ class _HarvestAssignmentsScreenState extends State<HarvestAssignmentsScreen> {
                       _refresh();
                     },
             ),
+            if (_areaNameError != null)
+              Text(
+                _areaNameError!,
+                style: TextStyle(color: Theme.of(context).colorScheme.error),
+              ),
             if (!_busy && _tasks.isEmpty)
               const Text('Không có nhiệm vụ được giao.'),
             for (final task in _tasks.where(_allowed))
@@ -502,7 +943,8 @@ class _HarvestAssignmentsScreenState extends State<HarvestAssignmentsScreen> {
                 child: ListTile(
                   title: Text(task['assignmentCode'].toString()),
                   subtitle: Text(
-                    'Trạng thái: ${task['status']} · ${task['lineCount']} cua',
+                    'Trạng thái: ${_assignmentStatusLabel(task)} · '
+                    '${task['lineCount']} cua',
                   ),
                   trailing: const Icon(Icons.chevron_right),
                   onTap: _busy
@@ -520,7 +962,15 @@ class _HarvestAssignmentsScreenState extends State<HarvestAssignmentsScreen> {
               detail['assignmentCode'].toString(),
               style: Theme.of(context).textTheme.titleLarge,
             ),
-            Text('Khu: ${detail['farmingAreaId']} · ${detail['status']}'),
+            Text(
+              'Khu: ${_areaLabel(detail['farmingAreaId']?.toString())} · '
+              '${_assignmentStatusLabel(detail)}',
+            ),
+            if (_areaNameError != null)
+              Text(
+                _areaNameError!,
+                style: TextStyle(color: Theme.of(context).colorScheme.error),
+              ),
             if (detail['notes'] != null) Text(detail['notes'].toString()),
             if (detail['reviewNotes'] != null)
               Text('Phản hồi Manager: ${detail['reviewNotes']}'),
@@ -540,20 +990,36 @@ class _HarvestAssignmentsScreenState extends State<HarvestAssignmentsScreen> {
               Text(
                 'Đã xử lý ${_lines.where((line) => line['outcome'] != null).length}/${_lines.length} cua',
               ),
+            if (_completedCrabInfoError != null)
+              Text(
+                'Assignment đã hoàn tất, nhưng chưa tải được thông tin mới '
+                'của một số cua:\n$_completedCrabInfoError',
+                style: TextStyle(color: Theme.of(context).colorScheme.error),
+              ),
+            if (_voucherDetailsError != null)
+              Text(
+                _voucherDetailsError!,
+                style: TextStyle(color: Theme.of(context).colorScheme.error),
+              ),
             for (final line in _lines)
               Card(
                 child: ListTile(
                   title: Text('${line['crabCode']} · ${line['boxCode']}'),
                   subtitle: Text(
-                    '${line['status']} · ${line['outcome'] ?? "Chưa xử lý"} · ${line['pendingWeightGram'] ?? "—"} g',
+                    '${_lineStatusLabel(line)} · ${_outcomeLabel(line)} · ${line['pendingWeightGram'] ?? "—"} g'
+                    '${_completedCrabSummary(line)}'
+                    '${_outcome(line) == 'died' ? '\nĐã ghi nhận tử vong; không thể đổi sang thu hoạch.' : ''}',
                   ),
-                  trailing: _status(detail) == 'inprogress' && _activeLine(line)
-                      ? const Icon(Icons.edit)
+                  trailing: _canEditLine(line, detail)
+                      ? TextButton.icon(
+                          onPressed: _busy ? null : () => _edit(line),
+                          icon: const Icon(Icons.edit_outlined),
+                          label: const Text('Xử lý'),
+                        )
+                      : _outcome(line) == 'died'
+                      ? const Icon(Icons.lock_outline)
                       : null,
-                  onTap:
-                      _busy ||
-                          _status(detail) != 'inprogress' ||
-                          !_activeLine(line)
+                  onTap: _busy || !_canEditLine(line, detail)
                       ? null
                       : () => _edit(line),
                 ),
@@ -565,14 +1031,11 @@ class _HarvestAssignmentsScreenState extends State<HarvestAssignmentsScreen> {
               ),
             // Hiển thị các mã BE vừa tạo để Staff in và dán lên cua.
             _buildCompletedLabels(),
-            if (detail['vouchers'] is List)
-              for (final voucher in _rows(detail['vouchers']))
-                ListTile(
-                  title: Text('Phiếu ${voucher['voucherCode']}'),
-                  subtitle: Text(
-                    '${voucher['status']} · ${voucher['totalQuantity']} cua · ${voucher['totalWeightKg']} kg',
-                  ),
-                ),
+            if (detail['vouchers'] is List || detail['Vouchers'] is List)
+              for (final voucher in _rows(
+                detail['vouchers'] ?? detail['Vouchers'],
+              ))
+                _voucherCard(voucher),
           ],
         ],
       ),
@@ -588,8 +1051,8 @@ class _LineResult {
 
 /// Hộp thoại nhập kết quả cho một cua trong Assignment.
 ///
-/// Outcome Harvested yêu cầu thông số thu hoạch; ContinueRaising yêu cầu lý do
-/// và có thể xác nhận cua đã lột.
+/// Thu hoạch cần thông số thu hoạch; nuôi tiếp cần lý do; cua chết cần ghi nhận
+/// tử vong trước khi gửi kết quả Assignment.
 class _LineEditor extends StatefulWidget {
   const _LineEditor({required this.line});
   final Map<String, dynamic> line;
@@ -598,9 +1061,41 @@ class _LineEditor extends StatefulWidget {
 }
 
 class _LineEditorState extends State<_LineEditor> {
+  static const _conditions = [
+    'Normal',
+    'Premolt',
+    'Molting',
+    'Softshell',
+    'Problem',
+    'Weak',
+  ];
+  static const _moltingStages = [
+    'hard-shell',
+    'pre-molt',
+    'molting',
+    'softshell',
+    'post-molt',
+  ];
+
   final _form = GlobalKey<FormState>();
-  late bool _harvest = (widget.line['outcome'] ?? '') == 'Harvested';
-  late bool _molt = widget.line['pendingMoltConfirmed'] == true;
+  late String _outcome =
+      (widget.line['outcome'] ?? widget.line['Outcome'] ?? 'Harvested')
+          .toString();
+  bool get _harvest => _outcome == 'Harvested';
+  bool get _continueRaising => _outcome == 'ContinueRaising';
+  bool get _died => _outcome == 'Died';
+  late bool _molt =
+      _continueRaising && widget.line['pendingMoltConfirmed'] == true;
+  late bool _diedMoltObserved =
+      _died && widget.line['pendingMoltConfirmed'] == true;
+  late String? _currentCondition = _initialSelection(
+    widget.line['pendingCurrentCondition'],
+    _conditions,
+  );
+  late String? _currentMoltingStage = _initialSelection(
+    widget.line['pendingCurrentMoltingStage'],
+    _moltingStages,
+  );
   late bool _soft = widget.line['pendingIsSoftshell'] == true;
   late String _grade =
       [
@@ -630,6 +1125,9 @@ class _LineEditorState extends State<_LineEditor> {
   late final _notes = TextEditingController(
     text: widget.line['pendingHarvestNotes']?.toString() ?? '',
   );
+  late final _mortalityNotes = TextEditingController(
+    text: 'Phát hiện chết khi kiểm tra Assignment',
+  );
   final _photos = <XFile>[];
   String? _photoError;
   late DateTime _at =
@@ -639,13 +1137,46 @@ class _LineEditorState extends State<_LineEditor> {
       DateTime.now();
   @override
   void dispose() {
-    for (final c in [_weight, _length, _width, _reason, _notes]) {
+    for (final c in [
+      _weight,
+      _length,
+      _width,
+      _reason,
+      _notes,
+      _mortalityNotes,
+    ]) {
       c.dispose();
     }
     super.dispose();
   }
 
   double? _number(String? v) => double.tryParse((v ?? '').replaceAll(',', '.'));
+
+  static String? _initialSelection(Object? value, List<String> options) {
+    final raw = value?.toString().trim().toLowerCase();
+    if (raw == null || raw.isEmpty) return null;
+    for (final option in options) {
+      if (option.toLowerCase() == raw) return option;
+    }
+    return null;
+  }
+
+  String? _conditionForStage(String stage) => switch (stage) {
+    'hard-shell' => 'Normal',
+    'pre-molt' => 'Premolt',
+    'molting' => 'Molting',
+    'softshell' || 'post-molt' => 'Softshell',
+    _ => null,
+  };
+
+  bool get _conditionStageMismatch {
+    final condition = _currentCondition;
+    final stage = _currentMoltingStage;
+    if (condition == null || stage == null) return false;
+    if (condition == 'Problem' || condition == 'Weak') return false;
+    return condition != _conditionForStage(stage);
+  }
+
   Widget _numeric(
     String title,
     TextEditingController c, {
@@ -689,26 +1220,34 @@ class _LineEditorState extends State<_LineEditor> {
 
   void _save() {
     if (!_form.currentState!.validate()) return;
-    if (_harvest && _at.isAfter(DateTime.now())) return;
+    if ((_harvest || _died) && _at.isAfter(DateTime.now())) return;
     Navigator.pop(
       context,
       _LineResult({
-        'assignmentLineId': widget.line['id'],
-        'outcome': _harvest ? 'Harvested' : 'ContinueRaising',
-        // Chỉ ContinueRaising mới gửi xác nhận lột. Không ghi nhận cua vừa
-        // được chọn Harvested như một lần lột trong MoltingRecord.
-        'moltConfirmed': !_harvest && _molt,
+        'assignmentLineId': widget.line['id'] ?? widget.line['Id'],
+        'outcome': _outcome,
+        if (_continueRaising) 'moltConfirmed': _molt,
+        if (_harvest) 'moltConfirmed': true,
         if (_harvest) ...{
           'weightGram': _number(_weight.text),
           'carapaceLengthMm': _number(_length.text),
           'carapaceWidthMm': _number(_width.text),
           'grade': _grade,
-          'isSoftshell': _soft,
+          'isSoftshell': true,
           'harvestedAt': _at.toUtc().toIso8601String(),
           'notes': _notes.text,
           'photoUrls': widget.line['pendingPhotoUrls'] ?? [],
-        } else
-          'reason': _reason.text.trim(),
+        },
+        if (_continueRaising) 'reason': _reason.text.trim(),
+        if (_continueRaising && _currentCondition != null)
+          'currentCondition': _currentCondition,
+        if (_continueRaising && _currentMoltingStage != null)
+          'currentMoltingStage': _currentMoltingStage,
+        if (_died) ...{
+          'mortalityDate': _at.toUtc().toIso8601String(),
+          'mortalityNotes': _mortalityNotes.text.trim(),
+          'moltConfirmed': _diedMoltObserved,
+        },
       }, _harvest ? List.of(_photos) : []),
     );
   }
@@ -724,20 +1263,99 @@ class _LineEditorState extends State<_LineEditor> {
           child: Column(
             mainAxisSize: MainAxisSize.min,
             children: [
-              SwitchListTile(
-                title: const Text('Thu hoạch'),
-                subtitle: Text(_harvest ? 'Thu hoạch' : 'Tiếp tục nuôi'),
-                value: _harvest,
-                onChanged: (v) => setState(() => _harvest = v),
+              Align(
+                alignment: Alignment.centerLeft,
+                child: Text(
+                  'Kết quả',
+                  style: Theme.of(context).textTheme.titleSmall,
+                ),
               ),
-              // Xác nhận lột chỉ áp dụng cho cua tiếp tục nuôi; nếu chọn thu
-              // hoạch, BE xử lý cua theo luồng Harvested riêng.
-              if (!_harvest)
+              Wrap(
+                spacing: 8,
+                runSpacing: 4,
+                children: [
+                  for (final option in const [
+                    ('Harvested', 'Thu hoạch'),
+                    ('ContinueRaising', 'Tiếp tục nuôi'),
+                    ('Died', 'Đã chết'),
+                  ])
+                    ChoiceChip(
+                      label: Text(option.$2),
+                      selected: _outcome == option.$1,
+                      onSelected: (_) {
+                        if (_outcome == option.$1) return;
+                        setState(() {
+                          _outcome = option.$1;
+                          _molt = false;
+                          _diedMoltObserved = false;
+                        });
+                      },
+                    ),
+                ],
+              ),
+              if (_continueRaising)
                 CheckboxListTile(
                   title: const Text('Đã xác nhận cua lột'),
+                  subtitle: const Text(
+                    'Xác nhận sự kiện lột; không tự đổi condition hiện tại.',
+                  ),
                   value: _molt,
                   onChanged: (v) => setState(() => _molt = v ?? false),
                 ),
+              if (_died)
+                CheckboxListTile(
+                  title: const Text('Có dấu hiệu cua đã lột trước khi chết'),
+                  subtitle: const Text(
+                    'Ghi nhận thời điểm kiểm tra này là thời điểm quan sát '
+                    'dấu hiệu lột.',
+                  ),
+                  value: _diedMoltObserved,
+                  onChanged: (v) =>
+                      setState(() => _diedMoltObserved = v ?? false),
+                ),
+              if (_continueRaising) ...[
+                DropdownButtonFormField<String?>(
+                  initialValue: _currentCondition,
+                  decoration: const InputDecoration(
+                    labelText: 'Condition hiện tại (tùy chọn)',
+                  ),
+                  items: [
+                    const DropdownMenuItem<String?>(
+                      value: null,
+                      child: Text('Không thay đổi condition'),
+                    ),
+                    for (final condition in _conditions)
+                      DropdownMenuItem<String?>(
+                        value: condition,
+                        child: Text(condition),
+                      ),
+                  ],
+                  onChanged: (value) =>
+                      setState(() => _currentCondition = value),
+                  validator: (_) => _conditionStageMismatch
+                      ? 'Condition không khớp với giai đoạn lột.'
+                      : null,
+                ),
+                DropdownButtonFormField<String?>(
+                  initialValue: _currentMoltingStage,
+                  decoration: const InputDecoration(
+                    labelText: 'Giai đoạn lột hiện tại (tùy chọn)',
+                  ),
+                  items: [
+                    const DropdownMenuItem<String?>(
+                      value: null,
+                      child: Text('Không thay đổi giai đoạn'),
+                    ),
+                    for (final stage in _moltingStages)
+                      DropdownMenuItem<String?>(
+                        value: stage,
+                        child: Text(stage),
+                      ),
+                  ],
+                  onChanged: (value) =>
+                      setState(() => _currentMoltingStage = value),
+                ),
+              ],
               if (_harvest) ...[
                 // Các trường này là dữ liệu đầu vào để BE tạo Harvest Line.
                 _numeric('Cân nặng (g)', _weight),
@@ -752,7 +1370,7 @@ class _LineEditorState extends State<_LineEditor> {
                   decoration: const InputDecoration(labelText: 'Phân loại'),
                 ),
                 CheckboxListTile(
-                  title: const Text('Cua lột mềm'),
+                  title: const Text('Cua đã lột'),
                   value: _soft,
                   onChanged: (v) => setState(() => _soft = v ?? false),
                 ),
@@ -779,7 +1397,7 @@ class _LineEditorState extends State<_LineEditor> {
                     ),
                   ),
                 if (_photoError != null) Text(_photoError!),
-              ] else
+              ] else if (_continueRaising)
                 TextFormField(
                   controller: _reason,
                   decoration: const InputDecoration(
@@ -788,6 +1406,28 @@ class _LineEditorState extends State<_LineEditor> {
                   validator: (v) =>
                       (v ?? '').trim().isEmpty ? 'Nhập lý do' : null,
                 ),
+              if (_died) ...[
+                const Text(
+                  'Ứng dụng sẽ ghi nhận tử vong trước khi gửi kết quả Assignment.',
+                ),
+                TextButton.icon(
+                  onPressed: _date,
+                  icon: const Icon(Icons.schedule),
+                  label: Text(
+                    'Thời điểm phát hiện: ${_at.toString().substring(0, 16)}',
+                  ),
+                ),
+                TextFormField(
+                  controller: _mortalityNotes,
+                  maxLines: 2,
+                  decoration: const InputDecoration(
+                    labelText: 'Ghi chú tử vong',
+                  ),
+                  validator: (value) => (value ?? '').trim().isEmpty
+                      ? 'Nhập ghi chú tử vong'
+                      : null,
+                ),
+              ],
             ],
           ),
         ),
