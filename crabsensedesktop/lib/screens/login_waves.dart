@@ -1,16 +1,34 @@
+import 'dart:ui' show ImageFilter;
+
 import 'package:flutter/material.dart';
 
 /// Cùng path/gradient với CrabSenseFE `src/pages/LoginWaves.jsx` (viewBox 1672×941).
 const loginWaveBase = Color(0xFFF7FBFB);
 
+// 2026-12-05 13:20 (+07): thêm opacity và drawBase để nền dashboard dùng mint (#edf6f5) với sóng nhẹ;
+// màn login giữ mặc định (opacity 1, vẽ nền trắng).
 class LoginWaves extends StatelessWidget {
-  const LoginWaves({super.key});
+  const LoginWaves({
+    super.key,
+    this.opacity = 1,
+    this.drawBase = true,
+    this.footerOnly = false,
+  });
+
+  final double opacity;
+  final bool drawBase;
+  /// Chỉ 3 dải đáy (thanh điều hướng). Không vẽ góc trên.
+  final bool footerOnly;
 
   @override
   Widget build(BuildContext context) {
-    return const IgnorePointer(
+    return IgnorePointer(
       child: CustomPaint(
-        painter: _LoginWavesPainter(),
+        painter: _LoginWavesPainter(
+          opacity: opacity,
+          drawBase: drawBase,
+          footerOnly: footerOnly,
+        ),
         size: Size.infinite,
       ),
     );
@@ -18,17 +36,45 @@ class LoginWaves extends StatelessWidget {
 }
 
 class _LoginWavesPainter extends CustomPainter {
-  const _LoginWavesPainter();
+  const _LoginWavesPainter({
+    required this.opacity,
+    required this.drawBase,
+    required this.footerOnly,
+  });
+
+  final double opacity;
+  final bool drawBase;
+  final bool footerOnly;
 
   static const _vb = Size(1672, 941);
+  static const _footerTop = 580.0;
 
   @override
   void paint(Canvas canvas, Size size) {
     canvas.save();
-    canvas.scale(size.width / _vb.width, size.height / _vb.height);
+    if (footerOnly) {
+      final h = _vb.height - _footerTop;
+      canvas.scale(size.width / _vb.width, size.height / h);
+      canvas.translate(0, -_footerTop);
+    } else {
+      canvas.scale(size.width / _vb.width, size.height / _vb.height);
+    }
+    if (opacity < 1) {
+      canvas.saveLayer(
+        Offset.zero & _vb,
+        Paint()
+          ..color = Color.fromRGBO(0, 0, 0, opacity)
+          ..imageFilter = drawBase
+              ? null
+              : ImageFilter.blur(sigmaX: 6, sigmaY: 6),
+      );
+    }
 
-    canvas.drawRect(Offset.zero & _vb, Paint()..color = loginWaveBase);
+    if (drawBase && !footerOnly) {
+      canvas.drawRect(Offset.zero & _vb, Paint()..color = loginWaveBase);
+    }
 
+    if (!footerOnly) {
     canvas.drawPath(
       _tl(),
       Paint()
@@ -49,6 +95,7 @@ class _LoginWavesPainter extends CustomPainter {
           stops: [0, 0.6, 1],
         ).createShader(const Rect.fromLTWH(0, 0, 330, 250)),
     );
+    }
     canvas.drawPath(
       _b1(),
       Paint()
@@ -79,6 +126,7 @@ class _LoginWavesPainter extends CustomPainter {
           stops: [0, 0.5, 1],
         ).createShader(const Rect.fromLTWH(0, 850, 1672, 91)),
     );
+    if (opacity < 1) canvas.restore();
     canvas.restore();
   }
 
@@ -126,5 +174,8 @@ class _LoginWavesPainter extends CustomPainter {
     ..close();
 
   @override
-  bool shouldRepaint(covariant CustomPainter oldDelegate) => false;
+  bool shouldRepaint(covariant _LoginWavesPainter oldDelegate) =>
+      oldDelegate.opacity != opacity ||
+      oldDelegate.drawBase != drawBase ||
+      oldDelegate.footerOnly != footerOnly;
 }

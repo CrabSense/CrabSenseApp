@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:google_fonts/google_fonts.dart';
 
 import '../../navigation/app_route.dart';
+import '../../screens/login_waves.dart';
 import '../../theme/dashboard_theme.dart';
 import '../common/crab_icon.dart';
 import '../../models/crab_icon_kind.dart';
@@ -132,6 +133,7 @@ class _AppSidebarState extends State<AppSidebar> {
       duration: const Duration(milliseconds: 220),
       curve: Curves.easeOutCubic,
       width: width,
+      clipBehavior: Clip.antiAlias,
       decoration: BoxDecoration(
         color: const Color(0xFFFFFFFA),
         borderRadius: BorderRadius.circular(24),
@@ -144,7 +146,17 @@ class _AppSidebarState extends State<AppSidebar> {
           ),
         ],
       ),
-      child: LayoutBuilder(
+      child: Stack(
+        fit: StackFit.expand,
+        children: [
+          const Positioned(
+            left: 0,
+            right: 0,
+            bottom: 0,
+            height: 220,
+            child: LoginWaves(drawBase: false, footerOnly: true),
+          ),
+          LayoutBuilder(
           builder: (context, constraints) {
             // Trong lúc animate, dùng layout hẹp theo width thực tế.
             final narrow = constraints.maxWidth < 140;
@@ -253,6 +265,8 @@ class _AppSidebarState extends State<AppSidebar> {
             );
           },
         ),
+        ],
+      ),
       ),
     );
   }
@@ -357,7 +371,9 @@ class _SidebarTile extends StatelessWidget {
     final tile = Padding(
       padding: const EdgeInsets.only(bottom: 3),
       child: Material(
-        color: active ? DashboardColors.mintActive : Colors.transparent,
+        color: active
+            ? const Color(0xFFCFF6E4)
+            : Colors.transparent,
         borderRadius: BorderRadius.circular(12),
         child: InkWell(
           onTap: onTap,

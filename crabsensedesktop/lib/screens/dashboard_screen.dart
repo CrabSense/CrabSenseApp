@@ -8,6 +8,7 @@ import '../services/farm_log_service.dart';
 import '../services/ras_flow_service.dart';
 import '../services/water_analysis_service.dart';
 import '../services/water_quality_service.dart';
+import '../models/crab_icon_kind.dart';
 import '../theme/dashboard_theme.dart';
 import '../widgets/dashboard/owner_dashboard_sections.dart';
 
@@ -183,23 +184,29 @@ class _DashboardContentState extends State<DashboardContent> {
                 label: 'Tổng hộp',
                 value: count(summary.total),
                 caption: 'Theo khu đã xác minh',
-                color: DashboardColors.textPrimary,
-                icon: Icons.inventory_2_outlined,
+                color: const Color(0xFF087F5B),
+                fill: const Color(0xFFD8F3E8),
+                icon: Icons.grid_view_outlined,
+                crabKind: CrabIconKind.dashboard,
               ),
               OwnerKpiItem(
                 label: 'Đang nuôi',
                 value: count(summary.occupied),
                 caption: percent(summary.occupied),
                 color: DashboardColors.blue,
-                icon: Icons.pets_outlined,
+                fill: const Color(0xFFD4EEF8),
+                icon: Icons.set_meal_outlined,
+                crabKind: CrabIconKind.crabManagement,
                 progress: ratio(summary.occupied),
               ),
               OwnerKpiItem(
                 label: 'Hộp trống',
                 value: count(summary.empty),
                 caption: percent(summary.empty),
-                color: DashboardColors.dead,
+                color: const Color(0xFFB45309),
+                fill: const Color(0xFFF3E6D4),
                 icon: Icons.crop_square_outlined,
+                crabKind: CrabIconKind.boxEmpty,
                 progress: ratio(summary.empty),
               ),
               OwnerKpiItem(
@@ -207,7 +214,9 @@ class _DashboardContentState extends State<DashboardContent> {
                 value: count(summary.normal),
                 caption: percent(summary.normal),
                 color: DashboardColors.healthy,
+                fill: const Color(0xFFD5F5DC),
                 icon: Icons.check_circle_outline,
+                crabKind: CrabIconKind.crabNormal,
                 progress: ratio(summary.normal),
               ),
               OwnerKpiItem(
@@ -215,15 +224,19 @@ class _DashboardContentState extends State<DashboardContent> {
                 value: count(summary.watch),
                 caption: percent(summary.watch),
                 color: DashboardColors.monitoring,
+                fill: const Color(0xFFF8EDC4),
                 icon: Icons.visibility_outlined,
+                crabKind: CrabIconKind.crabMolting,
                 progress: ratio(summary.watch),
               ),
               OwnerKpiItem(
                 label: 'Cảnh báo mở',
                 value: alertCount?.toString() ?? '—',
-                caption: 'Số bản ghi cảnh báo, không phải số hộp',
-                color: (alertCount ?? 0) > 0 ? DashboardColors.risk : DashboardColors.textMuted,
+                caption: 'Không phải số hộp',
+                color: DashboardColors.risk,
+                fill: const Color(0xFFFBD5D5),
                 icon: Icons.warning_amber_rounded,
+                crabKind: CrabIconKind.warningSystem,
               ),
             ],
           ),

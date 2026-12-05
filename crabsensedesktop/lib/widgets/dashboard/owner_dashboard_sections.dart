@@ -9,7 +9,9 @@ import '../../models/ras_flow.dart';
 import '../../models/water_analysis.dart';
 import '../../models/water_quality.dart';
 import '../shared/mgmt_ui.dart' show fmtDateTimeVn;
+import '../../models/crab_icon_kind.dart';
 import '../../theme/dashboard_theme.dart';
+import '../common/crab_icon.dart';
 import 'glass_card.dart';
 
 TextStyle _bv({
@@ -48,52 +50,68 @@ class OwnerWelcome extends StatelessWidget {
     final dateLabel = _viLongDate(now);
 
     return Container(
-      height: 142,
-      padding: const EdgeInsets.fromLTRB(28, 22, 28, 22),
+      height: 168,
       decoration: BoxDecoration(
-        color: Colors.white,
+        color: const Color(0xFFF4FBF8),
         borderRadius: BorderRadius.circular(18),
-        border: Border.all(color: const Color(0xFFE1EFEB)),
+        border: Border.all(color: const Color(0xFFB7E4D4)),
         boxShadow: const [
           BoxShadow(
-            color: Color(0x14164850),
+            color: Color(0x1A147E75),
             blurRadius: 20,
             offset: Offset(0, 8),
           ),
         ],
       ),
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        mainAxisAlignment: MainAxisAlignment.center,
+      clipBehavior: Clip.antiAlias,
+      child: Stack(
         children: [
-          Text(
-            'Chào $first!',
-            style: _bv(
-              color: DashboardColors.textPrimary,
-              fontSize: 24,
-              fontWeight: FontWeight.w800,
-            ),
+          const Positioned.fill(
+            child: IgnorePointer(child: CustomPaint(painter: _WelcomeSideWaves())),
           ),
-          const SizedBox(height: 6),
-          Text(
-            'Hôm nay là $dateLabel',
-            style: _bv(
-              color: DashboardColors.textPrimary,
-              fontSize: 13.5,
-              fontWeight: FontWeight.w600,
-            ),
-          ),
-          const SizedBox(height: 4),
-          Text(
-            stable
-                ? 'Cùng CrabSense kiểm soát trại nuôi hiệu quả hơn mỗi ngày.'
-                : statusMessage,
-            maxLines: 2,
-            overflow: TextOverflow.ellipsis,
-            style: _bv(
-              color: DashboardColors.textMuted,
-              fontSize: 12.5,
-              height: 1.35,
+          Padding(
+            padding: const EdgeInsets.fromLTRB(28, 22, 36, 22),
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              mainAxisAlignment: MainAxisAlignment.center,
+              children: [
+                Text(
+                  'Chào $first!',
+                  style: _bv(
+                    color: DashboardColors.textPrimary,
+                    fontSize: 24,
+                    fontWeight: FontWeight.w800,
+                  ),
+                ),
+                const SizedBox(height: 6),
+                Row(
+                  children: [
+                    const Icon(Icons.calendar_today_outlined, size: 14, color: Color(0xFF147E75)),
+                    const SizedBox(width: 6),
+                    Text(
+                      'Hôm nay là $dateLabel',
+                      style: _bv(
+                        color: DashboardColors.textPrimary,
+                        fontSize: 13.5,
+                        fontWeight: FontWeight.w600,
+                      ),
+                    ),
+                  ],
+                ),
+                const SizedBox(height: 4),
+                Text(
+                  stable
+                      ? 'Cùng CrabSense kiểm soát trại nuôi hiệu quả hơn mỗi ngày.'
+                      : statusMessage,
+                  maxLines: 2,
+                  overflow: TextOverflow.ellipsis,
+                  style: _bv(
+                    color: DashboardColors.textMuted,
+                    fontSize: 12.5,
+                    height: 1.35,
+                  ),
+                ),
+              ],
             ),
           ),
         ],
@@ -130,6 +148,66 @@ class OwnerWelcome extends StatelessWidget {
   }
 }
 
+/// Sóng mint bên phải thẻ chào — không dùng ảnh.
+class _WelcomeSideWaves extends CustomPainter {
+  const _WelcomeSideWaves();
+
+  @override
+  void paint(Canvas canvas, Size size) {
+    final w = size.width;
+    final h = size.height;
+    final left = w * 0.42;
+
+    canvas.drawRect(
+      Rect.fromLTRB(left, 0, w, h),
+      Paint()
+        ..shader = const LinearGradient(
+          begin: Alignment.centerLeft,
+          end: Alignment.centerRight,
+          colors: [Color(0x00F4FBF8), Color(0x99B5E6D7), Color(0xCC6EC9B0)],
+        ).createShader(Rect.fromLTRB(left, 0, w, h)),
+    );
+
+    Path sweep(double x0, double yTop, double yMid) => Path()
+      ..moveTo(x0, h)
+      ..cubicTo(x0 + w * 0.12, yMid, x0 + w * 0.28, yTop, w, yTop * 0.4)
+      ..lineTo(w, h)
+      ..close();
+
+    canvas.drawPath(
+      sweep(left, h * 0.08, h * 0.55),
+      Paint()
+        ..shader = LinearGradient(
+          begin: Alignment.bottomLeft,
+          end: Alignment.topRight,
+          colors: const [Color(0x44A3DFCD), Color(0x887FD3BC)],
+        ).createShader(Offset.zero & size),
+    );
+    canvas.drawPath(
+      sweep(left + w * 0.08, h * 0.28, h * 0.72),
+      Paint()
+        ..shader = LinearGradient(
+          begin: Alignment.topCenter,
+          end: Alignment.bottomCenter,
+          colors: const [Color(0x33C5EADF), Color(0x6654C4A8)],
+        ).createShader(Offset.zero & size),
+    );
+    canvas.drawPath(
+      Path()
+        ..moveTo(left + w * 0.12, 0)
+        ..cubicTo(left + w * 0.28, h * 0.35, w * 0.82, h * 0.08, w, h * 0.4)
+        ..lineTo(w, 0)
+        ..close(),
+      Paint()..color = const Color(0x55D2F1E7),
+    );
+  }
+
+  @override
+  bool shouldRepaint(covariant CustomPainter oldDelegate) => false;
+}
+
+// 2026-12-05 12:55 (+07): thẻ KPI đồng bộ với FE (system-kpi / StatCard): nền trắng, bo 19, viền mint,
+// vạch nhấn trái, icon ô 44px nền mint. Trước đó là GlassCard + icon nhỏ nên thẻ rời rạc.
 class OwnerKpiStrip extends StatelessWidget {
   const OwnerKpiStrip({super.key, required this.items});
 
@@ -137,93 +215,93 @@ class OwnerKpiStrip extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    return LayoutBuilder(
-      builder: (context, c) {
-        final cols = c.maxWidth > 1100
-            ? items.length
-            : c.maxWidth > 700
-                ? 3
-                : 2;
-        const gap = 12.0;
-        final w = (c.maxWidth - gap * (cols - 1)) / cols;
-        return Wrap(
-          spacing: gap,
-          runSpacing: gap,
-          children: [
-            for (final item in items)
-              SizedBox(
-                width: w,
-                child: GlassCard(
-                  padding:
-                      const EdgeInsets.symmetric(horizontal: 14, vertical: 14),
-                  child: Column(
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    children: [
-                      Row(
-                        children: [
-                          Container(
-                            width: 32,
-                            height: 32,
-                            decoration: BoxDecoration(
-                              color: item.color.withValues(alpha: 0.12),
-                              borderRadius: BorderRadius.circular(10),
-                            ),
-                            child: Icon(item.icon, size: 18, color: item.color),
-                          ),
-                          const SizedBox(width: 8),
-                          Expanded(
-                            child: Text(
-                              item.label,
-                              maxLines: 1,
-                              overflow: TextOverflow.ellipsis,
-                              style: _bv(
-                                color: DashboardColors.textMuted,
-                                fontSize: 12,
-                                fontWeight: FontWeight.w600,
-                              ),
-                            ),
-                          ),
-                        ],
-                      ),
-                      const SizedBox(height: 10),
-                      Text(
-                        item.value,
-                        style: _bv(
-                          color: DashboardColors.textPrimary,
-                          fontSize: 26,
-                          fontWeight: FontWeight.w800,
-                        ),
-                      ),
-                      const SizedBox(height: 4),
-                      Text(
-                        item.caption,
-                        style: _bv(
-                          color: item.color,
-                          fontSize: 11.5,
-                          fontWeight: FontWeight.w600,
-                        ),
-                      ),
-                      if (item.progress != null) ...[
-                        const SizedBox(height: 10),
-                        ClipRRect(
-                          borderRadius: BorderRadius.circular(999),
-                          child: LinearProgressIndicator(
-                            value: item.progress!.clamp(0.0, 1.0),
-                            minHeight: 5,
-                            backgroundColor:
-                                item.color.withValues(alpha: 0.12),
-                            valueColor:
-                                AlwaysStoppedAnimation<Color>(item.color),
-                          ),
-                        ),
-                      ],
-                    ],
+    return Row(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        for (var i = 0; i < items.length; i++) ...[
+          if (i > 0) const SizedBox(width: 10),
+          Expanded(child: _KpiTile(item: items[i])),
+        ],
+      ],
+    );
+  }
+}
+
+class _KpiTile extends StatelessWidget {
+  const _KpiTile({required this.item});
+
+  final OwnerKpiItem item;
+
+  @override
+  Widget build(BuildContext context) {
+    return Container(
+      padding: const EdgeInsets.fromLTRB(12, 10, 12, 10),
+      constraints: const BoxConstraints(minHeight: 108),
+      decoration: BoxDecoration(
+        color: item.fill ?? Color.lerp(Colors.white, item.color, 0.18),
+        borderRadius: BorderRadius.circular(16),
+        border: Border.all(color: item.color.withValues(alpha: 0.28)),
+      ),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Row(
+            children: [
+              item.crabKind != null
+                  ? CrabIcon(kind: item.crabKind!, size: 18, color: item.color)
+                  : Icon(item.icon, size: 18, color: item.color),
+              const SizedBox(width: 6),
+              Expanded(
+                child: Text(
+                  item.label,
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                  style: _bv(
+                    color: DashboardColors.textMuted,
+                    fontSize: 11.5,
+                    fontWeight: FontWeight.w600,
                   ),
                 ),
               ),
-          ],
-        );
-      },
+            ],
+          ),
+          const SizedBox(height: 6),
+          Text(
+            item.value,
+            style: _bv(
+              color: DashboardColors.textPrimary,
+              fontSize: 22,
+              fontWeight: FontWeight.w800,
+            ),
+          ),
+          const SizedBox(height: 2),
+          Text(
+            item.caption,
+            maxLines: 1,
+            overflow: TextOverflow.ellipsis,
+            style: _bv(
+              color: item.color,
+              fontSize: 11,
+              fontWeight: FontWeight.w600,
+            ),
+          ),
+          const SizedBox(height: 8),
+          SizedBox(
+            height: 4,
+            child: item.progress == null
+                ? const SizedBox.expand()
+                : ClipRRect(
+                    borderRadius: BorderRadius.circular(999),
+                    child: LinearProgressIndicator(
+                      value: item.progress!.clamp(0.0, 1.0),
+                      minHeight: 4,
+                      backgroundColor: Colors.white.withValues(alpha: 0.7),
+                      valueColor: AlwaysStoppedAnimation<Color>(item.color),
+                    ),
+                  ),
+          ),
+        ],
+      ),
     );
   }
 }
@@ -235,6 +313,8 @@ class OwnerKpiItem {
     required this.caption,
     required this.color,
     required this.icon,
+    this.crabKind,
+    this.fill,
     this.progress,
   });
 
@@ -243,6 +323,8 @@ class OwnerKpiItem {
   final String caption;
   final Color color;
   final IconData icon;
+  final CrabIconKind? crabKind;
+  final Color? fill;
   final double? progress;
 }
 
