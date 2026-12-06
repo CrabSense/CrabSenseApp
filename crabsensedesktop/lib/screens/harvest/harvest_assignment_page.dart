@@ -486,27 +486,59 @@ class _HarvestAssignmentPageState extends State<HarvestAssignmentPage> {
                                           '${_candidateValue(candidate, 'crabCode')} · '
                                           'Hộp ${_candidateValue(candidate, 'boxCode')}',
                                         ),
-                                        subtitle: Text(
-                                          '${boxLevelMoltingDetection ? 'AI phát hiện ở cấp hộp; Manager cần xác nhận đúng từng con · ' : 'Phát hiện: ${_candidateValue(candidate, 'detectionType')} · '}'
-                                          'Độ tin cậy: '
-                                          '${confidence?.toStringAsFixed(2) ?? '—'} · '
-                                          '${_candidateValue(candidate, 'detectedAt')}'
-                                          '${crabStatus.isEmpty ? '' : ' · Trạng thái: $crabStatus'}'
-                                          '$countdownText',
-                                        ),
-                                        secondary: Column(
+                                        subtitle: Column(
+                                          crossAxisAlignment:
+                                              CrossAxisAlignment.start,
                                           mainAxisSize: MainAxisSize.min,
                                           children: [
-                                            if (imageFuture == null)
-                                              const SizedBox(
+                                            Text(
+                                              '${boxLevelMoltingDetection ? 'AI phát hiện ở cấp hộp; Manager cần xác nhận đúng từng con · ' : 'Phát hiện: ${_candidateValue(candidate, 'detectionType')} · '}'
+                                              'Độ tin cậy: '
+                                              '${confidence?.toStringAsFixed(2) ?? '—'} · '
+                                              '${_candidateValue(candidate, 'detectedAt')}'
+                                              '${crabStatus.isEmpty ? '' : ' · Trạng thái: $crabStatus'}'
+                                              '$countdownText',
+                                            ),
+                                            Align(
+                                              alignment: Alignment.centerLeft,
+                                              child: TextButton.icon(
+                                                onPressed: _loading ||
+                                                        _submitting ||
+                                                        _rejectingCrabIds
+                                                            .contains(crabId)
+                                                    ? null
+                                                    : () =>
+                                                        _rejectMoltingCandidate(
+                                                            candidate),
+                                                icon: _rejectingCrabIds
+                                                        .contains(crabId)
+                                                    ? const SizedBox(
+                                                        width: 14,
+                                                        height: 14,
+                                                        child:
+                                                            CircularProgressIndicator(
+                                                          strokeWidth: 2,
+                                                        ),
+                                                      )
+                                                    : const Icon(
+                                                        Icons
+                                                            .thumb_down_alt_outlined,
+                                                        size: 16,
+                                                      ),
+                                                label: const Text('AI báo sai'),
+                                              ),
+                                            ),
+                                          ],
+                                        ),
+                                        secondary: imageFuture == null
+                                            ? const SizedBox(
                                                 width: 96,
                                                 height: 72,
                                                 child: Icon(
                                                   Icons.image_outlined,
                                                 ),
                                               )
-                                            else
-                                              FutureBuilder<Uint8List>(
+                                            : FutureBuilder<Uint8List>(
                                                 future: imageFuture,
                                                 builder: (context, snapshot) {
                                                   if (snapshot.hasData) {
@@ -519,11 +551,24 @@ class _HarvestAssignmentPageState extends State<HarvestAssignmentPage> {
                                                   }
                                                   if (snapshot.hasError) {
                                                     return SizedBox(
-                                                      width: 180,
-                                                      child: Text(
-                                                        'Lỗi ảnh: ${snapshot.error}',
-                                                        style: const TextStyle(
-                                                            fontSize: 11),
+                                                      width: 96,
+                                                      height: 72,
+                                                      child: Tooltip(
+                                                        message:
+                                                            'Lỗi ảnh: ${snapshot.error}',
+                                                        child: const Center(
+                                                          child: Text(
+                                                            'Lỗi ảnh',
+                                                            maxLines: 2,
+                                                            overflow:
+                                                                TextOverflow
+                                                                    .ellipsis,
+                                                            textAlign: TextAlign
+                                                                .center,
+                                                            style: TextStyle(
+                                                                fontSize: 11),
+                                                          ),
+                                                        ),
                                                       ),
                                                     );
                                                   }
@@ -539,34 +584,6 @@ class _HarvestAssignmentPageState extends State<HarvestAssignmentPage> {
                                                   );
                                                 },
                                               ),
-                                            TextButton.icon(
-                                              onPressed: _loading ||
-                                                      _submitting ||
-                                                      _rejectingCrabIds
-                                                          .contains(crabId)
-                                                  ? null
-                                                  : () =>
-                                                      _rejectMoltingCandidate(
-                                                          candidate),
-                                              icon: _rejectingCrabIds
-                                                      .contains(crabId)
-                                                  ? const SizedBox(
-                                                      width: 14,
-                                                      height: 14,
-                                                      child:
-                                                          CircularProgressIndicator(
-                                                        strokeWidth: 2,
-                                                      ),
-                                                    )
-                                                  : const Icon(
-                                                      Icons
-                                                          .thumb_down_alt_outlined,
-                                                      size: 16,
-                                                    ),
-                                              label: const Text('AI báo sai'),
-                                            ),
-                                          ],
-                                        ),
                                       ),
                                     );
                                   },
