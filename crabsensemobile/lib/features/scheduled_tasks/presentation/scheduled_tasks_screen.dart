@@ -11,6 +11,10 @@ import '../../crab_lot_inspection/domain/models/crab_lot_inspection_models.dart'
 import '../../crab_lot_inspection/presentation/providers/crab_lot_inspection_provider.dart';
 import '../../crab_lot_inspection/presentation/screens/crab_lot_inspection_detail_screen.dart';
 import '../../crab_lot_inspection/presentation/widgets/crab_lot_inspection_tasks_section.dart';
+import '../../crab_lot_stocking/domain/models/crab_lot_stocking_models.dart';
+import '../../crab_lot_stocking/presentation/providers/crab_lot_stocking_provider.dart';
+import '../../crab_lot_stocking/presentation/screens/crab_lot_stocking_detail_screen.dart';
+import '../../crab_lot_stocking/presentation/widgets/crab_lot_stocking_tasks_section.dart';
 import '../data/scheduled_task_repository.dart';
 import '../domain/models/scheduled_task.dart';
 import 'widgets/task_plan_widgets.dart';
@@ -450,6 +454,8 @@ class ScheduledTasksScreen extends StatefulWidget {
 class _ScheduledTasksScreenState extends State<ScheduledTasksScreen> {
   late final ScheduledTaskRepository _repository;
   late final CrabLotInspectionProvider _inspectionProvider;
+  late final CrabLotStockingProvider _stockingProvider;
+  bool _openingStockingTask = false;
   bool _openingInspectionTask = false;
   List<ScheduledTask> _tasks = const [];
   final Map<String, DateTime> _completedAt = {};
@@ -472,13 +478,16 @@ class _ScheduledTasksScreenState extends State<ScheduledTasksScreen> {
     super.initState();
     _repository = ScheduledTaskRepository(sl<ApiClient>());
     _inspectionProvider = CrabLotInspectionProvider.fromServices();
+    _stockingProvider = CrabLotStockingProvider.fromServices();
 
     _load();
     unawaited(_inspectionProvider.loadTasks());
+    unawaited(_stockingProvider.loadTasks());
   }
 
   @override
   void dispose() {
+    _stockingProvider.dispose();
     _inspectionProvider.dispose();
     super.dispose();
   }
@@ -488,6 +497,7 @@ class _ScheduledTasksScreenState extends State<ScheduledTasksScreen> {
     await Future.wait<void>([
       _load(),
       _inspectionProvider.loadTasks(),
+      _stockingProvider.loadTasks(),
     ]);
   }
 
@@ -497,6 +507,7 @@ class _ScheduledTasksScreenState extends State<ScheduledTasksScreen> {
   ) async {
     if (!mounted ||
         _openingInspectionTask ||
+        _openingStockingTask ||
         !_inspectionProvider.canOpenTask(task)) {
       return;
     }
@@ -547,6 +558,28 @@ class _ScheduledTasksScreenState extends State<ScheduledTasksScreen> {
       }
 
       _openingInspectionTask = false;
+    }
+  }
+
+  Future<void> _openAssignedStocking(CrabLotStockingTask task) async {
+    if (!mounted || _openingStockingTask || _openingInspectionTask ||
+        !_stockingProvider.canOpenTask(task)) return;
+    _openingStockingTask = true;
+    final generation = _stockingProvider.scopeGeneration;
+    try {
+      final details = await _stockingProvider.loadDetails(task);
+      if (!mounted || !_stockingProvider.isScopeCurrent(generation)) return;
+      if (details == null) {
+        ScaffoldMessenger.maybeOf(context)?.showSnackBar(const SnackBar(content: Text('Không thể tải chi tiết thả cua.')));
+        return;
+      }
+      await Navigator.of(context).push<void>(MaterialPageRoute<void>(builder: (_) => CrabLotStockingDetailScreen(provider: _stockingProvider, task: task, expectedScopeGeneration: generation)));
+      if (!mounted || !_stockingProvider.isScopeCurrent(generation)) return;
+      _stockingProvider.clearDetails();
+      await _stockingProvider.loadTasks();
+    } finally {
+      if (mounted && _stockingProvider.isScopeCurrent(generation)) _stockingProvider.clearDetails();
+      _openingStockingTask = false;
     }
   }
 
@@ -667,6 +700,15 @@ class _ScheduledTasksScreenState extends State<ScheduledTasksScreen> {
                 child: CrabLotInspectionTasksSection(
                   provider: _inspectionProvider,
                   onOpenTask: _openAssignedInspection,
+                ),
+              ),
+            ),
+            SliverPadding(
+              padding: const EdgeInsets.fromLTRB(12, 12, 12, 0),
+              sliver: SliverToBoxAdapter(
+                child: CrabLotStockingTasksSection(
+                  provider: _stockingProvider,
+                  onOpenTask: _openAssignedStocking,
                 ),
               ),
             ),

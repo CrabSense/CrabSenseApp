@@ -1,0 +1,714 @@
+// WF-01 STEP 06C.1-06C.2: Manager stocking read state and eligibility.
+import 'package:flutter/foundation.dart';
+
+import '../models/auth_models.dart';
+import '../models/crab_lot_inspection_models.dart';
+import '../models/crab_lot_stocking_models.dart';
+import '../models/production_models.dart';
+import '../models/harvest_assignment.dart';
+import '../utils/crab_lot_stocking_validator.dart';
+import 'cloud_api_client.dart';
+
+enum CrabLotStockingReadStatus { idle, loading, absent, available, failed }
+
+enum CrabLotStockingExecutionStatus {
+  idle,
+  executing,
+  confirmed,
+  rejected,
+  uncertain,
+}
+
+/// Read state is not an authorization grant. Backend remains authoritative.
+class CrabLotStockingState {
+  const CrabLotStockingState({
+    this.status = CrabLotStockingReadStatus.idle,
+    this.executionStatus = CrabLotStockingExecutionStatus.idle,
+    this.lot,
+    this.inspection,
+    this.details,
+    this.message,
+    this.confirmedOperation,
+  });
+
+  final CrabLotStockingReadStatus status;
+  final CrabLotStockingExecutionStatus executionStatus;
+  final FarmingBatchRecord? lot;
+  final CrabLotInspectionDetails? inspection;
+  final CrabLotStockingDetails? details;
+  final String? message;
+  final CrabLotStockingOperation? confirmedOperation;
+
+  int? get targetQuantity =>
+      details?.assignment.targetQuantity ??
+      inspection?.latestReport?.actualLiveQuantity;
+}
+
+/// A rejected result means no mutation was invoked by this method.
+class CrabLotStockingExecutionResult {
+  const CrabLotStockingExecutionResult(
+    this.status, {
+    this.operation,
+    this.message,
+  });
+  final CrabLotStockingExecutionStatus status;
+  final CrabLotStockingOperation? operation;
+  final String? message;
+}
+
+class CrabLotStockingService extends ChangeNotifier {
+  CrabLotStockingService({required AuthSession session, CloudApiClient? api})
+    : _session = session,
+      _api = api ?? CloudApiClient();
+
+  AuthSession _session;
+  final CloudApiClient _api;
+  int _scopeGeneration = 0;
+  int _nextRead = 0;
+  bool _disposed = false;
+  final Map<String, CrabLotStockingState> _states = {};
+  final Map<String, int> _readVersions = {};
+  final Map<String, Object> _candidateReads = {};
+  // Do not turn a previously observed persisted assignment into absence
+  // on a subsequent read failure, even after a session refresh.
+  final Set<String> _observedAssignments = {};
+  // Locks and outcomes survive session changes. Only scoped payloads are exposed.
+  final Set<String> _executionLocks = {};
+  final Set<String> _uncertainAssignments = {};
+  final Set<String> _confirmedAssignments = {};
+  final Map<
+    String,
+    ({
+      int generation,
+      FarmingBatchRecord lot,
+      CrabLotStockingOperation operation,
+    })
+  >
+  _confirmedOperations = {};
+
+  String _executionKey(String lotId) =>
+      '${_session.user.id.toLowerCase()}:${lotId.toLowerCase()}';
+
+  int get scopeGeneration => _scopeGeneration;
+  bool isScopeCurrent(int generation) =>
+      !_disposed && generation == _scopeGeneration;
+  String get areaId => _session.selectedFarm.id;
+  String get token => _session.token;
+
+  static bool _same(String a, String b) => a.toLowerCase() == b.toLowerCase();
+  static bool _guid(String? id) => CrabLotStockingValidator.isValidGuid(id);
+  static Set<String> _areas(FarmingBatchRecord lot) =>
+      lot.farmingAreaIds.map((id) => id.toLowerCase()).toSet();
+
+  String _scopeSignature() {
+    final ids = _session.farms.map((f) => f.id.toLowerCase()).toList()..sort();
+    return '${_session.user.id}|${_session.user.role}|$areaId|${ids.join(',')}';
+  }
+
+  bool get _isManager =>
+      !_disposed &&
+      _session.user.role == UserRoles.farmManager &&
+      _guid(_session.user.id) &&
+      _guid(areaId) &&
+      token.isNotEmpty &&
+      token == token.trim() &&
+      _session.farms.any((f) => _same(f.id, areaId));
+
+  bool canManageLot(FarmingBatchRecord lot) {
+    if (!_isManager ||
+        !_guid(lot.id) ||
+        lot.isPartialScope ||
+        lot.farmingAreaIds.isEmpty ||
+        !lot.farmingAreaIds.every(_guid)) {
+      return false;
+    }
+    final areas = _areas(lot);
+    final allowed = _session.farms.map((f) => f.id.toLowerCase()).toSet();
+    return areas.length == lot.farmingAreaIds.length &&
+        areas.contains(areaId.toLowerCase()) &&
+        allowed.containsAll(areas);
+  }
+
+  CrabLotStockingState stateFor(String lotId) {
+    if (!_isManager || !_guid(lotId)) return const CrabLotStockingState();
+    final state = _states[lotId.toLowerCase()] ?? const CrabLotStockingState();
+    if (state.lot != null && !canManageLot(state.lot!)) {
+      return const CrabLotStockingState();
+    }
+    final key = _executionKey(lotId);
+    final execution = _executionLocks.contains(key)
+        ? CrabLotStockingExecutionStatus.executing
+        : _confirmedAssignments.contains(key)
+        ? CrabLotStockingExecutionStatus.confirmed
+        : _uncertainAssignments.contains(key)
+        ? CrabLotStockingExecutionStatus.uncertain
+        : state.executionStatus;
+    if (execution == CrabLotStockingExecutionStatus.idle) return state;
+    final known = _confirmedOperations[key];
+    return CrabLotStockingState(
+      status: state.status,
+      executionStatus: execution,
+      lot: state.lot,
+      inspection: state.inspection,
+      details: state.details,
+      message: state.message,
+      confirmedOperation:
+          known != null &&
+              isScopeCurrent(known.generation) &&
+              canManageLot(known.lot) &&
+              state.status == CrabLotStockingReadStatus.available &&
+              state.details != null
+          ? known.operation
+          : null,
+    );
+  }
+
+  void updateSession(AuthSession session) {
+    if (_disposed) return;
+    ++_scopeGeneration;
+    _session = session;
+    _states.clear();
+    _readVersions.clear();
+    _candidateReads.clear();
+    _confirmedOperations.clear();
+    notifyListeners();
+  }
+
+  bool _sameLot(FarmingBatchRecord a, FarmingBatchRecord b) =>
+      _same(a.id, b.id) &&
+      a.batchCode == b.batchCode &&
+      a.initialQuantity == b.initialQuantity &&
+      a.deadOnArrival == b.deadOnArrival &&
+      a.rawWorkflowStatus == b.rawWorkflowStatus &&
+      a.stockedAt == b.stockedAt &&
+      a.closedAt == b.closedAt &&
+      a.registeredQuantity == b.registeredQuantity &&
+      setEquals(_areas(a), _areas(b));
+
+  bool _utc(DateTime? value) =>
+      value != null && value.isUtc && value.year >= 1 && value.year <= 9999;
+
+  /// Strict preliminary eligibility; the canonical server resolver still
+  /// validates persisted provenance and capacity during the mutation.
+  bool isAcceptedInspectionEligible(
+    FarmingBatchRecord lot,
+    CrabLotInspectionDetails inspection,
+  ) {
+    final a = inspection.assignment;
+    final r = inspection.latestReport;
+    if (!canManageLot(lot) ||
+        (lot.rawWorkflowStatus ?? lot.status) != 'Allocating' ||
+        lot.closedAt != null ||
+        lot.stockedAt != null ||
+        lot.registeredQuantity != 0 ||
+        lot.initialQuantity <= 0 ||
+        lot.deadOnArrival < 0 ||
+        lot.deadOnArrival > lot.initialQuantity ||
+        lot.batchCode.trim().isEmpty ||
+        !_same(lot.id, inspection.crabLotId) ||
+        inspection.lotCode != lot.batchCode ||
+        inspection.crabLotStatus != 'Allocating' ||
+        inspection.declaredQuantity != lot.initialQuantity ||
+        inspection.declaredDeadOnArrival != lot.deadOnArrival ||
+        CrabLotStockingValidator.validateExpectedLotVersion(
+              inspection.crabLotConcurrencyVersion,
+            ) !=
+            null ||
+        a == null ||
+        r == null)
+      return false;
+    if (!_guid(a.id) ||
+        !_guid(a.inspectorUserId) ||
+        !_same(a.crabLotId, lot.id) ||
+        !_same(a.responsibleManagerId, _session.user.id) ||
+        a.status != 'Completed' ||
+        !CrabLotStockingValidator.isValidAssignmentVersion(
+          a.concurrencyVersion,
+        ) ||
+        !_utc(a.createdAt) ||
+        !_utc(a.assignedAt) ||
+        a.assignedAt.isBefore(a.createdAt) ||
+        (a.farmingAreaId != null &&
+            (!_guid(a.farmingAreaId) ||
+                !_areas(lot).contains(a.farmingAreaId!.toLowerCase()))))
+      return false;
+    if (a.inspectionMode == 'SelfInspection') {
+      if (!_same(a.inspectorUserId, a.responsibleManagerId)) return false;
+    } else if (a.inspectionMode == 'StaffInspection') {
+      if (_same(a.inspectorUserId, a.responsibleManagerId)) return false;
+    } else {
+      return false;
+    }
+    if (r.status != 'Accepted' ||
+        r.result != CrabLotInspectionResult.good ||
+        r.actualQuantity <= 0 ||
+        r.actualDeadOnArrival < 0 ||
+        r.actualDeadOnArrival > r.actualQuantity ||
+        r.actualLiveQuantity != r.actualQuantity - r.actualDeadOnArrival ||
+        CrabLotStockingValidator.validateTargetQuantity(r.actualLiveQuantity) !=
+            null ||
+        !_validReport(r, a, lot) ||
+        r.reviewedByUserId == null ||
+        !_same(r.reviewedByUserId!, a.responsibleManagerId) ||
+        !_utc(r.reviewedAt) ||
+        r.reviewedAt!.isBefore(r.submittedAt) ||
+        r.revisionNumber != inspection.reports.length)
+      return false;
+    final revisions = <int>{};
+    final ids = <String>{};
+    for (final item in inspection.reports) {
+      if (!_validReport(item, a, lot) ||
+          item.revisionNumber > r.revisionNumber ||
+          !revisions.add(item.revisionNumber) ||
+          !ids.add(item.id.toLowerCase()))
+        return false;
+      if (item.revisionNumber == r.revisionNumber) {
+        if (!_same(item.id, r.id) ||
+            item.status != 'Accepted' ||
+            item.result != r.result ||
+            item.concurrencyVersion != r.concurrencyVersion ||
+            item.actualQuantity != r.actualQuantity ||
+            item.actualDeadOnArrival != r.actualDeadOnArrival ||
+            item.actualLiveQuantity != r.actualLiveQuantity ||
+            item.reviewedAt != r.reviewedAt ||
+            item.reviewedByUserId != r.reviewedByUserId)
+          return false;
+      } else if (item.status != 'ChangesRequested') {
+        return false;
+      }
+    }
+    return true;
+  }
+
+  bool _validReport(
+    CrabLotInspectionReport r,
+    CrabLotInspectionAssignment a,
+    FarmingBatchRecord lot,
+  ) =>
+      _guid(r.id) &&
+      _same(r.inspectionAssignmentId, a.id) &&
+      _same(r.inspectorUserId, a.inspectorUserId) &&
+      r.revisionNumber >= 1 &&
+      CrabLotStockingValidator.isValidAssignmentVersion(r.concurrencyVersion) &&
+      r.declaredQuantity == lot.initialQuantity &&
+      r.declaredDeadOnArrival == lot.deadOnArrival &&
+      _utc(r.inspectedAt) &&
+      _utc(r.submittedAt) &&
+      _utc(r.createdAt) &&
+      !r.submittedAt.isBefore(r.inspectedAt);
+
+  bool canAssignStocking(FarmingBatchRecord lot) {
+    final state = stateFor(lot.id);
+    final fresh = state.lot;
+    final inspection = state.inspection;
+    final key = _executionKey(lot.id);
+    return !_executionLocks.contains(key) &&
+        !_uncertainAssignments.contains(key) &&
+        !_confirmedAssignments.contains(key) &&
+        state.status == CrabLotStockingReadStatus.absent &&
+        state.executionStatus == CrabLotStockingExecutionStatus.idle &&
+        fresh != null &&
+        inspection != null &&
+        canManageLot(lot) &&
+        _sameLot(lot, fresh) &&
+        isAcceptedInspectionEligible(fresh, inspection) &&
+        !_observedAssignments.contains(
+          '${_session.user.id.toLowerCase()}:${lot.id.toLowerCase()}',
+        );
+  }
+
+  /// Invalidate a pending lookup when the dialog changes area or closes.
+  void invalidateStaffCandidates(String lotId) {
+    _candidateReads.remove(lotId.toLowerCase());
+  }
+
+  /// Candidates are preliminary; the server checks ownership and membership
+  /// again during assignment. Only the chosen execution area is queried.
+  Future<List<HarvestAssignmentStaff>> loadStaffCandidates(
+    FarmingBatchRecord lot, {
+    required String farmingAreaId,
+    required int expectedScopeGeneration,
+  }) async {
+    final key = lot.id.toLowerCase();
+    final marker = Object();
+    _candidateReads.remove(key);
+    if (!isScopeCurrent(expectedScopeGeneration) ||
+        !canAssignStocking(lot) ||
+        !_guid(farmingAreaId) ||
+        !_areas(lot).contains(farmingAreaId.toLowerCase())) {
+      throw StateError('Stocking candidate scope is invalid.');
+    }
+    final snapshot = stateFor(lot.id);
+    final executionToken = token;
+    final manager = _session.user.id;
+    final signature = _scopeSignature();
+    _candidateReads[key] = marker;
+
+    bool current() =>
+        isScopeCurrent(expectedScopeGeneration) &&
+        identical(_candidateReads[key], marker) &&
+        token == executionToken &&
+        _scopeSignature() == signature &&
+        identical(stateFor(lot.id), snapshot) &&
+        canAssignStocking(lot);
+
+    try {
+      final staff = await _api.fetchHarvestAssignmentStaff(
+        executionToken,
+        farmingAreaId: farmingAreaId,
+      );
+      if (!current()) {
+        throw StateError('Stocking candidate scope changed.');
+      }
+      final candidates = <String, HarvestAssignmentStaff>{};
+      for (final item in staff) {
+        if (!_guid(item.id) || _same(item.id, manager)) {
+          throw StateError('Invalid stocking Staff candidate.');
+        }
+        final id = item.id.toLowerCase();
+        final previous = candidates[id];
+        if (previous != null && previous.fullName != item.fullName) {
+          throw StateError('Conflicting stocking Staff candidate.');
+        }
+        candidates.putIfAbsent(id, () => item);
+      }
+      final result = candidates.values.toList()
+        ..sort((a, b) {
+          final name = a.fullName.toLowerCase().compareTo(
+            b.fullName.toLowerCase(),
+          );
+          return name != 0
+              ? name
+              : a.id.toLowerCase().compareTo(b.id.toLowerCase());
+        });
+      if (!current()) {
+        throw StateError('Stocking candidate scope changed.');
+      }
+      return List<HarvestAssignmentStaff>.unmodifiable(result);
+    } finally {
+      if (identical(_candidateReads[key], marker)) {
+        _candidateReads.remove(key);
+      }
+    }
+  }
+
+  bool _assignmentNotFound(CloudApiException error) =>
+      error.statusCode == 404 &&
+      error.message == 'CrabLotStockingAssignment not found.';
+
+  /// A resource-specific 404 is corroborated by a successful scoped task
+  /// read and fresh lot/inspection reads. This is only a read snapshot,
+  /// not a transaction or permission to bypass the POST preflight.
+  Future<void> loadDetails(String lotId) async {
+    if (!_isManager || !_guid(lotId)) return;
+    final key = lotId.toLowerCase();
+    final generation = _scopeGeneration;
+    final read = ++_nextRead;
+    final executionToken = token;
+    final manager = _session.user.id;
+    final signature = _scopeSignature();
+    final observedKey = '${manager.toLowerCase()}:$key';
+    final previous = _states[key]?.details;
+    final known = _confirmedOperations[observedKey]?.operation;
+    // Never expose a mutation payload while read authorization is unverified.
+    _confirmedOperations.remove(observedKey);
+    _readVersions[key] = read;
+    _candidateReads.remove(key);
+    bool current() =>
+        isScopeCurrent(generation) &&
+        _readVersions[key] == read &&
+        _isManager &&
+        token == executionToken &&
+        _scopeSignature() == signature;
+    void publish(CrabLotStockingState state) {
+      if (!current()) return;
+      _states[key] = state;
+      notifyListeners();
+    }
+
+    publish(
+      const CrabLotStockingState(status: CrabLotStockingReadStatus.loading),
+    );
+    try {
+      if (!current()) return;
+      final lot = await _api.fetchCrabLot(executionToken, lotId);
+      if (!current()) return;
+      if (!_same(lot.id, lotId) || !canManageLot(lot))
+        throw StateError('Lot scope changed.');
+      CrabLotStockingDetails? details;
+      try {
+        details = await _api.fetchCrabLotStockingDetails(
+          executionToken,
+          lotId,
+          managerUserId: manager,
+        );
+      } on CloudApiException catch (error) {
+        if (!current()) return;
+        if (!_assignmentNotFound(error) ||
+            _observedAssignments.contains(observedKey))
+          rethrow;
+      }
+      if (!current()) return;
+      if (details != null) {
+        _observedAssignments.add(observedKey);
+        if (details.lotCode != lot.batchCode ||
+            !_areas(
+              lot,
+            ).contains(details.assignment.farmingAreaId.toLowerCase()) ||
+            details.lotStatus != (lot.rawWorkflowStatus ?? lot.status) ||
+            details.stockedAt != lot.stockedAt ||
+            details.closedAt != lot.closedAt ||
+            (lot.registeredQuantity != null &&
+                lot.registeredQuantity != details.registeredQuantity)) {
+          throw StateError('Stocking detail scope mismatch.');
+        }
+        if (previous != null &&
+            (!_same(previous.assignment.id, details.assignment.id) ||
+                details.lotConcurrencyVersion <
+                    previous.lotConcurrencyVersion ||
+                details.assignment.concurrencyVersion <
+                    previous.assignment.concurrencyVersion)) {
+          throw StateError('Stale stocking details.');
+        }
+        if (known != null &&
+            (!_same(known.assignment.id, details.assignment.id) ||
+                details.lotConcurrencyVersion < known.lotConcurrencyVersion ||
+                details.assignment.concurrencyVersion <
+                    known.assignment.concurrencyVersion)) {
+          throw StateError('Stocking details precede confirmed operation.');
+        }
+        // A canonical assignment exists; no second assignment may be sent.
+        if (_uncertainAssignments.remove(observedKey)) {
+          _confirmedAssignments.add(observedKey);
+        }
+        publish(
+          CrabLotStockingState(
+            status: CrabLotStockingReadStatus.available,
+            lot: lot,
+            details: details,
+          ),
+        );
+        return;
+      }
+      final inspection = await _api.fetchCrabLotInspectionDetails(
+        executionToken,
+        lotId,
+      );
+      if (!current()) return;
+      if (!isAcceptedInspectionEligible(lot, inspection))
+        throw StateError('Stocking eligibility is not established.');
+      final tasks = await _api.fetchCrabLotStockingTasks(
+        executionToken,
+        managerUserId: manager,
+      );
+      if (!current()) return;
+      if (tasks.any((task) => _same(task.crabLotId, lotId))) {
+        _observedAssignments.add(observedKey);
+        throw StateError('Existing stocking task found; reload details.');
+      }
+      final freshLot = await _api.fetchCrabLot(executionToken, lotId);
+      if (!current()) return;
+      final freshInspection = await _api.fetchCrabLotInspectionDetails(
+        executionToken,
+        lotId,
+      );
+      if (!current()) return;
+      if (!_sameLot(lot, freshLot) ||
+          !isAcceptedInspectionEligible(freshLot, freshInspection) ||
+          inspection.crabLotConcurrencyVersion !=
+              freshInspection.crabLotConcurrencyVersion ||
+          inspection.assignment?.id != freshInspection.assignment?.id ||
+          inspection.latestReport?.id != freshInspection.latestReport?.id ||
+          inspection.latestReport?.concurrencyVersion !=
+              freshInspection.latestReport?.concurrencyVersion ||
+          inspection.latestReport?.actualLiveQuantity !=
+              freshInspection.latestReport?.actualLiveQuantity) {
+        throw StateError('Stocking snapshot changed.');
+      }
+      publish(
+        CrabLotStockingState(
+          status: CrabLotStockingReadStatus.absent,
+          lot: freshLot,
+          inspection: freshInspection,
+        ),
+      );
+    } catch (_) {
+      // Do not expose response bodies or authentication data to UI/logs.
+      publish(
+        const CrabLotStockingState(
+          status: CrabLotStockingReadStatus.failed,
+          message: 'Không thể xác minh thông tin phân công thả cua.',
+        ),
+      );
+    }
+  }
+
+  /// Execute one assignment against the exact snapshot reviewed by the Manager.
+  /// A transport or response failure after invocation is deliberately uncertain.
+  Future<CrabLotStockingExecutionResult> assignStocking(
+    FarmingBatchRecord lot,
+    AssignCrabLotStockingRequest request, {
+    required int expectedScopeGeneration,
+    required String expectedInspectionReportId,
+    required int expectedTargetQuantity,
+  }) async {
+    const rejected = CrabLotStockingExecutionResult(
+      CrabLotStockingExecutionStatus.rejected,
+      message: 'Không thể xác minh điều kiện phân công. Vui lòng tải lại.',
+    );
+    const uncertain = CrabLotStockingExecutionResult(
+      CrabLotStockingExecutionStatus.uncertain,
+      message: 'Chưa xác định kết quả phân công. Không gửi lại thao tác.',
+    );
+    final key = lot.id.toLowerCase();
+    final actorKey = _executionKey(lot.id);
+    if (!isScopeCurrent(expectedScopeGeneration) ||
+        !canAssignStocking(lot) ||
+        CrabLotStockingValidator.validateAssignRequest(
+              lotId: lot.id,
+              request: request,
+            ) !=
+            null ||
+        !_guid(expectedInspectionReportId) ||
+        CrabLotStockingValidator.validateTargetQuantity(
+              expectedTargetQuantity,
+            ) !=
+            null ||
+        !_areas(lot).contains(request.farmingAreaId.toLowerCase()) ||
+        _same(request.staffUserId, _session.user.id)) {
+      return rejected;
+    }
+    final original = stateFor(lot.id).inspection!;
+    final originalReport = original.latestReport!;
+    if (!_same(originalReport.id, expectedInspectionReportId) ||
+        originalReport.actualLiveQuantity != expectedTargetQuantity ||
+        original.crabLotConcurrencyVersion != request.expectedLotVersion ||
+        !_executionLocks.add(actorKey)) {
+      return rejected;
+    }
+    final executionToken = token;
+    final manager = _session.user.id;
+    final signature = _scopeSignature();
+    bool current() =>
+        isScopeCurrent(expectedScopeGeneration) &&
+        _isManager &&
+        token == executionToken &&
+        _scopeSignature() == signature;
+    bool postStarted = false;
+    try {
+      invalidateStaffCandidates(lot.id);
+      notifyListeners();
+      if (!current()) return rejected;
+      final expectedRead = _nextRead + 1;
+      await loadDetails(lot.id);
+      if (!current() || _readVersions[key] != expectedRead) return rejected;
+      final fresh = _states[key];
+      final freshLot = fresh?.lot;
+      final inspection = fresh?.inspection;
+      final report = inspection?.latestReport;
+      if (fresh == null ||
+          fresh.status != CrabLotStockingReadStatus.absent ||
+          freshLot == null ||
+          inspection == null ||
+          report == null ||
+          !_sameLot(lot, freshLot) ||
+          !isAcceptedInspectionEligible(freshLot, inspection) ||
+          !_same(report.id, expectedInspectionReportId) ||
+          report.actualLiveQuantity != expectedTargetQuantity ||
+          report.concurrencyVersion != originalReport.concurrencyVersion ||
+          inspection.assignment?.id != original.assignment?.id ||
+          inspection.assignment?.concurrencyVersion !=
+              original.assignment?.concurrencyVersion ||
+          inspection.crabLotConcurrencyVersion != request.expectedLotVersion ||
+          !_areas(freshLot).contains(request.farmingAreaId.toLowerCase()) ||
+          _observedAssignments.contains(actorKey) ||
+          _uncertainAssignments.contains(actorKey) ||
+          _confirmedAssignments.contains(actorKey)) {
+        return rejected;
+      }
+      final staff = await _api.fetchHarvestAssignmentStaff(
+        executionToken,
+        farmingAreaId: request.farmingAreaId,
+      );
+      final seen = <String, HarvestAssignmentStaff>{};
+      for (final item in staff) {
+        if (!_guid(item.id) || _same(item.id, manager)) return rejected;
+        final prior = seen[item.id.toLowerCase()];
+        if (prior != null && prior.fullName != item.fullName) return rejected;
+        seen[item.id.toLowerCase()] = item;
+      }
+      if (!seen.containsKey(request.staffUserId.toLowerCase()) ||
+          !current() ||
+          _readVersions[key] != expectedRead ||
+          !identical(_states[key], fresh) ||
+          !isAcceptedInspectionEligible(freshLot, inspection) ||
+          _observedAssignments.contains(actorKey)) {
+        return rejected;
+      }
+      // No await between the final local check and the one POST invocation.
+      _uncertainAssignments.add(actorKey);
+      postStarted = true;
+      final operation = await _api.assignCrabLotStocking(
+        executionToken,
+        lot.id,
+        request,
+        managerUserId: manager,
+        expectedInspectionReportId: expectedInspectionReportId,
+        expectedTargetQuantity: expectedTargetQuantity,
+        expectedLotCode: freshLot.batchCode,
+      );
+      if (!_disposed) {
+        _observedAssignments.add(actorKey);
+        _confirmedAssignments.add(actorKey);
+        _uncertainAssignments.remove(actorKey);
+        if (current()) {
+          _confirmedOperations[actorKey] = (
+            generation: expectedScopeGeneration,
+            lot: freshLot,
+            operation: operation,
+          );
+        }
+      }
+      if (!current()) {
+        return const CrabLotStockingExecutionResult(
+          CrabLotStockingExecutionStatus.confirmed,
+        );
+      }
+      // A failed read cannot undo the verified mutation result.
+      await loadDetails(lot.id);
+      return CrabLotStockingExecutionResult(
+        CrabLotStockingExecutionStatus.confirmed,
+        operation: current() ? operation : null,
+      );
+    } catch (_) {
+      if (_confirmedAssignments.contains(actorKey)) {
+        return CrabLotStockingExecutionResult(
+          CrabLotStockingExecutionStatus.confirmed,
+          operation: current()
+              ? _confirmedOperations[actorKey]?.operation
+              : null,
+        );
+      }
+      return postStarted ? uncertain : rejected;
+    } finally {
+      _executionLocks.remove(actorKey);
+      if (!_disposed) notifyListeners();
+    }
+  }
+
+  @override
+  void dispose() {
+    if (_disposed) return;
+    _disposed = true;
+    ++_scopeGeneration;
+    _states.clear();
+    _readVersions.clear();
+    _candidateReads.clear();
+    _observedAssignments.clear();
+    _executionLocks.clear();
+    _uncertainAssignments.clear();
+    _confirmedAssignments.clear();
+    _confirmedOperations.clear();
+    super.dispose();
+  }
+}

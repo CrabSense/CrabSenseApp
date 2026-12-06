@@ -10,6 +10,7 @@ import '../../widgets/crab/crab_bulk_add_dialog.dart';
 import '../../widgets/dashboard/glass_card.dart';
 import '../../widgets/lot/crab_lot_status_badge.dart';
 import '../../widgets/lot/crab_lot_inspection_section.dart';
+import '../../widgets/lot/crab_lot_stocking_section.dart';
 
 class CrabLotInboundDetailPage extends StatefulWidget {
   const CrabLotInboundDetailPage({
@@ -205,6 +206,19 @@ class _CrabLotInboundDetailPageState extends State<CrabLotInboundDetailPage> {
               lotId: lot.id,
               enabled: !_writing,
             ),
+            if (lot.workflowStatus == CrabLotWorkflowStatus.allocating ||
+                lot.stockedAt != null) ...[
+              const SizedBox(height: 16),
+              CrabLotStockingSection(
+                key: ValueKey((widget.service, widget.crabService,
+                    widget.service.inspectionScopeGeneration,
+                    widget.crabService.scopeGeneration, lot.id)),
+                inbound: widget.service,
+                crabs: widget.crabService,
+                lot: lot,
+                enabled: !_writing,
+              ),
+            ],
           ],
           const SizedBox(height: 20),
           GlassCard(

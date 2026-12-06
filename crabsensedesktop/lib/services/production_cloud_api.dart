@@ -1926,3 +1926,166 @@ CrabManagementListItem _withRowFromBox(
     moltingStartedAt: c.moltingStartedAt,
   );
 }
+
+/// WF-01 STEP 06: Manager stocking transport. Read errors never
+/// establish absence. The service owns current scope and eligibility.
+extension Wf01StockingCloudApi on CloudApiClient {
+  Future<CrabLotStockingDetails> fetchCrabLotStockingDetails(
+    String token,
+    String lotId, {
+    required String managerUserId,
+  }) async {
+    _requireStockingGuid(lotId);
+    _requireStockingGuid(managerUserId);
+    final data = await _sendStockingRequest(
+      token,
+      'GET',
+      '/api/crab-lots/${Uri.encodeComponent(lotId)}/stocking',
+    );
+    final details = CrabLotStockingDetails.fromJson(_stockingObject(data));
+    if (!_stockingSameId(details.crabLotId, lotId) ||
+        !_stockingSameId(details.assignment.assignedByUserId, managerUserId) ||
+        !details.isResponsibleManager ||
+        details.isAssignedStaff) {
+      throw const FormatException('Stocking detail identity mismatch.');
+    }
+    return details;
+  }
+
+  Future<List<CrabLotStockingTask>> fetchCrabLotStockingTasks(
+    String token, {
+    required String managerUserId,
+  }) async {
+    _requireStockingGuid(managerUserId);
+    final data = await _sendStockingRequest(
+      token,
+      'GET',
+      '/api/crab-lots/stocking-tasks',
+    );
+    if (data is! List) {
+      throw const FormatException('Invalid stocking task collection.');
+    }
+    final tasks = <CrabLotStockingTask>[];
+    final lotIds = <String>{};
+    final assignmentIds = <String>{};
+    for (final item in data) {
+      final task = CrabLotStockingTask.fromJson(_stockingObject(item));
+      if (!task.isResponsibleManager ||
+          task.isAssignedStaff ||
+          !_stockingSameId(task.responsibleManagerId, managerUserId) ||
+          !lotIds.add(task.crabLotId.toLowerCase()) ||
+          !assignmentIds.add(task.assignmentId.toLowerCase())) {
+        throw const FormatException('Invalid or duplicate stocking task.');
+      }
+      tasks.add(task);
+    }
+    return List<CrabLotStockingTask>.unmodifiable(tasks);
+  }
+
+  /// Context parameters verify the response only; they are not payload fields.
+  Future<CrabLotStockingOperation> assignCrabLotStocking(
+    String token,
+    String lotId,
+    AssignCrabLotStockingRequest request, {
+    required String managerUserId,
+    required String expectedInspectionReportId,
+    required int expectedTargetQuantity,
+    required String expectedLotCode,
+  }) async {
+    final error = CrabLotStockingValidator.validateAssignRequest(
+      lotId: lotId,
+      request: request,
+    );
+    if (error != null) throw ArgumentError(error);
+    _requireStockingGuid(managerUserId);
+    _requireStockingGuid(expectedInspectionReportId);
+    if (_stockingSameId(managerUserId, request.staffUserId) ||
+        expectedLotCode.trim().isEmpty ||
+        CrabLotStockingValidator.validateTargetQuantity(
+              expectedTargetQuantity,
+            ) !=
+            null) {
+      throw ArgumentError('Invalid stocking verification context.');
+    }
+    final data = await _sendStockingRequest(
+      token,
+      'POST',
+      '/api/crab-lots/${Uri.encodeComponent(lotId)}/stocking/assign',
+      payload: request.toJson(),
+    );
+    final result = CrabLotStockingOperation.fromJson(_stockingObject(data));
+    final assignment = result.assignment;
+    if (!_stockingSameId(result.crabLotId, lotId) ||
+        result.lotCode != expectedLotCode ||
+        !_stockingSameId(assignment.assignedByUserId, managerUserId) ||
+        !_stockingSameId(assignment.assignedStaffUserId, request.staffUserId) ||
+        !_stockingSameId(assignment.farmingAreaId, request.farmingAreaId) ||
+        !_stockingSameId(
+          assignment.inspectionReportId,
+          expectedInspectionReportId,
+        ) ||
+        assignment.targetQuantity != expectedTargetQuantity ||
+        !assignment.isAssigned ||
+        assignment.concurrencyVersion != 0 ||
+        assignment.startedAt != null ||
+        result.stockedAt != null ||
+        result.closedAt != null ||
+        result.lotStatus != 'Allocating' ||
+        result.lotConcurrencyVersion != request.expectedLotVersion + 1 ||
+        !result.changed) {
+      throw const FormatException('Unverified stocking assignment response.');
+    }
+    return result;
+  }
+
+  Future<dynamic> _sendStockingRequest(
+    String token,
+    String method,
+    String path, {
+    Map<String, dynamic>? payload,
+  }) async {
+    if (token.trim().isEmpty || token != token.trim()) {
+      throw ArgumentError('Missing stocking authentication.');
+    }
+    final request = http.Request(method, apiUri(path))
+      ..followRedirects = false
+      ..headers.addAll({
+        ...authHeaders(token),
+        'Accept': 'application/json',
+        if (payload != null) 'Content-Type': 'application/json',
+      });
+    if (payload != null) request.body = jsonEncode(payload);
+    final response = await _client.send(request).then(http.Response.fromStream);
+    // Preserve status, including 404. Do not turn any failure into null.
+    if (response.statusCode != 200) {
+      throw CloudApiException(
+        _errorMessage(_decode(response)) ??
+            'Stocking request failed (${response.statusCode}).',
+        statusCode: response.statusCode,
+      );
+    }
+    final body = _stockingObject(jsonDecode(utf8.decode(response.bodyBytes)));
+    if (body['success'] != true ||
+        !body.containsKey('data') ||
+        body['data'] == null) {
+      throw const FormatException('Invalid stocking response envelope.');
+    }
+    return body['data'];
+  }
+
+  Map<String, dynamic> _stockingObject(dynamic value) {
+    if (value is! Map<String, dynamic>) {
+      throw const FormatException('Invalid stocking response object.');
+    }
+    return value;
+  }
+
+  void _requireStockingGuid(String value) {
+    if (!CrabLotStockingValidator.isValidGuid(value)) {
+      throw ArgumentError('Invalid stocking identifier.');
+    }
+  }
+
+  bool _stockingSameId(String first, String second) =>
+      first.toLowerCase() == second.toLowerCase();
+}

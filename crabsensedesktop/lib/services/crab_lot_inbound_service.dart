@@ -7,6 +7,7 @@ import '../models/crab_lot_inspection_models.dart';
 import '../utils/crab_lot_inspection_validator.dart';
 import '../models/production_models.dart';
 import 'cloud_api_client.dart';
+import 'crab_lot_stocking_service.dart';
 
 class CrabLotInboundKpis {
   const CrabLotInboundKpis({
@@ -180,8 +181,11 @@ class CrabLotInboundService extends ChangeNotifier {
     required AuthSession session,
     CloudApiClient? api,
   })  : _session = session,
-        _api = api ?? CloudApiClient();
+        _api = api ?? CloudApiClient() {
+    stockingService = CrabLotStockingService(session: session, api: _api);
+  }
 
+  late final CrabLotStockingService stockingService;
   AuthSession _session;
   final CloudApiClient _api;
   int _generation = 0;
@@ -317,6 +321,7 @@ class CrabLotInboundService extends ChangeNotifier {
     _session = session;
     _lots = [];
     _page = 0;
+    stockingService.updateSession(session);
     notifyListeners();
   }
 
@@ -2283,6 +2288,7 @@ class CrabLotInboundService extends ChangeNotifier {
     _inspectionReadVersions.clear();
     _inspectionExecutionIds.clear();
     ++_generation;
+    stockingService.dispose();
     super.dispose();
   }
 }

@@ -355,6 +355,15 @@ class ApiConstants {
   static const String certSha256Hash =
       'AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA=';
 
+  // WF-01 STEP 06: Staff stocking workflow.
+  static const String crabLotStockingTasks = '/crab-lots/stocking-tasks';
+
+  static String crabLotStockingDetails(String lotId) =>
+      '/crab-lots/${Uri.encodeComponent(lotId)}/stocking';
+
+  static String crabLotStockingStart(String lotId) =>
+      '${crabLotStockingDetails(lotId)}/start';
+
   // WF-01 STEP 05: Staff inspection workflow.
   static const String crabLotInspectionTasks =
       '/crab-lots/inspection-tasks';
