@@ -29,12 +29,10 @@ import 'harvest_state.dart';
 ///
 /// Requirements: 11.1–11.10
 class HarvestBloc extends Bloc<HarvestEvent, HarvestState> {
-  HarvestBloc({
-    required RecordHarvestUseCase recordHarvest,
-    ApiClient? api,
-  })  : _recordHarvest = recordHarvest,
-        _api = api,
-        super(const HarvestInitial()) {
+  HarvestBloc({required RecordHarvestUseCase recordHarvest, ApiClient? api})
+    : _recordHarvest = recordHarvest,
+      _api = api,
+      super(const HarvestInitial()) {
     on<LoadHarvestForm>(_onLoadForm);
     on<HarvestKeepRaisingChanged>(_onKeepRaisingChanged);
     on<HarvestBoxIdChanged>(_onBoxIdChanged);
@@ -45,6 +43,7 @@ class HarvestBloc extends Bloc<HarvestEvent, HarvestState> {
     on<HarvestDateChanged>(_onDateChanged);
     on<HarvestLengthChanged>(_onLengthChanged);
     on<HarvestWidthChanged>(_onWidthChanged);
+    on<HarvestMoltConfirmedChanged>(_onMoltConfirmedChanged);
     on<HarvestNotesChanged>(_onNotesChanged);
     on<AddHarvestPhoto>(_onAddPhoto);
     on<RemoveHarvestPhoto>(_onRemovePhoto);
@@ -95,25 +94,39 @@ class HarvestBloc extends Bloc<HarvestEvent, HarvestState> {
     emit(s.copyWith(boxId: event.boxId, clearBoxIdError: true));
   }
 
-  void _onFarmIdChanged(HarvestFarmIdChanged event, Emitter<HarvestState> emit) {
+  void _onFarmIdChanged(
+    HarvestFarmIdChanged event,
+    Emitter<HarvestState> emit,
+  ) {
     final s = _formState;
     if (s == null) return;
     emit(s.copyWith(farmId: event.farmId));
   }
 
-  void _onWeightChanged(HarvestWeightChanged event, Emitter<HarvestState> emit) {
+  void _onWeightChanged(
+    HarvestWeightChanged event,
+    Emitter<HarvestState> emit,
+  ) {
     final s = _formState;
     if (s == null) return;
     emit(s.copyWith(totalWeightText: event.weightText, clearWeightError: true));
   }
 
-  void _onCrabCountChanged(HarvestCrabCountChanged event, Emitter<HarvestState> emit) {
+  void _onCrabCountChanged(
+    HarvestCrabCountChanged event,
+    Emitter<HarvestState> emit,
+  ) {
     final s = _formState;
     if (s == null) return;
-    emit(s.copyWith(crabCountText: event.crabCountText, clearCrabCountError: true));
+    emit(
+      s.copyWith(crabCountText: event.crabCountText, clearCrabCountError: true),
+    );
   }
 
-  void _onQualityGradeChanged(HarvestQualityGradeChanged event, Emitter<HarvestState> emit) {
+  void _onQualityGradeChanged(
+    HarvestQualityGradeChanged event,
+    Emitter<HarvestState> emit,
+  ) {
     final s = _formState;
     if (s == null) return;
     emit(s.copyWith(qualityGrade: event.qualityGrade));
@@ -125,7 +138,10 @@ class HarvestBloc extends Bloc<HarvestEvent, HarvestState> {
     emit(s.copyWith(harvestDate: event.harvestDate, clearDateError: true));
   }
 
-  void _onLengthChanged(HarvestLengthChanged event, Emitter<HarvestState> emit) {
+  void _onLengthChanged(
+    HarvestLengthChanged event,
+    Emitter<HarvestState> emit,
+  ) {
     final s = _formState;
     if (s == null) return;
     emit(s.copyWith(lengthText: event.lengthText));
@@ -135,6 +151,15 @@ class HarvestBloc extends Bloc<HarvestEvent, HarvestState> {
     final s = _formState;
     if (s == null) return;
     emit(s.copyWith(widthText: event.widthText));
+  }
+
+  void _onMoltConfirmedChanged(
+    HarvestMoltConfirmedChanged event,
+    Emitter<HarvestState> emit,
+  ) {
+    final s = _formState;
+    if (s == null) return;
+    emit(s.copyWith(moltConfirmed: event.moltConfirmed));
   }
 
   void _onNotesChanged(HarvestNotesChanged event, Emitter<HarvestState> emit) {
@@ -161,7 +186,10 @@ class HarvestBloc extends Bloc<HarvestEvent, HarvestState> {
 
   // ── Form submission ───────────────────────────────────────────────────────
 
-  Future<void> _onSubmit(SubmitHarvest event, Emitter<HarvestState> emit) async {
+  Future<void> _onSubmit(
+    SubmitHarvest event,
+    Emitter<HarvestState> emit,
+  ) async {
     final s = _formState;
     if (s == null) return;
 
@@ -214,6 +242,18 @@ class HarvestBloc extends Bloc<HarvestEvent, HarvestState> {
       return;
     }
 
+    final lengthMm = double.tryParse(s.lengthText.trim());
+    final widthMm = double.tryParse(s.widthText.trim());
+    if (lengthMm == null || lengthMm <= 0 || widthMm == null || widthMm <= 0) {
+      emit(
+        s.copyWith(
+          submissionError:
+              'Nhập chiều dài và chiều rộng mai lớn hơn 0 trước khi thu hoạch.',
+        ),
+      );
+      return;
+    }
+
     final harvest = Harvest(
       id: 'harvest-${_uuid.v4()}',
       boxId: s.boxId.trim(),
@@ -228,15 +268,15 @@ class HarvestBloc extends Bloc<HarvestEvent, HarvestState> {
       notes: s.notes?.trim().isEmpty == true ? null : s.notes?.trim(),
       createdAt: DateTime.now(),
       crabId: s.crabId?.trim(),
+      carapaceLengthMm: lengthMm,
+      carapaceWidthMm: widthMm,
+      moltConfirmed: s.moltConfirmed,
     );
 
     emit(s.copyWith(isSubmitting: true, clearSubmissionError: true));
 
     final result = await _recordHarvest(
-      RecordHarvestParams(
-        harvest: harvest,
-        userRole: event.userRole,
-      ),
+      RecordHarvestParams(harvest: harvest, userRole: event.userRole),
     );
 
     result.fold(
@@ -253,10 +293,7 @@ class HarvestBloc extends Bloc<HarvestEvent, HarvestState> {
           );
         } else {
           emit(
-            s.copyWith(
-              isSubmitting: false,
-              submissionError: failure.message,
-            ),
+            s.copyWith(isSubmitting: false, submissionError: failure.message),
           );
         }
       },
@@ -283,7 +320,9 @@ class HarvestBloc extends Bloc<HarvestEvent, HarvestState> {
       return;
     }
     if (_api == null) {
-      emit(s.copyWith(submissionError: 'Không gọi được máy chủ để ghi nuôi tiếp.'));
+      emit(
+        s.copyWith(submissionError: 'Không gọi được máy chủ để ghi nuôi tiếp.'),
+      );
       return;
     }
     emit(s.copyWith(isSubmitting: true, clearSubmissionError: true));
@@ -308,7 +347,12 @@ class HarvestBloc extends Bloc<HarvestEvent, HarvestState> {
       },
     );
     if (result.failure != null) {
-      emit(s.copyWith(isSubmitting: false, submissionError: result.failure!.message));
+      emit(
+        s.copyWith(
+          isSubmitting: false,
+          submissionError: result.failure!.message,
+        ),
+      );
       return;
     }
     emit(s.copyWith(isSubmitting: false, isSubmitted: true));

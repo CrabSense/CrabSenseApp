@@ -34,6 +34,9 @@ class HarvestModel extends Harvest {
     super.createdAt,
     super.isSynced = false,
     super.crabId,
+    super.carapaceLengthMm,
+    super.carapaceWidthMm,
+    super.moltConfirmed = false,
     this.isDirty = false,
     this.syncedAt,
   });
@@ -46,70 +49,105 @@ class HarvestModel extends Harvest {
   ///
   /// Supports both camelCase and snake_case field names for API compatibility.
   factory HarvestModel.fromJson(Map<String, dynamic> json) => HarvestModel(
-        id: json['id'] as String? ?? '',
-        boxId: json['boxId'] as String? ?? json['box_id'] as String? ?? '',
-        farmId: json['farmId'] as String? ?? json['farm_id'] as String? ?? '',
-        totalWeight: (json['totalWeight'] ?? json['total_weight'] as num?)?.toDouble() ?? 0.0,
-        crabCount: (json['crabCount'] ?? json['crab_count'] as num?)?.toInt() ?? 0,
-        qualityGrade: QualityGrade.fromString(
-          json['qualityGrade'] as String? ?? json['quality_grade'] as String? ?? 'GRADE_A',
-        ),
-        harvestDate: _parseDateTime(
-          json['harvestDate'] as String? ?? json['harvest_date'] as String? ?? json['createdAt'] as String? ?? json['created_at'] as String?,
-        ),
-        operatorId: json['operatorId'] as String? ?? json['operator_id'] as String? ?? json['harvestedBy'] as String? ?? json['harvested_by'] as String? ?? '',
-        operatorName: json['operatorName'] as String? ?? json['operator_name'] as String? ?? '',
-        photoUrls: _parseStringList(json['photoUrls'] ?? json['photo_urls']),
-        notes: json['notes'] as String?,
-        createdAt: _parseDateTimeNullable(json['createdAt'] as String? ?? json['created_at'] as String?),
-        isSynced: json['isSynced'] as bool? ?? json['is_synced'] as bool? ?? true,
-        isDirty: json['isDirty'] as bool? ?? json['is_dirty'] as bool? ?? false,
-        syncedAt: _parseDateTimeNullable(json['syncedAt'] as String? ?? json['synced_at'] as String?),
-      );
+    id: json['id'] as String? ?? '',
+    boxId: json['boxId'] as String? ?? json['box_id'] as String? ?? '',
+    farmId: json['farmId'] as String? ?? json['farm_id'] as String? ?? '',
+    totalWeight:
+        (json['totalWeight'] ?? json['total_weight'] as num?)?.toDouble() ??
+        0.0,
+    crabCount: (json['crabCount'] ?? json['crab_count'] as num?)?.toInt() ?? 0,
+    qualityGrade: QualityGrade.fromString(
+      json['qualityGrade'] as String? ??
+          json['quality_grade'] as String? ??
+          'GRADE_A',
+    ),
+    harvestDate: _parseDateTime(
+      json['harvestDate'] as String? ??
+          json['harvest_date'] as String? ??
+          json['createdAt'] as String? ??
+          json['created_at'] as String?,
+    ),
+    operatorId:
+        json['operatorId'] as String? ??
+        json['operator_id'] as String? ??
+        json['harvestedBy'] as String? ??
+        json['harvested_by'] as String? ??
+        '',
+    operatorName:
+        json['operatorName'] as String? ??
+        json['operator_name'] as String? ??
+        '',
+    photoUrls: _parseStringList(json['photoUrls'] ?? json['photo_urls']),
+    notes: json['notes'] as String?,
+    createdAt: _parseDateTimeNullable(
+      json['createdAt'] as String? ?? json['created_at'] as String?,
+    ),
+    isSynced: json['isSynced'] as bool? ?? json['is_synced'] as bool? ?? true,
+    isDirty: json['isDirty'] as bool? ?? json['is_dirty'] as bool? ?? false,
+    syncedAt: _parseDateTimeNullable(
+      json['syncedAt'] as String? ?? json['synced_at'] as String?,
+    ),
+    carapaceLengthMm:
+        (json['carapaceLengthMm'] ?? json['carapace_length_mm'] as num?)
+            ?.toDouble(),
+    carapaceWidthMm:
+        (json['carapaceWidthMm'] ?? json['carapace_width_mm'] as num?)
+            ?.toDouble(),
+    moltConfirmed:
+        json['moltConfirmed'] as bool? ??
+        json['molt_confirmed'] as bool? ??
+        false,
+  );
 
   /// Creates a [HarvestModel] from a Drift-generated [db.Harvest] row.
-  factory HarvestModel.fromDrift(db.Harvest row, {String? farmId, String? operatorName}) => HarvestModel(
-        id: row.id,
-        boxId: row.boxId,
-        farmId: farmId ?? '',
-        totalWeight: row.totalWeight,
-        crabCount: row.crabCount,
-        qualityGrade: QualityGrade.fromString(row.qualityGrade),
-        harvestDate: row.harvestDate,
-        operatorId: row.harvestedBy,
-        operatorName: operatorName ?? '',
-        photoUrls: _parseStringListFromJson(row.photoUrls),
-        notes: row.notes.isEmpty ? null : row.notes,
-        createdAt: row.cachedAt,
-        isSynced: !row.isDirty,
-        isDirty: row.isDirty,
-        syncedAt: row.syncedAt,
-      );
+  factory HarvestModel.fromDrift(
+    db.Harvest row, {
+    String? farmId,
+    String? operatorName,
+  }) => HarvestModel(
+    id: row.id,
+    boxId: row.boxId,
+    farmId: farmId ?? '',
+    totalWeight: row.totalWeight,
+    crabCount: row.crabCount,
+    qualityGrade: QualityGrade.fromString(row.qualityGrade),
+    harvestDate: row.harvestDate,
+    operatorId: row.harvestedBy,
+    operatorName: operatorName ?? '',
+    photoUrls: _parseStringListFromJson(row.photoUrls),
+    notes: row.notes.isEmpty ? null : row.notes,
+    createdAt: row.cachedAt,
+    isSynced: !row.isDirty,
+    isDirty: row.isDirty,
+    syncedAt: row.syncedAt,
+  );
 
   /// Creates a [HarvestModel] from a domain [Harvest] entity.
   factory HarvestModel.fromEntity(
     Harvest entity, {
     bool isDirty = false,
     DateTime? syncedAt,
-  }) =>
-      HarvestModel(
-        id: entity.id,
-        boxId: entity.boxId,
-        farmId: entity.farmId,
-        totalWeight: entity.totalWeight,
-        crabCount: entity.crabCount,
-        qualityGrade: entity.qualityGrade,
-        harvestDate: entity.harvestDate,
-        operatorId: entity.operatorId,
-        operatorName: entity.operatorName,
-        photoUrls: entity.photoUrls,
-        notes: entity.notes,
-        createdAt: entity.createdAt,
-        isSynced: entity.isSynced,
-        crabId: entity.crabId,
-        isDirty: isDirty,
-        syncedAt: syncedAt,
-      );
+  }) => HarvestModel(
+    id: entity.id,
+    boxId: entity.boxId,
+    farmId: entity.farmId,
+    totalWeight: entity.totalWeight,
+    crabCount: entity.crabCount,
+    qualityGrade: entity.qualityGrade,
+    harvestDate: entity.harvestDate,
+    operatorId: entity.operatorId,
+    operatorName: entity.operatorName,
+    photoUrls: entity.photoUrls,
+    notes: entity.notes,
+    createdAt: entity.createdAt,
+    isSynced: entity.isSynced,
+    crabId: entity.crabId,
+    carapaceLengthMm: entity.carapaceLengthMm,
+    carapaceWidthMm: entity.carapaceWidthMm,
+    moltConfirmed: entity.moltConfirmed,
+    isDirty: isDirty,
+    syncedAt: syncedAt,
+  );
 
   /// True when local changes have not yet been synced to remote API.
   final bool isDirty;
@@ -123,54 +161,60 @@ class HarvestModel extends Harvest {
 
   /// Converts this model to a JSON map for API requests.
   Map<String, dynamic> toJson() => {
-        'id': id,
-        'boxId': boxId,
-        'farmId': farmId,
-        'totalWeight': totalWeight,
-        'crabCount': crabCount,
-        'qualityGrade': qualityGrade.toCode(),
-        'harvestDate': harvestDate.toIso8601String(),
-        'operatorId': operatorId,
-        'operatorName': operatorName,
-        'photoUrls': photoUrls,
-        if (notes != null) 'notes': notes,
-        if (createdAt != null) 'createdAt': createdAt!.toIso8601String(),
-        'isSynced': isSynced,
-      };
+    'id': id,
+    'boxId': boxId,
+    'farmId': farmId,
+    'totalWeight': totalWeight,
+    'crabCount': crabCount,
+    'qualityGrade': qualityGrade.toCode(),
+    'harvestDate': harvestDate.toIso8601String(),
+    'operatorId': operatorId,
+    'operatorName': operatorName,
+    'photoUrls': photoUrls,
+    if (carapaceLengthMm != null) 'carapaceLengthMm': carapaceLengthMm,
+    if (carapaceWidthMm != null) 'carapaceWidthMm': carapaceWidthMm,
+    'moltConfirmed': moltConfirmed,
+    if (notes != null) 'notes': notes,
+    if (createdAt != null) 'createdAt': createdAt!.toIso8601String(),
+    'isSynced': isSynced,
+  };
 
   /// Converts this model to a [db.HarvestsCompanion] for Drift inserts/updates.
   db.HarvestsCompanion toDriftCompanion() => db.HarvestsCompanion(
-        id: Value(id),
-        boxId: Value(boxId),
-        totalWeight: Value(totalWeight),
-        crabCount: Value(crabCount),
-        qualityGrade: Value(qualityGrade.toCode()),
-        harvestDate: Value(harvestDate),
-        harvestedBy: Value(operatorId),
-        photoUrls: Value(jsonEncode(photoUrls)),
-        notes: Value(notes ?? ''),
-        isDirty: Value(isDirty),
-        syncedAt: Value(syncedAt),
-        cachedAt: Value(DateTime.now()),
-      );
+    id: Value(id),
+    boxId: Value(boxId),
+    totalWeight: Value(totalWeight),
+    crabCount: Value(crabCount),
+    qualityGrade: Value(qualityGrade.toCode()),
+    harvestDate: Value(harvestDate),
+    harvestedBy: Value(operatorId),
+    photoUrls: Value(jsonEncode(photoUrls)),
+    notes: Value(notes ?? ''),
+    isDirty: Value(isDirty),
+    syncedAt: Value(syncedAt),
+    cachedAt: Value(DateTime.now()),
+  );
 
   /// Converts this model to the pure domain [Harvest] entity.
   Harvest toEntity() => Harvest(
-        id: id,
-        boxId: boxId,
-        farmId: farmId,
-        totalWeight: totalWeight,
-        crabCount: crabCount,
-        qualityGrade: qualityGrade,
-        harvestDate: harvestDate,
-        operatorId: operatorId,
-        operatorName: operatorName,
-        photoUrls: photoUrls,
-        notes: notes,
-        createdAt: createdAt,
-        isSynced: !isDirty && isSynced,
-        crabId: crabId,
-      );
+    id: id,
+    boxId: boxId,
+    farmId: farmId,
+    totalWeight: totalWeight,
+    crabCount: crabCount,
+    qualityGrade: qualityGrade,
+    harvestDate: harvestDate,
+    operatorId: operatorId,
+    operatorName: operatorName,
+    photoUrls: photoUrls,
+    notes: notes,
+    createdAt: createdAt,
+    isSynced: !isDirty && isSynced,
+    crabId: crabId,
+    carapaceLengthMm: carapaceLengthMm,
+    carapaceWidthMm: carapaceWidthMm,
+    moltConfirmed: moltConfirmed,
+  );
 
   @override
   HarvestModel copyWith({
@@ -190,25 +234,30 @@ class HarvestModel extends Harvest {
     bool? isDirty,
     DateTime? syncedAt,
     String? crabId,
-  }) =>
-      HarvestModel(
-        id: id ?? this.id,
-        boxId: boxId ?? this.boxId,
-        farmId: farmId ?? this.farmId,
-        totalWeight: totalWeight ?? this.totalWeight,
-        crabCount: crabCount ?? this.crabCount,
-        qualityGrade: qualityGrade ?? this.qualityGrade,
-        harvestDate: harvestDate ?? this.harvestDate,
-        operatorId: operatorId ?? this.operatorId,
-        operatorName: operatorName ?? this.operatorName,
-        photoUrls: photoUrls ?? this.photoUrls,
-        notes: notes ?? this.notes,
-        createdAt: createdAt ?? this.createdAt,
-        isSynced: isSynced ?? this.isSynced,
-        isDirty: isDirty ?? this.isDirty,
-        syncedAt: syncedAt ?? this.syncedAt,
-        crabId: crabId ?? this.crabId,
-      );
+    double? carapaceLengthMm,
+    double? carapaceWidthMm,
+    bool? moltConfirmed,
+  }) => HarvestModel(
+    id: id ?? this.id,
+    boxId: boxId ?? this.boxId,
+    farmId: farmId ?? this.farmId,
+    totalWeight: totalWeight ?? this.totalWeight,
+    crabCount: crabCount ?? this.crabCount,
+    qualityGrade: qualityGrade ?? this.qualityGrade,
+    harvestDate: harvestDate ?? this.harvestDate,
+    operatorId: operatorId ?? this.operatorId,
+    operatorName: operatorName ?? this.operatorName,
+    photoUrls: photoUrls ?? this.photoUrls,
+    notes: notes ?? this.notes,
+    createdAt: createdAt ?? this.createdAt,
+    isSynced: isSynced ?? this.isSynced,
+    isDirty: isDirty ?? this.isDirty,
+    syncedAt: syncedAt ?? this.syncedAt,
+    crabId: crabId ?? this.crabId,
+    carapaceLengthMm: carapaceLengthMm ?? this.carapaceLengthMm,
+    carapaceWidthMm: carapaceWidthMm ?? this.carapaceWidthMm,
+    moltConfirmed: moltConfirmed ?? this.moltConfirmed,
+  );
 
   // ──────────────────────────────────────────────────────────────────────────
   // Private helpers
@@ -268,7 +317,10 @@ class HarvestSummaryModel extends HarvestSummary {
 
   /// Factory constructor to parse [HarvestSummaryModel] from JSON.
   factory HarvestSummaryModel.fromJson(Map<String, dynamic> json) {
-    final rawBreakdown = json['gradeBreakdown'] as Map<String, dynamic>? ?? json['grade_breakdown'] as Map<String, dynamic>? ?? {};
+    final rawBreakdown =
+        json['gradeBreakdown'] as Map<String, dynamic>? ??
+        json['grade_breakdown'] as Map<String, dynamic>? ??
+        {};
     final breakdown = <QualityGrade, double>{};
     rawBreakdown.forEach((key, val) {
       final grade = QualityGrade.fromString(key);
@@ -279,17 +331,30 @@ class HarvestSummaryModel extends HarvestSummary {
     return HarvestSummaryModel(
       farmId: json['farmId'] as String? ?? json['farm_id'] as String? ?? '',
       farmName: json['farmName'] as String? ?? json['farm_name'] as String?,
-      startDate: _parseDateTime(json['startDate'] as String? ?? json['start_date'] as String?),
-      endDate: _parseDateTime(json['endDate'] as String? ?? json['end_date'] as String?),
-      totalWeight: (json['totalWeight'] ?? json['total_weight'] as num?)?.toDouble() ?? 0.0,
-      totalCrabCount: (json['totalCrabCount'] ?? json['total_crab_count'] as num?)?.toInt() ?? 0,
-      totalHarvestsCount: (json['totalHarvestsCount'] ?? json['total_harvests_count'] as num?)?.toInt() ?? 0,
+      startDate: _parseDateTime(
+        json['startDate'] as String? ?? json['start_date'] as String?,
+      ),
+      endDate: _parseDateTime(
+        json['endDate'] as String? ?? json['end_date'] as String?,
+      ),
+      totalWeight:
+          (json['totalWeight'] ?? json['total_weight'] as num?)?.toDouble() ??
+          0.0,
+      totalCrabCount:
+          (json['totalCrabCount'] ?? json['total_crab_count'] as num?)
+              ?.toInt() ??
+          0,
+      totalHarvestsCount:
+          (json['totalHarvestsCount'] ?? json['total_harvests_count'] as num?)
+              ?.toInt() ??
+          0,
       gradeBreakdown: breakdown,
     );
   }
 
   /// Factory constructor to convert domain [HarvestSummary] entity to model.
-  factory HarvestSummaryModel.fromEntity(HarvestSummary entity) => HarvestSummaryModel(
+  factory HarvestSummaryModel.fromEntity(HarvestSummary entity) =>
+      HarvestSummaryModel(
         farmId: entity.farmId,
         farmName: entity.farmName,
         startDate: entity.startDate,
@@ -321,15 +386,15 @@ class HarvestSummaryModel extends HarvestSummary {
 
   /// Converts this model to domain [HarvestSummary] entity.
   HarvestSummary toEntity() => HarvestSummary(
-        farmId: farmId,
-        farmName: farmName,
-        startDate: startDate,
-        endDate: endDate,
-        totalWeight: totalWeight,
-        totalCrabCount: totalCrabCount,
-        totalHarvestsCount: totalHarvestsCount,
-        gradeBreakdown: gradeBreakdown,
-      );
+    farmId: farmId,
+    farmName: farmName,
+    startDate: startDate,
+    endDate: endDate,
+    totalWeight: totalWeight,
+    totalCrabCount: totalCrabCount,
+    totalHarvestsCount: totalHarvestsCount,
+    gradeBreakdown: gradeBreakdown,
+  );
 
   static DateTime _parseDateTime(String? value) {
     if (value == null || value.isEmpty) {

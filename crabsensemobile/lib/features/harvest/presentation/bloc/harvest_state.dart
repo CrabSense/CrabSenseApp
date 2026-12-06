@@ -33,6 +33,7 @@ class HarvestFormState extends HarvestState {
     this.boxGuid,
     this.lengthText = '',
     this.widthText = '',
+    this.moltConfirmed = false,
     this.weightBefore,
     this.lengthBefore,
     this.widthBefore,
@@ -60,6 +61,7 @@ class HarvestFormState extends HarvestState {
   final String? boxGuid;
   final String lengthText;
   final String widthText;
+  final bool moltConfirmed;
   final double? weightBefore;
   final double? lengthBefore;
   final double? widthBefore;
@@ -112,6 +114,7 @@ class HarvestFormState extends HarvestState {
     String? boxGuid,
     String? lengthText,
     String? widthText,
+    bool? moltConfirmed,
     double? weightBefore,
     double? lengthBefore,
     double? widthBefore,
@@ -144,49 +147,55 @@ class HarvestFormState extends HarvestState {
       boxGuid: boxGuid ?? this.boxGuid,
       lengthText: lengthText ?? this.lengthText,
       widthText: widthText ?? this.widthText,
+      moltConfirmed: moltConfirmed ?? this.moltConfirmed,
       weightBefore: weightBefore ?? this.weightBefore,
       lengthBefore: lengthBefore ?? this.lengthBefore,
       widthBefore: widthBefore ?? this.widthBefore,
       boxIdError: clearBoxIdError ? null : (boxIdError ?? this.boxIdError),
       weightError: clearWeightError ? null : (weightError ?? this.weightError),
-      crabCountError: clearCrabCountError ? null : (crabCountError ?? this.crabCountError),
+      crabCountError: clearCrabCountError
+          ? null
+          : (crabCountError ?? this.crabCountError),
       dateError: clearDateError ? null : (dateError ?? this.dateError),
       isSubmitting: isSubmitting ?? this.isSubmitting,
       isSubmitted: isSubmitted ?? this.isSubmitted,
       isOffline: isOffline ?? this.isOffline,
-      submissionError: clearSubmissionError ? null : (submissionError ?? this.submissionError),
+      submissionError: clearSubmissionError
+          ? null
+          : (submissionError ?? this.submissionError),
       createdHarvest: createdHarvest ?? this.createdHarvest,
     );
   }
 
   @override
   List<Object?> get props => [
-        boxId,
-        farmId,
-        totalWeightText,
-        crabCountText,
-        qualityGrade,
-        harvestDate,
-        notes,
-        photoPaths,
-        keepRaising,
-        crabId,
-        boxGuid,
-        lengthText,
-        widthText,
-        weightBefore,
-        lengthBefore,
-        widthBefore,
-        boxIdError,
-        weightError,
-        crabCountError,
-        dateError,
-        isSubmitting,
-        isSubmitted,
-        isOffline,
-        submissionError,
-        createdHarvest,
-      ];
+    boxId,
+    farmId,
+    totalWeightText,
+    crabCountText,
+    qualityGrade,
+    harvestDate,
+    notes,
+    photoPaths,
+    keepRaising,
+    crabId,
+    boxGuid,
+    lengthText,
+    widthText,
+    moltConfirmed,
+    weightBefore,
+    lengthBefore,
+    widthBefore,
+    boxIdError,
+    weightError,
+    crabCountError,
+    dateError,
+    isSubmitting,
+    isSubmitted,
+    isOffline,
+    submissionError,
+    createdHarvest,
+  ];
 }
 
 /// Error state when form loading fails.
