@@ -4,6 +4,7 @@ import '../../models/harvest_assignment.dart';
 import '../../models/production_models.dart';
 import '../../services/harvest_assignment_service.dart';
 import '../../theme/dashboard_theme.dart';
+import '../../utils/harvest_time.dart';
 import '../../widgets/shared/mgmt_ui.dart';
 import 'dart:typed_data';
 
@@ -583,15 +584,12 @@ class _HarvestAssignmentPageState extends State<HarvestAssignmentPage> {
       final matchesText =
           query.isEmpty || code.contains(query) || id.contains(query);
 
-      final createdAt = DateTime.tryParse(
-        (item['createdAt'] ?? item['CreatedAt'] ?? '').toString(),
-      )?.toLocal();
+      final createdAt = parseHarvestInstant(_field(item, 'createdAt'));
 
       final matchesDate = _assignmentDate == null ||
-          (createdAt != null &&
-              createdAt.year == _assignmentDate!.year &&
-              createdAt.month == _assignmentDate!.month &&
-              createdAt.day == _assignmentDate!.day);
+          (createdAt != null && DateUtils.isSameDay(
+            harvestVietnamCalendarDay(createdAt), _assignmentDate,
+          ));
 
       return matchesText && matchesDate;
     }).toList(growable: false);
@@ -632,7 +630,7 @@ class _HarvestAssignmentPageState extends State<HarvestAssignmentPage> {
           children: [
             OutlinedButton.icon(
               onPressed: () async {
-                final today = DateTime.now();
+                final today = harvestVietnamCalendarDay(DateTime.now());
                 final selected = await showDatePicker(
                   context: dialogContext,
                   initialDate: _assignmentDate ?? today,
@@ -648,9 +646,7 @@ class _HarvestAssignmentPageState extends State<HarvestAssignmentPage> {
               label: Text(
                 _assignmentDate == null
                     ? 'Lọc theo ngày'
-                    : 'Ngày ${_assignmentDate!.day.toString().padLeft(2, '0')}/'
-                        '${_assignmentDate!.month.toString().padLeft(2, '0')}/'
-                        '${_assignmentDate!.year}',
+                    : 'Ngày ${harvestCalendarDate(_assignmentDate!)}',
               ),
             ),
             if (_assignmentDate != null) ...[
@@ -708,24 +704,7 @@ class _HarvestAssignmentPageState extends State<HarvestAssignmentPage> {
                     final staffId =
                         text('assignedToUserId', 'AssignedToUserId');
 
-                    HarvestAssignmentStaff? assignedStaff;
-                    for (final staff in _staff) {
-                      if (staff.id == staffId) {
-                        assignedStaff = staff;
-                        break;
-                      }
-                    }
-
-                    final createdAt = DateTime.tryParse(
-                      text('createdAt', 'CreatedAt'),
-                    )?.toLocal();
-
-                    final createdLabel = createdAt == null
-                        ? 'Không có ngày tạo'
-                        : 'Tạo ngày '
-                            '${createdAt.day.toString().padLeft(2, '0')}/'
-                            '${createdAt.month.toString().padLeft(2, '0')}/'
-                            '${createdAt.year}';
+                    final createdLabel = _timeLabel(item, 'createdAt', 'Tạo lúc');
 
                     return Card(
                       child: ListTile(
@@ -743,12 +722,10 @@ class _HarvestAssignmentPageState extends State<HarvestAssignmentPage> {
                         subtitle: Column(
                           crossAxisAlignment: CrossAxisAlignment.start,
                           children: [
+                            _personLabel('Nhân viên', staffId),
                             Text(
-                              'Nhân viên: '
-                              '${assignedStaff?.fullName ?? staffId}',
-                            ),
-                            Text(
-                              '$createdLabel · $completedLines/$total cua đã xử lý',
+                              [createdLabel, '$completedLines/$total cua đã xử lý']
+                                  .whereType<String>().join(' · '),
                             ),
                             const SizedBox(height: 6),
                             LinearProgressIndicator(value: progress),
@@ -781,6 +758,63 @@ class _HarvestAssignmentPageState extends State<HarvestAssignmentPage> {
         return 'Chưa rõ trạng thái';
     }
   }
+
+  Object? _field(Map row, String key) =>
+      row[key] ?? row['${key[0].toUpperCase()}${key.substring(1)}'];
+
+  String? _timeLabel(Map row, String key, String title) {
+    final time = parseHarvestInstant(_field(row, key));
+    return time == null ? null : '$title: ${formatHarvestInstant(time)}';
+  }
+
+  Widget _personLabel(String role, Object? rawId, {Object? suppliedName}) {
+    final id = rawId?.toString().trim() ?? '';
+    final name = suppliedName?.toString().trim() ?? '';
+    final label = Text('$role: ${name.isNotEmpty && name != '—' ? name : _personName(id)}');
+    return id.isEmpty ? label : Tooltip(message: 'ID tài khoản: $id', child: label);
+  }
+
+  String _personName(String id) {
+    if (id.isEmpty) return 'Chưa ghi nhận';
+    final currentName = widget.service.signedInUserName(id);
+    if (currentName != null) return currentName;
+    // Danh sách nhân viên đã được API giới hạn theo khu và quyền Manager.
+    for (final staff in _staff) {
+      if (staff.id.trim().toLowerCase() != id.toLowerCase()) continue;
+      final name = staff.fullName.trim();
+      return name.isNotEmpty ? name : 'Chưa có tên';
+    }
+    return 'Chưa tra được tên';
+  }
+
+  String _auditActionLabel(Object? raw) =>
+      switch (raw?.toString().trim().toLowerCase()) {
+        'completed' => 'Hoàn tất nhiệm vụ',
+        'cancelled' => 'Hủy nhiệm vụ',
+        'reassigned' => 'Đổi người được giao',
+        'line-skipped' => 'Bỏ qua cua',
+        _ => 'Cập nhật nhiệm vụ',
+      };
+
+  String _voucherStatusLabel(Object? raw) =>
+      switch (raw?.toString().trim().toLowerCase()) {
+        'pendingapproval' => 'Chờ duyệt',
+        'approved' => 'Đã duyệt',
+        'rejected' => 'Đã từ chối',
+        'planned' => 'Đã lên kế hoạch',
+        'inprogress' => 'Đang thực hiện',
+        'completed' => 'Hoàn tất',
+        'cancelled' => 'Đã hủy',
+        _ => 'Chưa rõ trạng thái',
+      };
+
+  List<String> _lineTimes(Map line) => [
+        if (_timeLabel(line, 'checkedAt', 'Kiểm tra lúc') case final time?) time,
+        if ((_timeLabel(line, 'harvestedAt', 'Thu hoạch lúc') ??
+                _timeLabel(line, 'pendingHarvestedAt', 'Giờ ghi nhận'))
+            case final time?)
+          time,
+      ];
 
   String _assignmentLineStatusLabel(Object? raw) {
     final status = raw?.toString() ?? '';
@@ -854,9 +888,17 @@ class _HarvestAssignmentPageState extends State<HarvestAssignmentPage> {
                           'Trạng thái: '
                           '${_assignmentStatusLabel((detail['status'] ?? '').toString())}',
                         ),
+                        _personLabel('Nhân viên được giao', _field(detail, 'assignedToUserId')),
+                        const Text('Giờ Việt Nam (UTC+7)'),
+                        for (final (key, label) in const [
+                          ('createdAt', 'Giao lúc'),
+                          ('startedAt', 'Bắt đầu lúc'),
+                          ('submittedAt', 'Gửi lúc'),
+                          ('reviewedAt', 'Duyệt lúc'),
+                          ('completedAt', 'Hoàn tất lúc'),
+                        ])
+                          if (_timeLabel(detail, key, label) case final time?) Text(time),
                         Text('Ghi chú: ${detail['notes'] ?? '—'}'),
-                        if (detail['submittedAt'] != null)
-                          Text('Gửi lúc: ${detail['submittedAt']}'),
                         if (detail['submissionNotes'] != null)
                           Text('Ghi chú Staff: ${detail['submissionNotes']}'),
                         if (detail['reviewNotes'] != null)
@@ -867,8 +909,17 @@ class _HarvestAssignmentPageState extends State<HarvestAssignmentPage> {
                             ListTile(
                                 title: Text(
                                     '${line['crabCode'] ?? line['CrabCode'] ?? '—'} · ${_assignmentLineStatusLabel(line['status'] ?? line['Status'])}'),
-                                subtitle: Text(
-                                    'Hộp: ${line['boxCode'] ?? line['BoxCode'] ?? '—'} · Kết quả: ${_assignmentOutcomeLabel(line['outcome'] ?? line['Outcome'])} · ${line['weightGram'] ?? line['WeightGram'] ?? line['pendingWeightGram'] ?? line['PendingWeightGram'] ?? '—'} g\n${line['notes'] ?? line['Notes'] ?? line['eligibilityReason'] ?? line['EligibilityReason'] ?? ''}')),
+                                subtitle: Column(
+                                  crossAxisAlignment: CrossAxisAlignment.start,
+                                  children: [
+                                    Text('Hộp: ${_field(line, 'boxCode') ?? '—'} · Kết quả: ${_assignmentOutcomeLabel(_field(line, 'outcome'))} · ${_field(line, 'weightGram') ?? _field(line, 'pendingWeightGram') ?? '—'} g'),
+                                    for (final time in _lineTimes(line)) Text(time),
+                                    if (_field(line, 'checkedByUserId') case final checker?)
+                                      _personLabel('Người kiểm tra', checker),
+                                    if ((_field(line, 'notes') ?? _field(line, 'eligibilityReason')) case final note?)
+                                      Text(note.toString()),
+                                  ],
+                                )),
                         if (audit is List && audit.isNotEmpty) ...[
                           const Divider(),
                           const Text('Lịch sử xử lý'),
@@ -876,10 +927,16 @@ class _HarvestAssignmentPageState extends State<HarvestAssignmentPage> {
                               in audit.whereType<Map>().toList().reversed)
                             ListTile(
                                 dense: true,
-                                title:
-                                    Text('${event['action']} · ${event['at']}'),
-                                subtitle: Text(
-                                    '${event['reason'] ?? '—'} · Người xử lý: ${event['actorId']}')),
+                                title: Text(_auditActionLabel(_field(event, 'action'))),
+                                subtitle: Column(
+                                  crossAxisAlignment: CrossAxisAlignment.start,
+                                  children: [
+                                    if (_timeLabel(event, 'at', 'Thời điểm') case final time?) Text(time),
+                                    _personLabel('Người xử lý', _field(event, 'actorId'),
+                                      suppliedName: _field(event, 'actorName')),
+                                    if (_field(event, 'reason') case final reason?) Text(reason.toString()),
+                                  ],
+                                )),
                         ],
                         const Divider(),
                         const Text('Phiếu thu hoạch liên quan'),
@@ -888,11 +945,14 @@ class _HarvestAssignmentPageState extends State<HarvestAssignmentPage> {
                             ListTile(
                               title: Text(
                                 '${rawVoucher['voucherCode'] ?? rawVoucher['VoucherCode'] ?? '—'}'
-                                ' · ${rawVoucher['status'] ?? rawVoucher['Status'] ?? '—'}',
+                                ' · ${_voucherStatusLabel(_field(rawVoucher, 'status'))}',
                               ),
                               subtitle: Text(
-                                '${rawVoucher['totalQuantity'] ?? rawVoucher['TotalQuantity'] ?? 0} cua'
-                                ' · ${rawVoucher['totalWeightKg'] ?? rawVoucher['TotalWeightKg'] ?? 0} kg',
+                                [
+                                  '${_field(rawVoucher, 'totalQuantity') ?? 0} cua'
+                                      ' · ${_field(rawVoucher, 'totalWeightKg') ?? 0} kg',
+                                  _timeLabel(rawVoucher, 'harvestDate', 'Thu hoạch lúc'),
+                                ].whereType<String>().join('\n'),
                               ),
                               trailing: const Icon(Icons.chevron_right),
                               onTap: () => _openVoucherDetail(
@@ -1047,10 +1107,12 @@ class _HarvestAssignmentPageState extends State<HarvestAssignmentPage> {
               child: Column(
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
-                  Text('Trạng thái: ${value(detail, 'status')}'),
-                  Text('Ngày thu hoạch: ${value(detail, 'harvestDate')}'),
+                  Text('Trạng thái: ${_voucherStatusLabel(_field(detail, 'status'))}'),
+                  if (_timeLabel(detail, 'harvestDate', 'Thu hoạch lúc') case final time?)
+                    Text(time),
                   Text('Khu: ${value(detail, 'areaName')}'),
-                  Text('Người thực hiện: ${value(detail, 'performedByName')}'),
+                  _personLabel('Người thực hiện', _field(detail, 'performedByUserId'),
+                    suppliedName: _field(detail, 'performedByName')),
                   Text('Số lượng: ${value(detail, 'totalQuantity')} cua'),
                   Text('Tổng khối lượng: ${value(detail, 'totalWeightKg')} kg'),
                   if (value(detail, 'notes') != '—')

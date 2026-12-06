@@ -3,6 +3,7 @@ import 'dart:io';
 
 import 'package:file_picker/file_picker.dart';
 import 'package:flutter/material.dart';
+import '../../utils/harvest_time.dart';
 
 import '../../models/harvest_sales.dart';
 import '../../services/harvest_sales_service.dart';
@@ -728,7 +729,7 @@ class SalesOrderTable extends StatelessWidget {
                           )),
                           DataCell(Text(o.code,
                               style: bvText(fontWeight: FontWeight.w800))),
-                          DataCell(Text(formatHarvestDateTime(o.orderDate),
+                          DataCell(Text(formatHarvestInstant(o.orderDate, relative: true),
                               style: bvText(fontSize: 12.5))),
                           DataCell(Text(
                               o.customerName.isEmpty ? '—' : o.customerName)),
@@ -899,7 +900,7 @@ class _SalesOrderDetailPanelState extends State<SalesOrderDetailPanel> {
             padding: const EdgeInsets.fromLTRB(16, 2, 16, 8),
             child: Align(
               alignment: Alignment.centerLeft,
-              child: Text(formatHarvestDateTime(o.orderDate),
+              child: Text(formatHarvestInstant(o.orderDate),
                   style:
                       bvText(fontSize: 12.5, color: DashboardColors.textMuted)),
             ),
@@ -983,7 +984,7 @@ class _SalesOrderDetailPanelState extends State<SalesOrderDetailPanel> {
         _kv('Địa chỉ', o.customerAddress.isEmpty ? '—' : o.customerAddress),
         _kv('Loại khách', o.customerTypeLabel),
         const SizedBox(height: 8),
-        _kv('Ngày bán', formatHarvestDateTime(o.orderDate)),
+        _kv('Ngày bán', formatHarvestInstant(o.orderDate)),
         _kv('Số cua', '${o.crabCount} con'),
         _kv('Tổng trọng lượng', '${o.totalWeightKg.toStringAsFixed(2)} kg'),
         _kv('Đơn giá TB', '${formatVnd(o.avgPricePerKg)}/kg'),
@@ -1075,9 +1076,9 @@ class _SalesOrderDetailPanelState extends State<SalesOrderDetailPanel> {
       ];
 
   List<Widget> _history(SalesOrderDetail o) => [
-        _kv('Tạo đơn', formatHarvestDateTime(o.orderDate)),
+        _kv('Tạo đơn', formatHarvestInstant(o.orderDate)),
         if (o.isCompleted)
-          _kv('Hoàn thành', formatHarvestDateTime(o.orderDate)),
+          _kv('Hoàn thành', formatHarvestInstant(o.orderDate)),
         if (o.isCancelled) _kv('Đã hủy', 'Đơn đã chuyển sang Đã hủy'),
         _kv('Người bán', o.sellerName.isEmpty ? '—' : o.sellerName),
       ];
@@ -1320,20 +1321,20 @@ class _SalesTabState extends State<SalesTab> {
           controller: _scroll,
           padding: const EdgeInsets.fromLTRB(24, 16, 24, 28),
           children: [
-            SalesKpiRow(
-              kpi: svc.salesKpi,
-              loading: svc.salesLoading &&
-                  svc.salesKpi.inventory == 0 &&
-                  svc.allSalesOrders.isEmpty,
-              onTap: _onKpi,
-            ),
-            const SizedBox(height: 14),
             SalesFilterToolbar(
               search: _search,
               service: svc,
               onCreate: () => _create(),
               onClearSearch: () => service.setSalesSearch(''),
               onExport: _export,
+            ),
+            const SizedBox(height: 14),
+            SalesKpiRow(
+              kpi: svc.salesKpi,
+              loading: svc.salesLoading &&
+                  svc.salesKpi.inventory == 0 &&
+                  svc.allSalesOrders.isEmpty,
+              onTap: _onKpi,
             ),
             const SizedBox(height: 14),
             KeyedSubtree(

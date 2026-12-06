@@ -3,6 +3,7 @@ import 'dart:typed_data';
 import 'package:file_picker/file_picker.dart';
 import 'package:flutter/material.dart';
 import '../../services/harvest_sales_service.dart';
+import '../../utils/harvest_time.dart';
 
 String _text(Map<String, dynamic> row, String key) =>
     HarvestSalesService.frozenText(row, key);
@@ -11,17 +12,36 @@ num? _number(Map<String, dynamic> row, String key) =>
 String _frozenLotStatusLabel(String status) {
   return switch (status.trim().toLowerCase()) {
     'available' => 'Sẵn sàng',
-    'reserved' => 'Reserved — đã giữ cho phiếu xuất',
-    'shipped' => 'Shipped — đã xuất hết',
+    'reserved' => 'Đã giữ cho phiếu xuất',
+    'shipped' => 'Đã xuất hết',
     'expired' => 'Hết hạn',
     _ => status.isEmpty ? 'Không rõ' : status,
   };
 }
 
-String _date(DateTime date) => date.toIso8601String().split('T').first;
+String _date(DateTime date) => harvestCalendarDate(date);
 String _dateField(Map<String, dynamic> row, String key) {
   final date = DateTime.tryParse(_text(row, key));
   return date == null ? '—' : _date(date);
+}
+
+String frozenTransactionTypeLabel(String type) => switch (type.trim().toLowerCase()) {
+      'inbound' => 'Nhập kho',
+      'outbound' => 'Xuất kho',
+      _ => type,
+    };
+
+String frozenTransactionStatusLabel(Map<String, dynamic> row) {
+  final status = _text(row, 'status');
+  final outbound = _text(row, 'type').toLowerCase() == 'outbound';
+  return switch (status.trim().toLowerCase()) {
+    'pendingapproval' => 'Chờ Manager duyệt',
+    'approved' => outbound ? 'Đã duyệt · Chờ giao' : 'Đã duyệt',
+    'completed' => outbound ? 'Đã giao' : 'Đã nhập kho',
+    'rejected' => 'Đã từ chối',
+    'cancelled' => 'Đã hủy',
+    _ => status,
+  };
 }
 
 void _message(BuildContext context, String value) {
@@ -30,12 +50,13 @@ void _message(BuildContext context, String value) {
   }
 }
 
-Future<void> _showCreatedLotBarcode(
+Future<void> _showLotBarcode(
   BuildContext context,
   HarvestSalesService service, {
   required String area,
   required String lotId,
   required String lotCode,
+  bool justCreated = false,
 }) async {
   var imageFuture = service.loadFrozenLotBarcodePng(
     lotId,
@@ -47,12 +68,13 @@ Future<void> _showCreatedLotBarcode(
       builder: (dialog, setState) => FutureBuilder<Uint8List>(
         future: imageFuture,
         builder: (dialog, snapshot) => AlertDialog(
-          title: Text('Đã tạo lô cấp đông $lotCode'),
+          title: Text(justCreated ? 'Đã tạo lô cấp đông $lotCode' : 'Barcode lô $lotCode'),
           content: SizedBox(
             width: 480,
             child: switch (snapshot.connectionState) {
-              ConnectionState.waiting => const Center(
-                  child: CircularProgressIndicator(),
+              ConnectionState.waiting => const SizedBox(
+                  height: 152,
+                  child: Center(child: CircularProgressIndicator()),
                 ),
               _ when snapshot.hasError => Column(
                   mainAxisSize: MainAxisSize.min,
@@ -72,7 +94,11 @@ Future<void> _showCreatedLotBarcode(
                 ),
               _ when snapshot.hasData => Image.memory(
                   snapshot.data!,
+                  // Giữ kích thước vùng ảnh trong lúc Flutter giải mã PNG.
+                  height: 152,
                   fit: BoxFit.contain,
+                  errorBuilder: (_, __, ___) =>
+                      const Center(child: Text('Không đọc được ảnh barcode.')),
                 ),
               _ => const Text('Không nhận được ảnh barcode.'),
             },
@@ -328,12 +354,13 @@ Future<void> editFrozenLotDialog(
     if (saved == true && context.mounted && service.areaId == area) {
       onChanged();
       if (lot == null && createdLotId != null) {
-        await _showCreatedLotBarcode(
+        await _showLotBarcode(
           context,
           service,
           area: area,
           lotId: createdLotId!,
           lotCode: code.text.trim(),
+          justCreated: true,
         );
       } else {
         _message(context, 'Đã lưu thông tin lô.');
@@ -351,10 +378,12 @@ class FrozenLotCard extends StatefulWidget {
       required this.service,
       required this.lot,
       required this.hasTransactions,
+      required this.transactions,
       required this.onChanged});
   final HarvestSalesService service;
   final Map<String, dynamic> lot;
   final bool hasTransactions;
+  final List<Map<String, dynamic>> transactions;
   final VoidCallback onChanged;
   @override
   State<FrozenLotCard> createState() => _FrozenLotCardState();
@@ -377,7 +406,8 @@ class _FrozenLotCardState extends State<FrozenLotCard> {
               service: widget.service,
               lot: widget.lot,
               items: data[0],
-              adjustments: data[1]));
+              adjustments: data[1],
+              transactions: widget.transactions));
       if (mounted && changed == true && area == widget.service.areaId)
         widget.onChanged();
     } catch (e) {
@@ -423,10 +453,7 @@ class _FrozenLotCardState extends State<FrozenLotCard> {
   Widget build(BuildContext context) {
     final lot = widget.lot;
     final expiry = DateTime.tryParse(_text(lot, 'expiryDate'));
-    final today = DateUtils.dateOnly(DateTime.now());
-    final days = expiry == null
-        ? null
-        : DateUtils.dateOnly(expiry.toLocal()).difference(today).inDays;
+    final days = expiry == null ? null : harvestDaysRemaining(expiry);
     return Card(
         child: Padding(
             padding: const EdgeInsets.all(12),
@@ -459,8 +486,18 @@ class _FrozenLotCardState extends State<FrozenLotCard> {
                 Wrap(spacing: 8, children: [
                   TextButton.icon(
                       onPressed: _busy ? null : _details,
-                      icon: const Icon(Icons.qr_code),
-                      label: const Text('Barcode & biến động')),
+                      icon: const Icon(Icons.history),
+                      label: const Text('Lịch sử lô')),
+                  TextButton.icon(
+                    onPressed: _busy ? null : () => _showLotBarcode(
+                      context, widget.service,
+                      area: widget.service.areaId,
+                      lotId: _text(lot, 'id'),
+                      lotCode: _text(lot, 'lotCode'),
+                    ),
+                    icon: const Icon(Icons.qr_code),
+                    label: const Text('Xem barcode'),
+                  ),
                   TextButton(
                       onPressed: _busy
                           ? null
@@ -483,16 +520,59 @@ class _LotDetail extends StatefulWidget {
       {required this.service,
       required this.lot,
       required this.items,
-      required this.adjustments});
+      required this.adjustments,
+      required this.transactions});
   final HarvestSalesService service;
   final Map<String, dynamic> lot;
-  final List<Map<String, dynamic>> items, adjustments;
+  final List<Map<String, dynamic>> items, adjustments, transactions;
   @override
   State<_LotDetail> createState() => _LotDetailState();
 }
 
 class _LotDetailState extends State<_LotDetail> {
   final Set<String> _available = {};
+  String _historyFilter = 'all';
+
+  List<({String group, String title, String detail, DateTime? at})> _events() {
+    // Phiếu ghi lại các bước xử lý. Chỉ bản ghi biến động cho biết tồn kho trước và sau.
+    final events = <({String group, String title, String detail, DateTime? at})>[];
+    void add(String group, String title, String detail, Object? rawTime,
+        {bool allowUnknownTime = false}) {
+      final at = parseHarvestInstant(rawTime);
+      if (at != null || allowUnknownTime) {
+        events.add((group: group, title: title, detail: detail, at: at));
+      }
+    }
+
+    for (final row in widget.transactions) {
+      final type = _text(row, 'type').toLowerCase();
+      final typeLabel = frozenTransactionTypeLabel(type).toLowerCase();
+      final code = _text(row, 'transactionCode');
+      final status = _text(row, 'status').toLowerCase();
+      add(type, 'Đã gửi phiếu $typeLabel',
+          '$code · ${frozenTransactionStatusLabel(row)} · Yêu cầu ${_text(row, 'requestedQuantity')} cua / ${_text(row, 'requestedWeightKg')} kg',
+          _text(row, 'createdAt'), allowUnknownTime: true);
+      add(type, status == 'rejected' ? 'Đã từ chối phiếu $typeLabel' : 'Đã duyệt phiếu $typeLabel',
+          code, _text(row, 'approvedAt'));
+      add(type, type == 'outbound' ? 'Đã ghi nhận giao' : 'Đã ghi nhận nhập kho',
+          '$code · Thực tế ${_text(row, 'actualQuantity')} cua / ${_text(row, 'actualWeightKg')} kg',
+          _text(row, 'performedAt'));
+    }
+    for (final row in widget.adjustments) {
+      final reason = _text(row, 'reason');
+      add('adjustment', 'Biến động tồn',
+          '${_text(row, 'quantityBefore')} → ${_text(row, 'quantityAfter')} cua · ${_text(row, 'weightBeforeKg')} → ${_text(row, 'weightAfterKg')} kg'
+          '${reason.isEmpty ? '' : '\n$reason'}',
+          _text(row, 'createdAt'), allowUnknownTime: true);
+    }
+    events.sort((a, b) {
+      if (a.at == null) return b.at == null ? 0 : 1;
+      if (b.at == null) return -1;
+      return b.at!.compareTo(a.at!);
+    });
+    return events;
+  }
+
   final _reason = TextEditingController();
   bool _busy = false;
   String? _error;
@@ -511,14 +591,49 @@ class _LotDetailState extends State<_LotDetail> {
     final grams = widget.items
         .where((r) => _available.contains(_text(r, 'id')))
         .fold<num>(0, (sum, r) => sum + (_number(r, 'weightGram') ?? 0));
+    final lot = widget.lot;
+    final events = _events().where((event) =>
+        _historyFilter == 'all' || event.group == _historyFilter).toList();
     return PopScope(
         canPop: !_busy,
         child: AlertDialog(
-          title: Text('Truy xuất lô ${_text(widget.lot, "lotCode")}'),
+          title: Text('Lịch sử lô ${_text(lot, "lotCode")}'),
           content: SizedBox(
               width: 650,
               height: 470,
               child: ListView(children: [
+                Wrap(spacing: 12, runSpacing: 4, crossAxisAlignment: WrapCrossAlignment.center, children: [
+                  Text('Kho: ${_text(lot, "storageLocation")}'),
+                  Text('Tồn: ${_text(lot, "quantity")} cua · ${_text(lot, "weightKg")} kg'),
+                  Text('Hạn: ${_dateField(lot, "expiryDate")}'),
+                  OutlinedButton.icon(
+                    onPressed: _busy ? null : () => _showLotBarcode(
+                      context, widget.service, area: widget.service.areaId,
+                      lotId: _text(lot, 'id'), lotCode: _text(lot, 'lotCode'),
+                    ),
+                    icon: const Icon(Icons.qr_code),
+                    label: const Text('Xem barcode'),
+                  ),
+                ]),
+                const Divider(),
+                const Text('Giờ Việt Nam (UTC+7) · Mới nhất trước'),
+                Wrap(spacing: 8, children: [
+                  for (final filter in const [('all', 'Tất cả'), ('inbound', 'Nhập kho'),
+                    ('outbound', 'Xuất kho'), ('adjustment', 'Biến động tồn')])
+                    ChoiceChip(
+                      label: Text(filter.$2),
+                      selected: _historyFilter == filter.$1,
+                      onSelected: (_) => setState(() => _historyFilter = filter.$1),
+                    ),
+                ]),
+                if (events.isEmpty) const Text('Chưa có sự kiện phù hợp.'),
+                for (final event in events)
+                  ListTile(
+                    leading: const Icon(Icons.history),
+                    title: Text(event.title),
+                    subtitle: Text('${formatHarvestInstant(event.at)}\n${event.detail}'),
+                  ),
+                const Divider(),
                 Text('Barcode (${widget.items.length})',
                     style: Theme.of(context).textTheme.titleMedium),
                 if (_legacy)
@@ -554,18 +669,6 @@ class _LotDetailState extends State<_LotDetail> {
                       decoration: const InputDecoration(
                           labelText: 'Lý do đối soát bắt buộc')),
                 ],
-                const Divider(),
-                Text('Nhật ký biến động (${widget.adjustments.length})',
-                    style: Theme.of(context).textTheme.titleMedium),
-                if (widget.adjustments.isEmpty)
-                  const Text('Chưa có biến động.'),
-                for (final row in widget.adjustments)
-                  ListTile(
-                    title: Text(
-                        '${_text(row, "quantityBefore")} → ${_text(row, "quantityAfter")} cua · ${_text(row, "weightBeforeKg")} → ${_text(row, "weightAfterKg")} kg'),
-                    subtitle: Text(
-                        '${_text(row, "createdAt")} · ${_text(row, "reason")}'),
-                  ),
                 if (_error != null)
                   Text(_error!,
                       style: TextStyle(
