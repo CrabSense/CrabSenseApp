@@ -1,9 +1,7 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
 import '../../../../core/theme/app_colors.dart';
-import '../../../../shared/models/crab_icon_kind.dart';
 import '../../../../shared/widgets/backgrounds/fe_wave_background.dart';
-import '../../../../shared/widgets/common/crab_icon.dart';
 
 import '../bloc/auth_bloc.dart';
 import '../bloc/auth_event.dart';
@@ -65,7 +63,8 @@ class _CrabLoginScreenState extends State<CrabLoginScreen> {
               fit: StackFit.expand,
               children: [
                 // 2026-12-06 14:10 (+07): bỏ ảnh nền AI, dùng nền mint + sóng như FE.
-                const FeWaveBackground(),
+                // 2026-12-06 14:20 (+07): sóng rõ hơn như web (opacity 1).
+                const FeWaveBackground(opacity: 1),
                 Container(color: Colors.white.withValues(alpha: .08)),
                 SafeArea(
                   child: SingleChildScrollView(
@@ -107,60 +106,18 @@ class _CrabLoginScreenState extends State<CrabLoginScreen> {
     },
   );
 
-  // 2026-12-06 14:10 (+07): bỏ logo và slogan PNG do AI tạo, thay bằng logo vẽ bằng code (CrabIcon) và chữ.
-  Widget _brand({required bool compact}) {
-    final logo = compact ? 100.0 : 150.0;
-    return Column(
-      children: [
-        Container(
-          width: logo,
-          height: logo,
-          decoration: BoxDecoration(
-            color: Colors.white,
-            shape: BoxShape.circle,
-            border: Border.all(color: CrabSenseColors.primary, width: 3),
-            boxShadow: const [
-              BoxShadow(color: Color(0x220B4261), blurRadius: 18, offset: Offset(0, 6)),
-            ],
-          ),
-          child: Center(
-            child: CrabIcon(
-              kind: CrabIconKind.crabNormal,
-              size: logo * 0.55,
-              color: CrabSenseColors.primary,
-            ),
-          ),
-        ),
-        SizedBox(height: compact ? 6 : 10),
-        Text(
-          'CrabSense',
-          style: TextStyle(
-            fontSize: compact ? 26 : 32,
-            fontWeight: FontWeight.w800,
-            color: CrabSenseColors.primaryDark,
-          ),
-        ),
-        SizedBox(height: compact ? 2 : 4),
-        Text(
-          'Vì một tương lai xanh',
-          textAlign: TextAlign.center,
-          style: TextStyle(
-            fontSize: compact ? 15 : 17,
-            fontWeight: FontWeight.w700,
-            color: CrabSenseColors.primary,
-          ),
-        ),
-        Text(
-          'cho nghề nuôi cua',
-          textAlign: TextAlign.center,
-          style: TextStyle(
-            fontSize: compact ? 13 : 15,
-            color: CrabSenseColors.secondary,
-          ),
-        ),
-      ],
-    );
-  }
+  // 2026-12-06 14:20 (+07): dùng đúng logo trên web (public/login/logo.png), bỏ logo vẽ tay.
+  Widget _brand({required bool compact}) => Column(
+    children: [
+      Image.asset(
+        'assets/images/crabsense_web_logo.png',
+        width: compact ? 120 : 170,
+        height: compact ? 120 : 170,
+        fit: BoxFit.contain,
+      ),
+      SizedBox(height: compact ? 2 : 5),
+    ],
+  );
 
   Widget _formCard({required bool compact, required bool loading}) => Container(
     width: double.infinity,
