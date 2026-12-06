@@ -403,6 +403,135 @@ extension ProductionCloudApi on CloudApiClient {
     return _parseSingle(res, 'batch', FarmingBatchRecord.fromJson);
   }
 
+  /// WF-01 STEP 04: perform an immediate Manager Direct Inspection.
+  ///
+  /// The backend owns authorization, acceptance and workflow transitions.
+  /// No automatic mutation retry is performed.
+  Future<CrabLotDirectInspectionResponse> createDirectCrabLotInspection(
+    String token,
+    String lotId,
+    CreateDirectCrabLotInspectionRequest request,
+  ) async {
+    if (lotId.trim().isEmpty || lotId != lotId.trim()) {
+      throw ArgumentError('Invalid crab lot ID.');
+    }
+
+    final uri = Uri.parse(
+      '${AppEnv.cloudApiUrl}/api/crab-lots/'
+      '${Uri.encodeComponent(lotId)}/inspections/direct',
+    );
+
+    final httpRequest = http.Request('POST', uri)
+      ..followRedirects = false
+      ..headers.addAll({
+        ...authHeaders(token),
+        'Content-Type': 'application/json',
+      })
+      ..body = jsonEncode(request.toJson());
+
+    final response = await _client
+        .send(httpRequest)
+        .then(http.Response.fromStream);
+
+    final data = _parseWf01InspectionData(response);
+    final result = CrabLotDirectInspectionResponse.fromJson(data);
+
+    if (result.crabLotId != lotId ||
+        result.inspectionMode != 'SelfInspection' ||
+        result.assignmentStatus != 'Completed' ||
+        !result.isAccepted ||
+        result.revisionNumber != 1 ||
+        result.actualQuantity != request.actualQuantity ||
+        result.actualDeadOnArrival != request.actualDeadOnArrival ||
+        result.actualLiveQuantity != request.actualLiveQuantity ||
+        result.result != request.result ||
+        result.inspectorUserId != result.responsibleManagerId ||
+        result.reviewedByUserId != result.responsibleManagerId ||
+        result.reviewedAt == null) {
+      throw const FormatException(
+        'Unverified direct inspection response.',
+      );
+    }
+
+    // Verify the server-reported transition without deriving local state.
+    final expectedStatus =
+        request.result == CrabLotInspectionResult.good
+            ? 'Allocating'
+            : 'Cancelled';
+
+    if (result.crabLotStatus != expectedStatus) {
+      throw const FormatException(
+        'Unexpected direct inspection workflow transition.',
+      );
+    }
+
+    return result;
+  }
+
+  /// WF-01 inspection details: successful empty data is distinct
+  /// from failed, unauthorized or malformed responses.
+  Future<CrabLotInspectionDetails> fetchCrabLotInspectionDetails(
+    String token,
+    String lotId,
+  ) async {
+    if (lotId.trim().isEmpty || lotId != lotId.trim()) {
+      throw ArgumentError('Invalid crab lot ID.');
+    }
+
+    final uri = Uri.parse(
+      '${AppEnv.cloudApiUrl}/api/crab-lots/'
+      '${Uri.encodeComponent(lotId)}/inspections',
+    );
+
+    final httpRequest = http.Request('GET', uri)
+      ..followRedirects = false
+      ..headers.addAll(authHeaders(token));
+
+    final response = await _client
+        .send(httpRequest)
+        .then(http.Response.fromStream);
+
+    final data = _parseWf01InspectionData(response);
+    final details = CrabLotInspectionDetails.fromJson(data);
+
+    if (details.crabLotId != lotId) {
+      throw const FormatException(
+        'Inspection details lot mismatch.',
+      );
+    }
+
+    return details;
+  }
+
+  /// Dedicated strict envelope parser for WF-01 inspection endpoints.
+  /// Existing shared parsers remain unchanged for other modules.
+  Map<String, dynamic> _parseWf01InspectionData(
+    http.Response response,
+  ) {
+    final body = _decode(response);
+
+    if (response.statusCode != 200 ||
+        _isApiFailure(response, body)) {
+      throw CloudApiException(
+        _errorMessage(body) ??
+            'Inspection request failed (${response.statusCode}).',
+        statusCode: response.statusCode,
+      );
+    }
+
+    final data = body['data'];
+
+    if (body['success'] != true ||
+        data is! Map<String, dynamic> ||
+        data.isEmpty) {
+      throw const FormatException(
+        'Invalid inspection response envelope.',
+      );
+    }
+
+    return data;
+  }
+
   Future<FarmingBatchRecord> updateCrabLot(
     String token,
     String lotId, {

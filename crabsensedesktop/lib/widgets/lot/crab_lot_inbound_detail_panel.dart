@@ -44,6 +44,7 @@ class CrabLotInboundDetailPanel extends StatelessWidget {
     this.onOpenFull,
     this.onOpenImage,
     this.onAddPhotos,
+    this.inspectionSection,
   });
 
   final FarmingBatchRecord lot;
@@ -55,6 +56,7 @@ class CrabLotInboundDetailPanel extends StatelessWidget {
   final VoidCallback? onOpenFull;
   final ValueChanged<String>? onOpenImage;
   final VoidCallback? onAddPhotos;
+  final Widget? inspectionSection;
 
   @override
   Widget build(BuildContext context) {
@@ -92,6 +94,10 @@ class CrabLotInboundDetailPanel extends StatelessWidget {
             child: ListView(
               padding: const EdgeInsets.fromLTRB(16, 14, 16, 20),
               children: [
+                if (inspectionSection != null) ...[
+                  inspectionSection!,
+                  const SizedBox(height: 14),
+                ],
                 Row(
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
