@@ -1,3 +1,6 @@
+import 'dart:typed_data';
+
+import 'package:file_picker/file_picker.dart';
 import 'package:flutter/material.dart';
 import '../../services/harvest_sales_service.dart';
 
@@ -27,6 +30,88 @@ void _message(BuildContext context, String value) {
   }
 }
 
+Future<void> _showCreatedLotBarcode(
+  BuildContext context,
+  HarvestSalesService service, {
+  required String area,
+  required String lotId,
+  required String lotCode,
+}) async {
+  var imageFuture = service.loadFrozenLotBarcodePng(
+    lotId,
+    expectedArea: area,
+  );
+  await showDialog<void>(
+    context: context,
+    builder: (dialog) => StatefulBuilder(
+      builder: (dialog, setState) => FutureBuilder<Uint8List>(
+        future: imageFuture,
+        builder: (dialog, snapshot) => AlertDialog(
+          title: Text('Đã tạo lô cấp đông $lotCode'),
+          content: SizedBox(
+            width: 480,
+            child: switch (snapshot.connectionState) {
+              ConnectionState.waiting => const Center(
+                  child: CircularProgressIndicator(),
+                ),
+              _ when snapshot.hasError => Column(
+                  mainAxisSize: MainAxisSize.min,
+                  children: [
+                    Text('Không tải được barcode: ${snapshot.error}'),
+                    TextButton.icon(
+                      onPressed: () => setState(() {
+                        imageFuture = service.loadFrozenLotBarcodePng(
+                          lotId,
+                          expectedArea: area,
+                        );
+                      }),
+                      icon: const Icon(Icons.refresh),
+                      label: const Text('Thử lại'),
+                    ),
+                  ],
+                ),
+              _ when snapshot.hasData => Image.memory(
+                  snapshot.data!,
+                  fit: BoxFit.contain,
+                ),
+              _ => const Text('Không nhận được ảnh barcode.'),
+            },
+          ),
+          actions: [
+            if (snapshot.hasData)
+              FilledButton.icon(
+                onPressed: () async {
+                  try {
+                    final path = await FilePicker.platform.saveFile(
+                      dialogTitle: 'Lưu barcode lô cấp đông',
+                      fileName: 'frozen-lot-$lotId-barcode.png',
+                      type: FileType.custom,
+                      allowedExtensions: const ['png'],
+                      bytes: snapshot.data!,
+                    );
+                    if (path != null && dialog.mounted) {
+                      _message(dialog, 'Đã lưu ảnh barcode: $path');
+                    }
+                  } catch (e) {
+                    if (dialog.mounted) {
+                      _message(dialog, 'Không lưu được ảnh barcode: $e');
+                    }
+                  }
+                },
+                icon: const Icon(Icons.download),
+                label: const Text('Lưu ảnh'),
+              ),
+            TextButton(
+              onPressed: () => Navigator.pop(dialog),
+              child: const Text('Đóng'),
+            ),
+          ],
+        ),
+      ),
+    ),
+  );
+}
+
 Future<void> editFrozenLotDialog(
   BuildContext context,
   HarvestSalesService service, {
@@ -51,6 +136,7 @@ Future<void> editFrozenLotDialog(
   if (!const {'', 'S', 'M', 'L'}.contains(grade)) grade = '';
   String? voucher;
   String? error;
+  String? createdLotId;
   bool busy = false;
   try {
     final saved = await showDialog<bool>(
@@ -208,7 +294,7 @@ Future<void> editFrozenLotDialog(
                                 });
                                 try {
                                   if (lot == null) {
-                                    await service.createFrozenLot(
+                                    createdLotId = await service.createFrozenLot(
                                         expectedArea: area,
                                         code: code.text,
                                         frozenDate: frozen!,
@@ -241,7 +327,17 @@ Future<void> editFrozenLotDialog(
     );
     if (saved == true && context.mounted && service.areaId == area) {
       onChanged();
-      _message(context, 'Đã lưu thông tin lô.');
+      if (lot == null && createdLotId != null) {
+        await _showCreatedLotBarcode(
+          context,
+          service,
+          area: area,
+          lotId: createdLotId!,
+          lotCode: code.text.trim(),
+        );
+      } else {
+        _message(context, 'Đã lưu thông tin lô.');
+      }
     }
   } finally {
     code.dispose();

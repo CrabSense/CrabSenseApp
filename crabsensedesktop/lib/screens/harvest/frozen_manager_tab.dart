@@ -123,11 +123,14 @@ class _FrozenManagerTabState extends State<FrozenManagerTab> {
     if (voucherId != '—' && lotVoucherId != '—' && voucherId != lotVoucherId) {
       return const Text('Voucher của phiếu nhập không khớp với lô.');
     }
+    if (voucherId == '—' || voucherId.trim().isEmpty) {
+      return const Text('Phiếu nhập chưa liên kết voucher thu hoạch.');
+    }
 
-    final cacheKey = '${widget.service.areaId}:$lotId';
+    final cacheKey = '${widget.service.areaId}:$lotId:$voucherId';
     final itemsFuture = _frozenItemFutures.putIfAbsent(
       cacheKey,
-      () => widget.service.loadFrozenItems(lot!),
+      () => widget.service.loadInboundVoucherItems(lot!, voucherId),
     );
     return FutureBuilder<List<Map<String, dynamic>>>(
       future: itemsFuture,
@@ -167,7 +170,7 @@ class _FrozenManagerTabState extends State<FrozenManagerTab> {
           children: [
             const SizedBox(height: 8),
             Text(
-              'Barcode cua trong phiếu nhập (${items.length})',
+              'Barcode cua thuộc voucher (${items.length})',
               style: const TextStyle(fontWeight: FontWeight.w600),
             ),
             for (final item in items) _barcodeItemTile(item),
