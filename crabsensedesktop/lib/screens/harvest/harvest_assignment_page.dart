@@ -389,6 +389,12 @@ class _HarvestAssignmentPageState extends State<HarvestAssignmentPage> {
                                     final confidence = double.tryParse(
                                         _candidateValue(
                                             candidate, 'confidence'));
+                                    final boxLevelMoltingDetection = candidate[
+                                                'isBoxLevelMoltingDetection'] ==
+                                            true ||
+                                        candidate[
+                                                'IsBoxLevelMoltingDetection'] ==
+                                            true;
 
                                     return Material(
                                       color: Colors.transparent,
@@ -416,8 +422,7 @@ class _HarvestAssignmentPageState extends State<HarvestAssignmentPage> {
                                           'Hộp ${_candidateValue(candidate, 'boxCode')}',
                                         ),
                                         subtitle: Text(
-                                          'Phát hiện: '
-                                          '${_candidateValue(candidate, 'detectionType')} · '
+                                          '${boxLevelMoltingDetection ? 'AI phát hiện ở cấp hộp; Manager cần xác nhận đúng từng con · ' : 'Phát hiện: ${_candidateValue(candidate, 'detectionType')} · '}'
                                           'Độ tin cậy: '
                                           '${confidence?.toStringAsFixed(2) ?? '—'} · '
                                           '${_candidateValue(candidate, 'detectedAt')}',
