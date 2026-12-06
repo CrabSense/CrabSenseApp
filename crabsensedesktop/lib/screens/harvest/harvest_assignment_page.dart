@@ -132,6 +132,20 @@ class _HarvestAssignmentPageState extends State<HarvestAssignmentPage> {
     return (row[key] ?? row[pascal] ?? '').toString();
   }
 
+  String _moltingCountdownText(String startedAtValue) {
+    final startedAt = DateTime.tryParse(startedAtValue);
+    if (startedAt == null) return '';
+    final remaining =
+        startedAt.add(const Duration(hours: 3)).difference(DateTime.now());
+    if (remaining.isNegative) return ' · Cửa sổ 3 giờ đã hết';
+    final hours = remaining.inHours;
+    final minutes = remaining.inMinutes.remainder(60);
+    final seconds = remaining.inSeconds.remainder(60);
+    return ' · Còn ${hours.toString().padLeft(2, '0')}:'
+        '${minutes.toString().padLeft(2, '0')}:'
+        '${seconds.toString().padLeft(2, '0')}';
+  }
+
   Future<void> _submit() async {
     if (_submitting ||
         _loading ||
@@ -378,17 +392,25 @@ class _HarvestAssignmentPageState extends State<HarvestAssignmentPage> {
                                         _candidateValue(candidate, 'crabId');
                                     final detectionId = _candidateValue(
                                         candidate, 'detectionId');
-                                    final imageFuture =
-                                        _candidateImageFutures.putIfAbsent(
-                                      detectionId,
-                                      () => widget.service.loadAiDetectionImage(
-                                        farmingAreaId: widget.areaId,
-                                        detectionId: detectionId,
-                                      ),
-                                    );
+                                    final imageFuture = detectionId.isEmpty
+                                        ? null
+                                        : _candidateImageFutures.putIfAbsent(
+                                            detectionId,
+                                            () => widget.service
+                                                .loadAiDetectionImage(
+                                              farmingAreaId: widget.areaId,
+                                              detectionId: detectionId,
+                                            ),
+                                          );
                                     final confidence = double.tryParse(
                                         _candidateValue(
                                             candidate, 'confidence'));
+                                    final crabStatus = _candidateValue(
+                                        candidate, 'crabStatus');
+                                    final moltingStartedAt = _candidateValue(
+                                        candidate, 'moltingStartedAt');
+                                    final countdownText =
+                                        _moltingCountdownText(moltingStartedAt);
                                     final boxLevelMoltingDetection = candidate[
                                                 'isBoxLevelMoltingDetection'] ==
                                             true ||
@@ -425,40 +447,51 @@ class _HarvestAssignmentPageState extends State<HarvestAssignmentPage> {
                                           '${boxLevelMoltingDetection ? 'AI phát hiện ở cấp hộp; Manager cần xác nhận đúng từng con · ' : 'Phát hiện: ${_candidateValue(candidate, 'detectionType')} · '}'
                                           'Độ tin cậy: '
                                           '${confidence?.toStringAsFixed(2) ?? '—'} · '
-                                          '${_candidateValue(candidate, 'detectedAt')}',
+                                          '${_candidateValue(candidate, 'detectedAt')}'
+                                          '${crabStatus.isEmpty ? '' : ' · Trạng thái: $crabStatus'}'
+                                          '$countdownText',
                                         ),
-                                        secondary: FutureBuilder<Uint8List>(
-                                          future: imageFuture,
-                                          builder: (context, snapshot) {
-                                            if (snapshot.hasData) {
-                                              return Image.memory(
-                                                snapshot.data!,
+                                        secondary: imageFuture == null
+                                            ? const SizedBox(
                                                 width: 96,
                                                 height: 72,
-                                                fit: BoxFit.cover,
-                                              );
-                                            }
-                                            if (snapshot.hasError) {
-                                              return SizedBox(
-                                                width: 180,
-                                                child: Text(
-                                                  'Lỗi ảnh: ${snapshot.error}',
-                                                  style: const TextStyle(
-                                                      fontSize: 11),
+                                                child: Icon(
+                                                  Icons.image_outlined,
                                                 ),
-                                              );
-                                            }
-                                            return const SizedBox(
-                                              width: 96,
-                                              height: 72,
-                                              child: Center(
-                                                child:
-                                                    CircularProgressIndicator(
-                                                        strokeWidth: 2),
+                                              )
+                                            : FutureBuilder<Uint8List>(
+                                                future: imageFuture,
+                                                builder: (context, snapshot) {
+                                                  if (snapshot.hasData) {
+                                                    return Image.memory(
+                                                      snapshot.data!,
+                                                      width: 96,
+                                                      height: 72,
+                                                      fit: BoxFit.cover,
+                                                    );
+                                                  }
+                                                  if (snapshot.hasError) {
+                                                    return SizedBox(
+                                                      width: 180,
+                                                      child: Text(
+                                                        'Lỗi ảnh: ${snapshot.error}',
+                                                        style: const TextStyle(
+                                                            fontSize: 11),
+                                                      ),
+                                                    );
+                                                  }
+                                                  return const SizedBox(
+                                                    width: 96,
+                                                    height: 72,
+                                                    child: Center(
+                                                      child:
+                                                          CircularProgressIndicator(
+                                                        strokeWidth: 2,
+                                                      ),
+                                                    ),
+                                                  );
+                                                },
                                               ),
-                                            );
-                                          },
-                                        ),
                                       ),
                                     );
                                   },
