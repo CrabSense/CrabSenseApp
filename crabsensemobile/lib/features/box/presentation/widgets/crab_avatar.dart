@@ -1,5 +1,8 @@
 import 'package:flutter/material.dart';
 
+import '../../../../shared/models/crab_icon_kind.dart';
+import '../../../../shared/widgets/common/crab_icon.dart';
+
 import '../../../../core/theme/app_colors.dart';
 import '../../domain/entities/box_enums.dart';
 import '../../domain/entities/crab.dart';
@@ -21,14 +24,11 @@ class CrabAvatar extends StatelessWidget {
       ),
       clipBehavior: Clip.antiAlias,
       padding: EdgeInsets.all(size * 0.14),
-      child: Image.asset(
-        'assets/images/crab_icon.png',
-        fit: BoxFit.contain,
-        errorBuilder: (_, __, ___) => Icon(
-          Icons.set_meal_rounded,
-          color: CrabSenseColors.primaryDark,
-          size: size * 0.48,
-        ),
+      // 2026-12-06 14:05 (+07): bỏ crab_icon.png (AI), dùng icon cua vẽ bằng code.
+      child: CrabIcon(
+        kind: CrabIconKind.crabNormal,
+        size: size * 0.6,
+        color: CrabSenseColors.primaryDark,
       ),
     );
   }

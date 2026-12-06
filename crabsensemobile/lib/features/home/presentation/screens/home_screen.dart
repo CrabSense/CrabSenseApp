@@ -7,6 +7,7 @@ import '../../../../core/di/injection.dart';
 import '../../../../core/network/network_info.dart';
 import '../../../../core/providers/selected_farm_provider.dart';
 import '../../../water_quality/data/repositories/scoped_history_service.dart';
+import '../../../../shared/widgets/backgrounds/fe_wave_background.dart';
 import '../providers/home_provider.dart';
 
 import '../widgets/home_header.dart';
@@ -59,18 +60,8 @@ class _HomeScreenState extends ConsumerState<HomeScreen> {
       body: Stack(
         fit: StackFit.expand,
         children: [
-          const DecoratedBox(
-            decoration: BoxDecoration(
-              image: DecorationImage(
-                image: AssetImage('assets/images/home_pattern.jpg'),
-                fit: BoxFit.cover,
-                alignment: Alignment.topCenter,
-                opacity: 0.55,
-              ),
-            ),
-          ),
-          // Wash nhẹ để card/text vẫn đọc rõ trên pattern
-          const ColoredBox(color: Color(0xCCF4F7F2)),
+          // 2026-12-06 14:02 (+07): bỏ ảnh nền home_pattern (AI), dùng nền mint + sóng như FE.
+          const FeWaveBackground(),
           SafeArea(
             child: homeAsyncState.when(
           skipLoadingOnRefresh: false,

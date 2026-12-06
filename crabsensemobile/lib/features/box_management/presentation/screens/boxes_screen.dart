@@ -1,4 +1,8 @@
 import 'package:flutter/material.dart';
+
+import '../../../../shared/widgets/backgrounds/fe_wave_background.dart';
+import '../../../../shared/models/crab_icon_kind.dart';
+import '../../../../shared/widgets/common/crab_icon.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
@@ -1184,12 +1188,7 @@ class _FarmHeroBanner extends StatelessWidget {
               borderRadius: const BorderRadius.vertical(
                 bottom: Radius.circular(26),
               ),
-              child: Image.asset(
-                'assets/images/background_chao_user.png',
-                fit: BoxFit.cover,
-                alignment: Alignment.centerRight,
-                errorBuilder: (_, __, ___) => Container(color: kHomePrimaryBg),
-              ),
+              child: const FeWaveBackground(),
             ),
           ),
           Padding(
@@ -1481,21 +1480,8 @@ class _StatusGlyph extends StatelessWidget {
     if (!occupied) {
       return Icon(Icons.inventory_2_rounded, size: size * 0.9, color: color);
     }
-    // Web HTML không giữ alpha PNG vàng/tím — dùng cua xanh làm mask.
-    return Image.asset(
-      'assets/images/iocn-crab-normal.png',
-      width: size,
-      height: size,
-      fit: BoxFit.contain,
-      color: color,
-      colorBlendMode: BlendMode.srcIn,
-      filterQuality: FilterQuality.medium,
-      errorBuilder: (_, __, ___) => Icon(
-        Icons.pets_rounded,
-        size: size,
-        color: color,
-      ),
-    );
+// 2026-12-06 14:05 (+07): bỏ ảnh nền/icon PNG do AI tạo, thay bằng nền mint + sóng hoặc icon vẽ bằng code như FE.
+    return CrabIcon(kind: CrabIconKind.crabManagement, size: size, color: color);
   }
 }
 

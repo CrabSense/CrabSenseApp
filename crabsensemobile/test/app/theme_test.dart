@@ -1,3 +1,4 @@
+// 2026-12-06 14:08 (+07): cập nhật kỳ vọng màu sang bảng teal của FE (primary #147E75, nền #EDF6F5).
 import 'package:crabsensemobile/app/theme.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -17,8 +18,8 @@ void main() {
     });
 
     test('Brand colors are correctly defined', () {
-      expect(CrabSenseColors.primary, const Color(0xFF6DC22E));
-      expect(CrabSenseColors.background, const Color(0xFFF3F6EC));
+      expect(CrabSenseColors.primary, const Color(0xFF147E75));
+      expect(CrabSenseColors.background, const Color(0xFFEDF6F5));
       expect(CrabSenseColors.surface, const Color(0xFFFFFFFF));
     });
   });
@@ -58,13 +59,13 @@ void main() {
     testWidgets('primary color is #6DC22E (Req 20.2)', (tester) async {
       final theme = CrabSenseTheme.darkTheme;
       await _pumpTheme(tester, theme);
-      expect(theme.colorScheme.primary, const Color(0xFF6DC22E));
+      expect(theme.colorScheme.primary, const Color(0xFF147E75));
     });
 
     testWidgets('scaffold background color is #F3F6EC (Req 20.2)', (tester) async {
       final theme = CrabSenseTheme.darkTheme;
       await _pumpTheme(tester, theme);
-      expect(theme.scaffoldBackgroundColor, const Color(0xFFF3F6EC));
+      expect(theme.scaffoldBackgroundColor, const Color(0xFFEDF6F5));
     });
 
     testWidgets('surface color is #FFFFFF', (tester) async {
@@ -118,7 +119,7 @@ void main() {
       await _pumpTheme(tester, theme);
       expect(theme.useMaterial3, true);
       expect(theme.brightness, Brightness.light);
-      expect(theme.colorScheme.primary, const Color(0xFF6DC22E));
+      expect(theme.colorScheme.primary, const Color(0xFF147E75));
     });
   });
 }

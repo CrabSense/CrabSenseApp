@@ -1,6 +1,8 @@
 import 'package:flutter/material.dart';
 
 import '../../core/theme/app_colors.dart';
+// 2026-12-06 13:58 (+07): iconAsset (PNG do AI tạo) -> iconKind (icon vẽ bằng code).
+import 'crab_icon_kind.dart';
 
 /// Trạng thái cua/hộp — MỘT bảng duy nhất cho toàn app.
 ///
@@ -90,14 +92,12 @@ extension BoxStatusX on BoxStatus {
         BoxStatus.empty => CrabSenseColors.statusIdleBg,
       };
 
-  /// Icon desktop đã có trong `assets/images/` (web đang chạy không load `assets/icons/`).
-  String get iconAsset => switch (this) {
-        BoxStatus.empty || BoxStatus.deceased =>
-          'assets/images/icon-box-empty.png',
-        BoxStatus.watch || BoxStatus.alert =>
-          'assets/images/icon-carb-warning.png',
-        BoxStatus.molting => 'assets/images/icon-crab-lt.png',
-        BoxStatus.normal => 'assets/images/iocn-crab-normal.png',
+  /// 2026-12-06 13:58 (+07): icon vẽ bằng code, không dùng ảnh PNG nữa.
+  CrabIconKind get iconKind => switch (this) {
+        BoxStatus.empty || BoxStatus.deceased => CrabIconKind.boxEmpty,
+        BoxStatus.watch || BoxStatus.alert => CrabIconKind.crabWarning,
+        BoxStatus.molting => CrabIconKind.crabMolting,
+        BoxStatus.normal => CrabIconKind.crabNormal,
       };
 }
 

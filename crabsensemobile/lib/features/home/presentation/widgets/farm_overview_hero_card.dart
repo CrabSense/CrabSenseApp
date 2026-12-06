@@ -24,9 +24,11 @@ class FarmOverviewHeroCard extends StatelessWidget {
     return Container(
       width: double.infinity,
       decoration: BoxDecoration(
-        image: const DecorationImage(
-          image: AssetImage('assets/images/farm_hero.jpg'),
-          fit: BoxFit.cover,
+        // 2026-12-06 14:02 (+07): bỏ farm_hero.jpg (AI), dùng gradient teal như FE.
+        gradient: const LinearGradient(
+          begin: Alignment.topLeft,
+          end: Alignment.bottomRight,
+          colors: [Color(0xFF147E75), Color(0xFF153B56)],
         ),
         borderRadius: BorderRadius.circular(28),
         border: Border.all(
