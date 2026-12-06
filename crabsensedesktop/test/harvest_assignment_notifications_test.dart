@@ -30,10 +30,11 @@ void main() {
   http.Response ok(Object data) =>
       http.Response(jsonEncode({'success': true, 'data': data}), 200);
 
-  test('latest molting notification for each of three boxes returns candidates',
+  test('latest notification for each box returns candidates newest first',
       () async {
     final oldAlert = DateTime.utc(2026, 12, 6, 12);
     final newestAlert = oldAlert.add(const Duration(minutes: 1));
+    final fourthBoxAlert = oldAlert.add(const Duration(minutes: 2));
     const detectionId = '95e34451-7187-4ee9-937a-a638ac5fb2f1';
     var fetchedAiCandidates = false;
     final api = CloudApiClient(client: MockClient((req) async {
@@ -49,6 +50,11 @@ void main() {
             'body': 'Molting alert at BOX-0003.',
             'createdAt':
                 oldAlert.add(const Duration(seconds: 30)).toIso8601String(),
+          },
+          {
+            'typeCode': 'crab_molting',
+            'body': 'Molting alert at BOX-0004.',
+            'createdAt': fourthBoxAlert.toIso8601String(),
           },
           {
             'typeCode': 'crab_molting',
@@ -91,6 +97,14 @@ void main() {
               'boxId': 'box-third',
               'boxCode': 'BOX-0003',
             },
+            {
+              'id': 'crab-fourth-box',
+              'tag': 'CRAB-FOURTH',
+              'status': 'Alive',
+              'farmingAreaId': farm.id,
+              'boxId': 'box-fourth',
+              'boxCode': 'BOX-0004',
+            },
           ],
         });
       }
@@ -108,11 +122,11 @@ void main() {
 
     expect(
       candidates.map((row) => row['crabId']).toSet(),
-      {'crab-old', 'crab-molting', 'crab-third-box'},
+      {'crab-old', 'crab-molting', 'crab-third-box', 'crab-fourth-box'},
     );
     expect(
-      candidates.map((row) => row['boxCode']).toSet(),
-      {'BOX-0001', 'BOX-0002', 'BOX-0003'},
+      candidates.map((row) => row['boxCode']).toList(),
+      ['BOX-0004', 'BOX-0002', 'BOX-0003', 'BOX-0001'],
     );
     expect(
       candidates.every((row) => row['isBoxLevelMoltingDetection'] == true),
@@ -126,8 +140,7 @@ void main() {
     expect(fetchedAiCandidates, isFalse);
   });
 
-  test(
-      'only reads the three latest boxes and does not fall back to older alerts',
+  test('returns all alerted boxes in newest-first order without a take limit',
       () async {
     var fetchedAiCandidates = false;
     final api = CloudApiClient(client: MockClient((req) async {
@@ -166,6 +179,30 @@ void main() {
               'boxId': 'box-old',
               'boxCode': 'BOX-0001',
             },
+            {
+              'id': 'crab-second',
+              'tag': 'CRAB-SECOND',
+              'status': 'Alive',
+              'farmingAreaId': farm.id,
+              'boxId': 'box-second',
+              'boxCode': 'BOX-0002',
+            },
+            {
+              'id': 'crab-third',
+              'tag': 'CRAB-THIRD',
+              'status': 'Alive',
+              'farmingAreaId': farm.id,
+              'boxId': 'box-third',
+              'boxCode': 'BOX-0003',
+            },
+            {
+              'id': 'crab-fourth',
+              'tag': 'CRAB-FOURTH',
+              'status': 'Alive',
+              'farmingAreaId': farm.id,
+              'boxId': 'box-fourth',
+              'boxCode': 'BOX-0004',
+            },
           ],
         });
       }
@@ -179,9 +216,33 @@ void main() {
     final service = HarvestAssignmentService(session: session, api: api);
     final candidates = await service.loadAiHarvestCandidates(
       farmingAreaId: farm.id,
+      take: 1,
     );
 
-    expect(candidates, isEmpty);
+    expect(
+      candidates.map((row) => row['boxCode']).toList(),
+      ['BOX-0004', 'BOX-0003', 'BOX-0002', 'BOX-0001'],
+    );
     expect(fetchedAiCandidates, isFalse);
+  });
+
+  test('reject action posts the selected notification and crab IDs', () async {
+    var sentRequest = false;
+    final api = CloudApiClient(client: MockClient((req) async {
+      expect(req.method, 'POST');
+      expect(req.url.path, '/api/notifications/notification-1/reject-molting');
+      expect(jsonDecode(req.body), {'crabId': 'crab-1'});
+      sentRequest = true;
+      return ok({});
+    }));
+
+    final service = HarvestAssignmentService(session: session, api: api);
+    await service.rejectMoltingCandidate(
+      farmingAreaId: farm.id,
+      notificationId: 'notification-1',
+      crabId: 'crab-1',
+    );
+
+    expect(sentRequest, isTrue);
   });
 }

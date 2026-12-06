@@ -246,8 +246,9 @@ class HarvestAssignmentService {
           notificationsByBox.putIfAbsent(code, () => notification);
         }
       }
-      final latestBoxNotifications =
-          notificationsByBox.values.take(3).toList(growable: false);
+      final latestBoxNotifications = notificationsByBox.values.toList(
+        growable: false,
+      );
       if (latestBoxNotifications.isEmpty) return const [];
 
       final farmCrabs = await _api.fetchFarmCrabs(
@@ -283,6 +284,9 @@ class HarvestAssignmentService {
                     'moltingStage': crab.growthStage,
                     'crabStatus': crab.rawStatus,
                     'moltingStartedAt': crab.moltingStartedAt,
+                    'notificationId':
+                        (notification['id'] ?? notification['Id'] ?? '')
+                            .toString(),
                     'detectionId': _moltingDetectionId(notification),
                     'detectionType': 'molt',
                     'confidence': null,
@@ -295,7 +299,7 @@ class HarvestAssignmentService {
                   }),
         );
       }
-      return candidates.take(take).toList(growable: false);
+      return candidates;
     }
 
     final rows = await _api.fetchAiHarvestCandidates(
@@ -307,6 +311,21 @@ class HarvestAssignmentService {
 
     _checkScope(farmingAreaId, generation);
     return rows;
+  }
+
+  Future<void> rejectMoltingCandidate({
+    required String farmingAreaId,
+    required String notificationId,
+    required String crabId,
+  }) async {
+    _requireArea(farmingAreaId);
+    final generation = _generation;
+    await _api.rejectMoltingNotification(
+      _session.token,
+      notificationId,
+      crabId: crabId,
+    );
+    _checkScope(farmingAreaId, generation);
   }
 
   static bool _isMoltingNotification(Map<String, dynamic> notification) {

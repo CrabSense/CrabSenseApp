@@ -32,6 +32,7 @@ class _HarvestAssignmentPageState extends State<HarvestAssignmentPage> {
   final _searchController = TextEditingController();
   final _notesController = TextEditingController();
   final _selectedCrabIds = <String>{};
+  final _rejectingCrabIds = <String>{};
   List<Map<String, dynamic>> _aiCandidates = [];
   final Map<String, Future<Uint8List>> _candidateImageFutures = {};
 
@@ -144,6 +145,48 @@ class _HarvestAssignmentPageState extends State<HarvestAssignmentPage> {
     return ' · Còn ${hours.toString().padLeft(2, '0')}:'
         '${minutes.toString().padLeft(2, '0')}:'
         '${seconds.toString().padLeft(2, '0')}';
+  }
+
+  Future<void> _rejectMoltingCandidate(Map<String, dynamic> candidate) async {
+    final crabId = _candidateValue(candidate, 'crabId');
+    final notificationId = _candidateValue(candidate, 'notificationId');
+    if (crabId.isEmpty || notificationId.isEmpty) {
+      setState(() => _error = 'Thiếu ID cảnh báo hoặc cua để từ chối.');
+      return;
+    }
+
+    setState(() {
+      _rejectingCrabIds.add(crabId);
+      _error = null;
+    });
+
+    try {
+      await widget.service.rejectMoltingCandidate(
+        farmingAreaId: widget.areaId,
+        notificationId: notificationId,
+        crabId: crabId,
+      );
+      if (!mounted) return;
+      setState(() {
+        _aiCandidates.removeWhere(
+          (row) => _candidateValue(row, 'crabId') == crabId,
+        );
+        _selectedCrabIds.remove(crabId);
+      });
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(
+          content: Text(
+            'Đã từ chối cảnh báo AI; trạng thái hiện tại của cua được cập nhật.',
+          ),
+        ),
+      );
+      await _loadData();
+    } catch (error) {
+      if (!mounted) return;
+      setState(() => _error = '$error');
+    } finally {
+      if (mounted) setState(() => _rejectingCrabIds.remove(crabId));
+    }
   }
 
   Future<void> _submit() async {
@@ -451,15 +494,19 @@ class _HarvestAssignmentPageState extends State<HarvestAssignmentPage> {
                                           '${crabStatus.isEmpty ? '' : ' · Trạng thái: $crabStatus'}'
                                           '$countdownText',
                                         ),
-                                        secondary: imageFuture == null
-                                            ? const SizedBox(
+                                        secondary: Column(
+                                          mainAxisSize: MainAxisSize.min,
+                                          children: [
+                                            if (imageFuture == null)
+                                              const SizedBox(
                                                 width: 96,
                                                 height: 72,
                                                 child: Icon(
                                                   Icons.image_outlined,
                                                 ),
                                               )
-                                            : FutureBuilder<Uint8List>(
+                                            else
+                                              FutureBuilder<Uint8List>(
                                                 future: imageFuture,
                                                 builder: (context, snapshot) {
                                                   if (snapshot.hasData) {
@@ -492,6 +539,34 @@ class _HarvestAssignmentPageState extends State<HarvestAssignmentPage> {
                                                   );
                                                 },
                                               ),
+                                            TextButton.icon(
+                                              onPressed: _loading ||
+                                                      _submitting ||
+                                                      _rejectingCrabIds
+                                                          .contains(crabId)
+                                                  ? null
+                                                  : () =>
+                                                      _rejectMoltingCandidate(
+                                                          candidate),
+                                              icon: _rejectingCrabIds
+                                                      .contains(crabId)
+                                                  ? const SizedBox(
+                                                      width: 14,
+                                                      height: 14,
+                                                      child:
+                                                          CircularProgressIndicator(
+                                                        strokeWidth: 2,
+                                                      ),
+                                                    )
+                                                  : const Icon(
+                                                      Icons
+                                                          .thumb_down_alt_outlined,
+                                                      size: 16,
+                                                    ),
+                                              label: const Text('AI báo sai'),
+                                            ),
+                                          ],
+                                        ),
                                       ),
                                     );
                                   },
