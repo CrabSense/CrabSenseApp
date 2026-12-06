@@ -106,17 +106,94 @@ class _CrabLoginScreenState extends State<CrabLoginScreen> {
     },
   );
 
-  // 2026-12-06 14:20 (+07): dùng đúng logo trên web (public/login/logo.png), bỏ logo vẽ tay.
+  // 2026-12-06 14:30 (+07): brand giống web: logo, tên, slogan, mô tả và 4 thẻ tính năng.
   Widget _brand({required bool compact}) => Column(
     children: [
       Image.asset(
         'assets/images/crabsense_web_logo.png',
-        width: compact ? 120 : 170,
-        height: compact ? 120 : 170,
+        width: compact ? 110 : 150,
+        height: compact ? 110 : 150,
         fit: BoxFit.contain,
       ),
-      SizedBox(height: compact ? 2 : 5),
+      SizedBox(height: compact ? 2 : 4),
+      Text(
+        'CrabSense',
+        style: TextStyle(
+          fontSize: compact ? 30 : 36,
+          fontWeight: FontWeight.w800,
+          color: CrabSenseColors.primary,
+        ),
+      ),
+      SizedBox(height: compact ? 2 : 4),
+      Text(
+        'TRẠI NUÔI CUA LỘT THÔNG MINH',
+        textAlign: TextAlign.center,
+        style: TextStyle(
+          fontSize: compact ? 14 : 16,
+          fontWeight: FontWeight.w800,
+          color: CrabSenseColors.primaryDark,
+        ),
+      ),
+      SizedBox(height: compact ? 2 : 4),
+      Text(
+        'Công nghệ đồng hành — Cua khỏe mỗi ngày',
+        textAlign: TextAlign.center,
+        style: TextStyle(
+          fontSize: compact ? 12 : 14,
+          color: CrabSenseColors.textSecondary,
+        ),
+      ),
+      SizedBox(height: compact ? 10 : 14),
+      Row(
+        children: [
+          Expanded(child: _featureChip(Icons.bar_chart_rounded, 'Giám sát\nthông minh')),
+          const SizedBox(width: 10),
+          Expanded(child: _featureChip(Icons.settings_rounded, 'Quản lý\ndễ dàng')),
+        ],
+      ),
+      const SizedBox(height: 10),
+      Row(
+        children: [
+          Expanded(child: _featureChip(Icons.eco_rounded, 'Môi trường\nổn định')),
+          const SizedBox(width: 10),
+          Expanded(child: _featureChip(Icons.verified_user_outlined, 'Năng suất\nbền vững')),
+        ],
+      ),
     ],
+  );
+
+  Widget _featureChip(IconData icon, String label) => Container(
+    padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 10),
+    decoration: BoxDecoration(
+      color: Colors.white.withValues(alpha: .92),
+      borderRadius: BorderRadius.circular(16),
+      border: Border.all(color: CrabSenseColors.border),
+    ),
+    child: Row(
+      children: [
+        Container(
+          width: 36,
+          height: 36,
+          decoration: const BoxDecoration(
+            color: CrabSenseColors.primaryLight,
+            shape: BoxShape.circle,
+          ),
+          child: Icon(icon, size: 18, color: CrabSenseColors.primary),
+        ),
+        const SizedBox(width: 8),
+        Expanded(
+          child: Text(
+            label,
+            style: const TextStyle(
+              fontSize: 12,
+              fontWeight: FontWeight.w600,
+              height: 1.2,
+              color: CrabSenseColors.primaryDark,
+            ),
+          ),
+        ),
+      ],
+    ),
   );
 
   Widget _formCard({required bool compact, required bool loading}) => Container(
