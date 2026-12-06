@@ -6,6 +6,9 @@ import '../models/crab_lot_inspection_models.dart';
 /// ownership. The service and backend enforce those boundaries.
 abstract final class CrabLotInspectionValidator {
   static const int maxQuantity = 2147483647;
+
+  /// Largest integer that remains exact on Native and Web.
+  static const int maxSafeConcurrencyVersion = 9007199254740991;
   static const int maxNotesLength = 2000;
   static const int maxEvidenceCount = 10;
   static const int maxEvidenceUrlLength = 2048;
@@ -225,7 +228,7 @@ abstract final class CrabLotInspectionValidator {
 
   /// Zero is a valid initial report concurrency version.
   static String? validateExpectedReportVersion(int? version) {
-    if (version == null || version < 0) {
+    if (version == null || version < 0 || version >= maxSafeConcurrencyVersion) {
       return 'Phiên bản báo cáo kiểm tra không hợp lệ.';
     }
 

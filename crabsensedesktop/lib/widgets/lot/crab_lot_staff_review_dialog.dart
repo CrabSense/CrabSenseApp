@@ -25,7 +25,7 @@ Future<ReviewCrabLotInspectionReportRequest?>
       report.inspectorUserId != assignment.inspectorUserId ||
       assignment.crabLotId != details.crabLotId ||
       report.concurrencyVersion < 0 ||
-      report.concurrencyVersion >= 9223372036854775807 ||
+      report.concurrencyVersion >= CrabLotInspectionValidator.maxSafeConcurrencyVersion ||
       report.revisionNumber < 1) {
     return Future<ReviewCrabLotInspectionReportRequest?>.value();
   }

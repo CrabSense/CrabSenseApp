@@ -244,3 +244,51 @@ Total approved files: 18.
 - [ ] Explicit staging and commit.
 - [ ] Remote synchronization and feature push.
 - [ ] Pull request and merge confirmation.
+
+## 15. CI hotfix - Web integer compatibility
+
+The original verification covered Windows and Android, but omitted Desktop
+Web Preview. PR #135 exposed dart2js compilation failures from Int64.MaxValue
+literals in three Staff review guards. The dependency availability and PWA
+warnings were not the compilation blocker.
+
+Four Desktop files were patched. Review input must be nonnegative and strictly
+below 9007199254740991 (JavaScript maximum safe integer), leaving room for the
+accepted report version increment. Validator, service and dialog use the shared
+validator constant; the API part uses the identical numeric bound. Backend
+Int64 DTOs, JSON contract, database, UI and CI workflows are unchanged.
+This is a targeted review-input safeguard, not a comprehensive audit of every
+Int64 response or all concurrency fields.
+
+| Post-hotfix verification | Result |
+|---|---|
+| Targeted analyzer (4 files) | No issues, exit 0 |
+| Existing CT-01 and CT-02 | 2/2 PASS |
+| Native validator boundary assertions | 5/5 PASS |
+| Web Debug, preview=true | PASS, 73.71 s |
+| Web Release, preview=true | PASS, 58.55 s |
+
+Boundary cases: -1 rejected, 0 accepted, 1 accepted, 9007199254740990
+accepted, 9007199254740991 rejected. Assertions were temporary and external
+to the repository. No new permanent tests or dependencies were added.
+
+Pinned Desktop Flutter 3.44.9, Dart 3.12.2. Historical debug JavaScript output:
+21710046 bytes, SHA256 97E7C20601E75D99ADB3C9FF9B25426CF2CCBBA411140AF435F6B2307133A041.
+Release JavaScript output: 5979858 bytes, SHA256
+F3F74049820B0F9F050F018CA7F86C1517C89DD9E014A6A5265E5206A6C80576.
+Release overwrote the debug output. CupertinoIcons font warning was nonfatal;
+icon rendering was not independently verified. No native release or manual QA
+rerun was performed after this hotfix. Earlier evidence remains historical.
+
+Verification report: 05H.3-FIX.1C-20261207-032820-848/00-Final-Summary.txt
+SHA256: BA52709A6A728AAA9480FF19463E70B5ADAEF23F14A905E63039D006628CD29E.
+Original inventory in section 13 describes the pre-hotfix accepted commit;
+the four updated blobs below supersede the corresponding entries for this fix.
+Get-Wf05RemoteRef CI and merge acceptance remain pending.
+
+| Updated file | Verified Git blob |
+|---|---|
+| crabsensedesktop/lib/services/crab_lot_inbound_service.dart | 810413a5607b4554c9873ecc58954f446708778d |
+| crabsensedesktop/lib/services/production_cloud_api.dart | bac08516bd3128ae43c7dc90993e27aeca21ec5c |
+| crabsensedesktop/lib/utils/crab_lot_inspection_validator.dart | be3a62be49ef1f3d26a21a9369bb231ba45b4ce6 |
+| crabsensedesktop/lib/widgets/lot/crab_lot_staff_review_dialog.dart | c7269803e33f46a00039fa48f67a374314a732ce |

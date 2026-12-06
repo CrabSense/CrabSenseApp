@@ -706,7 +706,7 @@ class CrabLotInboundService extends ChangeNotifier {
         report.reviewedByUserId != null ||
         report.revisionNumber < 1 ||
         report.concurrencyVersion < 0 ||
-        report.concurrencyVersion >= 9223372036854775807 ||
+        report.concurrencyVersion >= CrabLotInspectionValidator.maxSafeConcurrencyVersion ||
         report.declaredQuantity != details.declaredQuantity ||
         report.declaredDeadOnArrival != details.declaredDeadOnArrival) {
       return false;

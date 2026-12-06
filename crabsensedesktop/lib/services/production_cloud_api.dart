@@ -556,7 +556,7 @@ extension ProductionCloudApi on CloudApiClient {
     if (!_isWf01StaffInspectionGuid(lotId) ||
         !_isWf01StaffInspectionGuid(reportId) ||
         request.expectedReportVersion < 0 ||
-        request.expectedReportVersion == 0x7fffffffffffffff ||
+        request.expectedReportVersion >= 9007199254740991 ||
         (request.reviewNotes?.length ?? 0) > 2000 ||
         request.action != CrabLotInspectionReviewAction.accept) {
       throw ArgumentError('Invalid inspection review request.');
