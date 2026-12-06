@@ -15,6 +15,7 @@ class AppNotification {
     this.alertId,
     this.typeCode,
     this.createdAt,
+    this.evidenceImageUrl,
   });
 
   final String id;
@@ -24,10 +25,12 @@ class AppNotification {
   final String? alertId;
   final String? typeCode;
   final DateTime? createdAt;
+  final String? evidenceImageUrl;
 
   /// BE trả về cả camelCase và PascalCase tuỳ serializer — đọc cả hai.
   factory AppNotification.fromDto(Map<String, dynamic> m) {
-    DateTime? parse(Object? raw) => raw == null ? null : DateTime.tryParse('$raw');
+    DateTime? parse(Object? raw) =>
+        raw == null ? null : DateTime.tryParse('$raw');
     String str(Object? raw) => raw?.toString() ?? '';
     return AppNotification(
       id: str(m['id'] ?? m['Id']),
@@ -43,6 +46,10 @@ class AppNotification {
         return v.isEmpty ? null : v;
       }(),
       createdAt: parse(m['createdAt'] ?? m['CreatedAt']),
+      evidenceImageUrl: () {
+        final value = str(m['evidenceImageUrl'] ?? m['EvidenceImageUrl']);
+        return value.isEmpty ? null : value;
+      }(),
     );
   }
 }
@@ -63,6 +70,8 @@ class NotificationCenterService extends ChangeNotifier {
 
   List<AppNotification> get items => List.unmodifiable(_items);
   int get unreadCount => _items.where((n) => !n.isRead).length;
+  Uri evidenceUri(String path) => _api.apiUri(path);
+  Map<String, String> get evidenceHeaders => _api.authHeaders(_session.token);
 
   void updateSession(AuthSession session) {
     _session = session;
@@ -72,7 +81,7 @@ class NotificationCenterService extends ChangeNotifier {
 
   void startPolling() {
     _poll?.cancel();
-    _poll = Timer.periodic(const Duration(seconds: 30), (_) {
+    _poll = Timer.periodic(const Duration(seconds: 10), (_) {
       unawaited(load(silent: true));
     });
   }
@@ -87,13 +96,13 @@ class NotificationCenterService extends ChangeNotifier {
     try {
       final rows = await _api.fetchMyNotifications(_session.token);
       _items = rows.map(AppNotification.fromDto).toList()
-        ..sort((a, b) => (b.createdAt ?? DateTime(0))
-            .compareTo(a.createdAt ?? DateTime(0)));
+        ..sort((a, b) =>
+            (b.createdAt ?? DateTime(0)).compareTo(a.createdAt ?? DateTime(0)));
       error = null;
     } on CloudApiException catch (e) {
-      if (!silent) error = e.message;
+      error = e.message;
     } catch (e) {
-      if (!silent) error = '$e';
+      error = '$e';
     } finally {
       loading = false;
       notifyListeners();
@@ -113,6 +122,7 @@ class NotificationCenterService extends ChangeNotifier {
                 alertId: e.alertId,
                 typeCode: e.typeCode,
                 createdAt: e.createdAt,
+                evidenceImageUrl: e.evidenceImageUrl,
               )
             : e)
         .toList();

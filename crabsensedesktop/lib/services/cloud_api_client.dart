@@ -132,6 +132,11 @@ class CloudApiClient {
         if (farmId != null && farmId.isNotEmpty) 'X-Farm-Id': farmId,
       };
 
+  Uri apiUri(String path) {
+    final apiPath = path.startsWith('/api/') ? path : '/api$path';
+    return Uri.parse('$_base$apiPath');
+  }
+
   Future<List<FarmRecord>> fetchFarmRecords(String token) async {
     final uri = Uri.parse('$_base/api/farming-areas');
     final res = await _client.get(uri, headers: authHeaders(token));
@@ -1469,12 +1474,16 @@ class CloudApiClient {
       _getDataList(
         token,
         '/api/notifications/me',
-        extraQuery: {'unreadOnly': '$unreadOnly'},
+        extraQuery: {
+          'unreadOnly': '$unreadOnly',
+          'includeMolting': 'true',
+        },
       );
 
   /// CrabSenseBE `PATCH /api/notifications/{id}/read`
   Future<void> markNotificationRead(String token, String id) async {
-    final uri = Uri.parse('$_base/api/notifications/$id/read');
+    final uri =
+        Uri.parse('$_base/api/notifications/$id/read?includeMolting=true');
     final res = await _client.patch(uri, headers: authHeaders(token));
     final body = _decode(res);
     if (_isApiFailure(res, body)) {
@@ -1487,7 +1496,8 @@ class CloudApiClient {
 
   /// CrabSenseBE `PATCH /api/notifications/read-all`
   Future<void> markAllNotificationsRead(String token) async {
-    final uri = Uri.parse('$_base/api/notifications/read-all');
+    final uri =
+        Uri.parse('$_base/api/notifications/read-all?includeMolting=true');
     final res = await _client.patch(uri, headers: authHeaders(token));
     final body = _decode(res);
     if (_isApiFailure(res, body)) {
@@ -2317,6 +2327,7 @@ class CloudApiClient {
           'take': '$take',
         },
       );
+
   /// Lấy ảnh phát hiện AI (dạng nhị phân) từ BE.
   Future<Uint8List> fetchAiDetectionImage(
     String token,

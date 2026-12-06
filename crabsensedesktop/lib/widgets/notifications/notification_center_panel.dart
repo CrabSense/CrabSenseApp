@@ -140,7 +140,8 @@ class _NotificationCenterPanel extends StatelessWidget {
               Text(
                 service.error!,
                 textAlign: TextAlign.center,
-                style: TextStyle(color: DashboardColors.textMuted, fontSize: 13),
+                style:
+                    TextStyle(color: DashboardColors.textMuted, fontSize: 13),
               ),
               const SizedBox(height: 12),
               TextButton(
@@ -169,12 +170,40 @@ class _NotificationCenterPanel extends StatelessWidget {
       );
     }
 
-    return ListView.separated(
-      padding: const EdgeInsets.symmetric(vertical: 8),
-      itemCount: items.length,
-      separatorBuilder: (_, __) =>
-          const Divider(height: 1, indent: 20, endIndent: 20),
-      itemBuilder: (context, i) => _tile(context, items[i]),
+    return Column(
+      children: [
+        if (service.error != null)
+          Container(
+            padding: const EdgeInsets.fromLTRB(20, 10, 12, 10),
+            color: DashboardColors.risk.withValues(alpha: 0.08),
+            child: Row(
+              children: [
+                Expanded(
+                  child: Text(
+                    'Không thể cập nhật thông báo: ${service.error}',
+                    style: TextStyle(
+                      color: DashboardColors.risk,
+                      fontSize: 12,
+                    ),
+                  ),
+                ),
+                TextButton(
+                  onPressed: service.load,
+                  child: const Text('Thử lại'),
+                ),
+              ],
+            ),
+          ),
+        Expanded(
+          child: ListView.separated(
+            padding: const EdgeInsets.symmetric(vertical: 8),
+            itemCount: items.length,
+            separatorBuilder: (_, __) =>
+                const Divider(height: 1, indent: 20, endIndent: 20),
+            itemBuilder: (context, i) => _tile(context, items[i]),
+          ),
+        ),
+      ],
     );
   }
 
@@ -210,9 +239,7 @@ class _NotificationCenterPanel extends StatelessWidget {
                 width: 7,
                 height: 7,
                 decoration: BoxDecoration(
-                  color: n.isRead
-                      ? Colors.transparent
-                      : DashboardColors.brand,
+                  color: n.isRead ? Colors.transparent : DashboardColors.brand,
                   shape: BoxShape.circle,
                 ),
               ),
@@ -228,8 +255,7 @@ class _NotificationCenterPanel extends StatelessWidget {
                     overflow: TextOverflow.ellipsis,
                     style: TextStyle(
                       fontSize: 13,
-                      fontWeight:
-                          n.isRead ? FontWeight.w500 : FontWeight.w700,
+                      fontWeight: n.isRead ? FontWeight.w500 : FontWeight.w700,
                       color: DashboardColors.textPrimary,
                     ),
                   ),
@@ -244,6 +270,33 @@ class _NotificationCenterPanel extends StatelessWidget {
                       color: DashboardColors.textMuted,
                     ),
                   ),
+                  if (n.evidenceImageUrl != null) ...[
+                    const SizedBox(height: 8),
+                    InkWell(
+                      onTap: () => _showEvidence(context, n),
+                      borderRadius: BorderRadius.circular(8),
+                      child: ClipRRect(
+                        borderRadius: BorderRadius.circular(8),
+                        child: SizedBox(
+                          width: 156,
+                          height: 96,
+                          child: Image.network(
+                            service.evidenceUri(n.evidenceImageUrl!).toString(),
+                            headers: service.evidenceHeaders,
+                            fit: BoxFit.cover,
+                            errorBuilder: (_, __, ___) => Container(
+                              color: DashboardColors.lightMint,
+                              alignment: Alignment.center,
+                              child: Icon(
+                                Icons.image_not_supported_outlined,
+                                color: DashboardColors.textMuted,
+                              ),
+                            ),
+                          ),
+                        ),
+                      ),
+                    ),
+                  ],
                   const SizedBox(height: 5),
                   Text(
                     _timeLabel(n.createdAt),
@@ -256,6 +309,27 @@ class _NotificationCenterPanel extends StatelessWidget {
               ),
             ),
           ],
+        ),
+      ),
+    );
+  }
+
+  void _showEvidence(BuildContext context, AppNotification notification) {
+    final path = notification.evidenceImageUrl;
+    if (path == null) return;
+    showDialog<void>(
+      context: context,
+      builder: (context) => Dialog(
+        child: InteractiveViewer(
+          child: Image.network(
+            service.evidenceUri(path).toString(),
+            headers: service.evidenceHeaders,
+            fit: BoxFit.contain,
+            errorBuilder: (_, __, ___) => const Padding(
+              padding: EdgeInsets.all(24),
+              child: Text('Không tải được ảnh bằng chứng.'),
+            ),
+          ),
         ),
       ),
     );
