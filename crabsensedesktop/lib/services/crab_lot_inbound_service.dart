@@ -2,6 +2,7 @@ import 'package:flutter/foundation.dart';
 
 import '../models/auth_models.dart';
 import '../models/crab_lot_status.dart';
+import '../models/harvest_assignment.dart';
 import '../models/crab_lot_inspection_models.dart';
 import '../utils/crab_lot_inspection_validator.dart';
 import '../models/production_models.dart';
@@ -50,12 +51,14 @@ class CrabLotInspectionState {
     this.status = CrabLotInspectionLoadStatus.notLoaded,
     this.details,
     this.confirmedResponse,
+    this.confirmedStaffAssignment,
     this.error,
   });
 
   final CrabLotInspectionLoadStatus status;
   final CrabLotInspectionDetails? details;
   final CrabLotDirectInspectionResponse? confirmedResponse;
+  final CrabLotInspectionDetails? confirmedStaffAssignment;
   final String? error;
 
   bool get isLoading =>
@@ -68,7 +71,8 @@ class CrabLotInspectionState {
       status == CrabLotInspectionLoadStatus.loaded &&
       details != null &&
       details!.isEmpty &&
-      confirmedResponse == null;
+      confirmedResponse == null &&
+      confirmedStaffAssignment == null;
 
   bool get hasAcceptedInspection =>
       confirmedResponse?.isAccepted == true ||
@@ -106,6 +110,69 @@ class CrabLotDirectInspectionExecutionResult {
 
   bool get requiresRefresh =>
       isConfirmed && !refreshComplete;
+}
+
+enum CrabLotStaffAssignmentOutcome {
+  confirmed,
+  rejected,
+  uncertain,
+  scopeChanged,
+  alreadySubmitting,
+}
+
+/// Separates verified assignment from subsequent server refresh.
+class CrabLotStaffAssignmentExecutionResult {
+  const CrabLotStaffAssignmentExecutionResult({
+    required this.outcome,
+    this.response,
+    this.details,
+    this.lot,
+    this.message,
+    this.refreshComplete = false,
+  });
+
+  final CrabLotStaffAssignmentOutcome outcome;
+  final CrabLotInspectionDetails? response;
+  final CrabLotInspectionDetails? details;
+  final FarmingBatchRecord? lot;
+  final String? message;
+  final bool refreshComplete;
+
+  bool get isConfirmed =>
+      outcome == CrabLotStaffAssignmentOutcome.confirmed;
+
+  bool get requiresRefresh => isConfirmed && !refreshComplete;
+}
+
+enum CrabLotStaffReviewOutcome {
+  confirmed,
+  rejected,
+  uncertain,
+  scopeChanged,
+  alreadySubmitting,
+}
+
+class CrabLotStaffReviewExecutionResult {
+  const CrabLotStaffReviewExecutionResult({
+    required this.outcome,
+    this.response,
+    this.details,
+    this.lot,
+    this.message,
+    this.refreshComplete = false,
+  });
+
+  final CrabLotStaffReviewOutcome outcome;
+  final CrabLotInspectionDetails? response;
+  final CrabLotInspectionDetails? details;
+  final FarmingBatchRecord? lot;
+  final String? message;
+  final bool refreshComplete;
+
+  bool get isConfirmed =>
+      outcome == CrabLotStaffReviewOutcome.confirmed;
+
+  bool get requiresRefresh => isConfirmed && !refreshComplete;
 }
 
 class CrabLotInboundService extends ChangeNotifier {
@@ -465,6 +532,249 @@ class CrabLotInboundService extends ChangeNotifier {
         details.declaredDeadOnArrival == current.deadOnArrival;
   }
 
+  /// Staff assignment and direct inspection share the same
+  /// preliminary eligibility and per-lot execution protection.
+  bool canAssignStaffInspection(FarmingBatchRecord lot) =>
+      canDirectInspectLot(lot);
+
+  /// Load Staff candidates from every authorized area of the lot.
+  ///
+  /// Candidates are advisory. The backend remains responsible
+  /// for final assignment eligibility and ownership checks.
+  Future<List<HarvestAssignmentStaff>> loadInspectionStaffCandidates(
+    String lotId, {
+    required int expectedScopeGeneration,
+  }) async {
+    if (!isInspectionScopeCurrent(expectedScopeGeneration)) {
+      throw StateError('Inspection scope changed.');
+    }
+
+    final lot = findById(lotId);
+
+    if (lot == null || !canAssignStaffInspection(lot)) {
+      throw StateError('The lot is not eligible for Staff assignment.');
+    }
+
+    final executionToken = token;
+    final areaIds = lot.farmingAreaIds.toSet();
+
+    if (areaIds.isEmpty || areaIds.any((id) => id.trim().isEmpty)) {
+      throw StateError('Invalid lot farming areas.');
+    }
+
+    void requireCurrentScope() {
+      final current = findById(lotId);
+
+      if (!isInspectionScopeCurrent(expectedScopeGeneration) ||
+          token != executionToken ||
+          current == null ||
+          !canAssignStaffInspection(current) ||
+          current.farmingAreaIds.toSet().length != areaIds.length ||
+          !current.farmingAreaIds.toSet().containsAll(areaIds)) {
+        throw StateError('Inspection assignment scope changed.');
+      }
+    }
+
+    final candidates = <String, HarvestAssignmentStaff>{};
+
+    for (final farmingAreaId in areaIds) {
+      requireCurrentScope();
+
+      final staff = await _api.fetchHarvestAssignmentStaff(
+        executionToken,
+        farmingAreaId: farmingAreaId,
+      );
+
+      requireCurrentScope();
+
+      for (final item in staff) {
+        if (CrabLotInspectionValidator.validateStaffUserId(item.id) !=
+            null) {
+          continue;
+        }
+
+        candidates.putIfAbsent(
+          item.id.toLowerCase(),
+          () => item,
+        );
+      }
+    }
+
+    requireCurrentScope();
+
+    final result = candidates.values.toList()
+      ..sort((first, second) {
+        final comparison = first.fullName.toLowerCase().compareTo(
+          second.fullName.toLowerCase(),
+        );
+
+        return comparison != 0
+            ? comparison
+            : first.id.compareTo(second.id);
+      });
+
+    return List<HarvestAssignmentStaff>.unmodifiable(result);
+  }
+
+  /// Local UI eligibility for accepting a Staff inspection report.
+  ///
+  /// The mutation executor must repeat the authorization checks
+  /// against fresh server snapshots under the per-lot lock.
+  bool canReviewStaffInspection(FarmingBatchRecord lot) {
+    if (_inspectionDisposed ||
+        _inspectionExecutionIds.contains(lot.id) ||
+        _session.token.trim().isEmpty ||
+        !_session.farms.any((farm) => farm.id == areaId) ||
+        !_canReadInspection(lot.id)) {
+      return false;
+    }
+
+    final current = findById(lot.id);
+    final state = _inspectionStates[lot.id];
+    final details = state?.details;
+
+    if (current == null ||
+        state == null ||
+        state.status != CrabLotInspectionLoadStatus.loaded ||
+        state.error != null ||
+        state.confirmedResponse != null ||
+        details == null) {
+      return false;
+    }
+
+    // Never authorize from a stale widget-owned lot.
+    if (!_isStaffInspectionReviewCandidate(current, details) ||
+        !_isStaffInspectionReviewCandidate(lot, details)) {
+      return false;
+    }
+
+    final currentAreas = current.farmingAreaIds.toSet();
+    final visibleAreas = lot.farmingAreaIds.toSet();
+
+    return currentAreas.length == visibleAreas.length &&
+        currentAreas.containsAll(visibleAreas);
+  }
+
+  /// Review eligibility shared by UI checks and mutation preflight.
+  ///
+  /// Deliberately independent of the execution lock so the mutation
+  /// executor can invoke it after acquiring that lock.
+  bool _isStaffInspectionReviewCandidate(
+    FarmingBatchRecord lot,
+    CrabLotInspectionDetails details,
+  ) {
+    bool sameId(String first, String second) =>
+        first.toLowerCase() == second.toLowerCase();
+
+    final managerId = _session.user.id;
+    final assignment = details.assignment;
+    final report = details.latestReport;
+
+    // Use the verified Desktop lifecycle contract.
+    if (_inspectionDisposed ||
+        _session.token.trim().isEmpty ||
+        managerId.trim().isEmpty ||
+        !_session.farms.any((farm) => farm.id == areaId) ||
+        !canManageLot(lot) ||
+        lot.isPartialScope ||
+        lot.workflowStatus != CrabLotWorkflowStatus.pending ||
+        lot.isClosed ||
+        lot.stockedAt != null ||
+        lot.registeredQuantity != 0 ||
+        lot.initialQuantity <= 0 ||
+        lot.deadOnArrival < 0 ||
+        lot.deadOnArrival > lot.initialQuantity ||
+        !sameId(details.crabLotId, lot.id) ||
+        details.crabLotStatus != 'Pending' ||
+        details.declaredQuantity != lot.initialQuantity ||
+        details.declaredDeadOnArrival != lot.deadOnArrival ||
+        assignment == null ||
+        report == null) {
+      return false;
+    }
+
+    if (assignment.inspectionMode != 'StaffInspection' ||
+        assignment.status != 'Assigned' ||
+        !sameId(assignment.crabLotId, lot.id) ||
+        !sameId(assignment.responsibleManagerId, managerId) ||
+        sameId(assignment.inspectorUserId, managerId) ||
+        assignment.concurrencyVersion < 0 ||
+        report.status != 'Submitted' ||
+        !sameId(report.inspectionAssignmentId, assignment.id) ||
+        !sameId(report.inspectorUserId, assignment.inspectorUserId) ||
+        report.reviewedAt != null ||
+        report.reviewedByUserId != null ||
+        report.revisionNumber < 1 ||
+        report.concurrencyVersion < 0 ||
+        report.concurrencyVersion >= 9223372036854775807 ||
+        report.declaredQuantity != details.declaredQuantity ||
+        report.declaredDeadOnArrival != details.declaredDeadOnArrival) {
+      return false;
+    }
+
+    for (final id in [
+      lot.id,
+      managerId,
+      assignment.id,
+      assignment.inspectorUserId,
+      report.id,
+    ]) {
+      if (CrabLotInspectionValidator.validateStaffUserId(id) != null) {
+        return false;
+      }
+    }
+
+    if (assignment.farmingAreaId != null &&
+        !lot.farmingAreaIds.any(
+          (id) => sameId(id, assignment.farmingAreaId!),
+        )) {
+      return false;
+    }
+
+    final matchingReports = details.reports.where(
+      (item) => sameId(item.id, report.id),
+    ).toList();
+
+    if (matchingReports.length != 1) {
+      return false;
+    }
+
+    final historical = matchingReports.single;
+
+    if (historical.status != report.status ||
+        historical.revisionNumber != report.revisionNumber ||
+        historical.concurrencyVersion != report.concurrencyVersion ||
+        historical.result != report.result ||
+        historical.declaredQuantity != report.declaredQuantity ||
+        historical.declaredDeadOnArrival != report.declaredDeadOnArrival ||
+        historical.actualQuantity != report.actualQuantity ||
+        historical.actualDeadOnArrival != report.actualDeadOnArrival ||
+        historical.actualLiveQuantity != report.actualLiveQuantity ||
+        historical.conditionNotes != report.conditionNotes ||
+        historical.rejectionReason != report.rejectionReason ||
+        !sameId(
+          historical.inspectionAssignmentId,
+          assignment.id,
+        ) ||
+        !sameId(historical.inspectorUserId, assignment.inspectorUserId)) {
+      return false;
+    }
+
+    if (details.reports.any(
+      (item) =>
+          !sameId(item.inspectionAssignmentId, assignment.id) ||
+          item.revisionNumber > report.revisionNumber ||
+          (item.revisionNumber == report.revisionNumber &&
+              !sameId(item.id, report.id)),
+    )) {
+      return false;
+    }
+
+    // Historical Staff membership is not revalidated.
+    // Final review authorization belongs to the backend.
+    return true;
+  }
+
   bool _canReadInspection(String lotId) {
     if (_inspectionDisposed ||
         lotId.trim().isEmpty ||
@@ -520,6 +830,7 @@ class CrabLotInboundService extends ChangeNotifier {
     _inspectionStates[lotId] = CrabLotInspectionState(
       status: CrabLotInspectionLoadStatus.loading,
       confirmedResponse: previous.confirmedResponse,
+      confirmedStaffAssignment: previous.confirmedStaffAssignment,
     );
 
     notifyListeners();
@@ -555,6 +866,26 @@ class CrabLotInboundService extends ChangeNotifier {
         return details;
       }
 
+      final confirmedStaff = previous.confirmedStaffAssignment;
+
+      // A confirmed Staff review must never be replaced by an
+      // older Submitted report or an empty assignment snapshot.
+      if (confirmedStaff?.latestReport?.isAccepted == true &&
+          !_preservesConfirmedStaffReview(confirmedStaff!, details)) {
+        throw const FormatException(
+          'Confirmed Staff review is not yet reconciled.',
+        );
+      }
+
+      if (confirmedStaff != null &&
+          (details.assignment == null ||
+              details.assignment!.id != confirmedStaff.assignment?.id ||
+              details.assignment!.inspectionMode != 'StaffInspection')) {
+        throw const FormatException(
+          'Confirmed Staff assignment is not yet reconciled.',
+        );
+      }
+
       // A confirmed mutation cannot be replaced by an empty GET.
       if (confirmed != null &&
           (details.assignment?.id != confirmed.inspectionAssignmentId ||
@@ -573,6 +904,7 @@ class CrabLotInboundService extends ChangeNotifier {
         status: CrabLotInspectionLoadStatus.loaded,
         details: details,
         confirmedResponse: confirmed,
+        confirmedStaffAssignment: confirmedStaff,
       );
 
       notifyListeners();
@@ -585,12 +917,18 @@ class CrabLotInboundService extends ChangeNotifier {
       final confirmed = previous.confirmedResponse;
 
       _inspectionStates[lotId] = CrabLotInspectionState(
-        status: confirmed != null
+        status: confirmed != null ||
+                previous.confirmedStaffAssignment
+                        ?.latestReport?.isAccepted == true
             ? CrabLotInspectionLoadStatus.accepted
             : previous.status == CrabLotInspectionLoadStatus.uncertain
                 ? CrabLotInspectionLoadStatus.uncertain
                 : CrabLotInspectionLoadStatus.unavailable,
         confirmedResponse: confirmed,
+        confirmedStaffAssignment: previous.confirmedStaffAssignment,
+        details: previous.confirmedStaffAssignment == null
+            ? null
+            : previous.details ?? previous.confirmedStaffAssignment,
         error: e is CloudApiException ? e.message : '$e',
       );
 
@@ -605,12 +943,17 @@ class CrabLotInboundService extends ChangeNotifier {
         final state = _inspectionStates[lotId];
 
         if (state?.confirmedResponse != null ||
+            previous.confirmedStaffAssignment != null ||
             previous.status == CrabLotInspectionLoadStatus.uncertain) {
           _inspectionStates[lotId] = CrabLotInspectionState(
             status: state?.confirmedResponse != null
                 ? CrabLotInspectionLoadStatus.accepted
                 : CrabLotInspectionLoadStatus.uncertain,
             confirmedResponse: state?.confirmedResponse,
+            confirmedStaffAssignment: previous.confirmedStaffAssignment,
+            details: previous.confirmedStaffAssignment == null
+                ? null
+                : previous.details ?? previous.confirmedStaffAssignment,
             error: previous.error,
           );
         } else {
@@ -953,6 +1296,823 @@ class CrabLotInboundService extends ChangeNotifier {
                     : CrabLotInspectionLoadStatus.unavailable,
             confirmedResponse: response,
             error: 'Inspection execution requires reconciliation.',
+          );
+        }
+
+        _inspectionExecutionIds.remove(lotId);
+
+        if (!_inspectionDisposed) {
+          notifyListeners();
+        }
+      }
+    }
+  }
+
+  /// Assign Staff under the same per-lot lock as Direct Inspection.
+  ///
+  /// A successful POST is retained independently of refresh success.
+  Future<CrabLotStaffAssignmentExecutionResult> assignStaffInspection(
+    String lotId,
+    AssignCrabLotInspectionRequest request, {
+    required int expectedScopeGeneration,
+  }) async {
+    const scopeChanged = CrabLotStaffAssignmentExecutionResult(
+      outcome: CrabLotStaffAssignmentOutcome.scopeChanged,
+      message: 'Inspection scope changed.',
+    );
+
+    if (!isInspectionScopeCurrent(expectedScopeGeneration)) {
+      return scopeChanged;
+    }
+
+    if (_inspectionExecutionIds.contains(lotId)) {
+      return const CrabLotStaffAssignmentExecutionResult(
+        outcome: CrabLotStaffAssignmentOutcome.alreadySubmitting,
+        message: 'An inspection operation is already running.',
+      );
+    }
+
+    final current = findById(lotId);
+
+    if (current == null || !canAssignStaffInspection(current)) {
+      return const CrabLotStaffAssignmentExecutionResult(
+        outcome: CrabLotStaffAssignmentOutcome.rejected,
+        message: 'The lot is not eligible for Staff assignment.',
+      );
+    }
+
+    final validationError =
+        CrabLotInspectionValidator.validateAssignmentRequest(request);
+
+    if (validationError != null) {
+      return CrabLotStaffAssignmentExecutionResult(
+        outcome: CrabLotStaffAssignmentOutcome.rejected,
+        message: validationError,
+      );
+    }
+
+    final generation = _inspectionScopeGeneration;
+    final executionToken = token;
+    final managerId = _session.user.id;
+
+    // Acquire synchronously before any await or notification.
+    _inspectionExecutionIds.add(lotId);
+    _inspectionReadVersions[lotId] =
+        (_inspectionReadVersions[lotId] ?? 0) + 1;
+
+    _inspectionStates[lotId] = const CrabLotInspectionState(
+      status: CrabLotInspectionLoadStatus.submitting,
+    );
+
+    bool postStarted = false;
+    CrabLotInspectionDetails? confirmed;
+    CrabLotInspectionDetails? refreshedDetails;
+    FarmingBatchRecord? refreshedLot;
+    String? failure;
+
+    bool sameId(String first, String second) =>
+        first.toLowerCase() == second.toLowerCase();
+
+    bool scopeCurrent() =>
+        _isInspectionExecutionCurrent(lotId, generation) &&
+        token == executionToken &&
+        _session.user.id == managerId;
+
+    try {
+      notifyListeners();
+
+      if (!scopeCurrent()) return scopeChanged;
+
+      if (!_canReadInspection(lotId)) {
+        throw StateError('Inspection authorization changed.');
+      }
+
+      final freshLot = await _api.fetchCrabLot(
+        executionToken,
+        lotId,
+      );
+
+      if (!scopeCurrent()) return scopeChanged;
+
+      if (freshLot.id != lotId || !canManageLot(freshLot)) {
+        throw StateError('Fresh lot is outside the inspection scope.');
+      }
+
+      final freshDetails = await _api.fetchCrabLotInspectionDetails(
+        executionToken,
+        lotId,
+      );
+
+      if (!scopeCurrent()) return scopeChanged;
+
+      if (!_isDirectInspectionCandidate(freshLot, freshDetails)) {
+        throw StateError('The lot is no longer eligible for assignment.');
+      }
+
+      final areas = freshLot.farmingAreaIds.toSet();
+
+      if (areas.isEmpty || areas.any((id) => id.trim().isEmpty)) {
+        throw StateError('Invalid lot farming areas.');
+      }
+
+      bool selectedStaffFound = false;
+
+      // Revalidate candidates inside the mutation lock.
+      // The public candidate loader cannot be used while locked.
+      for (final farmingAreaId in areas) {
+        if (!scopeCurrent()) return scopeChanged;
+
+        if (!_canReadInspection(lotId) ||
+            !canManageLot(freshLot)) {
+          throw StateError('Inspection authorization changed.');
+        }
+
+        final staff = await _api.fetchHarvestAssignmentStaff(
+          executionToken,
+          farmingAreaId: farmingAreaId,
+        );
+
+        if (!scopeCurrent()) return scopeChanged;
+
+        if (staff.any(
+          (item) => sameId(item.id, request.staffUserId),
+        )) {
+          selectedStaffFound = true;
+        }
+      }
+
+      if (!selectedStaffFound) {
+        throw StateError(
+          'The selected Staff is no longer an eligible candidate.',
+        );
+      }
+
+      if (!scopeCurrent()) return scopeChanged;
+
+      // Recheck immediately before the mutation.
+      final currentLot = findById(lotId);
+
+      if (currentLot == null ||
+          !_canReadInspection(lotId) ||
+          !_isDirectInspectionCandidate(freshLot, freshDetails) ||
+          !_isDirectInspectionCandidate(currentLot, freshDetails) ||
+          currentLot.farmingAreaIds.toSet().length != areas.length ||
+          !currentLot.farmingAreaIds.toSet().containsAll(areas)) {
+        throw StateError('Inspection eligibility changed.');
+      }
+
+      postStarted = true;
+
+      final response = await _api.assignCrabLotInspection(
+        executionToken,
+        lotId,
+        request,
+      );
+
+      if (!scopeCurrent()) return scopeChanged;
+
+      final assignment = response.assignment;
+
+      if (assignment == null ||
+          !sameId(response.crabLotId, lotId) ||
+          !sameId(assignment.crabLotId, lotId) ||
+          !sameId(assignment.responsibleManagerId, managerId) ||
+          !sameId(assignment.inspectorUserId, request.staffUserId) ||
+          assignment.inspectionMode != 'StaffInspection' ||
+          assignment.status != 'Assigned' ||
+          response.crabLotStatus != 'Pending' ||
+          response.latestReport != null ||
+          response.reports.isNotEmpty ||
+          response.declaredQuantity != freshLot.initialQuantity ||
+          response.declaredDeadOnArrival != freshLot.deadOnArrival ||
+          (assignment.farmingAreaId != null &&
+              !areas.contains(assignment.farmingAreaId))) {
+        throw const FormatException(
+          'Staff assignment response could not be verified.',
+        );
+      }
+
+      // Persist confirmation before any subsequent await.
+      confirmed = response;
+
+      _inspectionStates[lotId] = CrabLotInspectionState(
+        status: CrabLotInspectionLoadStatus.loaded,
+        details: response,
+        confirmedStaffAssignment: response,
+      );
+
+      notifyListeners();
+
+      if (!scopeCurrent()) return scopeChanged;
+
+      // GET failures must never turn confirmed POST into rejection.
+      try {
+        final lot = await _api.fetchCrabLot(
+          executionToken,
+          lotId,
+        );
+
+        if (!scopeCurrent()) return scopeChanged;
+
+        if (lot.id != lotId || !canManageLot(lot)) {
+          throw const FormatException(
+            'Refreshed lot is outside the inspection scope.',
+          );
+        }
+
+        final details = await _api.fetchCrabLotInspectionDetails(
+          executionToken,
+          lotId,
+        );
+
+        if (!scopeCurrent()) return scopeChanged;
+
+        final refreshedAssignment = details.assignment;
+
+        if (details.crabLotId != lotId ||
+            refreshedAssignment == null ||
+            refreshedAssignment.id != assignment.id ||
+            refreshedAssignment.inspectionMode != 'StaffInspection' ||
+            refreshedAssignment.concurrencyVersion <
+                assignment.concurrencyVersion ||
+            details.declaredQuantity != lot.initialQuantity ||
+            details.declaredDeadOnArrival != lot.deadOnArrival) {
+          throw const FormatException(
+            'Confirmed Staff assignment is not yet reconciled.',
+          );
+        }
+
+        refreshedLot = lot;
+        refreshedDetails = details;
+
+        ++_generation;
+        _loading = false;
+
+        _lots = [
+          lot,
+          ..._lots.where((item) => item.id != lotId),
+        ];
+      } catch (error) {
+        failure = _inspectionError(error);
+      }
+
+      if (!scopeCurrent()) return scopeChanged;
+
+      _inspectionStates[lotId] = CrabLotInspectionState(
+        status: refreshedDetails == null
+            ? CrabLotInspectionLoadStatus.unavailable
+            : CrabLotInspectionLoadStatus.loaded,
+        details: refreshedDetails ?? confirmed,
+        confirmedStaffAssignment: confirmed,
+        error: failure,
+      );
+
+      return CrabLotStaffAssignmentExecutionResult(
+        outcome: CrabLotStaffAssignmentOutcome.confirmed,
+        response: confirmed,
+        details: refreshedDetails,
+        lot: refreshedLot,
+        refreshComplete:
+            refreshedDetails != null && refreshedLot != null,
+        message: failure,
+      );
+    } catch (error) {
+      if (!scopeCurrent()) return scopeChanged;
+
+      failure = _inspectionError(error);
+
+      if (confirmed != null) {
+        _inspectionStates[lotId] = CrabLotInspectionState(
+          status: CrabLotInspectionLoadStatus.unavailable,
+          details: confirmed,
+          confirmedStaffAssignment: confirmed,
+          error: failure,
+        );
+
+        return CrabLotStaffAssignmentExecutionResult(
+          outcome: CrabLotStaffAssignmentOutcome.confirmed,
+          response: confirmed,
+          message: failure,
+        );
+      }
+
+      _inspectionStates[lotId] = CrabLotInspectionState(
+        status: postStarted
+            ? CrabLotInspectionLoadStatus.uncertain
+            : CrabLotInspectionLoadStatus.unavailable,
+        error: failure,
+      );
+
+      return CrabLotStaffAssignmentExecutionResult(
+        outcome: postStarted
+            ? CrabLotStaffAssignmentOutcome.uncertain
+            : CrabLotStaffAssignmentOutcome.rejected,
+        message: failure,
+      );
+    } finally {
+      // Never release an execution lock owned by a newer session.
+      if (scopeCurrent()) {
+        final state = _inspectionStates[lotId];
+
+        if (state?.isSubmitting == true) {
+          _inspectionStates[lotId] = CrabLotInspectionState(
+            status: confirmed != null
+                ? CrabLotInspectionLoadStatus.unavailable
+                : postStarted
+                    ? CrabLotInspectionLoadStatus.uncertain
+                    : CrabLotInspectionLoadStatus.unavailable,
+            details: confirmed,
+            confirmedStaffAssignment: confirmed,
+            error: 'Inspection assignment requires reconciliation.',
+          );
+        }
+
+        _inspectionExecutionIds.remove(lotId);
+
+        if (!_inspectionDisposed) {
+          notifyListeners();
+        }
+      }
+    }
+  }
+
+  /// Compare immutable report content independently of review metadata.
+  bool _sameStaffReviewReport(
+    CrabLotInspectionReport first,
+    CrabLotInspectionReport second,
+  ) {
+    return first.id == second.id &&
+        first.inspectionAssignmentId == second.inspectionAssignmentId &&
+        first.inspectorUserId == second.inspectorUserId &&
+        first.revisionNumber == second.revisionNumber &&
+        first.result == second.result &&
+        first.declaredQuantity == second.declaredQuantity &&
+        first.declaredDeadOnArrival == second.declaredDeadOnArrival &&
+        first.actualQuantity == second.actualQuantity &&
+        first.actualDeadOnArrival == second.actualDeadOnArrival &&
+        first.actualLiveQuantity == second.actualLiveQuantity &&
+        first.conditionNotes == second.conditionNotes &&
+        first.rejectionReason == second.rejectionReason &&
+        first.inspectedAt.isAtSameMomentAs(second.inspectedAt) &&
+        first.submittedAt.isAtSameMomentAs(second.submittedAt);
+  }
+
+  /// Validate confirmation without synthesizing any workflow transition.
+  bool _isConfirmedStaffReview(
+    CrabLotInspectionDetails submitted,
+    CrabLotInspectionDetails accepted,
+    String managerId,
+    int expectedReportVersion,
+  ) {
+    final previousAssignment = submitted.assignment;
+    final assignment = accepted.assignment;
+    final previousReport = submitted.latestReport;
+    final report = accepted.latestReport;
+
+    if (previousAssignment == null ||
+        assignment == null ||
+        previousReport == null ||
+        report == null) {
+      return false;
+    }
+
+    final expectedLotStatus =
+        previousReport.result == CrabLotInspectionResult.good
+            ? 'Allocating'
+            : 'Cancelled';
+
+    if (accepted.crabLotId != submitted.crabLotId ||
+        accepted.crabLotStatus != expectedLotStatus ||
+        accepted.declaredQuantity != submitted.declaredQuantity ||
+        accepted.declaredDeadOnArrival != submitted.declaredDeadOnArrival ||
+        assignment.id != previousAssignment.id ||
+        assignment.crabLotId != submitted.crabLotId ||
+        assignment.inspectionMode != 'StaffInspection' ||
+        assignment.status != 'Completed' ||
+        assignment.responsibleManagerId.toLowerCase() !=
+            managerId.toLowerCase() ||
+        assignment.inspectorUserId != previousAssignment.inspectorUserId ||
+        assignment.farmingAreaId != previousAssignment.farmingAreaId ||
+        assignment.concurrencyVersion <=
+            previousAssignment.concurrencyVersion ||
+        !report.isAccepted ||
+        report.reviewedByUserId?.toLowerCase() != managerId.toLowerCase() ||
+        report.reviewedAt == null ||
+        report.concurrencyVersion != expectedReportVersion + 1 ||
+        !_sameStaffReviewReport(previousReport, report)) {
+      return false;
+    }
+
+    final matches = accepted.reports.where(
+      (item) => item.id == report.id,
+    ).toList();
+
+    return matches.length == 1 &&
+        matches.single.isAccepted &&
+        matches.single.concurrencyVersion == report.concurrencyVersion &&
+        _sameStaffReviewReport(report, matches.single);
+  }
+
+  /// Validate a subsequent authoritative GET against a known acceptance.
+  ///
+  /// Review is immutable. A newer lot lifecycle state is allowed, but
+  /// the accepted report and completed assignment must not regress.
+  bool _preservesConfirmedStaffReview(
+    CrabLotInspectionDetails confirmed,
+    CrabLotInspectionDetails incoming,
+  ) {
+    final knownAssignment = confirmed.assignment;
+    final assignment = incoming.assignment;
+    final knownReport = confirmed.latestReport;
+    final report = incoming.latestReport;
+
+    if (knownAssignment == null ||
+        assignment == null ||
+        knownReport == null ||
+        report == null ||
+        !knownReport.isAccepted) {
+      return false;
+    }
+
+    if (incoming.crabLotId != confirmed.crabLotId ||
+        incoming.declaredQuantity != confirmed.declaredQuantity ||
+        incoming.declaredDeadOnArrival != confirmed.declaredDeadOnArrival ||
+        assignment.id != knownAssignment.id ||
+        assignment.crabLotId != confirmed.crabLotId ||
+        assignment.inspectionMode != 'StaffInspection' ||
+        assignment.status != 'Completed' ||
+        assignment.responsibleManagerId !=
+            knownAssignment.responsibleManagerId ||
+        assignment.inspectorUserId != knownAssignment.inspectorUserId ||
+        assignment.farmingAreaId != knownAssignment.farmingAreaId ||
+        assignment.concurrencyVersion <
+            knownAssignment.concurrencyVersion ||
+        !report.isAccepted ||
+        report.concurrencyVersion < knownReport.concurrencyVersion ||
+        report.reviewedByUserId != knownReport.reviewedByUserId ||
+        report.reviewedAt == null ||
+        knownReport.reviewedAt == null ||
+        !report.reviewedAt!.isAtSameMomentAs(knownReport.reviewedAt!) ||
+        report.reviewNotes != knownReport.reviewNotes ||
+        !_sameStaffReviewReport(knownReport, report)) {
+      return false;
+    }
+
+    final matches = incoming.reports.where(
+      (item) => item.id == report.id,
+    ).toList();
+
+    if (matches.length != 1 ||
+        !matches.single.isAccepted ||
+        matches.single.concurrencyVersion != report.concurrencyVersion ||
+        !_sameStaffReviewReport(report, matches.single)) {
+      return false;
+    }
+
+    if (knownReport.result == CrabLotInspectionResult.bad) {
+      return incoming.crabLotStatus == 'Cancelled';
+    }
+
+    return const {
+      'Allocating',
+      'InProgress',
+      'PendingApproval',
+      'Completed',
+      'Cancelled',
+    }.contains(incoming.crabLotStatus);
+  }
+
+  /// Accept the exact latest Staff report under the shared lot lock.
+  ///
+  /// A confirmed review is independent of subsequent refresh success.
+  /// No automatic POST retry or local workflow mutation is performed.
+  Future<CrabLotStaffReviewExecutionResult> reviewStaffInspection(
+    String lotId,
+    String reportId,
+    ReviewCrabLotInspectionReportRequest request, {
+    required int expectedScopeGeneration,
+  }) async {
+    const scopeChanged = CrabLotStaffReviewExecutionResult(
+      outcome: CrabLotStaffReviewOutcome.scopeChanged,
+      message: 'Inspection scope changed.',
+    );
+
+    if (!isInspectionScopeCurrent(expectedScopeGeneration)) {
+      return scopeChanged;
+    }
+
+    if (_inspectionExecutionIds.contains(lotId)) {
+      return const CrabLotStaffReviewExecutionResult(
+        outcome: CrabLotStaffReviewOutcome.alreadySubmitting,
+        message: 'An inspection operation is already running.',
+      );
+    }
+
+    final current = findById(lotId);
+
+    if (current == null || !canReviewStaffInspection(current)) {
+      return const CrabLotStaffReviewExecutionResult(
+        outcome: CrabLotStaffReviewOutcome.rejected,
+        message: 'The lot is not eligible for Staff report review.',
+      );
+    }
+
+    final validationError =
+        CrabLotInspectionValidator.validateReviewRequest(request);
+
+    if (validationError != null ||
+        request.action != CrabLotInspectionReviewAction.accept ||
+        CrabLotInspectionValidator.validateStaffUserId(reportId) != null) {
+      return CrabLotStaffReviewExecutionResult(
+        outcome: CrabLotStaffReviewOutcome.rejected,
+        message: validationError ?? 'Invalid review request.',
+      );
+    }
+
+    final previous = _inspectionStates[lotId]!;
+    final original = previous.details!;
+    final originalReport = original.latestReport!;
+    final originalAssignment = original.assignment!;
+
+    if (originalReport.id.toLowerCase() != reportId.toLowerCase() ||
+        originalReport.concurrencyVersion !=
+            request.expectedReportVersion) {
+      return const CrabLotStaffReviewExecutionResult(
+        outcome: CrabLotStaffReviewOutcome.rejected,
+        message: 'The report has changed. Reload before reviewing.',
+      );
+    }
+
+    final generation = _inspectionScopeGeneration;
+    final executionToken = token;
+    final managerId = _session.user.id;
+
+    _inspectionExecutionIds.add(lotId);
+    _inspectionReadVersions[lotId] =
+        (_inspectionReadVersions[lotId] ?? 0) + 1;
+
+    _inspectionStates[lotId] = CrabLotInspectionState(
+      status: CrabLotInspectionLoadStatus.submitting,
+      details: original,
+      confirmedStaffAssignment: previous.confirmedStaffAssignment,
+    );
+
+    bool postStarted = false;
+    CrabLotInspectionDetails? confirmed;
+    CrabLotInspectionDetails? refreshedDetails;
+    FarmingBatchRecord? refreshedLot;
+    String? failure;
+
+    bool scopeCurrent() =>
+        _isInspectionExecutionCurrent(lotId, generation) &&
+        token == executionToken &&
+        _session.user.id == managerId;
+
+    try {
+      notifyListeners();
+
+      if (!scopeCurrent()) return scopeChanged;
+
+      if (!_canReadInspection(lotId)) {
+        throw StateError('Inspection authorization changed.');
+      }
+
+      final freshLot = await _api.fetchCrabLot(
+        executionToken,
+        lotId,
+      );
+
+      if (!scopeCurrent()) return scopeChanged;
+
+      if (freshLot.id != lotId || !canManageLot(freshLot)) {
+        throw StateError('Fresh lot is outside the review scope.');
+      }
+
+      final freshDetails = await _api.fetchCrabLotInspectionDetails(
+        executionToken,
+        lotId,
+      );
+
+      if (!scopeCurrent()) return scopeChanged;
+
+      if (!_isStaffInspectionReviewCandidate(
+        freshLot,
+        freshDetails,
+      )) {
+        throw StateError('The report is no longer eligible for review.');
+      }
+
+      final freshReport = freshDetails.latestReport!;
+      final freshAssignment = freshDetails.assignment!;
+
+      if (freshAssignment.id != originalAssignment.id ||
+          freshAssignment.inspectorUserId !=
+              originalAssignment.inspectorUserId ||
+          freshAssignment.responsibleManagerId !=
+              originalAssignment.responsibleManagerId ||
+          freshAssignment.farmingAreaId !=
+              originalAssignment.farmingAreaId ||
+          freshAssignment.concurrencyVersion !=
+              originalAssignment.concurrencyVersion ||
+          freshReport.id.toLowerCase() != reportId.toLowerCase() ||
+          freshReport.concurrencyVersion !=
+              request.expectedReportVersion ||
+          !_sameStaffReviewReport(originalReport, freshReport) ||
+          freshDetails.declaredQuantity != original.declaredQuantity ||
+          freshDetails.declaredDeadOnArrival !=
+              original.declaredDeadOnArrival) {
+        throw StateError('The reviewed snapshot has changed.');
+      }
+
+      final currentLot = findById(lotId);
+      final freshAreas = freshLot.farmingAreaIds.toSet();
+      final originalAreas = current.farmingAreaIds.toSet();
+
+      if (currentLot == null ||
+          !_canReadInspection(lotId) ||
+          !_isStaffInspectionReviewCandidate(
+            currentLot,
+            freshDetails,
+          ) ||
+          originalAreas.length != freshAreas.length ||
+          !originalAreas.containsAll(freshAreas) ||
+          currentLot.farmingAreaIds.toSet().length !=
+              freshAreas.length ||
+          !currentLot.farmingAreaIds.toSet().containsAll(freshAreas)) {
+        throw StateError('Inspection review scope changed.');
+      }
+
+      if (!scopeCurrent()) return scopeChanged;
+
+      // Dispatch exactly once using the captured session token.
+      postStarted = true;
+
+      final response = await _api.reviewCrabLotInspectionReport(
+        executionToken,
+        lotId,
+        reportId,
+        request,
+      );
+
+      if (!scopeCurrent()) return scopeChanged;
+
+      if (!_isConfirmedStaffReview(
+        freshDetails,
+        response,
+        managerId,
+        request.expectedReportVersion,
+      )) {
+        throw const FormatException(
+          'Staff review response could not be verified.',
+        );
+      }
+
+      // Preserve acceptance before any subsequent await.
+      confirmed = response;
+
+      // The existing confirmation slot stores the most recent
+      // confirmed Staff inspection mutation, including review.
+      _inspectionStates[lotId] = CrabLotInspectionState(
+        status: CrabLotInspectionLoadStatus.accepted,
+        details: response,
+        confirmedStaffAssignment: response,
+      );
+
+      notifyListeners();
+
+      if (!scopeCurrent()) return scopeChanged;
+
+      try {
+        final lot = await _api.fetchCrabLot(
+          executionToken,
+          lotId,
+        );
+
+        if (!scopeCurrent()) return scopeChanged;
+
+        if (lot.id != lotId || !canManageLot(lot)) {
+          throw const FormatException(
+            'Refreshed lot is outside the review scope.',
+          );
+        }
+
+        final details = await _api.fetchCrabLotInspectionDetails(
+          executionToken,
+          lotId,
+        );
+
+        if (!scopeCurrent()) return scopeChanged;
+
+        if (!_preservesConfirmedStaffReview(response, details) ||
+            details.declaredQuantity != lot.initialQuantity ||
+            details.declaredDeadOnArrival != lot.deadOnArrival) {
+          throw const FormatException(
+            'Confirmed Staff review is not yet reconciled.',
+          );
+        }
+
+        final report = response.latestReport!;
+
+        // Compare the fresh lot's typed workflow state with the
+        // immediate acceptance transition expected by this operation.
+        final expectedWorkflow =
+            report.result == CrabLotInspectionResult.good
+                ? CrabLotWorkflowStatus.allocating
+                : CrabLotWorkflowStatus.cancelled;
+
+        if (lot.workflowStatus != expectedWorkflow ||
+            details.crabLotStatus != response.crabLotStatus) {
+          throw const FormatException(
+            'Reviewed lot workflow requires reconciliation.',
+          );
+        }
+
+        refreshedLot = lot;
+        refreshedDetails = details;
+
+        ++_generation;
+        _loading = false;
+
+        // Update only from the authoritative lot GET.
+        _lots = [
+          lot,
+          ..._lots.where((item) => item.id != lotId),
+        ];
+      } catch (error) {
+        failure = _inspectionError(error);
+      }
+
+      if (!scopeCurrent()) return scopeChanged;
+
+      _inspectionStates[lotId] = CrabLotInspectionState(
+        status: refreshedDetails == null
+            ? CrabLotInspectionLoadStatus.accepted
+            : CrabLotInspectionLoadStatus.loaded,
+        details: refreshedDetails ?? confirmed,
+        confirmedStaffAssignment: refreshedDetails ?? confirmed,
+        error: failure,
+      );
+
+      return CrabLotStaffReviewExecutionResult(
+        outcome: CrabLotStaffReviewOutcome.confirmed,
+        response: confirmed,
+        details: refreshedDetails,
+        lot: refreshedLot,
+        refreshComplete:
+            refreshedDetails != null && refreshedLot != null,
+        message: failure,
+      );
+    } catch (error) {
+      if (!scopeCurrent()) return scopeChanged;
+
+      failure = _inspectionError(error);
+
+      if (confirmed != null) {
+        _inspectionStates[lotId] = CrabLotInspectionState(
+          status: CrabLotInspectionLoadStatus.accepted,
+          details: confirmed,
+          confirmedStaffAssignment: confirmed,
+          error: failure,
+        );
+
+        return CrabLotStaffReviewExecutionResult(
+          outcome: CrabLotStaffReviewOutcome.confirmed,
+          response: confirmed,
+          message: failure,
+        );
+      }
+
+      _inspectionStates[lotId] = CrabLotInspectionState(
+        status: postStarted
+            ? CrabLotInspectionLoadStatus.uncertain
+            : CrabLotInspectionLoadStatus.unavailable,
+        details: original,
+        confirmedStaffAssignment: previous.confirmedStaffAssignment,
+        error: failure,
+      );
+
+      return CrabLotStaffReviewExecutionResult(
+        outcome: postStarted
+            ? CrabLotStaffReviewOutcome.uncertain
+            : CrabLotStaffReviewOutcome.rejected,
+        message: failure,
+      );
+    } finally {
+      // The scope generation protects locks owned by newer sessions.
+      if (scopeCurrent()) {
+        final state = _inspectionStates[lotId];
+
+        if (state?.isSubmitting == true) {
+          _inspectionStates[lotId] = CrabLotInspectionState(
+            status: confirmed != null
+                ? CrabLotInspectionLoadStatus.accepted
+                : postStarted
+                    ? CrabLotInspectionLoadStatus.uncertain
+                    : CrabLotInspectionLoadStatus.unavailable,
+            details: confirmed ?? original,
+            confirmedStaffAssignment:
+                confirmed ?? previous.confirmedStaffAssignment,
+            error: 'Inspection review requires reconciliation.',
           );
         }
 

@@ -179,4 +179,65 @@ abstract final class CrabLotInspectionValidator {
           registeredLotImageUrls: registeredLotImageUrls,
         );
   }
+
+
+  static const int maxAssignmentNotesLength = 1000;
+
+  /// Input shape only. Staff eligibility remains backend-authoritative.
+  static String? validateStaffUserId(String? input) {
+    final value = input ?? '';
+
+    final guid = RegExp(
+      r'^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-'
+      r'[0-9a-fA-F]{4}-[0-9a-fA-F]{12}$',
+    );
+
+    if (!guid.hasMatch(value) ||
+        value == '00000000-0000-0000-0000-000000000000') {
+      return 'Vui lòng chọn nhân viên kiểm tra hợp lệ.';
+    }
+
+    return null;
+  }
+
+  static String? validateAssignmentNotes(String? input) {
+    if ((input ?? '').length > maxAssignmentNotesLength) {
+      return 'Ghi chú phân công không được vượt quá 1000 ký tự.';
+    }
+
+    return null;
+  }
+
+  static String? validateAssignmentRequest(
+    AssignCrabLotInspectionRequest request,
+  ) {
+    return validateStaffUserId(request.staffUserId) ??
+        validateAssignmentNotes(request.notes);
+  }
+
+  static String? validateReviewNotes(String? input) {
+    if ((input ?? '').length > maxNotesLength) {
+      return 'Ghi chú duyệt không được vượt quá 2000 ký tự.';
+    }
+
+    return null;
+  }
+
+  /// Zero is a valid initial report concurrency version.
+  static String? validateExpectedReportVersion(int? version) {
+    if (version == null || version < 0) {
+      return 'Phiên bản báo cáo kiểm tra không hợp lệ.';
+    }
+
+    return null;
+  }
+
+  static String? validateReviewRequest(
+    ReviewCrabLotInspectionReportRequest request,
+  ) {
+    return validateExpectedReportVersion(
+          request.expectedReportVersion,
+        ) ??
+        validateReviewNotes(request.reviewNotes);
+  }
 }

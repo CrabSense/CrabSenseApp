@@ -526,3 +526,63 @@ void _verifyActualQuantities(
     );
   }
 }
+
+
+/// Exact payload for POST /api/crab-lots/{id}/inspections/assign.
+///
+/// Manager identity and farming area are resolved by the backend.
+class AssignCrabLotInspectionRequest {
+  const AssignCrabLotInspectionRequest({
+    required this.staffUserId,
+    this.notes,
+  });
+
+  final String staffUserId;
+  final String? notes;
+
+  Map<String, dynamic> toJson() {
+    final normalizedNotes = notes?.trim();
+
+    return {
+      'staffUserId': staffUserId,
+      if (normalizedNotes != null && normalizedNotes.isNotEmpty)
+        'notes': normalizedNotes,
+    };
+  }
+}
+
+/// Only the approved Manager Happy Path action is exposed in STEP 05.
+enum CrabLotInspectionReviewAction {
+  accept('Accept');
+
+  const CrabLotInspectionReviewAction(this.wireValue);
+
+  final String wireValue;
+}
+
+/// Exact payload for reviewing the latest submitted Staff report.
+///
+/// Lot ID and report ID belong to the route, not the request body.
+/// The backend owns authorization and workflow transitions.
+class ReviewCrabLotInspectionReportRequest {
+  const ReviewCrabLotInspectionReportRequest({
+    required this.expectedReportVersion,
+    this.action = CrabLotInspectionReviewAction.accept,
+    this.reviewNotes,
+  });
+
+  final CrabLotInspectionReviewAction action;
+  final int expectedReportVersion;
+  final String? reviewNotes;
+
+  Map<String, dynamic> toJson() {
+    final normalizedNotes = reviewNotes?.trim();
+
+    return {
+      'action': action.wireValue,
+      'expectedReportVersion': expectedReportVersion,
+      if (normalizedNotes != null && normalizedNotes.isNotEmpty)
+        'reviewNotes': normalizedNotes,
+    };
+  }
+}

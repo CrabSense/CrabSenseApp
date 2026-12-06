@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:flutter/material.dart';
 
 import '../../../../shared/widgets/backgrounds/fe_wave_background.dart';
@@ -5,6 +7,10 @@ import '../../../../shared/widgets/backgrounds/fe_wave_background.dart';
 import '../../../core/di/injection.dart';
 import '../../../core/network/api_client.dart';
 import '../../../core/theme/app_colors.dart';
+import '../../crab_lot_inspection/domain/models/crab_lot_inspection_models.dart';
+import '../../crab_lot_inspection/presentation/providers/crab_lot_inspection_provider.dart';
+import '../../crab_lot_inspection/presentation/screens/crab_lot_inspection_detail_screen.dart';
+import '../../crab_lot_inspection/presentation/widgets/crab_lot_inspection_tasks_section.dart';
 import '../data/scheduled_task_repository.dart';
 import '../domain/models/scheduled_task.dart';
 import 'widgets/task_plan_widgets.dart';
@@ -443,6 +449,8 @@ class ScheduledTasksScreen extends StatefulWidget {
 
 class _ScheduledTasksScreenState extends State<ScheduledTasksScreen> {
   late final ScheduledTaskRepository _repository;
+  late final CrabLotInspectionProvider _inspectionProvider;
+  bool _openingInspectionTask = false;
   List<ScheduledTask> _tasks = const [];
   final Map<String, DateTime> _completedAt = {};
   DateTime _selectedDate = taskDay(DateTime.now());
@@ -463,7 +471,83 @@ class _ScheduledTasksScreenState extends State<ScheduledTasksScreen> {
   void initState() {
     super.initState();
     _repository = ScheduledTaskRepository(sl<ApiClient>());
+    _inspectionProvider = CrabLotInspectionProvider.fromServices();
+
     _load();
+    unawaited(_inspectionProvider.loadTasks());
+  }
+
+  @override
+  void dispose() {
+    _inspectionProvider.dispose();
+    super.dispose();
+  }
+
+  /// Refresh both independent task sources.
+  Future<void> _refreshAllTasks() async {
+    await Future.wait<void>([
+      _load(),
+      _inspectionProvider.loadTasks(),
+    ]);
+  }
+
+  /// Retrieve authoritative details and open the Staff inspection route.
+  Future<void> _openAssignedInspection(
+    CrabLotInspectionTask task,
+  ) async {
+    if (!mounted ||
+        _openingInspectionTask ||
+        !_inspectionProvider.canOpenTask(task)) {
+      return;
+    }
+
+    _openingInspectionTask = true;
+    final generation = _inspectionProvider.scopeGeneration;
+
+    try {
+      final details = await _inspectionProvider.loadDetails(task);
+
+      if (!mounted ||
+          !_inspectionProvider.isScopeCurrent(generation)) {
+        return;
+      }
+
+      if (details == null) {
+        ScaffoldMessenger.maybeOf(context)?.showSnackBar(
+          const SnackBar(
+            content: Text(
+              'Không thể tải chi tiết kiểm tra. Vui lòng tải lại.',
+            ),
+          ),
+        );
+        return;
+      }
+
+      await Navigator.of(context).push<void>(
+        MaterialPageRoute<void>(
+          builder: (_) => CrabLotInspectionDetailScreen(
+            provider: _inspectionProvider,
+            task: task,
+            expectedScopeGeneration: generation,
+          ),
+        ),
+      );
+
+      if (!mounted ||
+          !_inspectionProvider.isScopeCurrent(generation)) {
+        return;
+      }
+
+      _inspectionProvider.clearDetails();
+      await _inspectionProvider.loadTasks();
+    } finally {
+      if (mounted &&
+          _inspectionProvider.isScopeCurrent(generation)) {
+        _inspectionProvider.clearDetails();
+      }
+
+      _openingInspectionTask = false;
+    }
   }
 
   Future<void> _load() async {
@@ -553,7 +637,7 @@ class _ScheduledTasksScreenState extends State<ScheduledTasksScreen> {
     return Scaffold(
       backgroundColor: const Color(0xFFF6FAF1),
       body: RefreshIndicator(
-        onRefresh: _load,
+        onRefresh: _refreshAllTasks,
         child: CustomScrollView(
           physics: const AlwaysScrollableScrollPhysics(),
           slivers: [
@@ -575,6 +659,15 @@ class _ScheduledTasksScreenState extends State<ScheduledTasksScreen> {
                     ),
                   ),
                 ],
+              ),
+            ),
+            SliverPadding(
+              padding: const EdgeInsets.fromLTRB(12, 12, 12, 0),
+              sliver: SliverToBoxAdapter(
+                child: CrabLotInspectionTasksSection(
+                  provider: _inspectionProvider,
+                  onOpenTask: _openAssignedInspection,
+                ),
               ),
             ),
             SliverPadding(

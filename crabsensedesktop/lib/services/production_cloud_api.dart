@@ -503,6 +503,170 @@ extension ProductionCloudApi on CloudApiClient {
     return details;
   }
 
+  /// WF-01 STEP 05: assign an eligible Staff inspector.
+  ///
+  /// The backend resolves ownership, Manager identity and area scope.
+  Future<CrabLotInspectionDetails> assignCrabLotInspection(
+    String token,
+    String lotId,
+    AssignCrabLotInspectionRequest request,
+  ) async {
+    if (!_isWf01StaffInspectionGuid(lotId) ||
+        !_isWf01StaffInspectionGuid(request.staffUserId) ||
+        (request.notes?.length ?? 0) > 1000) {
+      throw ArgumentError('Invalid inspection assignment request.');
+    }
+
+    final details = await _postWf01StaffInspection(
+      token,
+      lotId,
+      'assign',
+      request.toJson(),
+    );
+
+    final assignment = details.assignment;
+
+    if (assignment == null ||
+        assignment.inspectionMode != 'StaffInspection' ||
+        assignment.status != 'Assigned' ||
+        assignment.inspectorUserId.toLowerCase() !=
+            request.staffUserId.toLowerCase() ||
+        assignment.concurrencyVersion != 0 ||
+        details.crabLotStatus != 'Pending' ||
+        details.latestReport != null ||
+        details.reports.isNotEmpty) {
+      throw const FormatException(
+        'Unverified Staff inspection assignment response.',
+      );
+    }
+
+    return details;
+  }
+
+  /// WF-01 STEP 05: accept the latest submitted Staff inspection report.
+  ///
+  /// Report version is supplied by the authoritative server snapshot.
+  /// No client-side workflow mutation or automatic retry is performed.
+  Future<CrabLotInspectionDetails> reviewCrabLotInspectionReport(
+    String token,
+    String lotId,
+    String reportId,
+    ReviewCrabLotInspectionReportRequest request,
+  ) async {
+    if (!_isWf01StaffInspectionGuid(lotId) ||
+        !_isWf01StaffInspectionGuid(reportId) ||
+        request.expectedReportVersion < 0 ||
+        request.expectedReportVersion == 0x7fffffffffffffff ||
+        (request.reviewNotes?.length ?? 0) > 2000 ||
+        request.action != CrabLotInspectionReviewAction.accept) {
+      throw ArgumentError('Invalid inspection review request.');
+    }
+
+    final details = await _postWf01StaffInspection(
+      token,
+      lotId,
+      'reports/${Uri.encodeComponent(reportId)}/review',
+      request.toJson(),
+    );
+
+    final assignment = details.assignment;
+    final report = details.latestReport;
+
+    if (assignment == null ||
+        report == null ||
+        assignment.inspectionMode != 'StaffInspection' ||
+        assignment.status != 'Completed' ||
+        report.id.toLowerCase() != reportId.toLowerCase() ||
+        report.inspectionAssignmentId != assignment.id ||
+        report.inspectorUserId != assignment.inspectorUserId ||
+        !report.isAccepted ||
+        report.reviewedByUserId != assignment.responsibleManagerId ||
+        report.reviewedAt == null ||
+        report.concurrencyVersion !=
+            request.expectedReportVersion + 1) {
+      throw const FormatException(
+        'Unverified Staff inspection review response.',
+      );
+    }
+
+    final matchingReports = details.reports
+        .where((item) => item.id == report.id)
+        .toList(growable: false);
+
+    if (matchingReports.length != 1 ||
+        !matchingReports.single.isAccepted ||
+        matchingReports.single.concurrencyVersion !=
+            report.concurrencyVersion ||
+        matchingReports.single.result != report.result ||
+        matchingReports.single.revisionNumber != report.revisionNumber) {
+      throw const FormatException(
+        'Inconsistent accepted inspection report history.',
+      );
+    }
+
+    final expectedStatus =
+        report.result == CrabLotInspectionResult.good
+            ? 'Allocating'
+            : 'Cancelled';
+
+    if (details.crabLotStatus != expectedStatus) {
+      throw const FormatException(
+        'Unexpected Staff inspection workflow transition.',
+      );
+    }
+
+    return details;
+  }
+
+  /// Strict authenticated transport for STEP 05 mutations.
+  ///
+  /// Mutation responses are not a substitute for an authoritative read.
+  Future<CrabLotInspectionDetails> _postWf01StaffInspection(
+    String token,
+    String lotId,
+    String actionPath,
+    Map<String, dynamic> payload,
+  ) async {
+    final uri = Uri.parse(
+      '${AppEnv.cloudApiUrl}/api/crab-lots/'
+      '${Uri.encodeComponent(lotId)}/inspections/$actionPath',
+    );
+
+    final httpRequest = http.Request('POST', uri)
+      ..followRedirects = false
+      ..headers.addAll({
+        ...authHeaders(token),
+        'Content-Type': 'application/json',
+      })
+      ..body = jsonEncode(payload);
+
+    final response = await _client
+        .send(httpRequest)
+        .then(http.Response.fromStream);
+
+    final details = CrabLotInspectionDetails.fromJson(
+      _parseWf01InspectionData(response),
+    );
+
+    if (details.crabLotId.toLowerCase() != lotId.toLowerCase()) {
+      throw const FormatException(
+        'Staff inspection response lot mismatch.',
+      );
+    }
+
+    return details;
+  }
+
+  bool _isWf01StaffInspectionGuid(String value) {
+    final guid = RegExp(
+      r'^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-'
+      r'[0-9a-fA-F]{4}-[0-9a-fA-F]{12}$',
+    );
+
+    return guid.hasMatch(value) &&
+        value != '00000000-0000-0000-0000-000000000000';
+  }
+
   /// Dedicated strict envelope parser for WF-01 inspection endpoints.
   /// Existing shared parsers remain unchanged for other modules.
   Map<String, dynamic> _parseWf01InspectionData(
