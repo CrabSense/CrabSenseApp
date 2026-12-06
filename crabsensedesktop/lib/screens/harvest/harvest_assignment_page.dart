@@ -1,3 +1,6 @@
+import 'dart:async';
+import 'dart:typed_data';
+
 import 'package:flutter/material.dart';
 
 import '../../models/harvest_assignment.dart';
@@ -6,7 +9,6 @@ import '../../services/harvest_assignment_service.dart';
 import '../../theme/dashboard_theme.dart';
 import '../../utils/harvest_time.dart';
 import '../../widgets/shared/mgmt_ui.dart';
-import 'dart:typed_data';
 
 /// Trang riêng để Farm Manager giao cua cho nhân viên thu hoạch.
 class HarvestAssignmentPage extends StatefulWidget {
@@ -34,6 +36,8 @@ class _HarvestAssignmentPageState extends State<HarvestAssignmentPage> {
   final _notesController = TextEditingController();
   final _selectedCrabIds = <String>{};
   final _rejectingCrabIds = <String>{};
+  final _countdownClock = ValueNotifier<DateTime>(DateTime.now());
+  Timer? _countdownTicker;
   List<Map<String, dynamic>> _aiCandidates = [];
   final Map<String, Future<Uint8List>> _candidateImageFutures = {};
 
@@ -72,6 +76,7 @@ class _HarvestAssignmentPageState extends State<HarvestAssignmentPage> {
       _staff = [];
       _aiCandidates = [];
       _candidateImageFutures.clear();
+      _countdownTicker?.cancel();
       _assignments = [];
       _loadData();
     }
@@ -79,6 +84,8 @@ class _HarvestAssignmentPageState extends State<HarvestAssignmentPage> {
 
   @override
   void dispose() {
+    _countdownTicker?.cancel();
+    _countdownClock.dispose();
     _searchController.dispose();
     _notesController.dispose();
     super.dispose();
@@ -122,6 +129,7 @@ class _HarvestAssignmentPageState extends State<HarvestAssignmentPage> {
           _selectedStaffId = null;
         }
       });
+      _syncCountdownTicker();
     } catch (e) {
       if (mounted && version == _loadVersion) setState(() => _error = '$e');
     } finally {
@@ -134,16 +142,31 @@ class _HarvestAssignmentPageState extends State<HarvestAssignmentPage> {
     return (row[key] ?? row[pascal] ?? '').toString();
   }
 
-  String _moltingCountdownText(String startedAtValue) {
-    final startedAt = DateTime.tryParse(startedAtValue);
-    if (startedAt == null) return '';
-    final remaining =
-        startedAt.add(const Duration(hours: 3)).difference(DateTime.now());
-    if (remaining.isNegative) return ' · Cửa sổ 3 giờ đã hết';
+  void _syncCountdownTicker() {
+    _countdownTicker?.cancel();
+    final now = DateTime.now();
+    _countdownClock.value = now;
+    final deadlines = _aiCandidates
+        .map((row) => DateTime.tryParse(_candidateValue(row, 'moltingStartedAt')))
+        .whereType<DateTime>()
+        .map((start) => start.add(const Duration(hours: 3)))
+        .where((deadline) => deadline.isAfter(now))
+        .toList();
+    if (deadlines.isEmpty) return;
+    _countdownTicker = Timer.periodic(const Duration(seconds: 1), (timer) {
+      final tick = DateTime.now();
+      _countdownClock.value = tick;
+      if (!deadlines.any((deadline) => deadline.isAfter(tick))) timer.cancel();
+    });
+  }
+
+  String _moltingCountdownText(DateTime startedAt, DateTime now) {
+    final remaining = startedAt.add(const Duration(hours: 3)).difference(now);
+    if (remaining <= Duration.zero) return 'Cửa sổ 3 giờ đã hết';
     final hours = remaining.inHours;
     final minutes = remaining.inMinutes.remainder(60);
     final seconds = remaining.inSeconds.remainder(60);
-    return ' · Còn ${hours.toString().padLeft(2, '0')}:'
+    return 'Còn ${hours.toString().padLeft(2, '0')}:'
         '${minutes.toString().padLeft(2, '0')}:'
         '${seconds.toString().padLeft(2, '0')}';
   }
@@ -454,10 +477,11 @@ class _HarvestAssignmentPageState extends State<HarvestAssignmentPage> {
                                             candidate, 'confidence'));
                                     final crabStatus = _candidateValue(
                                         candidate, 'crabStatus');
-                                    final moltingStartedAt = _candidateValue(
-                                        candidate, 'moltingStartedAt');
-                                    final countdownText =
-                                        _moltingCountdownText(moltingStartedAt);
+                                    final moltingStartedAt =
+                                        crabStatus.trim().toLowerCase() == 'molting'
+                                            ? DateTime.tryParse(_candidateValue(
+                                                candidate, 'moltingStartedAt'))
+                                            : null;
                                     final boxLevelMoltingDetection = candidate[
                                                 'isBoxLevelMoltingDetection'] ==
                                             true ||
@@ -500,9 +524,16 @@ class _HarvestAssignmentPageState extends State<HarvestAssignmentPage> {
                                               'Độ tin cậy: '
                                               '${confidence?.toStringAsFixed(2) ?? '—'} · '
                                               '${_candidateValue(candidate, 'detectedAt')}'
-                                              '${crabStatus.isEmpty ? '' : ' · Trạng thái: $crabStatus'}'
-                                              '$countdownText',
+                                              '${crabStatus.isEmpty ? '' : ' · Trạng thái: $crabStatus'}',
                                             ),
+                                            if (moltingStartedAt != null)
+                                              ValueListenableBuilder<DateTime>(
+                                                valueListenable: _countdownClock,
+                                                builder: (_, now, __) => Text(
+                                                  _moltingCountdownText(
+                                                      moltingStartedAt, now),
+                                                ),
+                                              ),
                                             if (canReject)
                                               Align(
                                                 alignment: Alignment.centerLeft,

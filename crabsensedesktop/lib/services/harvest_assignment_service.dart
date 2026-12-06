@@ -284,6 +284,8 @@ class HarvestAssignmentService {
                   crab.boxId.isNotEmpty &&
                   (boxId == null || crab.boxId == boxId) &&
                   crab.boxCode.trim().toUpperCase() == code &&
+                  const {'alive', 'molting'}
+                      .contains(crab.rawStatus.trim().toLowerCase()) &&
                   !reserved.contains(crab.id))
               .map((crab) => <String, dynamic>{
                     'crabId': crab.id,

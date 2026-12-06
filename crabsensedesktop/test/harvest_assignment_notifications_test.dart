@@ -86,10 +86,20 @@ void main() {
               'id': 'crab-molting',
               'tag': 'CRAB-MOLTING',
               'status': 'Molting',
+              'moltingStartedAt': newestAlert.toIso8601String(),
               'farmingAreaId': farm.id,
               'boxId': 'box-new',
               'boxCode': 'BOX-0002',
             },
+            for (final status in ['Dead', 'Harvested', 'PendingDeath'])
+              {
+                'id': 'crab-$status',
+                'tag': 'CRAB-$status',
+                'status': status,
+                'farmingAreaId': farm.id,
+                'boxId': 'box-new',
+                'boxCode': 'BOX-0002',
+              },
             {
               'id': 'crab-third-box',
               'tag': 'CRAB-THIRD',
@@ -128,6 +138,11 @@ void main() {
     expect(
       candidates.map((row) => row['boxCode']).toList(),
       ['BOX-0004', 'BOX-0002', 'BOX-0003', 'BOX-0001'],
+    );
+    expect(
+      candidates.singleWhere((row) => row['crabId'] == 'crab-molting')
+          ['moltingStartedAt'],
+      newestAlert.toIso8601String(),
     );
     expect(
       candidates.every((row) => row['isBoxLevelMoltingDetection'] == true),
