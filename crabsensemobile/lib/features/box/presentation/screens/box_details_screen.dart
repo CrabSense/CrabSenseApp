@@ -1,6 +1,8 @@
 import 'dart:convert';
 
 import 'package:flutter/material.dart';
+
+import '../../../../shared/widgets/backgrounds/fe_wave_background.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
 import 'package:go_router/go_router.dart';
 import 'package:intl/intl.dart';
@@ -60,15 +62,8 @@ class _BoxDetailsView extends StatelessWidget {
           child: Stack(
           fit: StackFit.expand,
           children: [
-            const DecoratedBox(
-              decoration: BoxDecoration(
-                image: DecorationImage(
-                  image: AssetImage('assets/images/background_chao_user.png'),
-                  fit: BoxFit.cover,
-                  alignment: Alignment.centerRight,
-                ),
-              ),
-            ),
+            // 2026-12-06 14:05 (+07): bỏ ảnh nền/icon PNG do AI tạo, thay bằng nền mint + sóng hoặc icon vẽ bằng code như FE.
+            const FeWaveBackground(),
             SafeArea(
             child: Row(
               children: [

@@ -5,6 +5,7 @@ import 'package:go_router/go_router.dart';
 import '../../../../app/routes.dart';
 import '../../../../core/providers/selected_farm_provider.dart';
 import '../../../../core/theme/app_colors.dart';
+import '../../../../shared/widgets/backgrounds/fe_wave_background.dart';
 import '../../domain/models/home_models.dart';
 
 // Light theme palette — xanh lá tuoi, n?n tr?ng/xám nh?t
@@ -201,11 +202,8 @@ class HomeHeader extends ConsumerWidget {
         child: Stack(
           fit: StackFit.expand,
           children: [
-            Image.asset(
-              _headerAsset(),
-              fit: BoxFit.cover,
-              alignment: Alignment.center,
-            ),
+            // 2026-12-06 14:02 (+07): bỏ ảnh chào buổi (AI), thay bằng nền mint + sóng như FE.
+            const FeWaveBackground(),
             const DecoratedBox(
               decoration: BoxDecoration(
                 gradient: LinearGradient(
@@ -238,13 +236,6 @@ class HomeHeader extends ConsumerWidget {
         ),
       ),
     );
-  }
-
-  String _headerAsset() {
-    final hour = DateTime.now().hour;
-    if (hour >= 17 || hour < 5) return 'assets/images/home_night.png';
-    if (hour >= 12) return 'assets/images/home_afternoon.png';
-    return 'assets/images/home_morning.png';
   }
 
   Widget _buildTopRow(BuildContext context, {required int? unreadCount}) {

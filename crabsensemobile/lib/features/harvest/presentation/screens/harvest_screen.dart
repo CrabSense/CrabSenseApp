@@ -683,20 +683,26 @@ class _HarvestView extends StatelessWidget {
                     padding: const EdgeInsets.symmetric(vertical: 12),
                     decoration: BoxDecoration(
                       color: isSelected
-                          ? kHomeBlue.withValues(alpha: 0.18)
+                          ? null
                           : kHomeBg.withValues(alpha: 0.75),
+                      gradient: isSelected
+                          ? CrabSenseColors.brandGradient
+                          : null,
                       borderRadius: BorderRadius.circular(12),
                       border: Border.all(
                         color: isSelected
-                            ? kHomeBlue.withValues(alpha: 0.9)
+                            ? const Color(0xFF147E75)
                             : kHomeBorderBlue.withValues(alpha: 0.4),
                         width: isSelected ? 1.5 : 1,
                       ),
                       boxShadow: isSelected
                           ? [
                               BoxShadow(
-                                color: kHomeBlue.withValues(alpha: 0.35),
+                                color: const Color(
+                                  0xFF147E75,
+                                ).withValues(alpha: 0.32),
                                 blurRadius: 12,
+                                offset: const Offset(0, 4),
                               ),
                             ]
                           : null,
@@ -707,7 +713,7 @@ class _HarvestView extends StatelessWidget {
                           grade.displayName,
                           style: TextStyle(
                             color: isSelected
-                                ? kHomeBlueLight
+                                ? Colors.white
                                 : CrabSenseColors.textPrimary,
                             fontWeight: FontWeight.bold,
                             fontSize: 14,
@@ -718,7 +724,7 @@ class _HarvestView extends StatelessWidget {
                           _getGradeDescription(grade),
                           style: TextStyle(
                             color: isSelected
-                                ? kHomeBlueLight.withValues(alpha: 0.85)
+                                ? Colors.white.withValues(alpha: 0.9)
                                 : CrabSenseColors.textSecondary,
                             fontSize: 10,
                           ),

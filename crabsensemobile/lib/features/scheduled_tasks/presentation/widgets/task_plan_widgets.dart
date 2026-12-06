@@ -1,5 +1,7 @@
 import 'package:flutter/material.dart';
 
+import '../../../../shared/widgets/backgrounds/fe_wave_background.dart';
+
 import '../../../../core/utils/app_back.dart';
 import '../../../home/presentation/widgets/home_palette.dart';
 import '../../domain/models/scheduled_task.dart';
@@ -92,13 +94,8 @@ class TaskHeroHeader extends StatelessWidget {
               child: Stack(
                 fit: StackFit.expand,
                 children: [
-                  Image.asset(
-                    'assets/images/background_chao_user.png',
-                    fit: BoxFit.cover,
-                    alignment: const Alignment(0, -0.35),
-                    errorBuilder: (_, __, ___) =>
-                        const ColoredBox(color: Color(0xFFBFE8D4)),
-                  ),
+                  // 2026-12-06 14:05 (+07): bỏ ảnh nền (AI), dùng nền mint + sóng.
+                  const FeWaveBackground(),
                   const DecoratedBox(
                     decoration: BoxDecoration(
                       gradient: LinearGradient(
@@ -806,16 +803,12 @@ class TaskEmptyState extends StatelessWidget {
       decoration: homeCardDecoration(radius: 22),
       child: Column(
         children: [
-          Image.asset(
-            'assets/images/background_chao_user.png',
-            height: 72,
+          // 2026-12-06 14:05 (+07): bỏ ảnh nền/icon PNG do AI tạo, thay bằng nền mint + sóng hoặc icon vẽ bằng code như FE.
+          Container(
             width: 72,
-            fit: BoxFit.cover,
-            errorBuilder: (_, __, ___) => const Icon(
-              Icons.assignment_outlined,
-              size: 40,
-              color: kHomePrimaryDark,
-            ),
+            height: 72,
+            decoration: const BoxDecoration(color: kHomePrimaryBg, shape: BoxShape.circle),
+            child: const Icon(Icons.assignment_outlined, size: 36, color: kHomePrimaryDark),
           ),
           const SizedBox(height: 12),
           const Text(

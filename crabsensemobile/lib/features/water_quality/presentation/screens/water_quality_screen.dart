@@ -12,6 +12,7 @@ import '../../../../core/di/injection.dart';
 import '../../../../core/network/api_client.dart';
 import '../../../../core/network/network_info.dart';
 import '../../../../core/utils/app_back.dart';
+import '../../../../shared/widgets/backgrounds/fe_wave_background.dart';
 import '../../../home/presentation/widgets/home_palette.dart';
 import '../bloc/water_quality_bloc.dart';
 import '../bloc/water_quality_event.dart';
@@ -358,14 +359,8 @@ class _HeroHeader extends StatelessWidget {
               child: Stack(
                 fit: StackFit.expand,
                 children: [
-                  Image.asset(
-                    'assets/images/background_chao_user.png',
-                    fit: BoxFit.cover,
-                    alignment: const Alignment(0, -0.35),
-                    errorBuilder: (_, __, ___) => const ColoredBox(
-                      color: Color(0xFFBFE8D4),
-                    ),
-                  ),
+                  // 2026-12-06 14:03 (+07): bỏ ảnh nền (AI), dùng nền mint + sóng như FE.
+                  const FeWaveBackground(),
                   const DecoratedBox(
                     decoration: BoxDecoration(
                       gradient: LinearGradient(

@@ -35,6 +35,8 @@ dependencies:
 
   # UI Components
   cupertino_icons: ^1.0.8
+  # 2026-12-06 15:10 (+07): bộ icon Lucide giống web (lucide-react) thay icon vẽ tay.
+  lucide_icons_flutter: any
   google_fonts: ^6.1.0
   
   # State Management
@@ -121,6 +123,7 @@ dependencies:
   firebase_storage: ^12.0.0
   firebase_crashlytics: ^4.0.0
   drift_flutter: ^0.3.1
+  flutter_svg: ^2.5.1
   
   # Error Tracking (optional)
   # sentry_flutter: ^7.13.2
@@ -157,7 +160,7 @@ flutter:
   assets:
     - assets/images/
     - assets/images/desktop/
-    # - assets/icons/
+    - assets/icons/
     
   # Fonts - Inter font family for Material Design 3
   # TODO: Add Inter font files to assets/fonts/ directory

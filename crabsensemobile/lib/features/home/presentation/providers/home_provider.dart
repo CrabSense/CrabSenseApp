@@ -14,28 +14,29 @@ import '../../data/repositories/home_repository_impl.dart';
 import '../../domain/models/home_models.dart';
 import '../../domain/repositories/home_repository.dart';
 
-final homeRepositoryProvider = Provider<HomeRepository>(
-  (ref) {
-    final session = sl<ScopedHistoryService>();
-    final repository = HomeRepositoryImpl(api: sl<ApiClient>(),
-      identity: () => readHistoryIdentity(sl<AuthLocalDataSource>()),
-      revision: () => session.revision,
-      boundUser: session.isBoundUser,
-      networkAvailable: () => historyNetworkAvailable(sl<NetworkInfo>()));
-    ref.onDispose(repository.invalidate);
-    return repository;
-  },
-);
+final homeRepositoryProvider = Provider<HomeRepository>((ref) {
+  final session = sl<ScopedHistoryService>();
+  final repository = HomeRepositoryImpl(
+    api: sl<ApiClient>(),
+    identity: () => readHistoryIdentity(sl<AuthLocalDataSource>()),
+    revision: () => session.revision,
+    boundUser: session.isBoundUser,
+    networkAvailable: () => historyNetworkAvailable(sl<NetworkInfo>()),
+  );
+  ref.onDispose(repository.invalidate);
+  return repository;
+});
 
 /// Provider cho Trang chủ Home Command Center State
 final homeStateProvider =
     StateNotifierProvider<HomeNotifier, AsyncValue<HomeStateData>>((ref) {
-  final repository = ref.watch(homeRepositoryProvider);
-  return HomeNotifier(repository, ref);
-});
+      final repository = ref.watch(homeRepositoryProvider);
+      return HomeNotifier(repository, ref);
+    });
 
 class HomeNotifier extends StateNotifier<AsyncValue<HomeStateData>> {
-  HomeNotifier(this._repository, this._ref) : super(const AsyncValue.loading()) {
+  HomeNotifier(this._repository, this._ref)
+    : super(const AsyncValue.loading()) {
     _authChanges = sl<ScopedHistoryService>().invalidations.listen((_) {
       _discard('Phiên đăng nhập đã thay đổi. Hãy tải lại.');
     });
@@ -64,30 +65,51 @@ class HomeNotifier extends StateNotifier<AsyncValue<HomeStateData>> {
     if (_repository is HomeRepositoryImpl) {
       _repository.invalidate();
     }
-    if (mounted) state = AsyncValue.error(StateError(message), StackTrace.current);
+    if (mounted)
+      state = AsyncValue.error(StateError(message), StackTrace.current);
   }
 
-  Future<void> loadData({bool forceRefresh = false, String? requestedArea}) async {
+  Future<void> loadData({
+    bool forceRefresh = false,
+    String? requestedArea,
+  }) async {
     final generation = ++_generation;
-    state = const AsyncValue.loading();
+    final previous = state.valueOrNull;
+    final selectedFarmId = _ref.read(selectedFarmProvider).id;
+    if (requestedArea == null &&
+        state.hasValue &&
+        previous != null &&
+        previous.selectedFarmId == selectedFarmId) {
+      state = const AsyncValue<HomeStateData>.loading().copyWithPrevious(
+        AsyncValue.data(previous),
+        isRefresh: true,
+      );
+    } else {
+      state = const AsyncValue.loading();
+    }
     try {
       await _ref.read(selectedFarmProvider.notifier).ready;
       if (!_current(generation)) return;
       final area = requestedArea ?? _ref.read(selectedFarmProvider).id;
       final data = await _repository.getHomeSummary(
-        forceRefresh: true, farmingAreaId: area);
+        forceRefresh: true,
+        farmingAreaId: area,
+      );
       if (!_current(generation)) return;
-      if (data.selectedFarmId == null || !data.availableFarms.any(
-          (farm) => farm.id == data.selectedFarmId)) {
+      if (data.selectedFarmId == null ||
+          !data.availableFarms.any((farm) => farm.id == data.selectedFarmId)) {
         throw StateError('Khu nuôi chưa được xác minh.');
       }
       // Persist only the area actually authorized in the fresh response.
       _writingSelection = true;
       late Future<void> selection;
       try {
-        selection = _ref.read(selectedFarmProvider.notifier).select(
-          data.selectedFarmId, name: data.selectedFarmName);
-      } finally { _writingSelection = false; }
+        selection = _ref
+            .read(selectedFarmProvider.notifier)
+            .select(data.selectedFarmId, name: data.selectedFarmName);
+      } finally {
+        _writingSelection = false;
+      }
       await selection;
       if (!_current(generation)) return;
       state = AsyncValue.data(data);
@@ -99,6 +121,7 @@ class HomeNotifier extends StateNotifier<AsyncValue<HomeStateData>> {
   }
 
   Future<void> refresh() async {
+    if (state.isLoading) return;
     _ref.invalidate(unreadNotificationsCountProvider);
     await loadData(forceRefresh: true);
   }
@@ -123,24 +146,26 @@ class HomeNotifier extends StateNotifier<AsyncValue<HomeStateData>> {
     try {
       await _repository.dismissRecommendation(id);
       if (!_current(generation) || !identical(state.value, current)) return;
-      state = AsyncValue.data(HomeStateData(
-        operatorName: current.operatorName,
-        selectedFarmId: current.selectedFarmId,
-        selectedFarmName: current.selectedFarmName,
-        availableFarms: current.availableFarms,
-        isOnline: current.isOnline,
-        unreadNotificationsCount: current.unreadNotificationsCount,
-        farmSummary: current.farmSummary,
-        healthScore: current.healthScore,
-        aiRecommendation: AiRecommendation.empty,
-        topAlerts: current.topAlerts,
-        waterMetrics: current.waterMetrics,
-        todayTasks: current.todayTasks,
-        deviceSummary: current.deviceSummary,
-        recentActivities: current.recentActivities,
-        isOfflineCached: current.isOfflineCached,
-        lastSyncedAt: current.lastSyncedAt,
-      ));
+      state = AsyncValue.data(
+        HomeStateData(
+          operatorName: current.operatorName,
+          selectedFarmId: current.selectedFarmId,
+          selectedFarmName: current.selectedFarmName,
+          availableFarms: current.availableFarms,
+          isOnline: current.isOnline,
+          unreadNotificationsCount: current.unreadNotificationsCount,
+          farmSummary: current.farmSummary,
+          healthScore: current.healthScore,
+          aiRecommendation: AiRecommendation.empty,
+          topAlerts: current.topAlerts,
+          waterMetrics: current.waterMetrics,
+          todayTasks: current.todayTasks,
+          deviceSummary: current.deviceSummary,
+          recentActivities: current.recentActivities,
+          isOfflineCached: current.isOfflineCached,
+          lastSyncedAt: current.lastSyncedAt,
+        ),
+      );
     } catch (_) {}
   }
 }

@@ -9,11 +9,13 @@ class BrandedLoadingScreen extends StatelessWidget {
     this.message = 'Đang tải…',
     this.subtitle,
     this.showBackground = true,
+    this.background,
   });
 
   final String message;
   final String? subtitle;
   final bool showBackground;
+  final Widget? background;
 
   @override
   Widget build(BuildContext context) {
@@ -21,10 +23,10 @@ class BrandedLoadingScreen extends StatelessWidget {
       body: Stack(
         fit: StackFit.expand,
         children: [
-          if (showBackground)
-            Image.asset('assets/images/login_splash.png', fit: BoxFit.fill)
-          else
-            const ColoredBox(color: CrabSenseColors.background),
+          background ??
+              (showBackground
+                  ? Image.asset('assets/images/login_splash.png', fit: BoxFit.fill)
+                  : const ColoredBox(color: CrabSenseColors.background)),
           Center(
             child: Column(
               mainAxisSize: MainAxisSize.min,

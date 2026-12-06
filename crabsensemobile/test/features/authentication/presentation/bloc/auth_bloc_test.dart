@@ -199,16 +199,8 @@ void main() {
         ],
       );
 
-      blocTest<AuthBloc, AuthState>(
-        'emits [AuthLoading, AuthError] with validation error '
-        'when password is too short',
-        build: () => _buildBloc(MockAuthRepository()),
-        act: (bloc) => bloc.add(const LoginRequested(email: validEmail, password: 'Abc1')),
-        expect: () => [
-          const AuthLoading(),
-          isA<AuthError>().having((s) => s.code, 'error code', 'PASSWORD_TOO_SHORT'),
-        ],
-      );
+      // 2026-12-06 14:58 (+07): bỏ test 'password quá ngắn' — đăng nhập không còn kiểm tra độ mạnh mật khẩu,
+      // mật khẩu sai do server trả lỗi thông tin đăng nhập.
     });
 
     // -------------------------------------------------------------------------

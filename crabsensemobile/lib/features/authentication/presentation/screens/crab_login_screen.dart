@@ -1,5 +1,7 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
+import '../../../../core/theme/app_colors.dart';
+import '../../../../shared/widgets/backgrounds/fe_wave_background.dart';
 
 import '../bloc/auth_bloc.dart';
 import '../bloc/auth_event.dart';
@@ -60,10 +62,9 @@ class _CrabLoginScreenState extends State<CrabLoginScreen> {
             return Stack(
               fit: StackFit.expand,
               children: [
-                Image.asset(
-                  'assets/images/crabsense_splash_background.png',
-                  fit: BoxFit.cover,
-                ),
+                // 2026-12-06 14:10 (+07): bỏ ảnh nền AI, dùng nền mint + sóng như FE.
+                // 2026-12-06 14:20 (+07): sóng rõ hơn như web (opacity 1).
+                const FeWaveBackground(base: Color(0xFFF7FBFB), blur: false, opacity: 1),
                 Container(color: Colors.white.withValues(alpha: .08)),
                 SafeArea(
                   child: SingleChildScrollView(
@@ -85,12 +86,10 @@ class _CrabLoginScreenState extends State<CrabLoginScreen> {
                         children: [
                           _brand(compact: compact),
                           SizedBox(height: compact ? 10 : 20),
-                          Transform.translate(
-                            offset: const Offset(0, -15),
-                            child: _formCard(
-                              compact: compact,
-                              loading: loading,
-                            ),
+                          // 2026-12-06 14:40 (+07): bỏ đè lên logo, form nằm dưới brand và nổi lên bằng bóng.
+                          _formCard(
+                            compact: compact,
+                            loading: loading,
                           ),
                         ],
                       ),
@@ -105,19 +104,67 @@ class _CrabLoginScreenState extends State<CrabLoginScreen> {
     },
   );
 
+  // 2026-12-06 14:35 (+07): brand khớp web Login.jsx: logo 132px có bóng, tiêu đề gradient, 4 thẻ pill.
   Widget _brand({required bool compact}) => Column(
     children: [
-      Image.asset(
-        'assets/images/crabsense_splash_logo.png',
-        width: compact ? 100 : 150,
-        height: compact ? 100 : 150,
-        fit: BoxFit.contain,
+      Container(
+        decoration: const BoxDecoration(
+          boxShadow: [
+            BoxShadow(color: Color(0x380E7E75), blurRadius: 24, offset: Offset(0, 10)),
+          ],
+        ),
+        child: Image.asset(
+          'assets/images/crabsense_web_logo.png',
+          height: compact ? 112 : 132,
+          fit: BoxFit.contain,
+        ),
       ),
-      SizedBox(height: compact ? 2 : 5),
-      Image.asset(
-        'assets/images/crabsense_splash_slogan.png',
-        width: compact ? 190 : 278,
-        fit: BoxFit.contain,
+      const SizedBox(height: 8),
+      ShaderMask(
+        shaderCallback: (rect) => const LinearGradient(
+          colors: [Color(0xFF3FA83F), Color(0xFF147E75), Color(0xFF0F6F86)],
+        ).createShader(rect),
+        child: Text(
+          'CrabSense',
+          style: TextStyle(
+            fontSize: compact ? 36 : 40,
+            fontWeight: FontWeight.w800,
+            height: 1.05,
+            color: Colors.white,
+          ),
+        ),
+      ),
+      const SizedBox(height: 8),
+      Text(
+        'TRẠI NUÔI CUA LỘT THÔNG MINH',
+        textAlign: TextAlign.center,
+        style: const TextStyle(
+          fontSize: 11,
+          fontWeight: FontWeight.w800,
+          letterSpacing: 0.3,
+          color: Color(0xFF163A5C),
+        ),
+      ),
+      const SizedBox(height: 8),
+      const Text(
+        'Công nghệ đồng hành — Cua khỏe mỗi ngày',
+        textAlign: TextAlign.center,
+        style: TextStyle(
+          fontSize: 12,
+          fontWeight: FontWeight.w500,
+          color: Color(0xFF5A6B75),
+        ),
+      ),
+      const SizedBox(height: 8),
+      Container(
+        width: 180,
+        height: 2.5,
+        decoration: BoxDecoration(
+          borderRadius: BorderRadius.circular(2),
+          gradient: const LinearGradient(
+            colors: [Color(0xFF147E75), Color(0x1A147E75)],
+          ),
+        ),
       ),
     ],
   );
@@ -131,8 +178,8 @@ class _CrabLoginScreenState extends State<CrabLoginScreen> {
       border: Border.all(color: Colors.white.withValues(alpha: .8)),
       boxShadow: const [
         BoxShadow(
-          color: Color(0x220B4261),
-          blurRadius: 18,
+          color: Color(0x2E0B4261),
+          blurRadius: 28,
           offset: Offset(0, 8),
         ),
       ],

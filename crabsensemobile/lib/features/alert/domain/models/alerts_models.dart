@@ -101,7 +101,7 @@ extension AlertCategoryX on AlertCategory {
       case AlertCategory.waterQuality:
         return Icons.water_drop_rounded;
       case AlertCategory.crabHealth:
-        return Icons.pets_rounded;
+        return Icons.health_and_safety_rounded;
       case AlertCategory.device:
         return Icons.sensors_rounded;
       case AlertCategory.ai:

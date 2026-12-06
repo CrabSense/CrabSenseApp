@@ -6,6 +6,7 @@ import 'package:intl/intl.dart';
 import '../../../../app/routes.dart';
 import '../../../../core/providers/selected_farm_provider.dart';
 import '../../../../core/theme/app_colors.dart';
+import '../../../../shared/widgets/backgrounds/fe_wave_background.dart';
 import '../../../home/presentation/widgets/home_palette.dart';
 import '../../data/models/profile_models.dart';
 import '../providers/profile_provider.dart';
@@ -288,13 +289,8 @@ class _ProfileHero extends StatelessWidget {
               borderRadius: const BorderRadius.vertical(
                 bottom: Radius.circular(26),
               ),
-              child: Image.asset(
-                'assets/images/desktop/background_chao_user.png',
-                fit: BoxFit.cover,
-                alignment: Alignment.centerRight,
-                errorBuilder: (_, _, _) =>
-                    const ColoredBox(color: kHomePrimaryBg),
-              ),
+              // 2026-12-06 14:03 (+07): bỏ ảnh banner (AI), dùng nền mint + sóng như FE.
+              child: const FeWaveBackground(),
             ),
           ),
           const Positioned.fill(

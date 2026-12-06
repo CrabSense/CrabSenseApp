@@ -1,5 +1,7 @@
 import 'package:flutter/material.dart';
 
+import '../../../../shared/models/crab_icon_kind.dart';
+import '../../../../shared/widgets/common/crab_icon.dart';
 import '../../../home/presentation/widgets/home_palette.dart';
 
 enum ScanQuickAction {
@@ -14,15 +16,12 @@ enum ScanQuickAction {
 }
 
 class QuickActionsGrid extends StatelessWidget {
-  const QuickActionsGrid({
-    required this.onAction,
-    super.key,
-  });
+  const QuickActionsGrid({required this.onAction, super.key});
 
   final void Function(ScanQuickAction action) onAction;
 
-  static const _items = <(ScanQuickAction, IconData, String)>[
-    (ScanQuickAction.details, Icons.set_meal_rounded, 'Theo dõi cua'),
+  static const _items = <(ScanQuickAction, IconData?, String)>[
+    (ScanQuickAction.details, null, 'Theo dõi cua'),
     (ScanQuickAction.aiDetection, Icons.smart_toy_outlined, 'Phát hiện AI'),
     (ScanQuickAction.water, Icons.science_outlined, 'Kiểm tra nước'),
     (ScanQuickAction.harvest, Icons.inventory_2_outlined, 'Thu hoạch'),
@@ -58,17 +57,23 @@ class QuickActionsGrid extends StatelessWidget {
                 child: Column(
                   mainAxisAlignment: MainAxisAlignment.center,
                   children: [
-                    Icon(
-                      item.$2,
-                      color: kHomeCyan,
-                      size: 24,
-                      shadows: [
-                        Shadow(
-                          color: kHomeCyan.withValues(alpha: 0.45),
-                          blurRadius: 8,
-                        ),
-                      ],
-                    ),
+                    item.$2 == null
+                        ? const CrabIcon(
+                            kind: CrabIconKind.crabNormal,
+                            color: kHomeCyan,
+                            size: 24,
+                          )
+                        : Icon(
+                            item.$2!,
+                            color: kHomeCyan,
+                            size: 24,
+                            shadows: [
+                              Shadow(
+                                color: kHomeCyan.withValues(alpha: 0.45),
+                                blurRadius: 8,
+                              ),
+                            ],
+                          ),
                     const SizedBox(height: 8),
                     Text(
                       item.$3,

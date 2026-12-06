@@ -1,5 +1,7 @@
 import 'package:flutter/material.dart';
 
+import '../../../../shared/models/crab_icon_kind.dart';
+import '../../../../shared/widgets/common/crab_icon.dart';
 import '../../../home/presentation/widgets/home_palette.dart';
 import '../../domain/models/alerts_models.dart';
 import 'alert_badges.dart';
@@ -56,11 +58,17 @@ class AlertCard extends StatelessWidget {
                                   : kHomeBg,
                               borderRadius: BorderRadius.circular(12),
                             ),
-                            child: Icon(
-                              alert.category.icon,
-                              color: alert.severity.color,
-                              size: 20,
-                            ),
+                            child: alert.category == AlertCategory.crabHealth
+                                ? CrabIcon(
+                                    kind: CrabIconKind.crabNormal,
+                                    color: alert.severity.color,
+                                    size: 20,
+                                  )
+                                : Icon(
+                                    alert.category.icon,
+                                    color: alert.severity.color,
+                                    size: 20,
+                                  ),
                           ),
                           const SizedBox(width: 10),
                           Expanded(

@@ -11,6 +11,7 @@ import '../../../authentication/domain/entities/user.dart';
 import '../../../authentication/presentation/bloc/auth_bloc.dart';
 import '../../../authentication/presentation/bloc/auth_state.dart';
 import '../../../home/presentation/widgets/home_palette.dart';
+import '../../../../shared/widgets/backgrounds/fe_wave_background.dart';
 import '../../domain/models/alerts_models.dart';
 import '../providers/alerts_provider.dart';
 import '../widgets/alert_sheets.dart';
@@ -516,106 +517,134 @@ class _AlertCard extends StatelessWidget {
     return Material(
       color: Colors.transparent,
       child: Ink(
-        decoration: homeCardDecoration(radius: 16),
+        decoration: homeCardDecoration(radius: 16).copyWith(
+          border: Border.all(color: accent.withValues(alpha: 0.2)),
+          boxShadow: [
+            BoxShadow(
+              color: accent.withValues(alpha: 0.12),
+              blurRadius: 18,
+              offset: const Offset(0, 6),
+            ),
+            BoxShadow(
+              color: kHomePrimary.withValues(alpha: 0.05),
+              blurRadius: 10,
+              offset: const Offset(0, 3),
+            ),
+          ],
+        ),
         child: InkWell(
           onTap: onTap,
           borderRadius: BorderRadius.circular(16),
-          child: Padding(
-            padding: const EdgeInsets.fromLTRB(12, 12, 12, 12),
-            child: Row(
-              crossAxisAlignment: CrossAxisAlignment.start,
+          child: ClipRRect(
+            borderRadius: BorderRadius.circular(16),
+            child: Stack(
               children: [
-                Container(
-                  width: 40,
-                  height: 40,
-                  decoration: BoxDecoration(
-                    color: accent.withValues(alpha: 0.12),
-                    borderRadius: BorderRadius.circular(12),
+                const Positioned.fill(
+                  child: FeWaveBackground(
+                    base: Colors.transparent,
+                    opacity: 0.32,
                   ),
-                  child: Icon(_icon(), color: accent, size: 20),
                 ),
-                const SizedBox(width: 10),
-                Expanded(
-                  child: Column(
+                Padding(
+                  padding: const EdgeInsets.fromLTRB(12, 12, 12, 12),
+                  child: Row(
                     crossAxisAlignment: CrossAxisAlignment.start,
                     children: [
-                      Row(
-                        crossAxisAlignment: CrossAxisAlignment.start,
-                        children: [
-                          Expanded(
-                            child: Text(
-                              alert.title,
-                              maxLines: 2,
-                              overflow: TextOverflow.ellipsis,
-                              style: const TextStyle(
-                                fontSize: 14,
-                                fontWeight: FontWeight.w700,
-                                color: kHomeTextMain,
-                                height: 1.25,
-                              ),
-                            ),
-                          ),
-                          const SizedBox(width: 8),
-                          _SeverityPill(
-                            label: alert.severity.labelVi,
-                            color: accent,
-                          ),
-                        ],
-                      ),
-                      if (alert.description.isNotEmpty) ...[
-                        const SizedBox(height: 4),
-                        Text(
-                          alert.description,
-                          maxLines: 2,
-                          overflow: TextOverflow.ellipsis,
-                          style: const TextStyle(
-                            fontSize: 12,
-                            color: kHomeTextSub,
-                            height: 1.3,
-                          ),
+                      Container(
+                        width: 40,
+                        height: 40,
+                        decoration: BoxDecoration(
+                          color: accent.withValues(alpha: 0.12),
+                          borderRadius: BorderRadius.circular(12),
                         ),
-                      ],
-                      const SizedBox(height: 6),
-                      Row(
-                        children: [
-                          const Icon(
-                            Icons.schedule_rounded,
-                            size: 12,
-                            color: kHomeTextHint,
-                          ),
-                          const SizedBox(width: 4),
-                          Flexible(
-                            child: Text(
-                              _timestamp(),
-                              maxLines: 1,
-                              overflow: TextOverflow.ellipsis,
-                              style: const TextStyle(
-                                fontSize: 11,
-                                color: kHomeTextHint,
-                              ),
+                        child: Icon(_icon(), color: accent, size: 20),
+                      ),
+                      const SizedBox(width: 10),
+                      Expanded(
+                        child: Column(
+                          crossAxisAlignment: CrossAxisAlignment.start,
+                          children: [
+                            Row(
+                              crossAxisAlignment: CrossAxisAlignment.start,
+                              children: [
+                                Expanded(
+                                  child: Text(
+                                    alert.title,
+                                    maxLines: 2,
+                                    overflow: TextOverflow.ellipsis,
+                                    style: const TextStyle(
+                                      fontSize: 14,
+                                      fontWeight: FontWeight.w700,
+                                      color: kHomeTextMain,
+                                      height: 1.25,
+                                    ),
+                                  ),
+                                ),
+                                const SizedBox(width: 8),
+                                _SeverityPill(
+                                  label: alert.severity.labelVi,
+                                  color: accent,
+                                ),
+                              ],
                             ),
-                          ),
-                          if (alert.category == AlertCategory.waterQuality) ...[
-                            const SizedBox(width: 8),
-                            const Icon(
-                              Icons.water_drop_rounded,
-                              size: 12,
-                              color: kHomeTextHint,
-                            ),
-                            const SizedBox(width: 3),
-                            const Flexible(
-                              child: Text(
-                                'Môi trường nước',
-                                maxLines: 1,
+                            if (alert.description.isNotEmpty) ...[
+                              const SizedBox(height: 4),
+                              Text(
+                                alert.description,
+                                maxLines: 2,
                                 overflow: TextOverflow.ellipsis,
-                                style: TextStyle(
-                                  fontSize: 11,
-                                  color: kHomeTextHint,
+                                style: const TextStyle(
+                                  fontSize: 12,
+                                  color: kHomeTextSub,
+                                  height: 1.3,
                                 ),
                               ),
+                            ],
+                            const SizedBox(height: 6),
+                            Row(
+                              children: [
+                                const Icon(
+                                  Icons.schedule_rounded,
+                                  size: 12,
+                                  color: kHomeTextHint,
+                                ),
+                                const SizedBox(width: 4),
+                                Flexible(
+                                  child: Text(
+                                    _timestamp(),
+                                    maxLines: 1,
+                                    overflow: TextOverflow.ellipsis,
+                                    style: const TextStyle(
+                                      fontSize: 11,
+                                      color: kHomeTextHint,
+                                    ),
+                                  ),
+                                ),
+                                if (alert.category ==
+                                    AlertCategory.waterQuality) ...[
+                                  const SizedBox(width: 8),
+                                  const Icon(
+                                    Icons.water_drop_rounded,
+                                    size: 12,
+                                    color: kHomeTextHint,
+                                  ),
+                                  const SizedBox(width: 3),
+                                  const Flexible(
+                                    child: Text(
+                                      'Môi trường nước',
+                                      maxLines: 1,
+                                      overflow: TextOverflow.ellipsis,
+                                      style: TextStyle(
+                                        fontSize: 11,
+                                        color: kHomeTextHint,
+                                      ),
+                                    ),
+                                  ),
+                                ],
+                              ],
                             ),
                           ],
-                        ],
+                        ),
                       ),
                     ],
                   ),

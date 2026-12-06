@@ -35,8 +35,7 @@ class LoginUseCase {
   ///
   /// Validation rules:
   /// - Email must not be empty and must be a valid email format
-  /// - Password must not be empty and must meet complexity requirements
-  ///   (minimum 8 characters, uppercase, lowercase, number)
+  /// - Password must not be empty (complexity is validated server-side / at registration)
   Future<Either<Failure, User>> call({required String email, required String password}) async {
     // Validate email
     final emailValidation = _validateEmail(email);
@@ -73,9 +72,9 @@ class LoginUseCase {
     return null;
   }
 
-  /// Validates the password meets complexity requirements.
+  /// Validates the password is present at login (complexity is NOT checked here).
   ///
-  /// Requirements (from Requirement 1.4):
+  /// Complexity requirements (từ Requirement 1.4, chỉ cho đăng ký/đổi mật khẩu):
   /// - Minimum 8 characters
   /// - At least one uppercase letter
   /// - At least one lowercase letter
@@ -87,34 +86,8 @@ class LoginUseCase {
       return const ValidationFailure.required('Password');
     }
 
-    if (password.length < 8) {
-      return const ValidationFailure(
-        'Password must be at least 8 characters long.',
-        code: 'PASSWORD_TOO_SHORT',
-      );
-    }
-
-    if (!password.contains(RegExp(r'[A-Z]'))) {
-      return const ValidationFailure(
-        'Password must contain at least one uppercase letter.',
-        code: 'PASSWORD_NO_UPPERCASE',
-      );
-    }
-
-    if (!password.contains(RegExp(r'[a-z]'))) {
-      return const ValidationFailure(
-        'Password must contain at least one lowercase letter.',
-        code: 'PASSWORD_NO_LOWERCASE',
-      );
-    }
-
-    if (!password.contains(RegExp(r'[0-9]'))) {
-      return const ValidationFailure(
-        'Password must contain at least one number.',
-        code: 'PASSWORD_NO_NUMBER',
-      );
-    }
-
+    // 2026-12-06 14:58 (+07): đăng nhập chỉ kiểm tra không để trống. Quy tắc độ mạnh mật khẩu
+    // (8 ký tự, chữ hoa/thường/số) chỉ áp dụng khi đăng ký/đổi mật khẩu; sai mật khẩu để server trả lỗi.
     return null;
   }
 }

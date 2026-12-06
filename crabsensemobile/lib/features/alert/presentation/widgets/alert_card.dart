@@ -12,9 +12,11 @@ import 'package:go_router/go_router.dart';
 import 'package:intl/intl.dart';
 
 import '../../../../app/routes.dart';
-import '../../../home/presentation/widgets/home_palette.dart';
+import '../../../../shared/models/crab_icon_kind.dart';
+import '../../../../shared/widgets/common/crab_icon.dart';
 import '../../../authentication/presentation/bloc/auth_bloc.dart';
 import '../../../authentication/presentation/bloc/auth_state.dart';
+import '../../../home/presentation/widgets/home_palette.dart';
 import '../../domain/entities/alert.dart';
 import '../../domain/entities/alert_enums.dart';
 import '../bloc/alert_bloc.dart';
@@ -74,11 +76,18 @@ class AlertCard extends StatelessWidget {
                       // Header: type icon + title + status badge
                       Row(
                         children: [
-                          Icon(
-                            _typeIcon(alert.type),
-                            size: 16,
-                            color: severityColor,
-                          ),
+                          if (alert.type == AlertType.crabHealth)
+                            CrabIcon(
+                              kind: CrabIconKind.crabNormal,
+                              size: 16,
+                              color: severityColor,
+                            )
+                          else
+                            Icon(
+                              _typeIcon(alert.type),
+                              size: 16,
+                              color: severityColor,
+                            ),
                           const SizedBox(width: 6),
                           Expanded(
                             child: Text(
@@ -207,7 +216,7 @@ class AlertCard extends StatelessWidget {
       case AlertType.equipment:
         return Icons.build_outlined;
       case AlertType.crabHealth:
-        return Icons.pets_outlined;
+        return Icons.health_and_safety_outlined;
       case AlertType.maintenance:
         return Icons.handyman_outlined;
       case AlertType.task:

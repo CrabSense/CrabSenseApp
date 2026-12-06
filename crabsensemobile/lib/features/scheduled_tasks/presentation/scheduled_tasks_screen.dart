@@ -1,5 +1,7 @@
 import 'package:flutter/material.dart';
 
+import '../../../../shared/widgets/backgrounds/fe_wave_background.dart';
+
 import '../../../core/di/injection.dart';
 import '../../../core/network/api_client.dart';
 import '../../../core/theme/app_colors.dart';
@@ -52,13 +54,11 @@ class _TaskInputDialogState extends State<_TaskInputDialog> {
       children: [
         ClipRRect(
           borderRadius: BorderRadius.circular(18),
-          child: Image.asset(
-            'assets/images/background_chao_user.png',
+          // 2026-12-06 14:05 (+07): bỏ ảnh banner (AI), dùng nền mint + sóng.
+          child: const SizedBox(
             height: 82,
             width: double.infinity,
-            fit: BoxFit.cover,
-            errorBuilder: (context, error, stackTrace) =>
-                const SizedBox(height: 82),
+            child: FeWaveBackground(),
           ),
         ),
         const SizedBox(height: 14),
@@ -261,11 +261,10 @@ class _StableTaskDialogState extends State<_StableTaskDialog> {
           children: [
             ClipRRect(
               borderRadius: BorderRadius.circular(18),
-              child: Image.asset(
-                'assets/images/background_chao_user.png',
+              child: const SizedBox(
                 height: 84,
-                fit: BoxFit.cover,
-                errorBuilder: (_, __, ___) => const SizedBox(height: 84),
+                width: double.infinity,
+                child: FeWaveBackground(),
               ),
             ),
             const SizedBox(height: 14),

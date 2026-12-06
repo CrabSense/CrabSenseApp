@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import '../../../../shared/widgets/backgrounds/fe_wave_background.dart';
 
 import '../bloc/auth_bloc.dart';
 import '../bloc/auth_event.dart';
@@ -42,25 +43,8 @@ class _CrabSplashScreenState extends State<CrabSplashScreen>
     body: Stack(
       fit: StackFit.expand,
       children: [
-        Image.asset(
-          'assets/images/crabsense_splash_background.png',
-          fit: BoxFit.cover,
-          alignment: Alignment.center,
-        ),
-        const DecoratedBox(
-          decoration: BoxDecoration(
-            gradient: LinearGradient(
-              begin: Alignment.topCenter,
-              end: Alignment.bottomCenter,
-              colors: [
-                Color(0x22000000),
-                Colors.transparent,
-                Color(0x55000000),
-              ],
-              stops: [0, .48, 1],
-            ),
-          ),
-        ),
+        // 2026-12-06 15:05 (+07): bỏ ảnh nền AI, dùng nền sóng như web.
+        const FeWaveBackground(base: Color(0xFFF7FBFB), blur: false, opacity: 1),
         SafeArea(
           child: AnimatedBuilder(
             animation: _controller,
@@ -76,9 +60,9 @@ class _CrabSplashScreenState extends State<CrabSplashScreen>
                     child: LinearProgressIndicator(
                       minHeight: 10,
                       value: _controller.value,
-                      backgroundColor: Colors.white.withValues(alpha: .65),
+                      backgroundColor: const Color(0xFFDCEBE8),
                       valueColor: const AlwaysStoppedAnimation(
-                        Color(0xFF35C85A),
+                        Color(0xFF147E75),
                       ),
                     ),
                   ),
@@ -87,7 +71,7 @@ class _CrabSplashScreenState extends State<CrabSplashScreen>
                 const Text(
                   'Đang khởi động...',
                   style: TextStyle(
-                    color: Color(0xFF164D2A),
+                    color: Color(0xFF153B56),
                     fontSize: 14,
                     fontWeight: FontWeight.w700,
                   ),
@@ -99,16 +83,19 @@ class _CrabSplashScreenState extends State<CrabSplashScreen>
               mainAxisSize: MainAxisSize.min,
               children: [
                 Image.asset(
-                  'assets/images/crabsense_splash_logo.png',
+                  'assets/images/crabsense_web_logo.png',
                   width: 178,
                   height: 178,
                   fit: BoxFit.contain,
                 ),
                 const SizedBox(height: 10),
-                Image.asset(
-                  'assets/images/crabsense_splash_slogan.png',
-                  width: 285,
-                  fit: BoxFit.contain,
+                const Text(
+                  'Vì một tương lai xanh',
+                  style: TextStyle(
+                    color: Color(0xFF147E75),
+                    fontSize: 16,
+                    fontWeight: FontWeight.w800,
+                  ),
                 ),
               ],
             ),
