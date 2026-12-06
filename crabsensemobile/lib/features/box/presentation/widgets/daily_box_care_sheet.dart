@@ -162,9 +162,9 @@ class _DailyBoxCareSheetState extends State<DailyBoxCareSheet> {
     if (_endCase == 'escaped') {
       final reason = _notesCtrl.text.trim();
       if (reason.isEmpty || reason.length > 1000) {
-        ScaffoldMessenger.of(context).showSnackBar(const SnackBar(
-          content: Text('Nhập lý do thất lạc (1–1000 ký tự).'),
-        ));
+        ScaffoldMessenger.of(context).showSnackBar(
+          const SnackBar(content: Text('Nhập lý do thất lạc (1–1000 ký tự).')),
+        );
         return;
       }
       setState(() => _saving = true);
@@ -172,10 +172,18 @@ class _DailyBoxCareSheetState extends State<DailyBoxCareSheet> {
         context: context,
         builder: (ctx) => AlertDialog(
           title: const Text('Xác nhận cua thất lạc?'),
-          content: const Text('Chỉ xác nhận sau khi kiểm tra thực tế. Hệ thống sẽ đóng phân bổ, giải phóng hộp và giữ lịch sử. Không phải ghi nhận tử vong.'),
+          content: const Text(
+            'Chỉ xác nhận sau khi kiểm tra thực tế. Hệ thống sẽ đóng phân bổ, giải phóng hộp và giữ lịch sử. Không phải ghi nhận tử vong.',
+          ),
           actions: [
-            TextButton(onPressed: () => Navigator.pop(ctx, false), child: const Text('Hủy')),
-            FilledButton(onPressed: () => Navigator.pop(ctx, true), child: const Text('Xác nhận')),
+            TextButton(
+              onPressed: () => Navigator.pop(ctx, false),
+              child: const Text('Hủy'),
+            ),
+            FilledButton(
+              onPressed: () => Navigator.pop(ctx, true),
+              child: const Text('Xác nhận'),
+            ),
           ],
         ),
       );
@@ -202,9 +210,13 @@ class _DailyBoxCareSheetState extends State<DailyBoxCareSheet> {
       ScaffoldMessenger.of(context).showSnackBar(
         SnackBar(
           content: Text(
-            _endCase == 'escaped' ? 'Đã ghi nhận thất lạc và giải phóng hộp'
-                : _endCase == 'dead' ? 'Đã gửi báo cáo chết, chờ quản lý xác nhận'
-                : result == 'ended' ? 'Đã kết thúc hộp' : 'Đã lưu phiếu hôm nay',
+            _endCase == 'escaped'
+                ? 'Đã ghi nhận thất lạc và giải phóng hộp'
+                : _endCase == 'dead'
+                ? 'Đã gửi báo cáo chết, chờ quản lý xác nhận'
+                : result == 'ended'
+                ? 'Đã kết thúc hộp'
+                : 'Đã lưu phiếu hôm nay',
           ),
           backgroundColor: CrabSenseColors.primary,
           behavior: SnackBarBehavior.floating,
@@ -243,26 +255,30 @@ class _DailyBoxCareSheetState extends State<DailyBoxCareSheet> {
     final crabId = widget.crab.id;
     if (crabId.isEmpty) throw StateError('Không xác định được cua.');
     final notes = [
-      'Hộp ${widget.boxCode}', 'Cua: $tag',
+      'Hộp ${widget.boxCode}',
+      'Cua: $tag',
       if (_endCase == 'dead') 'Cua chết',
       if (_endCase == 'escaped') 'Báo cáo cua xổng, cần quản lý xác minh',
       if (extraNotes.isNotEmpty) 'Ghi chú: $extraNotes',
     ].join('\n');
     if (_endCase == 'dead') {
       // Staff báo chết: BE giữ Pending Death. Quản lý xác nhận mới gỡ hộp.
-      await _api.post<dynamic>('/mortality', data: {
-        'crabId': crabId,
-        'cause': _deadCause,
-        'notes': notes,
-        'weightGram': _toDouble(_deadWeightCtrl.text),
-        'carapaceLengthMm': _toDouble(_deadLengthCtrl.text),
-        'carapaceWidthMm': _toDouble(_deadWidthCtrl.text),
-      });
+      await _api.post<dynamic>(
+        '/mortality',
+        data: {
+          'crabId': crabId,
+          'cause': _deadCause,
+          'notes': notes,
+          'weightGram': _toDouble(_deadWeightCtrl.text),
+          'carapaceLengthMm': _toDouble(_deadLengthCtrl.text),
+          'carapaceWidthMm': _toDouble(_deadWidthCtrl.text),
+        },
+      );
     } else if (_endCase == 'escaped') {
-      final result = await _api.safePost<dynamic>('/crabs/$crabId/missing', data: {
-        'boxId': widget.boxId,
-        'reason': extraNotes,
-      });
+      final result = await _api.safePost<dynamic>(
+        '/crabs/$crabId/missing',
+        data: {'boxId': widget.boxId, 'reason': extraNotes},
+      );
       if (result.failure != null) throw result.failure!;
     } else {
       throw StateError('Sử dụng luồng thu hoạch được phân công.');
@@ -306,7 +322,8 @@ class _DailyBoxCareSheetState extends State<DailyBoxCareSheet> {
       if (feedType.isNotEmpty) 'Thức ăn: $feedType',
       if (grams.isNotEmpty) 'Lượng: ${grams}g',
       'Hoạt động: ${_activityLabel(_activity)}',
-      if (pelletUrl != null && pelletUrl.isNotEmpty) 'Ảnh viên thức ăn: $pelletUrl',
+      if (pelletUrl != null && pelletUrl.isNotEmpty)
+        'Ảnh viên thức ăn: $pelletUrl',
       if (boxUrl != null && boxUrl.isNotEmpty) 'Ảnh hộp cho ăn: $boxUrl',
       if (extraNotes.isNotEmpty) 'Ghi chú: $extraNotes',
     ].join('\n');
@@ -483,17 +500,11 @@ class _DailyBoxCareSheetState extends State<DailyBoxCareSheet> {
             const SizedBox(height: 12),
             Row(
               children: [
-                Expanded(
-                  child: _field(_deadWeightCtrl, 'Cân lúc chết (g)'),
-                ),
+                Expanded(child: _field(_deadWeightCtrl, 'Cân lúc chết (g)')),
                 const SizedBox(width: 10),
-                Expanded(
-                  child: _field(_deadLengthCtrl, 'Dài mai (mm)'),
-                ),
+                Expanded(child: _field(_deadLengthCtrl, 'Dài mai (mm)')),
                 const SizedBox(width: 10),
-                Expanded(
-                  child: _field(_deadWidthCtrl, 'Rộng mai (mm)'),
-                ),
+                Expanded(child: _field(_deadWidthCtrl, 'Rộng mai (mm)')),
               ],
             ),
             const SizedBox(height: 14),
@@ -519,7 +530,13 @@ class _DailyBoxCareSheetState extends State<DailyBoxCareSheet> {
             ),
           ],
           const SizedBox(height: 12),
-          _field(_notesCtrl, _endCase == 'escaped' ? 'Lý do thất lạc (bắt buộc)' : 'Ghi chú (không bắt buộc)', lines: 2),
+          _field(
+            _notesCtrl,
+            _endCase == 'escaped'
+                ? 'Lý do thất lạc (bắt buộc)'
+                : 'Ghi chú (không bắt buộc)',
+            lines: 2,
+          ),
         ] else ...[
           if (widget.mode == 'monitor') ...[
             const SizedBox(height: 16),
@@ -641,7 +658,11 @@ class _DailyBoxCareSheetState extends State<DailyBoxCareSheet> {
                     ),
                   )
                 : Text(
-                    _endCase == 'dead' ? 'Gửi báo cáo chết' : _endCase == 'escaped' ? 'Xác nhận thất lạc' : 'Lưu phiếu hôm nay',
+                    _endCase == 'dead'
+                        ? 'Gửi báo cáo chết'
+                        : _endCase == 'escaped'
+                        ? 'Xác nhận thất lạc'
+                        : 'Lưu phiếu hôm nay',
                     style: const TextStyle(fontWeight: FontWeight.w800),
                   ),
           ),
@@ -780,13 +801,14 @@ class _DailyBoxCareSheetState extends State<DailyBoxCareSheet> {
                 alignment: Alignment.center,
                 padding: const EdgeInsets.symmetric(horizontal: 4),
                 decoration: BoxDecoration(
-                  color: value == e.key
-                      ? CrabSenseColors.primary
-                      : Colors.white,
+                  color: value == e.key ? null : Colors.white,
+                  gradient: value == e.key
+                      ? CrabSenseColors.brandGradient
+                      : null,
                   borderRadius: BorderRadius.circular(12),
                   border: Border.all(
                     color: value == e.key
-                        ? CrabSenseColors.primary
+                        ? const Color(0xFF147E75)
                         : kHomeBorder,
                     width: value == e.key ? 1.5 : 1,
                   ),
@@ -798,9 +820,7 @@ class _DailyBoxCareSheetState extends State<DailyBoxCareSheet> {
                   style: TextStyle(
                     fontSize: 11,
                     fontWeight: FontWeight.w800,
-                    color: value == e.key
-                        ? CrabSenseColors.textOnPrimary
-                        : kHomeTextMain,
+                    color: value == e.key ? Colors.white : kHomeTextMain,
                   ),
                 ),
               ),
@@ -825,9 +845,7 @@ class _DailyBoxCareSheetState extends State<DailyBoxCareSheet> {
           if (i > 0) const SizedBox(height: 8),
           Row(
             children: [
-              Expanded(
-                child: _pillCell(entries[i], value, onChanged),
-              ),
+              Expanded(child: _pillCell(entries[i], value, onChanged)),
               const SizedBox(width: 8),
               Expanded(
                 child: i + 1 < entries.length
@@ -855,10 +873,11 @@ class _DailyBoxCareSheetState extends State<DailyBoxCareSheet> {
         alignment: Alignment.center,
         padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 8),
         decoration: BoxDecoration(
-          color: selected ? CrabSenseColors.primary : Colors.white,
+          color: selected ? null : Colors.white,
+          gradient: selected ? CrabSenseColors.brandGradient : null,
           borderRadius: BorderRadius.circular(12),
           border: Border.all(
-            color: selected ? CrabSenseColors.primary : kHomeBorder,
+            color: selected ? const Color(0xFF147E75) : kHomeBorder,
             width: selected ? 1.5 : 1,
           ),
         ),
@@ -869,7 +888,7 @@ class _DailyBoxCareSheetState extends State<DailyBoxCareSheet> {
           style: TextStyle(
             fontSize: 11,
             fontWeight: FontWeight.w800,
-            color: selected ? CrabSenseColors.textOnPrimary : kHomeTextMain,
+            color: selected ? Colors.white : kHomeTextMain,
           ),
         ),
       ),

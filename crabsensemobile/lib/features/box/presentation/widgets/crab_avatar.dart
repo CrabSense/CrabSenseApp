@@ -24,7 +24,6 @@ class CrabAvatar extends StatelessWidget {
       ),
       clipBehavior: Clip.antiAlias,
       padding: EdgeInsets.all(size * 0.14),
-      // 2026-12-06 14:05 (+07): bỏ crab_icon.png (AI), dùng icon cua vẽ bằng code.
       child: CrabIcon(
         kind: CrabIconKind.crabNormal,
         size: size * 0.6,

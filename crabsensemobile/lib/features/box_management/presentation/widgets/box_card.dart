@@ -1,5 +1,7 @@
 import 'package:flutter/material.dart';
 
+import '../../../../shared/models/crab_icon_kind.dart';
+import '../../../../shared/widgets/common/crab_icon.dart';
 import '../../../home/presentation/widgets/home_palette.dart';
 import '../../domain/models/boxes_models.dart';
 import 'box_status_badge.dart';
@@ -67,191 +69,206 @@ class BoxCard extends StatelessWidget {
                   Padding(
                     padding: const EdgeInsets.all(12),
                     child: Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  Row(
-                    children: [
-                      Expanded(
-                        child: Column(
-                          crossAxisAlignment: CrossAxisAlignment.start,
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        Row(
                           children: [
-                            Text(
-                              box.code,
-                              maxLines: 1,
-                              overflow: TextOverflow.ellipsis,
-                              style: const TextStyle(
-                                color: kHomeTextMain,
-                                fontWeight: FontWeight.w800,
-                                fontSize: 15,
+                            Expanded(
+                              child: Column(
+                                crossAxisAlignment: CrossAxisAlignment.start,
+                                children: [
+                                  Text(
+                                    box.code,
+                                    maxLines: 1,
+                                    overflow: TextOverflow.ellipsis,
+                                    style: const TextStyle(
+                                      color: kHomeTextMain,
+                                      fontWeight: FontWeight.w800,
+                                      fontSize: 15,
+                                    ),
+                                  ),
+                                  const SizedBox(height: 2),
+                                  Text(
+                                    box.location.areaName,
+                                    style: const TextStyle(
+                                      color: kHomeTextSub,
+                                      fontSize: 11,
+                                      fontWeight: FontWeight.w600,
+                                    ),
+                                  ),
+                                ],
                               ),
                             ),
-                            const SizedBox(height: 2),
-                            Text(
-                              box.location.areaName,
-                              style: const TextStyle(
-                                color: kHomeTextSub,
-                                fontSize: 11,
-                                fontWeight: FontWeight.w600,
+                            BoxStatusBadge(status: box.status, compact: true),
+                            PopupMenuButton<String>(
+                              tooltip: 'Thao tác nhanh',
+                              color: kHomeBg,
+                              onSelected: onMenuSelected,
+                              itemBuilder: (_) => [
+                                PopupMenuItem(
+                                  value: 'qr',
+                                  child: Text(
+                                    'Quét QR',
+                                    style: TextStyle(
+                                      color: const Color(0xFF5A7184),
+                                    ),
+                                  ),
+                                ),
+                                PopupMenuItem(
+                                  value: 'ai',
+                                  child: Text(
+                                    'Phát hiện AI',
+                                    style: TextStyle(
+                                      color: const Color(0xFF5A7184),
+                                    ),
+                                  ),
+                                ),
+                                PopupMenuItem(
+                                  value: 'water',
+                                  child: Text(
+                                    'Kiểm tra nước',
+                                    style: TextStyle(
+                                      color: const Color(0xFF5A7184),
+                                    ),
+                                  ),
+                                ),
+                                PopupMenuItem(
+                                  value: 'harvest',
+                                  child: Text(
+                                    'Thu hoạch',
+                                    style: TextStyle(
+                                      color: const Color(0xFF5A7184),
+                                    ),
+                                  ),
+                                ),
+                                PopupMenuItem(
+                                  value: 'detail',
+                                  child: Text(
+                                    'Xem chi tiết',
+                                    style: TextStyle(
+                                      color: const Color(0xFF5A7184),
+                                    ),
+                                  ),
+                                ),
+                              ],
+                              icon: Icon(
+                                Icons.more_vert_rounded,
+                                color: const Color(0xFF5A7184),
+                                size: 20,
                               ),
                             ),
                           ],
                         ),
-                      ),
-                      BoxStatusBadge(status: box.status, compact: true),
-                      PopupMenuButton<String>(
-                        tooltip: 'Thao tác nhanh',
-                        color: kHomeBg,
-                        onSelected: onMenuSelected,
-                        itemBuilder: (_) => [
-                          PopupMenuItem(
-                            value: 'qr',
-                            child: Text(
-                              'Quét QR',
+                        const SizedBox(height: 8),
+                        AIHealthBadge(
+                          healthScore: box.healthScore,
+                          compact: true,
+                          onExplain: onExplainHealth,
+                        ),
+                        const SizedBox(height: 10),
+                        Wrap(
+                          spacing: 8,
+                          runSpacing: 6,
+                          children: [
+                            _MetricChip(
+                              icon: CrabIcon(
+                                kind: CrabIconKind.crabNormal,
+                                size: 12,
+                                color: kHomeCyan,
+                              ),
+                              label: '${box.crabCount} cua',
+                            ),
+                            if (box.water.temperature != null)
+                              _MetricChip(
+                                icon: const Icon(
+                                  Icons.thermostat_rounded,
+                                  size: 12,
+                                  color: kHomeCyan,
+                                ),
+                                label:
+                                    '${box.water.temperature!.toStringAsFixed(0)}°C',
+                              ),
+                            if (box.water.ph != null)
+                              _MetricChip(
+                                icon: const Icon(
+                                  Icons.science_rounded,
+                                  size: 12,
+                                  color: kHomeCyan,
+                                ),
+                                label: 'pH ${box.water.ph!.toStringAsFixed(1)}',
+                              ),
+                            if (box.water.dissolvedOxygen != null)
+                              _MetricChip(
+                                icon: const Icon(
+                                  Icons.air_rounded,
+                                  size: 12,
+                                  color: kHomeCyan,
+                                ),
+                                label:
+                                    'DO ${box.water.dissolvedOxygen!.toStringAsFixed(1)}',
+                              ),
+                          ],
+                        ),
+                        const Spacer(),
+                        Row(
+                          children: [
+                            Icon(
+                              box.devices.verifiedOnline == true
+                                  ? Icons.sensors_rounded
+                                  : box.devices.verifiedOnline == false
+                                  ? Icons.sensors_off_rounded
+                                  : Icons.help_outline_rounded,
+                              size: 14,
+                              color: box.devices.verifiedOnline == true
+                                  ? kHomeGreen
+                                  : const Color(0xFF5A7184),
+                            ),
+                            const SizedBox(width: 4),
+                            Text(
+                              box.devices.connectivityLabel,
                               style: TextStyle(
-                                color: const Color(0xFF5A7184),
+                                color: box.devices.verifiedOnline == true
+                                    ? kHomeGreen
+                                    : const Color(0xFF5A7184),
+                                fontSize: 10,
+                                fontWeight: FontWeight.w600,
                               ),
                             ),
-                          ),
-                          PopupMenuItem(
-                            value: 'ai',
-                            child: Text(
-                              'Phát hiện AI',
-                              style: TextStyle(
-                                color: const Color(0xFF5A7184),
+                            if (box.alerts.hasAlerts) ...[
+                              const SizedBox(width: 8),
+                              const Icon(
+                                Icons.notifications_active_rounded,
+                                size: 13,
+                                color: kHomeOrange,
                               ),
-                            ),
-                          ),
-                          PopupMenuItem(
-                            value: 'water',
-                            child: Text(
-                              'Kiểm tra nước',
-                              style: TextStyle(
-                                color: const Color(0xFF5A7184),
+                              const SizedBox(width: 2),
+                              Text(
+                                '${box.alerts.count}',
+                                style: const TextStyle(
+                                  color: kHomeOrange,
+                                  fontSize: 10,
+                                  fontWeight: FontWeight.w700,
+                                ),
                               ),
-                            ),
-                          ),
-                          PopupMenuItem(
-                            value: 'harvest',
-                            child: Text(
-                              'Thu hoạch',
-                              style: TextStyle(
-                                color: const Color(0xFF5A7184),
-                              ),
-                            ),
-                          ),
-                          PopupMenuItem(
-                            value: 'detail',
-                            child: Text(
-                              'Xem chi tiết',
-                              style: TextStyle(
-                                color: const Color(0xFF5A7184),
-                              ),
-                            ),
-                          ),
-                        ],
-                        icon: Icon(
-                          Icons.more_vert_rounded,
-                          color: const Color(0xFF5A7184),
-                          size: 20,
+                            ],
+                            const Spacer(),
+                          ],
                         ),
-                      ),
-                    ],
-                  ),
-                  const SizedBox(height: 8),
-                  AIHealthBadge(
-                    healthScore: box.healthScore,
-                    compact: true,
-                    onExplain: onExplainHealth,
-                  ),
-                  const SizedBox(height: 10),
-                  Wrap(
-                    spacing: 8,
-                    runSpacing: 6,
-                    children: [
-                      _MetricChip(
-                        icon: Icons.pets_rounded,
-                        label: '${box.crabCount} cua',
-                      ),
-                      if (box.water.temperature != null)
-                        _MetricChip(
-                          icon: Icons.thermostat_rounded,
-                          label:
-                              '${box.water.temperature!.toStringAsFixed(0)}°C',
-                        ),
-                      if (box.water.ph != null)
-                        _MetricChip(
-                          icon: Icons.science_rounded,
-                          label: 'pH ${box.water.ph!.toStringAsFixed(1)}',
-                        ),
-                      if (box.water.dissolvedOxygen != null)
-                        _MetricChip(
-                          icon: Icons.air_rounded,
-                          label:
-                              'DO ${box.water.dissolvedOxygen!.toStringAsFixed(1)}',
-                        ),
-                    ],
-                  ),
-                  const Spacer(),
-                  Row(
-                    children: [
-                      Icon(
-                        box.devices.verifiedOnline == true
-                            ? Icons.sensors_rounded
-                            : box.devices.verifiedOnline == false
-                                ? Icons.sensors_off_rounded
-                                : Icons.help_outline_rounded,
-                        size: 14,
-                        color: box.devices.verifiedOnline == true
-                            ? kHomeGreen
-                            : const Color(0xFF5A7184),
-                      ),
-                      const SizedBox(width: 4),
-                      Text(
-                        box.devices.connectivityLabel,
-                        style: TextStyle(
-                          color: box.devices.verifiedOnline == true
-                              ? kHomeGreen
-                              : const Color(0xFF5A7184),
-                          fontSize: 10,
-                          fontWeight: FontWeight.w600,
-                        ),
-                      ),
-                      if (box.alerts.hasAlerts) ...[
-                        const SizedBox(width: 8),
-                        const Icon(
-                          Icons.notifications_active_rounded,
-                          size: 13,
-                          color: kHomeOrange,
-                        ),
-                        const SizedBox(width: 2),
+                        const SizedBox(height: 4),
                         Text(
-                          '${box.alerts.count}',
+                          'Cập nhật ${formatRelativeTime(box.lastUpdated)}',
                           style: const TextStyle(
-                            color: kHomeOrange,
+                            color: kHomeTextSub,
                             fontSize: 10,
-                            fontWeight: FontWeight.w700,
                           ),
                         ),
                       ],
-                      const Spacer(),
-
-                    ],
-                  ),
-                  const SizedBox(height: 4),
-                  Text(
-                    'Cập nhật ${formatRelativeTime(box.lastUpdated)}',
-                    style: const TextStyle(
-                      color: kHomeTextSub,
-                      fontSize: 10,
                     ),
                   ),
                 ],
               ),
             ),
-          ],
-        ),
-      ),
-    ),
+          ),
         ),
       ),
     );
@@ -261,7 +278,7 @@ class BoxCard extends StatelessWidget {
 class _MetricChip extends StatelessWidget {
   const _MetricChip({required this.icon, required this.label});
 
-  final IconData icon;
+  final Widget icon;
   final String label;
 
   @override
@@ -276,14 +293,11 @@ class _MetricChip extends StatelessWidget {
       child: Row(
         mainAxisSize: MainAxisSize.min,
         children: [
-          Icon(icon, size: 12, color: kHomeCyan),
+          icon,
           const SizedBox(width: 4),
           Text(
             label,
-            style: const TextStyle(
-              color: kHomeTextSub,
-              fontSize: 10,
-            ),
+            style: const TextStyle(color: kHomeTextSub, fontSize: 10),
           ),
         ],
       ),

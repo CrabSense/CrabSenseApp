@@ -1,8 +1,4 @@
 import 'package:flutter/material.dart';
-
-import '../../../../shared/widgets/backgrounds/fe_wave_background.dart';
-import '../../../../shared/models/crab_icon_kind.dart';
-import '../../../../shared/widgets/common/crab_icon.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
@@ -12,6 +8,9 @@ import '../../../../app/routes.dart';
 import '../../../../core/utils/app_back.dart';
 import '../../../../core/providers/selected_farm_provider.dart';
 import '../../../../core/theme/app_colors.dart';
+import '../../../../shared/models/crab_icon_kind.dart';
+import '../../../../shared/widgets/common/crab_icon.dart';
+import '../../../../shared/widgets/backgrounds/fe_wave_background.dart';
 import '../../../authentication/domain/entities/user.dart';
 import '../../../authentication/presentation/bloc/auth_bloc.dart';
 import '../../../authentication/presentation/bloc/auth_state.dart';
@@ -399,7 +398,7 @@ class _BoxesScreenState extends ConsumerState<BoxesScreen> {
           children: [
             ListTile(title: Text('Hộp ${box.code}')),
             ListTile(
-              leading: const Icon(Icons.set_meal_outlined),
+              leading: const CrabIcon(kind: CrabIconKind.crabNormal),
               title: const Text('Xem cua trong hộp'),
               onTap: () => Navigator.pop(ctx, 'crabs'),
             ),
@@ -507,7 +506,9 @@ class _BoxesScreenState extends ConsumerState<BoxesScreen> {
         : UserRole.unknown;
     if (authState is! Authenticated || !role.canUseMobile) {
       _lastRole = null;
-      return const Scaffold(body: Center(child: Text('Cần đăng nhập để xem hộp nuôi.')));
+      return const Scaffold(
+        body: Center(child: Text('Cần đăng nhập để xem hộp nuôi.')),
+      );
     }
     _syncPermissions(role);
 
@@ -581,7 +582,8 @@ class _BoxesScreenState extends ConsumerState<BoxesScreen> {
               child: _FarmHeaderCard(
                 farms: data.availableFarms,
                 selectedFarm: () {
-                  final id = ref.read(selectedFarmProvider).id ?? data.selectedFarmId;
+                  final id =
+                      ref.read(selectedFarmProvider).id ?? data.selectedFarmId;
                   return data.availableFarms
                       .where((f) => f.id == id)
                       .firstOrNull;
@@ -699,7 +701,8 @@ class _BoxesScreenState extends ConsumerState<BoxesScreen> {
   }
 
   Widget _buildContent(BoxesStateData data) {
-    final selectedId = ref.watch(selectedFarmProvider).id ??
+    final selectedId =
+        ref.watch(selectedFarmProvider).id ??
         _selectedFarmId ??
         data.selectedFarmId ??
         '';
@@ -709,8 +712,9 @@ class _BoxesScreenState extends ConsumerState<BoxesScreen> {
         FarmAreaOption(id: selectedId, name: data.selectedFarmName),
       ...data.availableFarms,
     ];
-    final selectedFarm =
-        farms.where((farm) => farm.id == selectedId).firstOrNull;
+    final selectedFarm = farms
+        .where((farm) => farm.id == selectedId)
+        .firstOrNull;
     final rowNames =
         data.allBoxes
             .map((box) => box.location.rowName)
@@ -746,13 +750,13 @@ class _BoxesScreenState extends ConsumerState<BoxesScreen> {
             _FarmHeroBanner(
               farms: farms,
               selectedFarm: selectedFarm,
-            onFarmChanged: (id) {
-              setState(() => _selectedFarmId = id);
-              ref.read(boxesStateProvider.notifier).switchFarm(id);
-            },
+              onFarmChanged: (id) {
+                setState(() => _selectedFarmId = id);
+                ref.read(boxesStateProvider.notifier).switchFarm(id);
+              },
             ),
             Padding(
-              padding: const EdgeInsets.fromLTRB(24, 12, 24, 0),
+              padding: const EdgeInsets.fromLTRB(24, 18, 24, 0),
               child: _OccupancyFilterRow(
                 boxes: allBoxes,
                 active: activeFilters,
@@ -760,41 +764,41 @@ class _BoxesScreenState extends ConsumerState<BoxesScreen> {
                     ref.read(boxesStateProvider.notifier).toggleQuickFilter(f),
               ),
             ),
-            const SizedBox(height: 10),
+            const SizedBox(height: 16),
             Padding(
               padding: const EdgeInsets.symmetric(horizontal: 24),
               child: Container(
-              height: 38,
-              padding: const EdgeInsets.symmetric(horizontal: 12),
-              decoration: BoxDecoration(
-                color: Colors.white,
-                border: Border.all(color: kHomeBorder),
-              borderRadius: BorderRadius.circular(16),
-              ),
-              child: DropdownButtonHideUnderline(
-                child: DropdownButton<String?>(
-                  isExpanded: true,
-                  value: _selectedRowName,
-                  hint: const Text('Tất cả dãy'),
-                  icon: const Icon(Icons.expand_more_rounded),
-                  items: [
-                    const DropdownMenuItem<String?>(
-                      value: null,
-                      child: Text('Tất cả dãy'),
-                    ),
-                    for (final rowName in rowNames)
-                      DropdownMenuItem<String?>(
-                        value: rowName,
-                        child: Text(rowName),
+                height: 38,
+                padding: const EdgeInsets.symmetric(horizontal: 12),
+                decoration: BoxDecoration(
+                  color: Colors.white,
+                  border: Border.all(color: kHomeBorder),
+                  borderRadius: BorderRadius.circular(16),
+                ),
+                child: DropdownButtonHideUnderline(
+                  child: DropdownButton<String?>(
+                    isExpanded: true,
+                    value: _selectedRowName,
+                    hint: const Text('Tất cả dãy'),
+                    icon: const Icon(Icons.expand_more_rounded),
+                    items: [
+                      const DropdownMenuItem<String?>(
+                        value: null,
+                        child: Text('Tất cả dãy'),
                       ),
-                  ],
-                  onChanged: (value) =>
-                      setState(() => _selectedRowName = value),
+                      for (final rowName in rowNames)
+                        DropdownMenuItem<String?>(
+                          value: rowName,
+                          child: Text(rowName),
+                        ),
+                    ],
+                    onChanged: (value) =>
+                        setState(() => _selectedRowName = value),
+                  ),
                 ),
               ),
             ),
-            ),
-            const SizedBox(height: 10),
+            const SizedBox(height: 14),
 
             Padding(
               padding: const EdgeInsets.symmetric(horizontal: 24),
@@ -837,7 +841,7 @@ class _BoxesScreenState extends ConsumerState<BoxesScreen> {
                 ],
               ),
             ),
-            const SizedBox(height: 6),
+            const SizedBox(height: 12),
 
             if (boxes.isEmpty)
               _EmptyBoxState(
@@ -848,10 +852,10 @@ class _BoxesScreenState extends ConsumerState<BoxesScreen> {
               Padding(
                 padding: const EdgeInsets.symmetric(horizontal: 24),
                 child: BoxList(
-                boxes: boxes,
-                onBoxTap: _handleBoxTap,
-                onSwipeAction: (box, _) => _handleBoxManage(box),
-              ),
+                  boxes: boxes,
+                  onBoxTap: _handleBoxTap,
+                  onSwipeAction: (box, _) => _handleBoxManage(box),
+                ),
               )
             else
               Padding(
@@ -872,25 +876,25 @@ class _BoxesScreenState extends ConsumerState<BoxesScreen> {
             Padding(
               padding: const EdgeInsets.symmetric(horizontal: 24),
               child: SizedBox(
-              width: double.infinity,
-              child: FilledButton.icon(
-                onPressed: () => context.push(RoutePaths.reports),
-                style: FilledButton.styleFrom(
-                  backgroundColor: kHomePrimary,
-                  foregroundColor: kHomePrimaryDark,
-                  shape: RoundedRectangleBorder(
-                    borderRadius: BorderRadius.circular(16),
+                width: double.infinity,
+                child: FilledButton.icon(
+                  onPressed: () => context.push(RoutePaths.reports),
+                  style: FilledButton.styleFrom(
+                    backgroundColor: kHomePrimary,
+                    foregroundColor: kHomePrimaryDark,
+                    shape: RoundedRectangleBorder(
+                      borderRadius: BorderRadius.circular(16),
+                    ),
+                    padding: const EdgeInsets.symmetric(vertical: 15),
+                    elevation: 0,
                   ),
-                  padding: const EdgeInsets.symmetric(vertical: 15),
-                  elevation: 0,
-                ),
-                icon: const Icon(Icons.bar_chart_rounded),
-                label: const Text(
-                  'Thống kê trang trại',
-                  style: TextStyle(fontWeight: FontWeight.w800, fontSize: 15),
+                  icon: const Icon(Icons.bar_chart_rounded),
+                  label: const Text(
+                    'Thống kê trang trại',
+                    style: TextStyle(fontWeight: FontWeight.w800, fontSize: 15),
+                  ),
                 ),
               ),
-            ),
             ),
             const SizedBox(height: 16),
           ],
@@ -1179,19 +1183,30 @@ class _FarmHeroBanner extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    return SizedBox(
+    return Container(
       height: 174,
-      child: Stack(
-        children: [
-          Positioned.fill(
-            child: ClipRRect(
-              borderRadius: const BorderRadius.vertical(
-                bottom: Radius.circular(26),
-              ),
-              child: const FeWaveBackground(),
-            ),
+      margin: const EdgeInsets.fromLTRB(12, 8, 12, 0),
+      decoration: BoxDecoration(
+        borderRadius: BorderRadius.circular(26),
+        boxShadow: [
+          BoxShadow(
+            color: const Color(0xFF159BAA).withValues(alpha: .22),
+            blurRadius: 22,
+            offset: const Offset(0, 9),
           ),
-          Padding(
+          BoxShadow(
+            color: const Color(0xFF3FA83F).withValues(alpha: .10),
+            blurRadius: 12,
+            offset: const Offset(0, 4),
+          ),
+        ],
+      ),
+      child: ClipRRect(
+        borderRadius: BorderRadius.circular(26),
+        child: Stack(
+          children: [
+            const Positioned.fill(child: FeWaveBackground(opacity: 0.62)),
+            Padding(
               padding: const EdgeInsets.fromLTRB(16, 10, 16, 12),
               child: Column(
                 crossAxisAlignment: CrossAxisAlignment.start,
@@ -1244,7 +1259,8 @@ class _FarmHeroBanner extends StatelessWidget {
                 ],
               ),
             ),
-        ],
+          ],
+        ),
       ),
     );
   }
@@ -1302,10 +1318,12 @@ class _FarmSelectorDropdown extends ConsumerWidget {
       if (id == null || id.isEmpty || !seen.add(id)) continue;
       final raw = (farm as dynamic).name as String? ?? '';
       final label = raw.trim().isEmpty ? 'Khu nuôi' : raw.trim();
-      items.add(DropdownMenuItem<String>(
-        value: id,
-        child: Text(label, overflow: TextOverflow.ellipsis),
-      ));
+      items.add(
+        DropdownMenuItem<String>(
+          value: id,
+          child: Text(label, overflow: TextOverflow.ellipsis),
+        ),
+      );
     }
     final selectedId = (pinned.id != null && pinned.id!.isNotEmpty)
         ? pinned.id
@@ -1313,7 +1331,8 @@ class _FarmSelectorDropdown extends ConsumerWidget {
     if (selectedId != null &&
         selectedId.isNotEmpty &&
         !seen.contains(selectedId)) {
-      final raw = (pinned.name.isNotEmpty
+      final raw =
+          (pinned.name.isNotEmpty
               ? pinned.name
               : selectedFarm?.name as String?) ??
           '';
@@ -1327,8 +1346,9 @@ class _FarmSelectorDropdown extends ConsumerWidget {
       );
       seen.add(selectedId);
     }
-    final value =
-        selectedId != null && seen.contains(selectedId) ? selectedId : null;
+    final value = selectedId != null && seen.contains(selectedId)
+        ? selectedId
+        : null;
 
     return Container(
       height: 40,
@@ -1389,7 +1409,7 @@ class _BoxFarmGrid extends StatelessWidget {
     return LayoutBuilder(
       builder: (context, constraints) {
         final w = constraints.maxWidth;
-        final gap = w * 0.028;
+        final gap = w * 0.035;
         const cols = _boxGridColumns;
         final cell = (w - gap * (cols - 1)) / cols;
         final icon = cell * 0.4;
@@ -1477,11 +1497,10 @@ class _StatusGlyph extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    if (!occupied) {
-      return Icon(Icons.inventory_2_rounded, size: size * 0.9, color: color);
+    if (occupied) {
+      return CrabIcon(kind: CrabIconKind.crabNormal, size: size, color: color);
     }
-// 2026-12-06 14:05 (+07): bỏ ảnh nền/icon PNG do AI tạo, thay bằng nền mint + sóng hoặc icon vẽ bằng code như FE.
-    return CrabIcon(kind: CrabIconKind.crabManagement, size: size, color: color);
+    return Icon(Icons.inventory_2_rounded, size: size, color: color);
   }
 }
 
@@ -1857,18 +1876,34 @@ class _BoxBottomSheet extends StatelessWidget {
           // Quick info
           _InfoRow(
             icon: box.crabCount > 0
-                ? Icons.set_meal_rounded
-                : Icons.inventory_2_outlined,
+                ? const CrabIcon(
+                    kind: CrabIconKind.crabNormal,
+                    size: 18,
+                    color: kHomeTextSub,
+                  )
+                : const Icon(
+                    Icons.inventory_2_outlined,
+                    size: 18,
+                    color: kHomeTextSub,
+                  ),
             label: 'Trạng thái cua',
             value: box.crabCount > 0 ? '${box.crabCount} con' : 'Chưa có cua',
           ),
           _InfoRow(
-            icon: Icons.fitness_center_rounded,
+            icon: const Icon(
+              Icons.fitness_center_rounded,
+              size: 18,
+              color: kHomeTextSub,
+            ),
             label: 'Khối lượng TB',
             value: '${0.0.toStringAsFixed(0)}g',
           ),
           _InfoRow(
-            icon: Icons.health_and_safety_rounded,
+            icon: const Icon(
+              Icons.health_and_safety_rounded,
+              size: 18,
+              color: kHomeTextSub,
+            ),
             label: 'Điểm sức khỏe',
             value: 'Chưa có đánh giá xác minh',
           ),
@@ -1878,11 +1913,13 @@ class _BoxBottomSheet extends StatelessWidget {
               Expanded(
                 child: ElevatedButton.icon(
                   onPressed: onCrabs,
-                  icon: Icon(
-                    box.crabCount > 0
-                        ? Icons.pets_rounded
-                        : Icons.add_circle_outline_rounded,
-                  ),
+                  icon: box.crabCount > 0
+                      ? const CrabIcon(
+                          kind: CrabIconKind.crabNormal,
+                          size: 20,
+                          color: Colors.white,
+                        )
+                      : const Icon(Icons.add_circle_outline_rounded),
                   label: Text(
                     box.crabCount > 0 ? 'Xem / nhập cua' : 'Nhập cua',
                   ),
@@ -1948,7 +1985,7 @@ class _InfoRow extends StatelessWidget {
     required this.value,
   });
 
-  final IconData icon;
+  final Widget icon;
   final String label;
   final String value;
 
@@ -1958,7 +1995,7 @@ class _InfoRow extends StatelessWidget {
       padding: const EdgeInsets.symmetric(vertical: 6),
       child: Row(
         children: [
-          Icon(icon, size: 18, color: kHomeTextSub),
+          icon,
           const SizedBox(width: 10),
           Text(
             label,

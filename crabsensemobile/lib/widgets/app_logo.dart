@@ -1,5 +1,8 @@
 import 'package:flutter/material.dart';
+
 import '../core/constants/app_constants.dart';
+import '../shared/models/crab_icon_kind.dart';
+import '../shared/widgets/common/crab_icon.dart';
 
 /// Widget tái sử dụng cho logo CrabSense Mobile
 class AppLogo extends StatelessWidget {
@@ -78,7 +81,7 @@ class AppLogo extends StatelessWidget {
             size: size * 0.5,
             color: Colors.white.withValues(alpha: 0.9),
           ),
-          // Icon tôm nhỏ ở góc
+          // Icon cua nhỏ ở góc
           Positioned(
             right: size * 0.12,
             bottom: size * 0.12,
@@ -88,8 +91,8 @@ class AppLogo extends StatelessWidget {
                 color: Colors.white,
                 shape: BoxShape.circle,
               ),
-              child: Icon(
-                Icons.set_meal,
+              child: CrabIcon(
+                kind: CrabIconKind.crabNormal,
                 size: size * 0.18,
                 color: Theme.of(context).colorScheme.primary,
               ),

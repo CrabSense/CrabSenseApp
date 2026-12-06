@@ -12,11 +12,11 @@ import 'package:flutter/cupertino.dart';
 import '../../../../app/routes.dart';
 import '../../../../core/di/injection.dart';
 import '../../../../core/theme/app_colors.dart';
-import '../../../../shared/models/crab_icon_kind.dart';
 import '../../../../shared/widgets/backgrounds/fe_wave_background.dart';
-import '../../../../shared/widgets/common/crab_icon.dart';
 import '../../../../core/network/network_info.dart';
 import '../../../../core/providers/selected_farm_provider.dart';
+import '../../../../shared/models/crab_icon_kind.dart';
+import '../../../../shared/widgets/common/crab_icon.dart';
 import '../../../../widgets/branded_loading_screen.dart';
 import '../../../authentication/domain/entities/user.dart';
 import '../../../authentication/presentation/bloc/auth_bloc.dart';
@@ -59,41 +59,22 @@ class _CrabHomeScreenState extends ConsumerState<CrabHomeScreen> {
     super.dispose();
   }
 
-  // 2026-12-06 15:00 (+07): map tên icon cũ sang icon vẽ bằng code (CrabIcon).
-  static CrabIconKind _kindFor(String file) => switch (file) {
-        'tab_crab_management.png' => CrabIconKind.crabManagement,
-        'iocn-crab-normal.png' => CrabIconKind.crabNormal,
-        'icon-carb-warning.png' => CrabIconKind.crabWarning,
-        'icon-crab-lt.png' => CrabIconKind.crabMolting,
-        'icon-box-empty.png' => CrabIconKind.boxEmpty,
-        'tab_water_analysis.png' => CrabIconKind.waterAnalysis,
-        'tab_RAS_control.png' => CrabIconKind.rasControl,
-        'logo-ai.png' => CrabIconKind.crabMolting,
-        _ => CrabIconKind.crabManagement,
-      };
-
-  Widget _desktopIcon(String file, {double size = 22}) => CrabIcon(
-    kind: _kindFor(file),
-    size: size,
-    color: CrabSenseColors.primary,
-  );
-
   @override
   Widget build(BuildContext context) {
     final homeState = ref.watch(homeStateProvider);
     return homeState.when(
-      skipLoadingOnRefresh: false,
+      skipLoadingOnRefresh: true,
       skipLoadingOnReload: false,
       loading: () => const BrandedLoadingScreen(
         message: 'Đang tải trang trại...',
         subtitle: 'Đang đồng bộ dữ liệu hộp nuôi',
-        showBackground: false,
+        background: FeWaveBackground(opacity: 0.62),
       ),
       error: (error, _) {
         // 2026-12-03 16:40 (+07): phiên lưu hỏng (CacheException) cũng đưa về đăng nhập.
         final unauthorized =
             (error is DioException && error.response?.statusCode == 401) ||
-                error is CacheException;
+            error is CacheException;
         if (unauthorized) {
           WidgetsBinding.instance.addPostFrameCallback((_) {
             if (context.mounted) {
@@ -135,7 +116,9 @@ class _CrabHomeScreenState extends ConsumerState<CrabHomeScreen> {
       data: (data) {
         final area = ref.watch(selectedFarmProvider).id;
         if (area != null && area != data.selectedFarmId) {
-          return const BrandedLoadingScreen(message: 'Đang xác minh khu nuôi...');
+          return const BrandedLoadingScreen(
+            message: 'Đang xác minh khu nuôi...',
+          );
         }
         return _buildHome(data);
       },
@@ -155,19 +138,19 @@ class _CrabHomeScreenState extends ConsumerState<CrabHomeScreen> {
           slivers: [
             SliverToBoxAdapter(child: _header(data)),
             SliverPadding(
-              padding: const EdgeInsets.fromLTRB(12, 10, 12, 150),
+              padding: const EdgeInsets.fromLTRB(16, 14, 16, 150),
               sliver: SliverList.list(
                 children: [
                   _overview(data),
-                  const SizedBox(height: 10),
+                  const SizedBox(height: 14),
                   _tasksAndQuick(data, isFarmStaff: isFarmStaff),
-                  const SizedBox(height: 10),
+                  const SizedBox(height: 14),
                   if (data.recentActivities.isNotEmpty) ...[
                     _recentActivityCard(data),
-                    const SizedBox(height: 10),
+                    const SizedBox(height: 14),
                   ],
                   _chartAndWater(data),
-                  const SizedBox(height: 10),
+                  const SizedBox(height: 14),
                   _alerts(data),
                 ],
               ),
@@ -181,7 +164,7 @@ class _CrabHomeScreenState extends ConsumerState<CrabHomeScreen> {
   Widget _header(HomeStateData data) {
     final farmLabel = data.selectedFarmName;
     return SizedBox(
-      height: 245,
+      height: 255,
       child: Padding(
         padding: const EdgeInsets.fromLTRB(16, 12, 16, 10),
         child: Column(
@@ -216,7 +199,9 @@ class _CrabHomeScreenState extends ConsumerState<CrabHomeScreen> {
                 const Spacer(),
                 _iconButton(
                   Icons.notifications_none_rounded,
-                  badge: data.unreadNotificationsCount == null ? '?' : (data.unreadNotificationsCount ?? 0) > 0
+                  badge: data.unreadNotificationsCount == null
+                      ? '?'
+                      : (data.unreadNotificationsCount ?? 0) > 0
                       ? '${data.unreadNotificationsCount}'
                       : null,
                   onTap: () => context.push(RoutePaths.notificationHistory),
@@ -261,7 +246,7 @@ class _CrabHomeScreenState extends ConsumerState<CrabHomeScreen> {
             ),
             const SizedBox(height: 10),
             Container(
-              height: 105,
+              height: 120,
               decoration: BoxDecoration(
                 borderRadius: BorderRadius.circular(12),
                 boxShadow: [
@@ -278,7 +263,7 @@ class _CrabHomeScreenState extends ConsumerState<CrabHomeScreen> {
                   fit: StackFit.expand,
                   children: [
                     // 2026-12-06 15:00 (+07): bỏ ảnh nền trang trại (AI), dùng nền sóng như FE.
-                    const FeWaveBackground(),
+                    const FeWaveBackground(opacity: 0.62),
                     const DecoratedBox(
                       decoration: BoxDecoration(
                         gradient: LinearGradient(
@@ -322,15 +307,15 @@ class _CrabHomeScreenState extends ConsumerState<CrabHomeScreen> {
                           Align(
                             alignment: Alignment.bottomLeft,
                             child: SizedBox(
-                              width: 120,
-                              height: 32,
+                              width: 150,
+                              height: 40,
                               child: const Align(
                                 alignment: Alignment.bottomLeft,
                                 child: Text(
                                   'Vì một tương lai xanh',
                                   style: TextStyle(
                                     color: CrabSenseColors.primary,
-                                    fontSize: 12,
+                                    fontSize: 13,
                                     fontWeight: FontWeight.w800,
                                   ),
                                 ),
@@ -480,14 +465,18 @@ class _CrabHomeScreenState extends ConsumerState<CrabHomeScreen> {
             _OverviewTile(
               'Tổng số hộp',
               homeCountLabel(data.farmSummary.totalBoxes),
-              'tab_crab_management.png',
+              Icon(Icons.inventory_2_rounded, size: 20, color: blue),
               blue,
             ),
             const SizedBox(width: 5),
             _OverviewTile(
               'Tổng số cua',
               homeCountLabel(data.farmSummary.totalCrabs),
-              'iocn-crab-normal.png',
+              CrabIcon(
+                kind: CrabIconKind.crabNormal,
+                size: 20,
+                color: const Color(0xFF168BE5),
+              ),
               const Color(0xFF168BE5),
             ),
           ],
@@ -498,14 +487,22 @@ class _CrabHomeScreenState extends ConsumerState<CrabHomeScreen> {
             _OverviewTile(
               'Cần theo dõi',
               homeCountLabel(data.boxStatusCounts['watch']),
-              'icon-carb-warning.png',
+              const Icon(
+                Icons.warning_amber_rounded,
+                size: 20,
+                color: Color(0xFFF09A27),
+              ),
               const Color(0xFFF09A27),
             ),
             const SizedBox(width: 5),
             _OverviewTile(
               'Lột xác',
               homeCountLabel(data.boxStatusCounts['molting']),
-              'icon-crab-lt.png',
+              const Icon(
+                Icons.autorenew_rounded,
+                size: 20,
+                color: Color(0xFFF3EAFE),
+              ),
               const Color(0xFFF3EAFE),
             ),
           ],
@@ -516,14 +513,22 @@ class _CrabHomeScreenState extends ConsumerState<CrabHomeScreen> {
             _OverviewTile(
               'Bình thường',
               homeCountLabel(data.boxStatusCounts['normal']),
-              'iocn-crab-normal.png',
+              const Icon(
+                Icons.check_circle_rounded,
+                size: 20,
+                color: Color(0xFF16A66A),
+              ),
               const Color(0xFF16A66A),
             ),
             const SizedBox(width: 5),
             _OverviewTile(
               'Hộp trống',
               homeCountLabel(data.boxStatusCounts['empty']),
-              'icon-box-empty.png',
+              const Icon(
+                Icons.inventory_2_outlined,
+                size: 20,
+                color: Color(0xFF9AA7B2),
+              ),
               const Color(0xFF9AA7B2),
             ),
           ],
@@ -563,30 +568,52 @@ class _CrabHomeScreenState extends ConsumerState<CrabHomeScreen> {
         const SizedBox(height: 3),
         _Legend(
           'Bình thường',
-          _legendValue(data.boxStatusCounts['normal'], data.boxStatusCounts['total']),
+          _legendValue(
+            data.boxStatusCounts['normal'],
+            data.boxStatusCounts['total'],
+          ),
           const Color(0xFF16A66A),
         ),
         _Legend(
           'Cần theo dõi',
-          _legendValue(data.boxStatusCounts['watch'], data.boxStatusCounts['total']),
+          _legendValue(
+            data.boxStatusCounts['watch'],
+            data.boxStatusCounts['total'],
+          ),
           const Color(0xFFF09A27),
         ),
         _Legend(
           'Lột xác',
-          _legendValue(data.boxStatusCounts['molting'], data.boxStatusCounts['total']),
+          _legendValue(
+            data.boxStatusCounts['molting'],
+            data.boxStatusCounts['total'],
+          ),
           const Color(0xFF8B5CF6),
         ),
         _Legend(
           'Cảnh báo',
-          _legendValue(data.boxStatusCounts['alert'], data.boxStatusCounts['total']),
+          _legendValue(
+            data.boxStatusCounts['alert'],
+            data.boxStatusCounts['total'],
+          ),
           const Color(0xFFE34850),
         ),
         _Legend(
           'Hộp trống',
-          _legendValue(data.boxStatusCounts['empty'], data.boxStatusCounts['total']),
+          _legendValue(
+            data.boxStatusCounts['empty'],
+            data.boxStatusCounts['total'],
+          ),
           const Color(0xFF9AA7B2),
         ),
-        _Legend('Chưa xác định', _legendValue(data.boxStatusCounts['unknown'], data.boxStatusCounts['total']), const Color(0xFF56636D)),
+        _Legend(
+          'Chưa xác định',
+          _legendValue(
+            data.boxStatusCounts['unknown'],
+            data.boxStatusCounts['total'],
+          ),
+          const Color(0xFF56636D),
+        ),
       ],
     );
     return _card(
@@ -605,13 +632,13 @@ class _CrabHomeScreenState extends ConsumerState<CrabHomeScreen> {
   }
 
   Widget _waterAndChart(HomeStateData data) => Column(
-    children: [_waterCard(data), const SizedBox(height: 10), _chartCard(data)],
+    children: [_waterCard(data), const SizedBox(height: 14), _chartCard(data)],
   );
 
   Widget _chartAndWater(HomeStateData data) => Column(
     children: [
       _waterAndChart(data),
-      const SizedBox(height: 10),
+      const SizedBox(height: 14),
       _boxStatusHistoryCard(data),
     ],
   );
@@ -621,7 +648,7 @@ class _CrabHomeScreenState extends ConsumerState<CrabHomeScreen> {
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
           Expanded(child: _tasksCard(data, isFarmStaff: isFarmStaff)),
-          const SizedBox(width: 10),
+          const SizedBox(width: 14),
           Expanded(child: _quickActions()),
         ],
       ),
@@ -775,7 +802,8 @@ class _CrabHomeScreenState extends ConsumerState<CrabHomeScreen> {
   Widget _waterCard(HomeStateData data) {
     final selectedArea = ref.watch(selectedFarmProvider).id;
     final areaId = data.selectedFarmId;
-    final scoped = areaId != null &&
+    final scoped =
+        areaId != null &&
         areaId.isNotEmpty &&
         areaId != 'default' &&
         (selectedArea == null || selectedArea == areaId);
@@ -790,8 +818,10 @@ class _CrabHomeScreenState extends ConsumerState<CrabHomeScreen> {
       network: sl<NetworkInfo>(),
       onViewDetailsPressed: () {
         final currentArea = ref.read(selectedFarmProvider).id;
-        if (areaId == null || !scoped ||
-            (currentArea != null && currentArea != areaId)) return;
+        if (areaId == null ||
+            !scoped ||
+            (currentArea != null && currentArea != areaId))
+          return;
         context.push(RoutePaths.waterQualityForFarm(areaId));
       },
     );
@@ -1084,7 +1114,11 @@ class _CrabHomeScreenState extends ConsumerState<CrabHomeScreen> {
               homeCountLabel(data.boxStatusCounts['empty']),
               Color(0xFF9AA6B2),
             ),
-            _Legend('Chưa xác định', homeCountLabel(data.boxStatusCounts['unknown']), const Color(0xFF56636D)),
+            _Legend(
+              'Chưa xác định',
+              homeCountLabel(data.boxStatusCounts['unknown']),
+              const Color(0xFF56636D),
+            ),
           ],
         ),
       ],
@@ -1260,37 +1294,61 @@ class _CrabHomeScreenState extends ConsumerState<CrabHomeScreen> {
 
   Widget _quickActions() => _card(
     title: 'Thao tác nhanh',
-    child: Wrap(
-      alignment: WrapAlignment.center,
-      spacing: 4,
-      runSpacing: 7,
+    child: Column(
       children: [
-        _Quick(
-          'Farm Box',
-          _desktopIcon('tab_crab_management.png', size: 42),
-          () => context.push(RoutePaths.boxes),
+        Row(
+          children: [
+            Expanded(
+              child: SizedBox(
+                height: 80,
+                child: _Quick(
+                  'Farm Box',
+                  Icons.inventory_2_rounded,
+                  () => context.push(RoutePaths.boxes),
+                ),
+              ),
+            ),
+            const SizedBox(width: 8),
+            Expanded(
+              child: SizedBox(
+                height: 80,
+                child: _Quick('Chất lượng\nnước', Icons.water_drop_rounded, () {
+                  final id = ref.read(selectedFarmProvider).id;
+                  context.push(
+                    id != null && id.isNotEmpty
+                        ? RoutePaths.waterQualityForFarm(id)
+                        : RoutePaths.waterQuality,
+                  );
+                }),
+              ),
+            ),
+          ],
         ),
-        _Quick(
-          'Chất lượng\nnước',
-          _desktopIcon('tab_water_analysis.png', size: 42),
-          () {
-            final id = ref.read(selectedFarmProvider).id;
-            context.push(
-              id != null && id.isNotEmpty
-                  ? RoutePaths.waterQualityForFarm(id)
-                  : RoutePaths.waterQuality,
-            );
-          },
-        ),
-        _Quick(
-          'Pha nước\n& khoáng',
-          _desktopIcon('tab_RAS_control.png', size: 42),
-          () => context.push(RoutePaths.mineralDosing),
-        ),
-        _Quick(
-          'AI lột\nxác',
-          _desktopIcon('logo-ai.png', size: 42),
-          () => context.push(RoutePaths.aiCenter),
+        const SizedBox(height: 12),
+        Row(
+          children: [
+            Expanded(
+              child: SizedBox(
+                height: 80,
+                child: _Quick(
+                  'Pha nước\n& khoáng',
+                  Icons.science_rounded,
+                  () => context.push(RoutePaths.mineralDosing),
+                ),
+              ),
+            ),
+            const SizedBox(width: 8),
+            Expanded(
+              child: SizedBox(
+                height: 80,
+                child: _Quick(
+                  'AI lột\nxác',
+                  Icons.auto_awesome_rounded,
+                  () => context.push(RoutePaths.aiCenter),
+                ),
+              ),
+            ),
+          ],
         ),
       ],
     ),
@@ -1323,46 +1381,70 @@ class _CrabHomeScreenState extends ConsumerState<CrabHomeScreen> {
     Widget? actionWidget,
     Color actionColor = blue,
     VoidCallback? onAction,
-  }) => Container(
-    padding: const EdgeInsets.fromLTRB(10, 9, 10, 10),
+  }) => DecoratedBox(
     decoration: BoxDecoration(
       color: Colors.white,
-      borderRadius: BorderRadius.circular(14),
-      border: Border.all(color: Color(0xFFBFE8D0), width: 1.2),
-    ),
-    child: Column(
-      crossAxisAlignment: CrossAxisAlignment.start,
-      children: [
-        Row(
-          children: [
-            Expanded(
-              child: Text(
-                title,
-                style: const TextStyle(
-                  color: navy,
-                  fontSize: 14,
-                  fontWeight: FontWeight.w800,
-                ),
-              ),
-            ),
-            if (actionWidget != null) actionWidget,
-            if (action != null)
-              InkWell(
-                onTap: onAction,
-                child: Text(
-                  action,
-                  style: TextStyle(
-                    color: actionColor,
-                    fontSize: 10,
-                    fontWeight: FontWeight.w700,
-                  ),
-                ),
-              ),
-          ],
+      borderRadius: BorderRadius.circular(18),
+      border: Border.all(color: const Color(0xFFC9E4D6), width: 1.1),
+      boxShadow: [
+        BoxShadow(
+          color: const Color(0xFF147E75).withValues(alpha: .10),
+          blurRadius: 18,
+          offset: const Offset(0, 6),
         ),
-        const SizedBox(height: 8),
-        if (child != null) child,
+        BoxShadow(
+          color: const Color(0xFF3FA83F).withValues(alpha: .05),
+          blurRadius: 10,
+          offset: const Offset(0, 3),
+        ),
       ],
+    ),
+    child: ClipRRect(
+      borderRadius: BorderRadius.circular(18),
+      child: Stack(
+        children: [
+          const Positioned.fill(
+            child: FeWaveBackground(base: Colors.transparent, opacity: 0.32),
+          ),
+          Padding(
+            padding: const EdgeInsets.fromLTRB(14, 12, 14, 14),
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Row(
+                  children: [
+                    Expanded(
+                      child: Text(
+                        title,
+                        style: const TextStyle(
+                          color: navy,
+                          fontSize: 14,
+                          fontWeight: FontWeight.w800,
+                        ),
+                      ),
+                    ),
+                    if (actionWidget != null) actionWidget,
+                    if (action != null)
+                      InkWell(
+                        onTap: onAction,
+                        child: Text(
+                          action,
+                          style: TextStyle(
+                            color: actionColor,
+                            fontSize: 10,
+                            fontWeight: FontWeight.w700,
+                          ),
+                        ),
+                      ),
+                  ],
+                ),
+                const SizedBox(height: 10),
+                if (child != null) child,
+              ],
+            ),
+          ),
+        ],
+      ),
     ),
   );
 
@@ -1462,24 +1544,12 @@ class _Stat extends StatelessWidget {
   );
 }
 
-// 2026-12-06 15:00 (+07): map icon ô tổng quan sang CrabIconKind (vẽ bằng code).
-class _CrabHomeIconMap {
-  static CrabIconKind of(String file) => switch (file) {
-        'tab_crab_management.png' => CrabIconKind.crabManagement,
-        'iocn-crab-normal.png' => CrabIconKind.crabNormal,
-        'icon-carb-warning.png' => CrabIconKind.crabWarning,
-        'icon-crab-lt.png' => CrabIconKind.crabMolting,
-        'icon-box-empty.png' => CrabIconKind.boxEmpty,
-        _ => CrabIconKind.crabManagement,
-      };
-}
-
 class _OverviewTile extends StatelessWidget {
-  const _OverviewTile(this.label, this.value, this.asset, this.color);
+  const _OverviewTile(this.label, this.value, this.icon, this.color);
 
   final String label;
   final String value;
-  final String asset;
+  final Widget icon;
   final Color color;
 
   @override
@@ -1494,11 +1564,7 @@ class _OverviewTile extends StatelessWidget {
         child: Column(
           mainAxisSize: MainAxisSize.min,
           children: [
-            CrabIcon(
-              kind: _CrabHomeIconMap.of(asset),
-              size: 18,
-              color: color,
-            ),
+            icon,
             FittedBox(
               fit: BoxFit.scaleDown,
               child: Text(
@@ -1661,24 +1727,34 @@ class _ProgressLine extends StatelessWidget {
 class _Quick extends StatelessWidget {
   const _Quick(this.label, this.icon, this.onTap);
   final String label;
-  final Widget icon;
+  final IconData icon;
   final VoidCallback onTap;
   @override
   Widget build(BuildContext context) => InkWell(
     onTap: onTap,
+    borderRadius: BorderRadius.circular(14),
     child: SizedBox(
-      width: 70,
+      width: double.infinity,
       child: Column(
         children: [
-          icon,
-          const SizedBox(height: 3),
+          Container(
+            width: 48,
+            height: 48,
+            decoration: BoxDecoration(
+              color: const Color(0xFFEAF5EE),
+              borderRadius: BorderRadius.circular(14),
+            ),
+            alignment: Alignment.center,
+            child: Icon(icon, size: 28, color: CrabSenseColors.primary),
+          ),
+          const SizedBox(height: 6),
           Text(
             label,
             textAlign: TextAlign.center,
             maxLines: 2,
             style: const TextStyle(
               color: Color(0xFF123968),
-              fontSize: 8.5,
+              fontSize: 9,
               fontWeight: FontWeight.w600,
             ),
           ),
@@ -2064,7 +2140,10 @@ class _DonutPainter extends CustomPainter {
 
   @override
   bool shouldRepaint(covariant _DonutPainter oldDelegate) =>
-      normal != oldDelegate.normal || watch != oldDelegate.watch ||
-      molting != oldDelegate.molting || alert != oldDelegate.alert ||
-      empty != oldDelegate.empty || unknown != oldDelegate.unknown;
+      normal != oldDelegate.normal ||
+      watch != oldDelegate.watch ||
+      molting != oldDelegate.molting ||
+      alert != oldDelegate.alert ||
+      empty != oldDelegate.empty ||
+      unknown != oldDelegate.unknown;
 }

@@ -24,11 +24,16 @@ class ScaffoldWithNavBar extends ConsumerWidget {
 
   void _onTap(int index, BuildContext context) {
     switch (index) {
-      case 0: context.go(RoutePaths.dashboard);
-      case 1: context.go(RoutePaths.boxes);
-      case 2: context.go(RoutePaths.scanner);
-      case 3: context.go(RoutePaths.alerts);
-      case 4: context.go(RoutePaths.profile);
+      case 0:
+        context.go(RoutePaths.dashboard);
+      case 1:
+        context.go(RoutePaths.boxes);
+      case 2:
+        context.go(RoutePaths.scanner);
+      case 3:
+        context.go(RoutePaths.alerts);
+      case 4:
+        context.go(RoutePaths.profile);
     }
   }
 
@@ -43,34 +48,69 @@ class ScaffoldWithNavBar extends ConsumerWidget {
         textScaler: MediaQuery.textScalerOf(context).clamp(maxScaleFactor: 1.2),
       ),
       child: Scaffold(
-      backgroundColor: CrabSenseColors.background,
-      body: child,
-      bottomNavigationBar: Padding(
-        padding: EdgeInsets.fromLTRB(12, 0, 12, 8 + bottom),
-        child: Container(
-        decoration: BoxDecoration(
-          color: CrabSenseColors.navBackground,
-          borderRadius: BorderRadius.circular(24),
-          boxShadow: [
-            BoxShadow(
-              color: Colors.black.withValues(alpha: 0.10),
-              blurRadius: 16,
-              offset: const Offset(0, 4),
-            ),
-          ],
-        ),
-        height: 64,
-        child: Row(
-              children: [
-                _NavItem(icon: Icons.home_outlined, activeIcon: Icons.home_rounded, label: 'Trang chủ', index: 0, selectedIndex: idx, onTap: (i) => _onTap(i, context)),
-                _NavItem(icon: Icons.grid_view_outlined, activeIcon: Icons.grid_view_rounded, label: 'Hộp nuôi', index: 1, selectedIndex: idx, onTap: (i) => _onTap(i, context)),
-                _QrNavItem(index: 2, selectedIndex: idx, onTap: (i) => _onTap(i, context)),
-                _NavItem(icon: Icons.notifications_outlined, activeIcon: Icons.notifications_rounded, label: 'Cảnh báo', index: 3, selectedIndex: idx, onTap: (i) => _onTap(i, context), badge: badgeCount > 0 ? (badgeCount > 99 ? '99+' : '$badgeCount') : ''),
-                _NavItem(icon: Icons.person_outline_rounded, activeIcon: Icons.person_rounded, label: 'Thêm', index: 4, selectedIndex: idx, onTap: (i) => _onTap(i, context)),
+        backgroundColor: CrabSenseColors.background,
+        body: child,
+        bottomNavigationBar: Padding(
+          padding: EdgeInsets.fromLTRB(12, 0, 12, 8 + bottom),
+          child: Container(
+            decoration: BoxDecoration(
+              color: CrabSenseColors.navBackground,
+              borderRadius: BorderRadius.circular(24),
+              boxShadow: [
+                BoxShadow(
+                  color: Colors.black.withValues(alpha: 0.10),
+                  blurRadius: 16,
+                  offset: const Offset(0, 4),
+                ),
               ],
             ),
+            height: 64,
+            child: Row(
+              children: [
+                _NavItem(
+                  icon: Icons.home_outlined,
+                  activeIcon: Icons.home_rounded,
+                  label: 'Trang chủ',
+                  index: 0,
+                  selectedIndex: idx,
+                  onTap: (i) => _onTap(i, context),
+                ),
+                _NavItem(
+                  icon: Icons.grid_view_outlined,
+                  activeIcon: Icons.grid_view_rounded,
+                  label: 'Hộp nuôi',
+                  index: 1,
+                  selectedIndex: idx,
+                  onTap: (i) => _onTap(i, context),
+                ),
+                _QrNavItem(
+                  index: 2,
+                  selectedIndex: idx,
+                  onTap: (i) => _onTap(i, context),
+                ),
+                _NavItem(
+                  icon: Icons.notifications_outlined,
+                  activeIcon: Icons.notifications_rounded,
+                  label: 'Cảnh báo',
+                  index: 3,
+                  selectedIndex: idx,
+                  onTap: (i) => _onTap(i, context),
+                  badge: badgeCount > 0
+                      ? (badgeCount > 99 ? '99+' : '$badgeCount')
+                      : '',
+                ),
+                _NavItem(
+                  icon: Icons.person_outline_rounded,
+                  activeIcon: Icons.person_rounded,
+                  label: 'Thêm',
+                  index: 4,
+                  selectedIndex: idx,
+                  onTap: (i) => _onTap(i, context),
+                ),
+              ],
+            ),
+          ),
         ),
-      ),
       ),
     );
   }
@@ -98,7 +138,9 @@ class _NavItem extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final isActive = index == selectedIndex;
-    final color = isActive ? CrabSenseColors.navActive : CrabSenseColors.navInactive;
+    final color = isActive
+        ? CrabSenseColors.navActive
+        : CrabSenseColors.navInactive;
 
     return Expanded(
       child: InkWell(
@@ -117,12 +159,22 @@ class _NavItem extends StatelessWidget {
                     top: -4,
                     right: -8,
                     child: Container(
-                      padding: const EdgeInsets.symmetric(horizontal: 4, vertical: 1),
+                      padding: const EdgeInsets.symmetric(
+                        horizontal: 4,
+                        vertical: 1,
+                      ),
                       decoration: BoxDecoration(
                         color: CrabSenseColors.danger,
                         borderRadius: BorderRadius.circular(8),
                       ),
-                      child: Text(badge, style: const TextStyle(color: Colors.white, fontSize: 9, fontWeight: FontWeight.w800)),
+                      child: Text(
+                        badge,
+                        style: const TextStyle(
+                          color: Colors.white,
+                          fontSize: 9,
+                          fontWeight: FontWeight.w800,
+                        ),
+                      ),
                     ),
                   ),
               ],
@@ -152,7 +204,11 @@ class _NavItem extends StatelessWidget {
 
 /// Tab quét QR — nút tròn nổi bật ở giữa
 class _QrNavItem extends StatelessWidget {
-  const _QrNavItem({required this.index, required this.selectedIndex, required this.onTap});
+  const _QrNavItem({
+    required this.index,
+    required this.selectedIndex,
+    required this.onTap,
+  });
   final int index;
   final int selectedIndex;
   final ValueChanged<int> onTap;
@@ -172,17 +228,21 @@ class _QrNavItem extends StatelessWidget {
               width: 38,
               height: 38,
               decoration: BoxDecoration(
-                color: CrabSenseColors.primary,
+                gradient: CrabSenseColors.brandGradient,
                 shape: BoxShape.circle,
                 boxShadow: [
                   BoxShadow(
-                    color: CrabSenseColors.primary.withValues(alpha: 0.45),
-                    blurRadius: 8,
-                    offset: const Offset(0, 2),
+                    color: const Color(0xFF159BAA).withValues(alpha: 0.32),
+                    blurRadius: 12,
+                    offset: const Offset(0, 4),
                   ),
                 ],
               ),
-              child: Icon(Icons.qr_code_scanner_rounded, size: 22, color: CrabSenseColors.primaryDark),
+              child: const Icon(
+                Icons.qr_code_scanner_rounded,
+                size: 22,
+                color: Colors.white,
+              ),
             ),
             const SizedBox(height: 1),
             Flexible(
@@ -195,7 +255,9 @@ class _QrNavItem extends StatelessWidget {
                   style: GoogleFonts.nunito(
                     fontSize: 10,
                     fontWeight: isActive ? FontWeight.w700 : FontWeight.w600,
-                    color: isActive ? CrabSenseColors.navActive : CrabSenseColors.navInactive,
+                    color: isActive
+                        ? CrabSenseColors.navActive
+                        : CrabSenseColors.navInactive,
                   ),
                 ),
               ),
