@@ -27,6 +27,7 @@ class _FrozenOutboundCardState extends State<FrozenOutboundCard> {
 
   bool _scanningLot = false;
   bool _barcodeHandled = false;
+  String? _lastLotBarcode;
 
   @override
   void dispose() {
@@ -237,6 +238,22 @@ class _FrozenOutboundCardState extends State<FrozenOutboundCard> {
 
     if (barcode.isEmpty) return;
 
+    if (mounted) {
+      setState(() {
+        _lastLotBarcode = barcode;
+      });
+    }
+    final normalizedBarcode = barcode.trim().toUpperCase();
+
+    if (!normalizedBarcode.startsWith('FZ-')) {
+      setState(() {
+        _scanningLot = false;
+        _error = 'Mã quét không phải barcode lô cấp đông: $normalizedBarcode';
+      });
+      await _barcodeController.stop();
+      return;
+    }
+
     _barcodeHandled = true;
     await _barcodeController.stop();
 
@@ -280,6 +297,7 @@ class _FrozenOutboundCardState extends State<FrozenOutboundCard> {
   Future<void> _startLotScanner() async {
     _barcodeHandled = false;
     setState(() {
+      _lastLotBarcode = null;
       _error = null;
       _scanningLot = true;
     });
@@ -582,10 +600,16 @@ class _FrozenOutboundCardState extends State<FrozenOutboundCard> {
                   ),
                 ),
               ),
+              if (_lastLotBarcode != null) ...[
+                const SizedBox(height: 8),
+                Text('Mã quét được: $_lastLotBarcode'),
+              ],
               TextButton(
                 onPressed: () async {
                   await _barcodeController.stop();
-                  if (mounted) setState(() => _scanningLot = false);
+                  if (mounted) {
+                    setState(() => _scanningLot = false);
+                  }
                 },
                 child: const Text('Hủy quét'),
               ),
