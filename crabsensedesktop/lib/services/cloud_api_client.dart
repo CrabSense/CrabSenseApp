@@ -19,6 +19,8 @@ import '../models/crab_lifecycle_event.dart';
 import '../models/crab_profile.dart';
 import '../models/production_models.dart';
 import '../models/crab_lot_inspection_models.dart';
+import '../models/crab_lot_stocking_models.dart';
+import '../utils/crab_lot_stocking_validator.dart';
 import '../models/harvest_assignment.dart';
 
 part 'production_cloud_api.dart';
