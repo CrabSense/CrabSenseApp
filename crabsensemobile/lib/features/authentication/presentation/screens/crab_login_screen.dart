@@ -86,12 +86,10 @@ class _CrabLoginScreenState extends State<CrabLoginScreen> {
                         children: [
                           _brand(compact: compact),
                           SizedBox(height: compact ? 10 : 20),
-                          Transform.translate(
-                            offset: const Offset(0, -15),
-                            child: _formCard(
-                              compact: compact,
-                              loading: loading,
-                            ),
+                          // 2026-12-06 14:40 (+07): bỏ đè lên logo, form nằm dưới brand và nổi lên bằng bóng.
+                          _formCard(
+                            compact: compact,
+                            loading: loading,
                           ),
                         ],
                       ),
@@ -168,64 +166,7 @@ class _CrabLoginScreenState extends State<CrabLoginScreen> {
           ),
         ),
       ),
-      SizedBox(height: compact ? 12 : 22),
-      ConstrainedBox(
-        constraints: const BoxConstraints(maxWidth: 460),
-        child: Column(
-          children: [
-            Row(
-              children: [
-                Expanded(child: _featureChip(Icons.bar_chart_rounded, 'Giám sát\nthông minh')),
-                const SizedBox(width: 12),
-                Expanded(child: _featureChip(Icons.settings_rounded, 'Quản lý\ndễ dàng')),
-              ],
-            ),
-            const SizedBox(height: 12),
-            Row(
-              children: [
-                Expanded(child: _featureChip(Icons.eco_rounded, 'Môi trường\nổn định')),
-                const SizedBox(width: 12),
-                Expanded(child: _featureChip(Icons.verified_user_outlined, 'Năng suất\nbền vững')),
-              ],
-            ),
-          ],
-        ),
-      ),
     ],
-  );
-
-  Widget _featureChip(IconData icon, String label) => Container(
-    padding: const EdgeInsets.fromLTRB(8, 8, 14, 8),
-    decoration: BoxDecoration(
-      color: Colors.white.withValues(alpha: .8),
-      borderRadius: BorderRadius.circular(999),
-      border: Border.all(color: const Color(0xFFCFE6E0)),
-    ),
-    child: Row(
-      children: [
-        Container(
-          width: 40,
-          height: 40,
-          decoration: const BoxDecoration(
-            color: Color(0xFFDFF3EA),
-            shape: BoxShape.circle,
-          ),
-          child: Icon(icon, size: 22, color: const Color(0xFF147E75)),
-        ),
-        const SizedBox(width: 10),
-        Expanded(
-          child: Text(
-            label,
-            style: const TextStyle(
-              fontSize: 11.5,
-              fontWeight: FontWeight.w500,
-              height: 1.3,
-              color: Color(0xFF153B56),
-            ),
-          ),
-        ),
-      ],
-    ),
   );
 
   Widget _formCard({required bool compact, required bool loading}) => Container(
@@ -237,8 +178,8 @@ class _CrabLoginScreenState extends State<CrabLoginScreen> {
       border: Border.all(color: Colors.white.withValues(alpha: .8)),
       boxShadow: const [
         BoxShadow(
-          color: Color(0x220B4261),
-          blurRadius: 18,
+          color: Color(0x2E0B4261),
+          blurRadius: 28,
           offset: Offset(0, 8),
         ),
       ],
