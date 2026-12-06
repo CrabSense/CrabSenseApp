@@ -34,6 +34,7 @@ import '../features/box/presentation/screens/crab_detail_screen.dart';
 import '../features/box/data/models/crab_model.dart';
 import '../features/box_management/presentation/screens/boxes_screen.dart';
 import '../features/dashboard/presentation/screens/dashboard_screen.dart';
+import '../shared/widgets/backgrounds/fe_wave_background.dart';
 import '../features/manual_inspection/domain/repositories/inspection_repository.dart';
 import '../features/manual_inspection/domain/usecases/submit_feedback_use_case.dart';
 import '../features/manual_inspection/domain/usecases/submit_inspection_use_case.dart';
@@ -677,7 +678,16 @@ class _SplashScreenState extends State<_SplashScreen> {
     body: Stack(
       fit: StackFit.expand,
       children: [
-        Image.asset('assets/images/login_splash.png', fit: BoxFit.fill),
+        // 2026-12-06 15:05 (+07): bỏ ảnh login_splash (AI), dùng nền sóng + logo web.
+        const FeWaveBackground(base: Color(0xFFF7FBFB), blur: false, opacity: 1),
+        Center(
+          child: Image.asset(
+            'assets/images/crabsense_web_logo.png',
+            width: 160,
+            height: 160,
+            fit: BoxFit.contain,
+          ),
+        ),
         const Positioned(
           left: 0,
           right: 0,
@@ -688,7 +698,7 @@ class _SplashScreenState extends State<_SplashScreen> {
               height: 24,
               child: CircularProgressIndicator(
                 strokeWidth: 2.5,
-                color: Color(0xFF1298EA),
+                color: Color(0xFF147E75),
               ),
             ),
           ),

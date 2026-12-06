@@ -92,26 +92,26 @@ class CrabSenseColors {
   static const LinearGradient headerGradient = LinearGradient(
     begin: Alignment.topLeft,
     end: Alignment.bottomRight,
-    colors: [Color(0xFF7ED321), Color(0xFF6DC22E), Color(0xFF4FA81E)],
+    colors: [Color(0xFF1A9A8F), Color(0xFF147E75), Color(0xFF106A62)],  // 2026-12-06 15:05 (+07): lime -> teal
   );
 
   static const LinearGradient waterGradient = LinearGradient(
     begin: Alignment.topLeft,
     end: Alignment.bottomRight,
-    colors: [Color(0xFF3D8B6E), Color(0xFF0A3323)],
+    colors: [Color(0xFF147E75), Color(0xFF153B56)],  // 2026-12-06 15:05 (+07): -> teal/navy FE
   );
 
   static const LinearGradient splashGradient = LinearGradient(
     begin: Alignment.topCenter,
     end: Alignment.bottomCenter,
-    colors: [Color(0xFFC8E86A), Color(0xFFF3F6EC)],
+    colors: [Color(0xFFE4F5ED), Color(0xFFEDF6F5)],  // 2026-12-06 15:05 (+07): -> mint FE
   );
   // ── Legacy aliases — tương thích với code cũ ─────────────────────
   static const Color container      = Color(0xFFF0F4F8);
   static const Color surfaceVariant = Color(0xFFF0F4F8);
   static const Color textDisabled   = Color(0xFF9DB3C2);
   static const Color error          = Color(0xFFE74C3C);
-  static const Color accent         = Color(0xFF6DC22E);
+  static const Color accent         = Color(0xFF147E75);  // 2026-12-06 15:05 (+07): lime -> teal FE
   static const Color outline        = Color(0xFFDDE4EB);
   static const Color outlineVariant = Color(0xFFEBEFF3);
   static const Color hintText       = Color(0xFF9DB3C2);
