@@ -32,6 +32,14 @@ class HarvestAssignmentService {
   /// Trả về khu đang được chọn trong desktop.
   String get selectedAreaId => _session.selectedFarm.id;
 
+  String? signedInUserName(String userId) {
+    final user = _session.user;
+    if (userId.trim().toLowerCase() != user.id.trim().toLowerCase()) return null;
+    final name = user.displayName.trim();
+    return name.isEmpty ? null : name;
+  }
+
+
   String get selectedAreaLabel {
     final area = _session.selectedFarm;
     if (area.code.isEmpty || area.code == area.name) return area.name;

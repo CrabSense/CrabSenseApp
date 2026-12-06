@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import '../utils/harvest_time.dart';
 
 import '../../../../core/di/injection.dart';
 import '../../../../core/network/api_client.dart';
@@ -240,6 +241,8 @@ class _HarvestInboundConfirmationCardState
                       });
                     },
             ),
+            if (!_loading && _vouchers.isEmpty)
+              const Text('Khu này chưa có phiếu thu hoạch đã hoàn tất.'),
             const SizedBox(height: 8),
             DropdownButtonFormField<String>(
               initialValue: _lotId,
@@ -262,6 +265,15 @@ class _HarvestInboundConfirmationCardState
                       _loadLotItems();
                     },
             ),
+            // Đặt lý do chưa thể xác nhận ngay cạnh ô chọn lô.
+            if (!_loading && _openLots.isEmpty)
+              Padding(
+                padding: const EdgeInsets.only(top: 6),
+                child: Text(
+                  'Khu này chưa có lô đang mở nhận cua.',
+                  style: Theme.of(context).textTheme.bodySmall,
+                ),
+              ),
             const SizedBox(height: 8),
             OutlinedButton.icon(
               onPressed:
@@ -285,7 +297,8 @@ class _HarvestInboundConfirmationCardState
                 '${_text(transaction, 'transactionCode')} · '
                 '${_text(transaction, 'requestedQuantity')} cua · '
                 '${_text(transaction, 'requestedWeightKg')} kg · '
-                '${_text(transaction, 'status')}',
+                '${_text(transaction, 'status').toLowerCase() == 'pendingapproval' ? 'Chờ Manager duyệt' : _text(transaction, 'status')}'
+                '${parseHarvestInstant(_text(transaction, "createdAt")) == null ? "" : "\nGửi: ${harvestTimeLabel(_text(transaction, "createdAt"), relative: true)}"}',
               ),
             ],
             if (_error != null)
@@ -309,10 +322,6 @@ class _HarvestInboundConfirmationCardState
                     : 'Xác nhận đã đưa cua vào kho',
               ),
             ),
-            if (_vouchers.isEmpty)
-              const Text('Không có Voucher Completed trong khu này.'),
-            if (_openLots.isEmpty)
-              const Text('Khu này chưa có lô đang mở nhận cua.'),
           ],
         ),
       ),

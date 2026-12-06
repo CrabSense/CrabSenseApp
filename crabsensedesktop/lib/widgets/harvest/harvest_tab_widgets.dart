@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import '../../utils/harvest_time.dart';
 
 import '../../models/harvest_sales.dart';
 import '../../services/harvest_sales_service.dart';
@@ -805,7 +806,7 @@ class HarvestSlipTable extends StatelessWidget {
                             ),
                           ),
                           DataCell(Text(slip.code, style: bvText(fontWeight: FontWeight.w800))),
-                          DataCell(Text(slip.harvestDate, style: bvText(fontSize: 12.5))),
+                          DataCell(Text(slip.harvestedAt == null ? slip.harvestDate : formatHarvestInstant(slip.harvestedAt, relative: true), style: bvText(fontSize: 12.5))),
                           DataCell(
                             Column(
                               crossAxisAlignment: CrossAxisAlignment.start,
@@ -979,7 +980,7 @@ class HarvestDetailPanel extends StatelessWidget {
                   ],
                 ),
                 const SizedBox(height: 4),
-                Text(s.harvestDate, style: bvText(fontSize: 12.5, color: DashboardColors.textMuted)),
+                Text(s.harvestedAt == null ? s.harvestDate : formatHarvestInstant(s.harvestedAt), style: bvText(fontSize: 12.5, color: DashboardColors.textMuted)),
                 const SizedBox(height: 14),
                 _kv('Khu vực', '${s.areaCode.ifEmpty(s.farmingAreaId ?? '')}\n(${s.area})'),
                 _kv('Người thực hiện', s.performedBy.isEmpty ? '—' : s.performedBy),
@@ -1168,7 +1169,7 @@ class HarvestMobileSlipCard extends StatelessWidget {
                 ],
               ),
               const SizedBox(height: 4),
-              Text(slip.harvestDate, style: bvText(fontSize: 12, color: DashboardColors.textMuted)),
+              Text(slip.harvestedAt == null ? slip.harvestDate : formatHarvestInstant(slip.harvestedAt), style: bvText(fontSize: 12, color: DashboardColors.textMuted)),
               Text(
                 '${slip.area} · ${slip.quantity} con · ${slip.totalWeightKg.toStringAsFixed(2)} kg',
                 style: bvText(fontSize: 12.5),
