@@ -3,6 +3,7 @@ import '../models/harvest_assignment.dart';
 import 'cloud_api_client.dart';
 import '../models/production_models.dart';
 import 'package:flutter/foundation.dart';
+import 'dart:typed_data';
 
 /// Điều phối các API của luồng Manager giao nhiệm vụ thu hoạch.
 class HarvestAssignmentService {
@@ -219,6 +220,42 @@ class HarvestAssignmentService {
     );
     _checkScope(farmingAreaId, generation);
     return staff;
+  }
+  /// Tải danh sách các cua được AI gợi ý thu hoạch.
+  Future<List<Map<String, dynamic>>> loadAiHarvestCandidates({
+    required String farmingAreaId,
+    String? boxId,
+    int take = 100,
+  }) async {
+    _requireArea(farmingAreaId);
+    final generation = _generation;
+
+    final rows = await _api.fetchAiHarvestCandidates(
+      _session.token,
+      farmingAreaId: farmingAreaId,
+      boxId: boxId,
+      take: take,
+    );
+
+    _checkScope(farmingAreaId, generation);
+    return rows;
+  }
+  /// Tải ảnh phát hiện AI (dạng nhị phân) từ BE.
+  Future<Uint8List> loadAiDetectionImage({
+    required String farmingAreaId,
+    required String detectionId,
+  }) async {
+    _requireArea(farmingAreaId);
+    final generation = _generation;
+
+    final bytes = await _api.fetchAiDetectionImage(
+      _session.token,
+      detectionId,
+      farmingAreaId: farmingAreaId,
+    );
+
+    _checkScope(farmingAreaId, generation);
+    return bytes;
   }
 
   /// Tạo task. Điều kiện nghiệp vụ cuối cùng vẫn do BE xác thực.

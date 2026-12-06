@@ -5,6 +5,7 @@ import '../../models/production_models.dart';
 import '../../services/harvest_assignment_service.dart';
 import '../../theme/dashboard_theme.dart';
 import '../../widgets/shared/mgmt_ui.dart';
+import 'dart:typed_data';
 
 /// Trang riêng để Farm Manager giao cua cho nhân viên thu hoạch.
 class HarvestAssignmentPage extends StatefulWidget {
@@ -31,9 +32,10 @@ class _HarvestAssignmentPageState extends State<HarvestAssignmentPage> {
   final _searchController = TextEditingController();
   final _notesController = TextEditingController();
   final _selectedCrabIds = <String>{};
+  List<Map<String, dynamic>> _aiCandidates = [];
+  final Map<String, Future<Uint8List>> _candidateImageFutures = {};
 
   List<HarvestAssignmentStaff> _staff = [];
-  List<CrabManagementListItem> _crabs = [];
   String? _selectedStaffId;
   String? _error;
   bool _loading = false;
@@ -66,7 +68,8 @@ class _HarvestAssignmentPageState extends State<HarvestAssignmentPage> {
       _selectedStaffId = null;
       _selectedCrabIds.clear();
       _staff = [];
-      _crabs = [];
+      _aiCandidates = [];
+      _candidateImageFutures.clear();
       _assignments = [];
       _loadData();
     }
@@ -92,7 +95,9 @@ class _HarvestAssignmentPageState extends State<HarvestAssignmentPage> {
       final staff = await widget.service.loadStaff(
         farmingAreaId: area,
       );
-      final crabs = await widget.service.loadAliveCrabs(
+
+      /// Lấy danh sách cua do AI gợi ý thu hoạch, để hiển thị ảnh phát hiện AI.
+      final candidates = await widget.service.loadAiHarvestCandidates(
         farmingAreaId: area,
       );
 
@@ -104,8 +109,11 @@ class _HarvestAssignmentPageState extends State<HarvestAssignmentPage> {
       setState(() {
         _assignments = assignments;
         _staff = staff;
-        _crabs = crabs;
-        _selectedCrabIds.retainAll(crabs.map((c) => c.id).toSet());
+        _aiCandidates = candidates;
+        _selectedCrabIds.retainAll(
+          candidates.map((row) => _candidateValue(row, 'crabId')).toSet(),
+        );
+        _candidateImageFutures.clear();
 
         // Bảo đảm không giữ một nhân viên không thuộc khu đang chọn.
         if (!_staff.any((item) => item.id == _selectedStaffId)) {
@@ -119,28 +127,32 @@ class _HarvestAssignmentPageState extends State<HarvestAssignmentPage> {
     }
   }
 
-  List<CrabManagementListItem> get _visibleCrabs {
-    final query = _searchController.text.trim().toLowerCase();
-    if (query.isEmpty) return _crabs;
-
-    return _crabs.where((crab) {
-      return crab.crabCode.toLowerCase().contains(query) ||
-          crab.boxCode.toLowerCase().contains(query);
-    }).toList(growable: false);
+  String _candidateValue(Map<String, dynamic> row, String key) {
+    final pascal = '${key[0].toUpperCase()}${key.substring(1)}';
+    return (row[key] ?? row[pascal] ?? '').toString();
   }
 
   Future<void> _submit() async {
     if (_submitting ||
         _loading ||
         _selectedStaffId == null ||
-        _selectedCrabIds.isEmpty) return;
+        _selectedCrabIds.isEmpty) {
+      return;
+    }
+
     final area = widget.areaId;
     final version = ++_submitVersion;
     final submittedIds = _selectedCrabIds.toList(growable: false);
     final generation = widget.service.scopeGeneration;
-    if (!_staff.any((s) => s.id == _selectedStaffId) ||
+
+    if (!_staff.any((staff) => staff.id == _selectedStaffId) ||
         !submittedIds.every(
-            (id) => _crabs.any((c) => c.id == id && c.areaId == area))) return;
+          (id) => _aiCandidates.any(
+            (candidate) => _candidateValue(candidate, 'crabId') == id,
+          ),
+        )) {
+      return;
+    }
 
     setState(() {
       _submitting = true;
@@ -167,8 +179,11 @@ class _HarvestAssignmentPageState extends State<HarvestAssignmentPage> {
 
       // Bỏ cua vừa giao khỏi danh sách hiện tại để tránh chọn lại ngay.
       setState(() {
-        _crabs =
-            _crabs.where((crab) => !submittedIds.contains(crab.id)).toList();
+        _aiCandidates.removeWhere(
+          (candidate) => submittedIds.contains(
+            _candidateValue(candidate, 'crabId'),
+          ),
+        );
         _selectedCrabIds.clear();
         _selectedStaffId = null;
         _notesController.clear();
@@ -188,6 +203,18 @@ class _HarvestAssignmentPageState extends State<HarvestAssignmentPage> {
     }
   }
 
+  List<Map<String, dynamic>> get _visibleAiCandidates {
+    final query = _searchController.text.trim().toLowerCase();
+    if (query.isEmpty) return _aiCandidates;
+
+    return _aiCandidates.where((candidate) {
+      return _candidateValue(candidate, 'crabCode')
+              .toLowerCase()
+              .contains(query) ||
+          _candidateValue(candidate, 'boxCode').toLowerCase().contains(query);
+    }).toList(growable: false);
+  }
+
   @override
   Widget build(BuildContext context) {
     if (!widget.isManager) {
@@ -201,7 +228,7 @@ class _HarvestAssignmentPageState extends State<HarvestAssignmentPage> {
 
     if (widget.areaId.isEmpty)
       return const Center(child: Text('Chưa được phân công khu nuôi.'));
-    final crabs = _visibleCrabs;
+    final candidates = _visibleAiCandidates;
 
     return Column(
       children: [
@@ -330,71 +357,103 @@ class _HarvestAssignmentPageState extends State<HarvestAssignmentPage> {
                         borderRadius: BorderRadius.circular(12),
                       ),
                       child: _loading
-                          ? const Center(
-                              child: CircularProgressIndicator(),
-                            )
-                          : crabs.isEmpty
+                          ? const Center(child: CircularProgressIndicator())
+                          : candidates.isEmpty
                               ? Center(
                                   child: Text(
-                                    'Không có cua Alive trong khu này.',
+                                    'Không có cua được AI đề xuất trong khu này.',
                                     style: bvText(
-                                      color: DashboardColors.textMuted,
-                                    ),
+                                        color: DashboardColors.textMuted),
                                   ),
                                 )
                               : ListView.separated(
-                                  itemCount: crabs.length,
+                                  itemCount: candidates.length,
                                   separatorBuilder: (_, __) => Divider(
                                     height: 1,
                                     color: DashboardColors.cardBorder,
                                   ),
                                   itemBuilder: (context, index) {
-                                    final crab = crabs[index];
+                                    final candidate = candidates[index];
+                                    final crabId =
+                                        _candidateValue(candidate, 'crabId');
+                                    final detectionId = _candidateValue(
+                                        candidate, 'detectionId');
+                                    final imageFuture =
+                                        _candidateImageFutures.putIfAbsent(
+                                      detectionId,
+                                      () => widget.service.loadAiDetectionImage(
+                                        farmingAreaId: widget.areaId,
+                                        detectionId: detectionId,
+                                      ),
+                                    );
+                                    final confidence = double.tryParse(
+                                        _candidateValue(
+                                            candidate, 'confidence'));
 
                                     return Material(
                                       color: Colors.transparent,
                                       child: CheckboxListTile(
-                                        dense: true,
-                                        visualDensity: const VisualDensity(
-                                          horizontal: -2,
-                                          vertical: -3,
-                                        ),
-                                        contentPadding:
-                                            const EdgeInsets.symmetric(
-                                          horizontal: 8,
-                                        ),
-                                        minVerticalPadding: 0,
-                                        activeColor: DashboardColors.brand,
                                         value:
-                                            _selectedCrabIds.contains(crab.id),
-                                        title: Text(
-                                          crab.crabCode,
-                                          style: bvText(
-                                            fontWeight: FontWeight.w700,
-                                            color: DashboardColors.textPrimary,
-                                          ),
-                                        ),
-                                        subtitle: Text(
-                                          'Hộp ${crab.boxCode} · ${crab.rowName} · ${crab.rawStatus}',
-                                          style: bvText(
-                                            fontSize: 12,
-                                            color: DashboardColors.textMuted,
-                                          ),
-                                        ),
-                                        onChanged: _loading || _submitting
+                                            _selectedCrabIds.contains(crabId),
+                                        onChanged: _loading ||
+                                                _submitting ||
+                                                crabId.isEmpty
                                             ? null
                                             : (checked) {
                                                 setState(() {
                                                   if (checked == true) {
                                                     _selectedCrabIds
-                                                        .add(crab.id);
+                                                        .add(crabId);
                                                   } else {
                                                     _selectedCrabIds
-                                                        .remove(crab.id);
+                                                        .remove(crabId);
                                                   }
                                                   _error = null;
                                                 });
                                               },
+                                        title: Text(
+                                          '${_candidateValue(candidate, 'crabCode')} · '
+                                          'Hộp ${_candidateValue(candidate, 'boxCode')}',
+                                        ),
+                                        subtitle: Text(
+                                          'Phát hiện: '
+                                          '${_candidateValue(candidate, 'detectionType')} · '
+                                          'Độ tin cậy: '
+                                          '${confidence?.toStringAsFixed(2) ?? '—'} · '
+                                          '${_candidateValue(candidate, 'detectedAt')}',
+                                        ),
+                                        secondary: FutureBuilder<Uint8List>(
+                                          future: imageFuture,
+                                          builder: (context, snapshot) {
+                                            if (snapshot.hasData) {
+                                              return Image.memory(
+                                                snapshot.data!,
+                                                width: 96,
+                                                height: 72,
+                                                fit: BoxFit.cover,
+                                              );
+                                            }
+                                            if (snapshot.hasError) {
+                                              return SizedBox(
+                                                width: 180,
+                                                child: Text(
+                                                  'Lỗi ảnh: ${snapshot.error}',
+                                                  style: const TextStyle(
+                                                      fontSize: 11),
+                                                ),
+                                              );
+                                            }
+                                            return const SizedBox(
+                                              width: 96,
+                                              height: 72,
+                                              child: Center(
+                                                child:
+                                                    CircularProgressIndicator(
+                                                        strokeWidth: 2),
+                                              ),
+                                            );
+                                          },
+                                        ),
                                       ),
                                     );
                                   },

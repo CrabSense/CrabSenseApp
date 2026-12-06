@@ -2238,28 +2238,89 @@ class CloudApiClient {
 
     return _asMap(_dataOf(body) ?? body);
   }
+
+  /// Lấy danh sách cua được AI gợi ý thu hoạch
+  Future<List<Map<String, dynamic>>> fetchAiHarvestCandidates(
+    String token, {
+    required String farmingAreaId,
+    String? boxId,
+    int take = 100,
+  }) =>
+      _getDataList(
+        token,
+        '/api/harvest-assignments/ai-candidates',
+        farmingAreaId: farmingAreaId,
+        extraQuery: {
+          if (boxId != null && boxId.isNotEmpty) 'boxId': boxId,
+          'take': '$take',
+        },
+      );
+  /// Lấy ảnh phát hiện AI (dạng nhị phân) từ BE.
+  Future<Uint8List> fetchAiDetectionImage(
+    String token,
+    String detectionId, {
+    String? farmingAreaId,
+  }) async {
+    final uri = Uri.parse(
+      '$_base/api/ai/detections/${Uri.encodeComponent(detectionId)}/image',
+    );
+    final response = await _client.get(
+      uri,
+      headers: authHeaders(token, farmId: farmingAreaId),
+    );
+
+    if (response.statusCode != 200) {
+      throw CloudApiException(
+        'Không tải được ảnh AI (${response.statusCode}).',
+        statusCode: response.statusCode,
+      );
+    }
+    return response.bodyBytes;
+  }
 }
 
-Map<String, dynamic> verifyEfficiencyReport(Map<String, dynamic> data, String areaId) {
-  const countKeys = ['totalCrabs', 'aliveCrabs', 'moltingCrabs', 'moltedCrabs',
-    'harvestedCrabs', 'deadCrabs', 'unclassifiedCrabs'];
-  const rateKeys = ['survivalRate', 'moltingRate', 'harvestRate', 'mortalityRate', 'aliveRate'];
+Map<String, dynamic> verifyEfficiencyReport(
+    Map<String, dynamic> data, String areaId) {
+  const countKeys = [
+    'totalCrabs',
+    'aliveCrabs',
+    'moltingCrabs',
+    'moltedCrabs',
+    'harvestedCrabs',
+    'deadCrabs',
+    'unclassifiedCrabs'
+  ];
+  const rateKeys = [
+    'survivalRate',
+    'moltingRate',
+    'harvestRate',
+    'mortalityRate',
+    'aliveRate'
+  ];
   if (data['cohortBasis'] != 'stockedAt-current-status-v1' ||
       data['farmingAreaId'] != areaId ||
       countKeys.any((key) => data[key] is! int || (data[key] as int) < 0)) {
     throw CloudApiException('Báo cáo hiệu quả chưa xác minh.');
   }
   final total = data['totalCrabs'] as int;
-  final classified = countKeys.skip(1).fold<int>(0, (sum, key) => sum + (data[key] as int));
-  if (classified != total) throw CloudApiException('Số lượng cua không nhất quán.');
+  final classified =
+      countKeys.skip(1).fold<int>(0, (sum, key) => sum + (data[key] as int));
+  if (classified != total)
+    throw CloudApiException('Số lượng cua không nhất quán.');
   final result = <String, dynamic>{for (final key in countKeys) key: data[key]};
   for (final key in rateKeys) {
     final value = data[key];
-    if (total == 0 ? value != null : value is! num || !value.isFinite || value < 0 || value > 100) {
+    if (total == 0
+        ? value != null
+        : value is! num || !value.isFinite || value < 0 || value > 100) {
       throw CloudApiException('Tỷ lệ báo cáo không hợp lệ.');
     }
     result[key] = value;
   }
-  return {...result, 'farmingAreaId': areaId,
-    'cohortBasis': 'stockedAt-current-status-v1', 'healthScore': null};
+  return {
+    ...result,
+    'farmingAreaId': areaId,
+    'cohortBasis': 'stockedAt-current-status-v1',
+    'healthScore': null
+  };
 }
