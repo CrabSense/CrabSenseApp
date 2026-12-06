@@ -24,6 +24,9 @@ void main() {
     createdAt: tHarvestDate,
     isSynced: true,
     isDirty: false,
+    carapaceLengthMm: 72.5,
+    carapaceWidthMm: 61.2,
+    moltConfirmed: true,
   );
 
   group('HarvestModel JSON Tests', () {
@@ -41,6 +44,9 @@ void main() {
         'photo_urls': ['https://example.com/photo.jpg'],
         'notes': 'Good condition',
         'is_synced': true,
+        'carapaceLengthMm': 72.5,
+        'carapaceWidthMm': 61.2,
+        'moltConfirmed': true,
       };
 
       final result = HarvestModel.fromJson(jsonMap);
@@ -54,6 +60,9 @@ void main() {
       expect(result.operatorId, 'op-001');
       expect(result.photoUrls, ['https://example.com/photo.jpg']);
       expect(result.notes, 'Good condition');
+      expect(result.carapaceLengthMm, 72.5);
+      expect(result.carapaceWidthMm, 61.2);
+      expect(result.moltConfirmed, isTrue);
     });
 
     test('toJson serializes to Map with correct types', () {
@@ -66,6 +75,9 @@ void main() {
       expect(jsonMap['crabCount'], 30);
       expect(jsonMap['qualityGrade'], 'GRADE_A');
       expect(jsonMap['operatorId'], 'op-001');
+      expect(jsonMap['carapaceLengthMm'], 72.5);
+      expect(jsonMap['carapaceWidthMm'], 61.2);
+      expect(jsonMap['moltConfirmed'], isTrue);
     });
   });
 
@@ -79,7 +91,10 @@ void main() {
       expect(companion.crabCount.value, 30);
       expect(companion.qualityGrade.value, 'GRADE_A');
       expect(companion.harvestedBy.value, 'op-001');
-      expect(companion.photoUrls.value, jsonEncode(['https://example.com/photo.jpg']));
+      expect(
+        companion.photoUrls.value,
+        jsonEncode(['https://example.com/photo.jpg']),
+      );
     });
 
     test('fromDrift maps Drift table row correctly', () {
@@ -97,13 +112,20 @@ void main() {
         cachedAt: tHarvestDate,
       );
 
-      final model = HarvestModel.fromDrift(row, farmId: 'FARM-01', operatorName: 'John Doe');
+      final model = HarvestModel.fromDrift(
+        row,
+        farmId: 'FARM-01',
+        operatorName: 'John Doe',
+      );
 
       expect(model.id, 'harvest-123');
       expect(model.boxId, 'BOX-01');
       expect(model.farmId, 'FARM-01');
       expect(model.operatorName, 'John Doe');
       expect(model.qualityGrade, QualityGrade.gradeA);
+      expect(model.carapaceLengthMm, isNull);
+      expect(model.carapaceWidthMm, isNull);
+      expect(model.moltConfirmed, isFalse);
     });
 
     test('toEntity and fromEntity convert domain entity seamlessly', () {
@@ -126,11 +148,7 @@ void main() {
         'total_weight': 120.0,
         'total_crab_count': 240,
         'total_harvests_count': 8,
-        'grade_breakdown': {
-          'GRADE_A': 70.0,
-          'GRADE_B': 30.0,
-          'GRADE_C': 20.0,
-        },
+        'grade_breakdown': {'GRADE_A': 70.0, 'GRADE_B': 30.0, 'GRADE_C': 20.0},
       };
 
       final summaryModel = HarvestSummaryModel.fromJson(jsonMap);

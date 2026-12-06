@@ -7,9 +7,11 @@ import 'package:image_picker/image_picker.dart';
 import 'package:share_plus/share_plus.dart';
 import '../../../../core/di/injection.dart';
 import '../../../../core/network/api_client.dart';
+import '../../../../shared/models/crab_condition.dart';
 import '../../../authentication/domain/entities/user.dart';
 import '../../../authentication/presentation/bloc/auth_bloc.dart';
 import '../../../authentication/presentation/bloc/auth_state.dart';
+import '../utils/harvest_time.dart';
 
 /// Màn hình dành riêng cho Staff xử lý Assignment thu hoạch trực tuyến.
 ///
@@ -72,7 +74,97 @@ class _HarvestAssignmentsScreenState extends State<HarvestAssignmentsScreen> {
   }
 
   String _status(Map<String, dynamic> row) =>
-      (row['status'] ?? row['Status'] ?? '').toString().toLowerCase();
+      _field(row, 'status')?.toString().trim().toLowerCase() ?? '';
+
+  Object? _field(Map<String, dynamic>? row, String key) =>
+      row?[key] ?? row?['${key[0].toUpperCase()}${key.substring(1)}'];
+
+  String? _timeField(Map<String, dynamic>? row, String key, String title) {
+    final time = parseHarvestInstant(_field(row, key));
+    return time == null ? null : '$title: ${harvestTimeLabel(time)}';
+  }
+
+  // Dịch mã nghiệp vụ ngay khi hiển thị, giữ nguyên giá trị gốc để gọi API.
+  String _voucherStatus(Map<String, dynamic> row) => switch (_status(row)) {
+    'pendingapproval' => 'Chờ duyệt',
+    'approved' => 'Đã duyệt',
+    'rejected' => 'Đã từ chối',
+    'planned' => 'Đã lên kế hoạch',
+    'inprogress' => 'Đang thực hiện',
+    'completed' => 'Hoàn tất',
+    'cancelled' => 'Đã hủy',
+    _ => 'Chưa rõ trạng thái',
+  };
+
+  String _crabStatus(Object? value) =>
+      switch (value?.toString().trim().toLowerCase()) {
+        'alive' => 'Đang sống',
+        'molting' => 'Đang lột xác',
+        'dead' => 'Đã chết',
+        'quarantined' => 'Đang cách ly',
+        'harvested' => 'Đã thu hoạch',
+        'missing' => 'Thất lạc',
+        'sold' => 'Đã bán',
+        'pendingdeath' => 'Chờ xác nhận cua chết',
+        _ => 'Chưa rõ',
+      };
+
+  String? _conditionLabel(Object? value) {
+    final raw = value?.toString().trim();
+    return switch (raw?.toLowerCase()) {
+      'dead' => 'Đã chết',
+      'harvested' => 'Đã thu hoạch',
+      'sold' => 'Đã bán',
+      _ => switch (CrabCondition.tryParse(raw)) {
+        CrabCondition.empty => null,
+        CrabCondition.normal => 'Bình thường',
+        CrabCondition.premolt => 'Sắp lột xác',
+        CrabCondition.molting => 'Đang lột xác',
+        CrabCondition.softshell => 'Cua lột mềm',
+        CrabCondition.problem => 'Có vấn đề',
+        CrabCondition.weak => 'Cua yếu',
+        // Các phiếu cũ có thể lưu ghi chú tình trạng bằng tiếng Việt.
+        null => raw != null && RegExp(r'[^\x00-\x7F]').hasMatch(raw) ? raw : null,
+      },
+    };
+  }
+
+  String? _stageLabel(Object? value) =>
+      switch (value?.toString().trim().toLowerCase()) {
+        'hard-shell' || 'hardshell' => 'Vỏ cứng',
+        'pre-molt' || 'premolt' => 'Sắp lột xác',
+        'molting' => 'Đang lột xác',
+        'softshell' || 'soft-shell' => 'Vỏ mềm',
+        'post-molt' || 'postmolt' => 'Sau lột xác',
+        _ => null,
+      };
+
+  Widget _auditTile(Map<String, dynamic> event) {
+    final action = _field(event, 'action')?.toString().trim().toLowerCase();
+    final title = switch (action) {
+      'completed' => 'Hoàn tất nhiệm vụ',
+      'cancelled' => 'Hủy nhiệm vụ',
+      'reassigned' => 'Đổi người được giao',
+      'line-skipped' => 'Bỏ qua cua',
+      _ => 'Cập nhật nhiệm vụ',
+    };
+    var reason = _field(event, 'reason')?.toString().trim() ?? '';
+    // API cũ ghép mã trạng thái cua vào đầu lý do khi bỏ qua một dòng.
+    if (action == 'line-skipped' && reason.contains(';')) {
+      final separator = reason.indexOf(';');
+      final label = _crabStatus(reason.substring(0, separator));
+      if (label != 'Chưa rõ') {
+        reason = '$label · ${reason.substring(separator + 1).trim()}';
+      }
+    }
+    final time = _timeField(event, 'at', 'Thời điểm');
+    final subtitle = [if (time != null) time, if (reason.isNotEmpty) reason];
+    return ListTile(
+      dense: true,
+      title: Text(title),
+      subtitle: subtitle.isEmpty ? null : Text(subtitle.join('\n')),
+    );
+  }
   String _assignmentStatusLabel(Map<String, dynamic> row) =>
       switch (_status(row)) {
         'assigned' => 'Chờ nhận',
@@ -310,6 +402,24 @@ class _HarvestAssignmentsScreenState extends State<HarvestAssignmentsScreen> {
     });
   }
 
+  bool _showFinished = false;
+
+  // Chỉ nhiệm vụ đã hoàn tất hoặc đã hủy nằm trong nhóm đã kết thúc.
+  bool _isFinished(Map<String, dynamic> task) =>
+      const {'completed', 'cancelled'}.contains(_status(task));
+
+  String _taskSubtitle(Map<String, dynamic> task) {
+    final completed = _status(task) == 'completed';
+    final rawTime = completed
+        ? task['completedAt'] ?? task['CompletedAt']
+        : task['createdAt'] ?? task['CreatedAt'];
+    final time = harvestTimeLabel(rawTime, relative: true);
+    return [
+      '${_assignmentStatusLabel(task)} · ${task['lineCount']} cua',
+      if (time != '—') '${completed ? 'Hoàn tất' : 'Giao'}: $time',
+    ].join('\n');
+  }
+
   Widget _voucherCard(Map<String, dynamic> voucher) {
     final id = (voucher['id'] ?? voucher['Id'] ?? '').toString();
     final detail = _voucherDetails[id];
@@ -318,7 +428,11 @@ class _HarvestAssignmentsScreenState extends State<HarvestAssignmentsScreen> {
         ? rawLines.whereType<Map>().map(Map<String, dynamic>.from).toList()
         : <Map<String, dynamic>>[];
     final code = voucher['voucherCode'] ?? voucher['VoucherCode'] ?? 'Voucher';
-    final status = voucher['status'] ?? voucher['Status'] ?? '—';
+    final status = _field(detail, 'status') == null
+        ? _voucherStatus(voucher)
+        : _voucherStatus(detail!);
+    final time = _timeField(detail, 'harvestDate', 'Thu hoạch') ??
+        _timeField(voucher, 'harvestDate', 'Thu hoạch');
     final quantity =
         voucher['totalQuantity'] ?? voucher['TotalQuantity'] ?? '—';
     final weight = voucher['totalWeightKg'] ?? voucher['TotalWeightKg'] ?? '—';
@@ -334,14 +448,15 @@ class _HarvestAssignmentsScreenState extends State<HarvestAssignmentsScreen> {
               style: const TextStyle(fontWeight: FontWeight.w600),
             ),
             Text('$status · $quantity cua · $weight kg'),
+            if (time != null) Text(time),
             if (detail == null)
               Text(
                 _voucherDetailsError == null
                     ? 'Đang tải chi tiết cua...'
-                    : 'Chưa tải được chi tiết cua của Voucher.',
+                    : 'Chưa tải được chi tiết cua của phiếu thu hoạch.',
               )
             else if (lines.isEmpty)
-              const Text('Voucher chưa có dòng chi tiết cua.')
+              const Text('Phiếu thu hoạch chưa có dòng chi tiết cua.')
             else ...[
               const SizedBox(height: 8),
               Text(
@@ -357,7 +472,7 @@ class _HarvestAssignmentsScreenState extends State<HarvestAssignmentsScreen> {
   }
 
   Widget _voucherLine(Map<String, dynamic> line) {
-    final condition = line['conditionLabel'] ?? line['ConditionLabel'];
+    final condition = _conditionLabel(_field(line, 'conditionLabel'));
     final isSoftshell = (line['isSoftshell'] ?? line['IsSoftshell']) == true;
     return ListTile(
       dense: true,
@@ -551,20 +666,29 @@ class _HarvestAssignmentsScreenState extends State<HarvestAssignmentsScreen> {
     });
   }
 
-  String _crabInfoValue(Map<String, dynamic> crab, String key) {
-    final pascal = '${key[0].toUpperCase()}${key.substring(1)}';
-    return (crab[key] ?? crab[pascal] ?? '').toString();
-  }
-
   String _completedCrabSummary(Map<String, dynamic> line) {
-    final crabId = (line['crabId'] ?? '').toString();
-    final crab = _completedCrabInfo[crabId];
+    final crab = _completedCrabInfo[_field(line, 'crabId')?.toString()];
     if (crab == null) return '';
 
-    return '\nTrạng thái mới: '
-        '${_crabInfoValue(crab, 'status')} · '
-        'Condition: ${_crabInfoValue(crab, 'condition')} · '
-        'Giai đoạn: ${_crabInfoValue(crab, 'moltingStage')}';
+    final status = _crabStatus(_field(crab, 'crabStatus') ?? _field(crab, 'status'));
+    final condition = _conditionLabel(_field(crab, 'condition'));
+    final stage = _stageLabel(_field(crab, 'moltingStage'));
+    final labels = [
+      'Trạng thái mới: $status',
+      if (condition != null) 'Tình trạng: $condition',
+      if (stage != null) 'Giai đoạn: $stage',
+    ];
+    return '\n${labels.join(' · ')}';
+  }
+
+  String _lineTimes(Map<String, dynamic> line) {
+    final checked = _timeField(line, 'checkedAt', 'Kiểm tra');
+    final harvested = _timeField(line, 'harvestedAt', 'Thu hoạch');
+    final proposed = _timeField(line, 'pendingHarvestedAt', 'Giờ ghi nhận');
+    return [
+      if (checked != null) checked,
+      if ((harvested ?? proposed) case final time?) time,
+    ].map((time) => '\n$time').join();
   }
 
   String _labelValue(Map<String, dynamic> label, String key) =>
@@ -890,6 +1014,11 @@ class _HarvestAssignmentsScreenState extends State<HarvestAssignmentsScreen> {
         ),
       );
     final detail = _detail;
+    final audit = _field(detail, 'workflowAudit');
+    final allowed = _tasks.where(_allowed).toList();
+    final todo = allowed.where((task) => !_isFinished(task)).toList();
+    final finished = allowed.where(_isFinished).toList();
+    final visible = _showFinished ? finished : todo;
     return Scaffold(
       appBar: AppBar(
         title: const Text('Nhiệm vụ thu hoạch'),
@@ -936,16 +1065,27 @@ class _HarvestAssignmentsScreenState extends State<HarvestAssignmentsScreen> {
                 _areaNameError!,
                 style: TextStyle(color: Theme.of(context).colorScheme.error),
               ),
-            if (!_busy && _tasks.isEmpty)
-              const Text('Không có nhiệm vụ được giao.'),
-            for (final task in _tasks.where(_allowed))
+            Wrap(spacing: 8, children: [
+              ChoiceChip(
+                label: Text('Cần xử lý (${todo.length})'),
+                selected: !_showFinished,
+                onSelected: (_) => setState(() => _showFinished = false),
+              ),
+              ChoiceChip(
+                label: Text('Đã kết thúc (${finished.length})'),
+                selected: _showFinished,
+                onSelected: (_) => setState(() => _showFinished = true),
+              ),
+            ]),
+            if (!_busy && visible.isEmpty)
+              Text(_showFinished
+                  ? 'Chưa có nhiệm vụ đã kết thúc.'
+                  : 'Chưa có nhiệm vụ cần xử lý.'),
+            for (final task in visible)
               Card(
                 child: ListTile(
-                  title: Text(task['assignmentCode'].toString()),
-                  subtitle: Text(
-                    'Trạng thái: ${_assignmentStatusLabel(task)} · '
-                    '${task['lineCount']} cua',
-                  ),
+                  title: Text(_areaLabel(task['farmingAreaId']?.toString())),
+                  subtitle: Text('${_taskSubtitle(task)}\n${task['assignmentCode']}'),
                   trailing: const Icon(Icons.chevron_right),
                   onTap: _busy
                       ? null
@@ -966,6 +1106,12 @@ class _HarvestAssignmentsScreenState extends State<HarvestAssignmentsScreen> {
               'Khu: ${_areaLabel(detail['farmingAreaId']?.toString())} · '
               '${_assignmentStatusLabel(detail)}',
             ),
+            for (final (key, title) in const [
+              ('createdAt', 'Giao nhiệm vụ'),
+              ('startedAt', 'Bắt đầu'),
+              ('completedAt', 'Hoàn tất'),
+            ])
+              if (_timeField(detail, key, title) case final time?) Text(time),
             if (_areaNameError != null)
               Text(
                 _areaNameError!,
@@ -974,13 +1120,10 @@ class _HarvestAssignmentsScreenState extends State<HarvestAssignmentsScreen> {
             if (detail['notes'] != null) Text(detail['notes'].toString()),
             if (detail['reviewNotes'] != null)
               Text('Phản hồi Manager: ${detail['reviewNotes']}'),
-            if (detail['workflowAudit'] is List)
-              for (final event in _rows(detail['workflowAudit']))
-                ListTile(
-                  dense: true,
-                  title: Text('${event['action']} · ${event['at']}'),
-                  subtitle: Text(event['reason']?.toString() ?? '—'),
-                ),
+            if (audit is List && audit.isNotEmpty) ...[
+              Text('Lịch sử nhiệm vụ', style: Theme.of(context).textTheme.titleMedium),
+              for (final event in _rows(audit)) _auditTile(event),
+            ],
             if (_status(detail) == 'assigned')
               FilledButton(
                 onPressed: _busy ? null : () => _write('accept', {}),
@@ -992,7 +1135,7 @@ class _HarvestAssignmentsScreenState extends State<HarvestAssignmentsScreen> {
               ),
             if (_completedCrabInfoError != null)
               Text(
-                'Assignment đã hoàn tất, nhưng chưa tải được thông tin mới '
+                'Nhiệm vụ đã hoàn tất, nhưng chưa tải được thông tin mới '
                 'của một số cua:\n$_completedCrabInfoError',
                 style: TextStyle(color: Theme.of(context).colorScheme.error),
               ),
@@ -1007,6 +1150,7 @@ class _HarvestAssignmentsScreenState extends State<HarvestAssignmentsScreen> {
                   title: Text('${line['crabCode']} · ${line['boxCode']}'),
                   subtitle: Text(
                     '${_lineStatusLabel(line)} · ${_outcomeLabel(line)} · ${line['pendingWeightGram'] ?? "—"} g'
+                    '${_lineTimes(line)}'
                     '${_completedCrabSummary(line)}'
                     '${_outcome(line) == 'died' ? '\nĐã ghi nhận tử vong; không thể đổi sang thu hoạch.' : ''}',
                   ),

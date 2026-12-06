@@ -284,7 +284,7 @@ class _HarvestView extends StatelessWidget {
                         : 'Đã ghi nhận lột — cua ở lại hộp nuôi tiếp.')
                   : (state.isOffline
                         ? 'Đã lưu thu hoạch ngoại tuyến, sẽ đồng bộ khi có mạng.'
-                        : 'Đã gửi yêu cầu thu hoạch, chờ Manager duyệt.');
+                        : 'Đã ghi nhận thu hoạch và cập nhật trạng thái cua.');
               ScaffoldMessenger.of(context).showSnackBar(
                 SnackBar(
                   content: Text(message),
@@ -372,6 +372,18 @@ class _HarvestView extends StatelessWidget {
                     _buildSectionHeader('SAU LỘT'),
                     const SizedBox(height: 8),
                     _buildOutcomeSelector(context, state),
+                    if (!state.keepRaising)
+                      SwitchListTile(
+                        contentPadding: EdgeInsets.zero,
+                        title: const Text('Xác nhận cua đã lột'),
+                        subtitle: const Text(
+                          'Ghi nhận sự kiện lột xác trong hồ sơ cua.',
+                        ),
+                        value: state.moltConfirmed,
+                        onChanged: (value) => context.read<HarvestBloc>().add(
+                          HarvestMoltConfirmedChanged(moltConfirmed: value),
+                        ),
+                      ),
                     const SizedBox(height: 16),
 
                     _SubmitButton(
@@ -559,7 +571,7 @@ class _HarvestView extends StatelessWidget {
             Expanded(
               child: TextFormField(
                 decoration: _fieldDecoration(
-                  label: 'Dài mai sau lột',
+                  label: 'Dài mai sau lột *',
                   hint: 'mm',
                   suffixText: 'mm',
                   prefixIcon: const Icon(
@@ -579,7 +591,7 @@ class _HarvestView extends StatelessWidget {
             Expanded(
               child: TextFormField(
                 decoration: _fieldDecoration(
-                  label: 'Rộng mai sau lột',
+                  label: 'Rộng mai sau lột *',
                   hint: 'mm',
                   suffixText: 'mm',
                   prefixIcon: const Icon(

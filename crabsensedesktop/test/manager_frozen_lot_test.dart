@@ -33,23 +33,49 @@ void main() {
 
   test('new lot starts with zero inventory and selected assigned area',
       () async {
-    final client = CloudApiClient(client: MockClient((request) async {
-      expect(request.method, 'POST');
-      expect(request.url.path, '/api/frozen-lots');
-      final body = jsonDecode(request.body) as Map;
-      expect(body['farmingAreaId'], 'area-a');
-      expect(body['quantity'], 0);
-      expect(body['weightKg'], 0);
-      expect(body['lotCode'], 'LOT-A');
-      return http.Response('{"success":true}', 201);
-    }));
+    var requestCount = 0;
+    final png = [137, 80, 78, 71, 13, 10, 26, 10];
+    final client = CloudApiClient(
+      client: MockClient((request) async {
+        requestCount++;
+        if (requestCount == 1) {
+          expect(request.method, 'POST');
+          expect(request.url.path, '/api/frozen-lots');
+          expect(request.headers['authorization'], 'Bearer test');
+          final body = jsonDecode(request.body) as Map;
+          expect(body['farmingAreaId'], 'area-a');
+          expect(body['quantity'], 0);
+          expect(body['weightKg'], 0);
+          expect(body['lotCode'], 'LOT-A');
+          return http.Response(
+            '{"success":true,"data":{"id":"lot-a"}}',
+            201,
+          );
+        }
+        expect(request.method, 'GET');
+        expect(request.url.path, '/api/frozen-lots/lot-a/barcode.png');
+        expect(request.headers['authorization'], 'Bearer test');
+        expect(request.headers['x-farm-id'], 'area-a');
+        return http.Response.bytes(
+          png,
+          200,
+          headers: {'content-type': 'image/png'},
+        );
+      }),
+    );
     final service = HarvestSalesService(session: session, api: client);
     addTearDown(service.dispose);
-    await service.createFrozenLot(
+    final id = await service.createFrozenLot(
         expectedArea: 'area-a',
         code: ' LOT-A ',
         frozenDate: frozen,
         expiryDate: expiry);
+    expect(id, 'lot-a');
+    expect(
+      await service.loadFrozenLotBarcodePng(id, expectedArea: 'area-a'),
+      png,
+    );
+    expect(requestCount, 2);
   });
 
   test('editing metadata preserves existing stock and status', () async {

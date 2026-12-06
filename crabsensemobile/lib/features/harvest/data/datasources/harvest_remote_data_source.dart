@@ -52,17 +52,16 @@ abstract class HarvestRemoteDataSource {
 
 /// Dio-backed implementation of [HarvestRemoteDataSource].
 class HarvestRemoteDataSourceImpl implements HarvestRemoteDataSource {
-  HarvestRemoteDataSourceImpl({
-    required this.apiClient,
-    required this.logger,
-  });
+  HarvestRemoteDataSourceImpl({required this.apiClient, required this.logger});
 
   final ApiClient apiClient;
   final Logger logger;
 
   @override
   Future<HarvestModel> recordHarvest(HarvestModel model) async {
-    logger.d('HarvestRemote: recordHarvest boxId=${model.boxId} weight=${model.totalWeight} count=${model.crabCount}');
+    logger.d(
+      'HarvestRemote: recordHarvest boxId=${model.boxId} weight=${model.totalWeight} count=${model.crabCount}',
+    );
 
     // Tạo phiếu TRƯỚC: mã HAR-xxx do BE sinh, chỉ khi có id mới biết thư mục
     // {khu}/ThuHoach/{mã phiếu} để đẩy ảnh vào đúng chỗ.
@@ -117,12 +116,11 @@ class HarvestRemoteDataSourceImpl implements HarvestRemoteDataSource {
     int page = 1,
     int limit = 50,
   }) async {
-    logger.d('HarvestRemote: getHarvestHistory farmId=$farmId boxId=$boxId page=$page limit=$limit');
+    logger.d(
+      'HarvestRemote: getHarvestHistory farmId=$farmId boxId=$boxId page=$page limit=$limit',
+    );
 
-    final queryParams = <String, dynamic>{
-      'page': page,
-      'limit': limit,
-    };
+    final queryParams = <String, dynamic>{'page': page, 'limit': limit};
 
     if (farmId != null && farmId.isNotEmpty) {
       queryParams['farmId'] = farmId;
@@ -159,7 +157,9 @@ class HarvestRemoteDataSourceImpl implements HarvestRemoteDataSource {
     required DateTime startDate,
     required DateTime endDate,
   }) async {
-    logger.d('HarvestRemote: getHarvestSummary farmId=$farmId period=$startDate - $endDate');
+    logger.d(
+      'HarvestRemote: getHarvestSummary farmId=$farmId period=$startDate - $endDate',
+    );
 
     final queryParams = <String, dynamic>{
       'farmId': farmId,
@@ -177,7 +177,8 @@ class HarvestRemoteDataSourceImpl implements HarvestRemoteDataSource {
     final body = result.data.data;
     if (body == null) {
       throw ServerException(
-        message: 'Empty response from harvest summary endpoint for farm $farmId',
+        message:
+            'Empty response from harvest summary endpoint for farm $farmId',
         code: 'PARSE_ERROR',
       );
     }
@@ -227,12 +228,13 @@ class HarvestRemoteDataSourceImpl implements HarvestRemoteDataSource {
 
     final detail = failure is ValidationFailure
         ? failure.fieldErrors?.values
-            .map((value) => value.toString())
-            .where((value) => value.trim().isNotEmpty)
-            .join(' ')
+              .map((value) => value.toString())
+              .where((value) => value.trim().isNotEmpty)
+              .join(' ')
         : null;
     throw ServerException(
-      message: 'Failed to fetch $context: ${(detail == null || detail.isEmpty) ? failure.message : detail}',
+      message:
+          'Failed to fetch $context: ${(detail == null || detail.isEmpty) ? failure.message : detail}',
       code: failure.code,
     );
   }
@@ -290,11 +292,12 @@ class HarvestRemoteDataSourceImpl implements HarvestRemoteDataSource {
     if (raw is List) {
       for (final item in raw) {
         if (item is! Map) continue;
-        final url = (item['url'] ??
-                item['Url'] ??
-                item['storageKey'] ??
-                item['StorageKey'])
-            ?.toString();
+        final url =
+            (item['url'] ??
+                    item['Url'] ??
+                    item['storageKey'] ??
+                    item['StorageKey'])
+                ?.toString();
         if (url != null && url.isNotEmpty) urls.add(url);
       }
     }
@@ -340,6 +343,9 @@ class HarvestRemoteDataSourceImpl implements HarvestRemoteDataSource {
           'weightGram': model.totalWeight * 1000,
           'grade': grade,
           'isSoftshell': model.qualityGrade == QualityGrade.gradeC,
+          'carapaceLengthMm': model.carapaceLengthMm,
+          'carapaceWidthMm': model.carapaceWidthMm,
+          'moltConfirmed': model.moltConfirmed,
           if (notes != null && notes.isNotEmpty) 'notes': notes,
           if (photoUrls.isNotEmpty) 'photoUrls': photoUrls,
         },

@@ -1247,7 +1247,7 @@ class HarvestSalesService extends ChangeNotifier {
     }
   }
 
-  Future<void> createFrozenLot({
+  Future<String> createFrozenLot({
     required String expectedArea,
     required String code,
     required DateTime frozenDate,
@@ -1275,7 +1275,7 @@ class HarvestSalesService extends ChangeNotifier {
       throw CloudApiException(
           'Phiếu thu hoạch chưa hoàn tất hoặc không thuộc khu hiện tại.');
     }
-    await _api.createFrozenLot(token,
+    final response = await _api.createFrozenLot(token,
         farmingAreaId: expectedArea,
         lotCode: code.trim(),
         harvestVoucherId: voucherId,
@@ -1284,6 +1284,14 @@ class HarvestSalesService extends ChangeNotifier {
         grade: grade,
         storageLocation: location,
         isOpenForInbound: isOpenForInbound);
+    final id = frozenText(response, 'id').trim();
+    if (id.isEmpty || id == '—') {
+      throw CloudApiException(
+        'Lô đã được tạo nhưng phản hồi không có ID để tải barcode.',
+      );
+    }
+    _requireFrozenArea(expectedArea);
+    return id;
   }
 
   Future<void> editFrozenLot(
@@ -1343,12 +1351,68 @@ class HarvestSalesService extends ChangeNotifier {
     return rows;
   }
 
+  Future<List<Map<String, dynamic>>> loadInboundVoucherItems(
+    Map<String, dynamic> lot,
+    String voucherId,
+  ) async {
+    final id = _requireFrozenRow(lot);
+    final area = areaId;
+    if (voucherId.trim().isEmpty) {
+      throw CloudApiException('Phiếu nhập chưa liên kết voucher thu hoạch.');
+    }
+
+    final voucher = await _api.fetchHarvestVoucherDetails(
+      token,
+      voucherId,
+      farmingAreaId: area,
+    );
+    _requireFrozenArea(area);
+    if (frozenText(voucher, 'id').toLowerCase() !=
+            voucherId.toLowerCase() ||
+        frozenText(voucher, 'farmingAreaId') != area) {
+      throw CloudApiException('Không tìm thấy voucher của phiếu nhập.');
+    }
+    final voucherCode = frozenText(voucher, 'voucherCode').trim();
+    if (voucherCode.isEmpty) {
+      throw CloudApiException('Voucher không có mã để đối chiếu barcode.');
+    }
+
+    final items =
+        await _api.fetchFrozenCrabItems(token, id, farmingAreaId: area);
+    _requireFrozenArea(area);
+    return items
+        .where(
+          (item) =>
+              frozenText(item, 'harvestVoucherCode').trim().toUpperCase() ==
+              voucherCode.toUpperCase(),
+        )
+        .toList(growable: false);
+  }
+
   Future<Uint8List> loadFrozenBarcodePng(String barcodeValue) async {
     final area = areaId;
     final generation = _generation;
     _requireFrozenArea(area);
     final bytes = await _api.fetchFrozenBarcodePng(token, barcodeValue);
     _requireFrozenArea(area);
+    if (generation != _generation) {
+      throw CloudApiException('Khu nuôi hoặc phiên đã thay đổi.');
+    }
+    return bytes;
+  }
+
+  Future<Uint8List> loadFrozenLotBarcodePng(
+    String lotId, {
+    required String expectedArea,
+  }) async {
+    _requireFrozenArea(expectedArea);
+    final generation = _generation;
+    final bytes = await _api.fetchFrozenLotBarcodePng(
+      token,
+      lotId,
+      farmingAreaId: expectedArea,
+    );
+    _requireFrozenArea(expectedArea);
     if (generation != _generation) {
       throw CloudApiException('Khu nuôi hoặc phiên đã thay đổi.');
     }

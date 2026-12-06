@@ -132,6 +132,11 @@ class CloudApiClient {
         if (farmId != null && farmId.isNotEmpty) 'X-Farm-Id': farmId,
       };
 
+  Uri apiUri(String path) {
+    final apiPath = path.startsWith('/api/') ? path : '/api$path';
+    return Uri.parse('$_base$apiPath');
+  }
+
   Future<List<FarmRecord>> fetchFarmRecords(String token) async {
     final uri = Uri.parse('$_base/api/farming-areas');
     final res = await _client.get(uri, headers: authHeaders(token));
@@ -758,6 +763,17 @@ class CloudApiClient {
           {required String areaId}) =>
       _getDataMap(token, '/api/harvest-vouchers/$id', farmingAreaId: areaId);
 
+  Future<Map<String, dynamic>> fetchHarvestVoucherDetails(
+    String token,
+    String id, {
+    required String farmingAreaId,
+  }) =>
+      _getDataMap(
+        token,
+        '/api/harvest-vouchers/$id',
+        farmingAreaId: farmingAreaId,
+      );
+
   Future<void> requestHarvestAdjustment(String token, String id,
       {required String areaId,
       required String reason,
@@ -924,7 +940,32 @@ class CloudApiClient {
       _getDataList(token, '/api/frozen-opening-balances',
           farmingAreaId: farmingAreaId);
 
-  Future<void> createFrozenLot(
+  Future<Uint8List> fetchFrozenLotBarcodePng(
+    String token,
+    String lotId, {
+    required String farmingAreaId,
+  }) async {
+    final id = lotId.trim();
+    if (id.isEmpty) throw CloudApiException('Thiếu ID lô cấp đông.');
+    final uri = Uri.parse('$_base/api/frozen-lots/$id/barcode.png');
+    final res = await _client.get(
+      uri,
+      headers: authHeaders(token, farmId: farmingAreaId),
+    );
+    if (res.statusCode < 200 || res.statusCode >= 300) {
+      final body = _decode(res);
+      throw CloudApiException(
+        _errorMessage(body) ?? 'Không tải được barcode lô cấp đông.',
+        statusCode: res.statusCode,
+      );
+    }
+    if (res.bodyBytes.isEmpty) {
+      throw CloudApiException('Ảnh barcode lô cấp đông rỗng.');
+    }
+    return res.bodyBytes;
+  }
+
+  Future<Map<String, dynamic>> createFrozenLot(
     String token, {
     required String farmingAreaId,
     required String lotCode,
@@ -934,27 +975,40 @@ class CloudApiClient {
     String? grade,
     String? storageLocation,
     bool isOpenForInbound = false, // Lô nhận cua tự động từ Assignment
-  }) =>
-      _writeFrozen(
-        token,
-        'POST',
-        '/api/frozen-lots',
-        farmingAreaId,
-        {
-          'lotCode': lotCode,
-          'harvestVoucherId': isOpenForInbound ? null : harvestVoucherId,
-          'farmingAreaId': farmingAreaId,
-          'frozenDate': frozenDate.toIso8601String(),
-          'expiryDate': expiryDate.toIso8601String(),
-          'grade': grade,
-          'storageLocation': storageLocation,
-          'quantity': 0,
-          'weightKg': 0,
-
-          // Báo cho BE biết đây là lô nhận cua tự động từ Assignment.
-          'isOpenForInbound': isOpenForInbound,
-        },
+  }) async {
+    final uri = Uri.parse('$_base/api/frozen-lots');
+    final res = await _client.post(
+      uri,
+      headers: {
+        ...authHeaders(token, farmId: farmingAreaId),
+        'Content-Type': 'application/json',
+      },
+      body: jsonEncode({
+        'lotCode': lotCode,
+        'harvestVoucherId': isOpenForInbound ? null : harvestVoucherId,
+        'farmingAreaId': farmingAreaId,
+        'frozenDate': frozenDate.toIso8601String(),
+        'expiryDate': expiryDate.toIso8601String(),
+        'grade': grade,
+        'storageLocation': storageLocation,
+        'quantity': 0,
+        'weightKg': 0,
+        'isOpenForInbound': isOpenForInbound,
+      }),
+    );
+    final body = _decode(res);
+    if (_isApiFailure(res, body)) {
+      throw CloudApiException(
+        _errorMessage(body) ?? 'Không tạo được lô cấp đông.',
+        statusCode: res.statusCode,
       );
+    }
+    final data = _dataOf(body);
+    if (data is! Map) {
+      throw CloudApiException('Phản hồi tạo lô không có dữ liệu lô.');
+    }
+    return Map<String, dynamic>.from(data);
+  }
 
   Future<void> updateFrozenLot(
     String token,
@@ -1465,16 +1519,46 @@ class CloudApiClient {
   Future<List<Map<String, dynamic>>> fetchMyNotifications(
     String token, {
     bool unreadOnly = false,
+    bool activeMoltingOnly = false,
   }) =>
       _getDataList(
         token,
         '/api/notifications/me',
-        extraQuery: {'unreadOnly': '$unreadOnly'},
+        extraQuery: {
+          'unreadOnly': '$unreadOnly',
+          'includeMolting': 'true',
+          if (activeMoltingOnly) 'activeMoltingOnly': 'true',
+        },
       );
+
+  Future<void> rejectMoltingNotification(
+    String token,
+    String notificationId, {
+    required String crabId,
+  }) async {
+    if (notificationId.isEmpty || crabId.isEmpty) {
+      throw CloudApiException('Thiếu thông tin cảnh báo cua lột.');
+    }
+    final uri =
+        Uri.parse('$_base/api/notifications/$notificationId/reject-molting');
+    final res = await _client.post(
+      uri,
+      headers: {...authHeaders(token), 'Content-Type': 'application/json'},
+      body: jsonEncode({'crabId': crabId}),
+    );
+    final body = _decode(res);
+    if (_isApiFailure(res, body)) {
+      throw CloudApiException(
+        _errorMessage(body) ?? 'Không thể từ chối cảnh báo AI cua lột',
+        statusCode: res.statusCode,
+      );
+    }
+  }
 
   /// CrabSenseBE `PATCH /api/notifications/{id}/read`
   Future<void> markNotificationRead(String token, String id) async {
-    final uri = Uri.parse('$_base/api/notifications/$id/read');
+    final uri =
+        Uri.parse('$_base/api/notifications/$id/read?includeMolting=true');
     final res = await _client.patch(uri, headers: authHeaders(token));
     final body = _decode(res);
     if (_isApiFailure(res, body)) {
@@ -1487,7 +1571,8 @@ class CloudApiClient {
 
   /// CrabSenseBE `PATCH /api/notifications/read-all`
   Future<void> markAllNotificationsRead(String token) async {
-    final uri = Uri.parse('$_base/api/notifications/read-all');
+    final uri =
+        Uri.parse('$_base/api/notifications/read-all?includeMolting=true');
     final res = await _client.patch(uri, headers: authHeaders(token));
     final body = _decode(res);
     if (_isApiFailure(res, body)) {
@@ -2317,6 +2402,7 @@ class CloudApiClient {
           'take': '$take',
         },
       );
+
   /// Lấy ảnh phát hiện AI (dạng nhị phân) từ BE.
   Future<Uint8List> fetchAiDetectionImage(
     String token,

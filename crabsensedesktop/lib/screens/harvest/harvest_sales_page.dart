@@ -392,12 +392,6 @@ class _HarvestTabState extends State<HarvestTab> {
           controller: _scroll,
           padding: const EdgeInsets.fromLTRB(24, 16, 24, 28),
           children: [
-            HarvestKpiRow(
-              kpi: svc.harvestKpi,
-              loading: svc.loading && svc.harvestKpi.harvestable == 0,
-              onTap: _onKpi,
-            ),
-            const SizedBox(height: 14),
             HarvestFilterToolbar(
               search: _search,
               service: svc,
@@ -406,9 +400,21 @@ class _HarvestTabState extends State<HarvestTab> {
               onExport: _export,
             ),
             const SizedBox(height: 14),
+            HarvestKpiRow(
+              kpi: svc.harvestKpi,
+              loading: svc.loading && svc.harvestKpi.harvestable == 0,
+              onTap: _onKpi,
+            ),
+            const SizedBox(height: 14),
             KeyedSubtree(
               key: _readyKey,
-              child: ReadyToHarvestSection(
+              child: !svc.loading && svc.readyCrabs.isEmpty
+                  ? const ListTile(
+                      dense: true,
+                      leading: Icon(Icons.set_meal_outlined),
+                      title: Text('Cua sẵn sàng thu hoạch · 0 con'),
+                    )
+                  : ReadyToHarvestSection(
                 service: svc,
                 selected: _selectedCrabs,
                 showAll: _showAllReady,

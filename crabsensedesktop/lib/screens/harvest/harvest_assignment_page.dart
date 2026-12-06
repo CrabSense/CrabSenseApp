@@ -1,11 +1,14 @@
+import 'dart:async';
+import 'dart:typed_data';
+
 import 'package:flutter/material.dart';
 
 import '../../models/harvest_assignment.dart';
 import '../../models/production_models.dart';
 import '../../services/harvest_assignment_service.dart';
 import '../../theme/dashboard_theme.dart';
+import '../../utils/harvest_time.dart';
 import '../../widgets/shared/mgmt_ui.dart';
-import 'dart:typed_data';
 
 /// Trang riêng để Farm Manager giao cua cho nhân viên thu hoạch.
 class HarvestAssignmentPage extends StatefulWidget {
@@ -32,6 +35,9 @@ class _HarvestAssignmentPageState extends State<HarvestAssignmentPage> {
   final _searchController = TextEditingController();
   final _notesController = TextEditingController();
   final _selectedCrabIds = <String>{};
+  final _rejectingCrabIds = <String>{};
+  final _countdownClock = ValueNotifier<DateTime>(DateTime.now());
+  Timer? _countdownTicker;
   List<Map<String, dynamic>> _aiCandidates = [];
   final Map<String, Future<Uint8List>> _candidateImageFutures = {};
 
@@ -70,6 +76,7 @@ class _HarvestAssignmentPageState extends State<HarvestAssignmentPage> {
       _staff = [];
       _aiCandidates = [];
       _candidateImageFutures.clear();
+      _countdownTicker?.cancel();
       _assignments = [];
       _loadData();
     }
@@ -77,6 +84,8 @@ class _HarvestAssignmentPageState extends State<HarvestAssignmentPage> {
 
   @override
   void dispose() {
+    _countdownTicker?.cancel();
+    _countdownClock.dispose();
     _searchController.dispose();
     _notesController.dispose();
     super.dispose();
@@ -120,6 +129,7 @@ class _HarvestAssignmentPageState extends State<HarvestAssignmentPage> {
           _selectedStaffId = null;
         }
       });
+      _syncCountdownTicker();
     } catch (e) {
       if (mounted && version == _loadVersion) setState(() => _error = '$e');
     } finally {
@@ -130,6 +140,77 @@ class _HarvestAssignmentPageState extends State<HarvestAssignmentPage> {
   String _candidateValue(Map<String, dynamic> row, String key) {
     final pascal = '${key[0].toUpperCase()}${key.substring(1)}';
     return (row[key] ?? row[pascal] ?? '').toString();
+  }
+
+  void _syncCountdownTicker() {
+    _countdownTicker?.cancel();
+    final now = DateTime.now();
+    _countdownClock.value = now;
+    final deadlines = _aiCandidates
+        .map((row) => DateTime.tryParse(_candidateValue(row, 'moltingStartedAt')))
+        .whereType<DateTime>()
+        .map((start) => start.add(const Duration(hours: 3)))
+        .where((deadline) => deadline.isAfter(now))
+        .toList();
+    if (deadlines.isEmpty) return;
+    _countdownTicker = Timer.periodic(const Duration(seconds: 1), (timer) {
+      final tick = DateTime.now();
+      _countdownClock.value = tick;
+      if (!deadlines.any((deadline) => deadline.isAfter(tick))) timer.cancel();
+    });
+  }
+
+  String _moltingCountdownText(DateTime startedAt, DateTime now) {
+    final remaining = startedAt.add(const Duration(hours: 3)).difference(now);
+    if (remaining <= Duration.zero) return 'Cửa sổ 3 giờ đã hết';
+    final hours = remaining.inHours;
+    final minutes = remaining.inMinutes.remainder(60);
+    final seconds = remaining.inSeconds.remainder(60);
+    return 'Còn ${hours.toString().padLeft(2, '0')}:'
+        '${minutes.toString().padLeft(2, '0')}:'
+        '${seconds.toString().padLeft(2, '0')}';
+  }
+
+  Future<void> _rejectMoltingCandidate(Map<String, dynamic> candidate) async {
+    final crabId = _candidateValue(candidate, 'crabId');
+    final notificationId = _candidateValue(candidate, 'notificationId');
+    if (crabId.isEmpty || notificationId.isEmpty) {
+      setState(() => _error = 'Thiếu ID cảnh báo hoặc cua để từ chối.');
+      return;
+    }
+
+    setState(() {
+      _rejectingCrabIds.add(crabId);
+      _error = null;
+    });
+
+    try {
+      await widget.service.rejectMoltingCandidate(
+        farmingAreaId: widget.areaId,
+        notificationId: notificationId,
+        crabId: crabId,
+      );
+      if (!mounted) return;
+      setState(() {
+        _aiCandidates.removeWhere(
+          (row) => _candidateValue(row, 'crabId') == crabId,
+        );
+        _selectedCrabIds.remove(crabId);
+      });
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(
+          content: Text(
+            'Đã từ chối cảnh báo AI; trạng thái hiện tại của cua được cập nhật.',
+          ),
+        ),
+      );
+      await _loadData();
+    } catch (error) {
+      if (!mounted) return;
+      setState(() => _error = '$error');
+    } finally {
+      if (mounted) setState(() => _rejectingCrabIds.remove(crabId));
+    }
   }
 
   Future<void> _submit() async {
@@ -378,17 +459,35 @@ class _HarvestAssignmentPageState extends State<HarvestAssignmentPage> {
                                         _candidateValue(candidate, 'crabId');
                                     final detectionId = _candidateValue(
                                         candidate, 'detectionId');
-                                    final imageFuture =
-                                        _candidateImageFutures.putIfAbsent(
-                                      detectionId,
-                                      () => widget.service.loadAiDetectionImage(
-                                        farmingAreaId: widget.areaId,
-                                        detectionId: detectionId,
-                                      ),
-                                    );
+                                    final canReject = crabId.isNotEmpty &&
+                                        _candidateValue(candidate, 'notificationId')
+                                            .isNotEmpty;
+                                    final imageFuture = detectionId.isEmpty
+                                        ? null
+                                        : _candidateImageFutures.putIfAbsent(
+                                            detectionId,
+                                            () => widget.service
+                                                .loadAiDetectionImage(
+                                              farmingAreaId: widget.areaId,
+                                              detectionId: detectionId,
+                                            ),
+                                          );
                                     final confidence = double.tryParse(
                                         _candidateValue(
                                             candidate, 'confidence'));
+                                    final crabStatus = _candidateValue(
+                                        candidate, 'crabStatus');
+                                    final moltingStartedAt =
+                                        crabStatus.trim().toLowerCase() == 'molting'
+                                            ? DateTime.tryParse(_candidateValue(
+                                                candidate, 'moltingStartedAt'))
+                                            : null;
+                                    final boxLevelMoltingDetection = candidate[
+                                                'isBoxLevelMoltingDetection'] ==
+                                            true ||
+                                        candidate[
+                                                'IsBoxLevelMoltingDetection'] ==
+                                            true;
 
                                     return Material(
                                       color: Colors.transparent,
@@ -415,45 +514,112 @@ class _HarvestAssignmentPageState extends State<HarvestAssignmentPage> {
                                           '${_candidateValue(candidate, 'crabCode')} · '
                                           'Hộp ${_candidateValue(candidate, 'boxCode')}',
                                         ),
-                                        subtitle: Text(
-                                          'Phát hiện: '
-                                          '${_candidateValue(candidate, 'detectionType')} · '
-                                          'Độ tin cậy: '
-                                          '${confidence?.toStringAsFixed(2) ?? '—'} · '
-                                          '${_candidateValue(candidate, 'detectedAt')}',
+                                        subtitle: Column(
+                                          crossAxisAlignment:
+                                              CrossAxisAlignment.start,
+                                          mainAxisSize: MainAxisSize.min,
+                                          children: [
+                                            Text(
+                                              '${boxLevelMoltingDetection ? 'AI phát hiện ở cấp hộp; Manager cần xác nhận đúng từng con · ' : 'Phát hiện: ${_candidateValue(candidate, 'detectionType')} · '}'
+                                              'Độ tin cậy: '
+                                              '${confidence?.toStringAsFixed(2) ?? '—'} · '
+                                              '${_candidateValue(candidate, 'detectedAt')}'
+                                              '${crabStatus.isEmpty ? '' : ' · Trạng thái: $crabStatus'}',
+                                            ),
+                                            if (moltingStartedAt != null)
+                                              ValueListenableBuilder<DateTime>(
+                                                valueListenable: _countdownClock,
+                                                builder: (_, now, __) => Text(
+                                                  _moltingCountdownText(
+                                                      moltingStartedAt, now),
+                                                ),
+                                              ),
+                                            if (canReject)
+                                              Align(
+                                                alignment: Alignment.centerLeft,
+                                                child: TextButton.icon(
+                                                  onPressed: _loading ||
+                                                          _submitting ||
+                                                          _rejectingCrabIds
+                                                              .contains(crabId)
+                                                      ? null
+                                                      : () =>
+                                                          _rejectMoltingCandidate(
+                                                              candidate),
+                                                  icon: _rejectingCrabIds
+                                                          .contains(crabId)
+                                                      ? const SizedBox(
+                                                          width: 14,
+                                                          height: 14,
+                                                          child:
+                                                              CircularProgressIndicator(
+                                                            strokeWidth: 2,
+                                                          ),
+                                                        )
+                                                      : const Icon(
+                                                          Icons
+                                                              .thumb_down_alt_outlined,
+                                                          size: 16,
+                                                        ),
+                                                  label: const Text('AI báo sai'),
+                                                ),
+                                              ),
+                                          ],
                                         ),
-                                        secondary: FutureBuilder<Uint8List>(
-                                          future: imageFuture,
-                                          builder: (context, snapshot) {
-                                            if (snapshot.hasData) {
-                                              return Image.memory(
-                                                snapshot.data!,
+                                        secondary: imageFuture == null
+                                            ? const SizedBox(
                                                 width: 96,
                                                 height: 72,
-                                                fit: BoxFit.cover,
-                                              );
-                                            }
-                                            if (snapshot.hasError) {
-                                              return SizedBox(
-                                                width: 180,
-                                                child: Text(
-                                                  'Lỗi ảnh: ${snapshot.error}',
-                                                  style: const TextStyle(
-                                                      fontSize: 11),
+                                                child: Icon(
+                                                  Icons.image_outlined,
                                                 ),
-                                              );
-                                            }
-                                            return const SizedBox(
-                                              width: 96,
-                                              height: 72,
-                                              child: Center(
-                                                child:
-                                                    CircularProgressIndicator(
-                                                        strokeWidth: 2),
+                                              )
+                                            : FutureBuilder<Uint8List>(
+                                                future: imageFuture,
+                                                builder: (context, snapshot) {
+                                                  if (snapshot.hasData) {
+                                                    return Image.memory(
+                                                      snapshot.data!,
+                                                      width: 96,
+                                                      height: 72,
+                                                      fit: BoxFit.cover,
+                                                    );
+                                                  }
+                                                  if (snapshot.hasError) {
+                                                    return SizedBox(
+                                                      width: 96,
+                                                      height: 72,
+                                                      child: Tooltip(
+                                                        message:
+                                                            'Lỗi ảnh: ${snapshot.error}',
+                                                        child: const Center(
+                                                          child: Text(
+                                                            'Lỗi ảnh',
+                                                            maxLines: 2,
+                                                            overflow:
+                                                                TextOverflow
+                                                                    .ellipsis,
+                                                            textAlign: TextAlign
+                                                                .center,
+                                                            style: TextStyle(
+                                                                fontSize: 11),
+                                                          ),
+                                                        ),
+                                                      ),
+                                                    );
+                                                  }
+                                                  return const SizedBox(
+                                                    width: 96,
+                                                    height: 72,
+                                                    child: Center(
+                                                      child:
+                                                          CircularProgressIndicator(
+                                                        strokeWidth: 2,
+                                                      ),
+                                                    ),
+                                                  );
+                                                },
                                               ),
-                                            );
-                                          },
-                                        ),
                                       ),
                                     );
                                   },
@@ -578,15 +744,12 @@ class _HarvestAssignmentPageState extends State<HarvestAssignmentPage> {
       final matchesText =
           query.isEmpty || code.contains(query) || id.contains(query);
 
-      final createdAt = DateTime.tryParse(
-        (item['createdAt'] ?? item['CreatedAt'] ?? '').toString(),
-      )?.toLocal();
+      final createdAt = parseHarvestInstant(_field(item, 'createdAt'));
 
       final matchesDate = _assignmentDate == null ||
-          (createdAt != null &&
-              createdAt.year == _assignmentDate!.year &&
-              createdAt.month == _assignmentDate!.month &&
-              createdAt.day == _assignmentDate!.day);
+          (createdAt != null && DateUtils.isSameDay(
+            harvestVietnamCalendarDay(createdAt), _assignmentDate,
+          ));
 
       return matchesText && matchesDate;
     }).toList(growable: false);
@@ -627,7 +790,7 @@ class _HarvestAssignmentPageState extends State<HarvestAssignmentPage> {
           children: [
             OutlinedButton.icon(
               onPressed: () async {
-                final today = DateTime.now();
+                final today = harvestVietnamCalendarDay(DateTime.now());
                 final selected = await showDatePicker(
                   context: dialogContext,
                   initialDate: _assignmentDate ?? today,
@@ -643,9 +806,7 @@ class _HarvestAssignmentPageState extends State<HarvestAssignmentPage> {
               label: Text(
                 _assignmentDate == null
                     ? 'Lọc theo ngày'
-                    : 'Ngày ${_assignmentDate!.day.toString().padLeft(2, '0')}/'
-                        '${_assignmentDate!.month.toString().padLeft(2, '0')}/'
-                        '${_assignmentDate!.year}',
+                    : 'Ngày ${harvestCalendarDate(_assignmentDate!)}',
               ),
             ),
             if (_assignmentDate != null) ...[
@@ -703,24 +864,7 @@ class _HarvestAssignmentPageState extends State<HarvestAssignmentPage> {
                     final staffId =
                         text('assignedToUserId', 'AssignedToUserId');
 
-                    HarvestAssignmentStaff? assignedStaff;
-                    for (final staff in _staff) {
-                      if (staff.id == staffId) {
-                        assignedStaff = staff;
-                        break;
-                      }
-                    }
-
-                    final createdAt = DateTime.tryParse(
-                      text('createdAt', 'CreatedAt'),
-                    )?.toLocal();
-
-                    final createdLabel = createdAt == null
-                        ? 'Không có ngày tạo'
-                        : 'Tạo ngày '
-                            '${createdAt.day.toString().padLeft(2, '0')}/'
-                            '${createdAt.month.toString().padLeft(2, '0')}/'
-                            '${createdAt.year}';
+                    final createdLabel = _timeLabel(item, 'createdAt', 'Tạo lúc');
 
                     return Card(
                       child: ListTile(
@@ -738,12 +882,10 @@ class _HarvestAssignmentPageState extends State<HarvestAssignmentPage> {
                         subtitle: Column(
                           crossAxisAlignment: CrossAxisAlignment.start,
                           children: [
+                            _personLabel('Nhân viên', staffId),
                             Text(
-                              'Nhân viên: '
-                              '${assignedStaff?.fullName ?? staffId}',
-                            ),
-                            Text(
-                              '$createdLabel · $completedLines/$total cua đã xử lý',
+                              [createdLabel, '$completedLines/$total cua đã xử lý']
+                                  .whereType<String>().join(' · '),
                             ),
                             const SizedBox(height: 6),
                             LinearProgressIndicator(value: progress),
@@ -776,6 +918,63 @@ class _HarvestAssignmentPageState extends State<HarvestAssignmentPage> {
         return 'Chưa rõ trạng thái';
     }
   }
+
+  Object? _field(Map row, String key) =>
+      row[key] ?? row['${key[0].toUpperCase()}${key.substring(1)}'];
+
+  String? _timeLabel(Map row, String key, String title) {
+    final time = parseHarvestInstant(_field(row, key));
+    return time == null ? null : '$title: ${formatHarvestInstant(time)}';
+  }
+
+  Widget _personLabel(String role, Object? rawId, {Object? suppliedName}) {
+    final id = rawId?.toString().trim() ?? '';
+    final name = suppliedName?.toString().trim() ?? '';
+    final label = Text('$role: ${name.isNotEmpty && name != '—' ? name : _personName(id)}');
+    return id.isEmpty ? label : Tooltip(message: 'ID tài khoản: $id', child: label);
+  }
+
+  String _personName(String id) {
+    if (id.isEmpty) return 'Chưa ghi nhận';
+    final currentName = widget.service.signedInUserName(id);
+    if (currentName != null) return currentName;
+    // Danh sách nhân viên đã được API giới hạn theo khu và quyền Manager.
+    for (final staff in _staff) {
+      if (staff.id.trim().toLowerCase() != id.toLowerCase()) continue;
+      final name = staff.fullName.trim();
+      return name.isNotEmpty ? name : 'Chưa có tên';
+    }
+    return 'Chưa tra được tên';
+  }
+
+  String _auditActionLabel(Object? raw) =>
+      switch (raw?.toString().trim().toLowerCase()) {
+        'completed' => 'Hoàn tất nhiệm vụ',
+        'cancelled' => 'Hủy nhiệm vụ',
+        'reassigned' => 'Đổi người được giao',
+        'line-skipped' => 'Bỏ qua cua',
+        _ => 'Cập nhật nhiệm vụ',
+      };
+
+  String _voucherStatusLabel(Object? raw) =>
+      switch (raw?.toString().trim().toLowerCase()) {
+        'pendingapproval' => 'Chờ duyệt',
+        'approved' => 'Đã duyệt',
+        'rejected' => 'Đã từ chối',
+        'planned' => 'Đã lên kế hoạch',
+        'inprogress' => 'Đang thực hiện',
+        'completed' => 'Hoàn tất',
+        'cancelled' => 'Đã hủy',
+        _ => 'Chưa rõ trạng thái',
+      };
+
+  List<String> _lineTimes(Map line) => [
+        if (_timeLabel(line, 'checkedAt', 'Kiểm tra lúc') case final time?) time,
+        if ((_timeLabel(line, 'harvestedAt', 'Thu hoạch lúc') ??
+                _timeLabel(line, 'pendingHarvestedAt', 'Giờ ghi nhận'))
+            case final time?)
+          time,
+      ];
 
   String _assignmentLineStatusLabel(Object? raw) {
     final status = raw?.toString() ?? '';
@@ -849,9 +1048,17 @@ class _HarvestAssignmentPageState extends State<HarvestAssignmentPage> {
                           'Trạng thái: '
                           '${_assignmentStatusLabel((detail['status'] ?? '').toString())}',
                         ),
+                        _personLabel('Nhân viên được giao', _field(detail, 'assignedToUserId')),
+                        const Text('Giờ Việt Nam (UTC+7)'),
+                        for (final (key, label) in const [
+                          ('createdAt', 'Giao lúc'),
+                          ('startedAt', 'Bắt đầu lúc'),
+                          ('submittedAt', 'Gửi lúc'),
+                          ('reviewedAt', 'Duyệt lúc'),
+                          ('completedAt', 'Hoàn tất lúc'),
+                        ])
+                          if (_timeLabel(detail, key, label) case final time?) Text(time),
                         Text('Ghi chú: ${detail['notes'] ?? '—'}'),
-                        if (detail['submittedAt'] != null)
-                          Text('Gửi lúc: ${detail['submittedAt']}'),
                         if (detail['submissionNotes'] != null)
                           Text('Ghi chú Staff: ${detail['submissionNotes']}'),
                         if (detail['reviewNotes'] != null)
@@ -862,8 +1069,17 @@ class _HarvestAssignmentPageState extends State<HarvestAssignmentPage> {
                             ListTile(
                                 title: Text(
                                     '${line['crabCode'] ?? line['CrabCode'] ?? '—'} · ${_assignmentLineStatusLabel(line['status'] ?? line['Status'])}'),
-                                subtitle: Text(
-                                    'Hộp: ${line['boxCode'] ?? line['BoxCode'] ?? '—'} · Kết quả: ${_assignmentOutcomeLabel(line['outcome'] ?? line['Outcome'])} · ${line['weightGram'] ?? line['WeightGram'] ?? line['pendingWeightGram'] ?? line['PendingWeightGram'] ?? '—'} g\n${line['notes'] ?? line['Notes'] ?? line['eligibilityReason'] ?? line['EligibilityReason'] ?? ''}')),
+                                subtitle: Column(
+                                  crossAxisAlignment: CrossAxisAlignment.start,
+                                  children: [
+                                    Text('Hộp: ${_field(line, 'boxCode') ?? '—'} · Kết quả: ${_assignmentOutcomeLabel(_field(line, 'outcome'))} · ${_field(line, 'weightGram') ?? _field(line, 'pendingWeightGram') ?? '—'} g'),
+                                    for (final time in _lineTimes(line)) Text(time),
+                                    if (_field(line, 'checkedByUserId') case final checker?)
+                                      _personLabel('Người kiểm tra', checker),
+                                    if ((_field(line, 'notes') ?? _field(line, 'eligibilityReason')) case final note?)
+                                      Text(note.toString()),
+                                  ],
+                                )),
                         if (audit is List && audit.isNotEmpty) ...[
                           const Divider(),
                           const Text('Lịch sử xử lý'),
@@ -871,10 +1087,16 @@ class _HarvestAssignmentPageState extends State<HarvestAssignmentPage> {
                               in audit.whereType<Map>().toList().reversed)
                             ListTile(
                                 dense: true,
-                                title:
-                                    Text('${event['action']} · ${event['at']}'),
-                                subtitle: Text(
-                                    '${event['reason'] ?? '—'} · Người xử lý: ${event['actorId']}')),
+                                title: Text(_auditActionLabel(_field(event, 'action'))),
+                                subtitle: Column(
+                                  crossAxisAlignment: CrossAxisAlignment.start,
+                                  children: [
+                                    if (_timeLabel(event, 'at', 'Thời điểm') case final time?) Text(time),
+                                    _personLabel('Người xử lý', _field(event, 'actorId'),
+                                      suppliedName: _field(event, 'actorName')),
+                                    if (_field(event, 'reason') case final reason?) Text(reason.toString()),
+                                  ],
+                                )),
                         ],
                         const Divider(),
                         const Text('Phiếu thu hoạch liên quan'),
@@ -883,11 +1105,14 @@ class _HarvestAssignmentPageState extends State<HarvestAssignmentPage> {
                             ListTile(
                               title: Text(
                                 '${rawVoucher['voucherCode'] ?? rawVoucher['VoucherCode'] ?? '—'}'
-                                ' · ${rawVoucher['status'] ?? rawVoucher['Status'] ?? '—'}',
+                                ' · ${_voucherStatusLabel(_field(rawVoucher, 'status'))}',
                               ),
                               subtitle: Text(
-                                '${rawVoucher['totalQuantity'] ?? rawVoucher['TotalQuantity'] ?? 0} cua'
-                                ' · ${rawVoucher['totalWeightKg'] ?? rawVoucher['TotalWeightKg'] ?? 0} kg',
+                                [
+                                  '${_field(rawVoucher, 'totalQuantity') ?? 0} cua'
+                                      ' · ${_field(rawVoucher, 'totalWeightKg') ?? 0} kg',
+                                  _timeLabel(rawVoucher, 'harvestDate', 'Thu hoạch lúc'),
+                                ].whereType<String>().join('\n'),
                               ),
                               trailing: const Icon(Icons.chevron_right),
                               onTap: () => _openVoucherDetail(
@@ -1042,10 +1267,12 @@ class _HarvestAssignmentPageState extends State<HarvestAssignmentPage> {
               child: Column(
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
-                  Text('Trạng thái: ${value(detail, 'status')}'),
-                  Text('Ngày thu hoạch: ${value(detail, 'harvestDate')}'),
+                  Text('Trạng thái: ${_voucherStatusLabel(_field(detail, 'status'))}'),
+                  if (_timeLabel(detail, 'harvestDate', 'Thu hoạch lúc') case final time?)
+                    Text(time),
                   Text('Khu: ${value(detail, 'areaName')}'),
-                  Text('Người thực hiện: ${value(detail, 'performedByName')}'),
+                  _personLabel('Người thực hiện', _field(detail, 'performedByUserId'),
+                    suppliedName: _field(detail, 'performedByName')),
                   Text('Số lượng: ${value(detail, 'totalQuantity')} cua'),
                   Text('Tổng khối lượng: ${value(detail, 'totalWeightKg')} kg'),
                   if (value(detail, 'notes') != '—')

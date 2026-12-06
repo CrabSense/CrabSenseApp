@@ -2,6 +2,7 @@ import 'dart:typed_data';
 
 import 'package:flutter/material.dart';
 import '../../services/harvest_sales_service.dart';
+import '../../utils/harvest_time.dart';
 import 'frozen_lot_tools.dart';
 
 class FrozenManagerTab extends StatefulWidget {
@@ -14,6 +15,13 @@ class FrozenManagerTab extends StatefulWidget {
 class _FrozenManagerTabState extends State<FrozenManagerTab> {
   late Future<List<List<Map<String, dynamic>>>> _data;
   bool _busy = false;
+  // Mở danh sách phiếu chờ duyệt trước để Manager thấy ngay việc cần xử lý.
+  bool _showLots = false;
+  bool _pendingOnly = true;
+
+  bool _isPending(Map<String, dynamic> row) =>
+      _value(row, 'status').trim().toLowerCase() == 'pendingapproval';
+
   final Map<String, Future<List<Map<String, dynamic>>>> _frozenItemFutures = {};
   final Map<String, Future<Uint8List>> _barcodeImageFutures = {};
 
@@ -123,11 +131,14 @@ class _FrozenManagerTabState extends State<FrozenManagerTab> {
     if (voucherId != '—' && lotVoucherId != '—' && voucherId != lotVoucherId) {
       return const Text('Voucher của phiếu nhập không khớp với lô.');
     }
+    if (voucherId == '—' || voucherId.trim().isEmpty) {
+      return const Text('Phiếu nhập chưa liên kết voucher thu hoạch.');
+    }
 
-    final cacheKey = '${widget.service.areaId}:$lotId';
+    final cacheKey = '${widget.service.areaId}:$lotId:$voucherId';
     final itemsFuture = _frozenItemFutures.putIfAbsent(
       cacheKey,
-      () => widget.service.loadFrozenItems(lot!),
+      () => widget.service.loadInboundVoucherItems(lot!, voucherId),
     );
     return FutureBuilder<List<Map<String, dynamic>>>(
       future: itemsFuture,
@@ -167,7 +178,7 @@ class _FrozenManagerTabState extends State<FrozenManagerTab> {
           children: [
             const SizedBox(height: 8),
             Text(
-              'Barcode cua trong phiếu nhập (${items.length})',
+              'Barcode cua thuộc voucher (${items.length})',
               style: const TextStyle(fontWeight: FontWeight.w600),
             ),
             for (final item in items) _barcodeItemTile(item),
@@ -392,7 +403,23 @@ class _FrozenManagerTabState extends State<FrozenManagerTab> {
                         for (final lot in lots)
                           _value(lot, 'id'): _value(lot, 'lotCode')
                       };
+                      final pending = transactions.where(_isPending).toList();
+                      final shownTransactions = _pendingOnly ? pending : transactions;
                       return ListView(children: [
+                        Wrap(spacing: 8, children: [
+                          ChoiceChip(
+                            label: Text('Phiếu nhập/xuất (${transactions.length})'),
+                            selected: !_showLots,
+                            onSelected: (_) => setState(() => _showLots = false),
+                          ),
+                          ChoiceChip(
+                            label: Text('Lô cấp đông (${lots.length})'),
+                            selected: _showLots,
+                            onSelected: (_) => setState(() => _showLots = true),
+                          ),
+                        ]),
+                        const SizedBox(height: 12),
+                        if (_showLots) ...[
                         Text('Lô cấp đông (${lots.length})',
                             style: Theme.of(context).textTheme.titleMedium),
                         if (lots.isEmpty)
@@ -403,12 +430,14 @@ class _FrozenManagerTabState extends State<FrozenManagerTab> {
                           FrozenLotCard(
                             key: ValueKey(_value(lot, 'id')),
                             service: widget.service,
+                            transactions: transactions.where((row) =>
+                                _value(row, 'frozenLotId') == _value(lot, 'id')).toList(),
                             lot: lot,
                             hasTransactions: transactions.any((r) =>
                                 _value(r, 'frozenLotId') == _value(lot, 'id')),
                             onChanged: _reload,
                           ),
-                        const SizedBox(height: 20),
+                          const SizedBox(height: 20),
                         Text('Số dư đầu kỳ (${balances.length})',
                             style: Theme.of(context).textTheme.titleMedium),
                         if (balances.isEmpty)
@@ -425,14 +454,25 @@ class _FrozenManagerTabState extends State<FrozenManagerTab> {
                                 'Không xác định mã lô',
                             onChanged: _reload,
                           ),
-                        const SizedBox(height: 20),
-                        Text('Phiếu nhập/xuất (${transactions.length})',
-                            style: Theme.of(context).textTheme.titleMedium),
-                        if (transactions.isEmpty)
-                          const Padding(
-                              padding: EdgeInsets.all(12),
-                              child: Text('Chưa có phiếu nhập/xuất.')),
-                        for (final row in transactions)
+                        ] else ...[
+                          Wrap(spacing: 8, children: [
+                            ChoiceChip(
+                              label: Text('Chờ duyệt (${pending.length})'),
+                              selected: _pendingOnly,
+                              onSelected: (_) => setState(() => _pendingOnly = true),
+                            ),
+                            ChoiceChip(
+                              label: const Text('Tất cả phiếu'),
+                              selected: !_pendingOnly,
+                              onSelected: (_) => setState(() => _pendingOnly = false),
+                            ),
+                          ]),
+                          if (shownTransactions.isEmpty)
+                            Padding(
+                              padding: const EdgeInsets.all(12),
+                              child: Text(_pendingOnly ? 'Không có phiếu chờ duyệt.' : 'Chưa có phiếu nhập/xuất.'),
+                            ),
+                        for (final row in shownTransactions)
                           Card(
                               child: Padding(
                                   padding: const EdgeInsets.all(12),
@@ -441,7 +481,7 @@ class _FrozenManagerTabState extends State<FrozenManagerTab> {
                                         CrossAxisAlignment.start,
                                     children: [
                                       Text(
-                                          '${_value(row, 'transactionCode')} · ${_value(row, 'status')}',
+                                          '${frozenTransactionTypeLabel(_value(row, 'type'))} · ${_value(row, 'transactionCode')} · ${frozenTransactionStatusLabel(row)}',
                                           style: const TextStyle(
                                               fontWeight: FontWeight.bold)),
                                       Text(
@@ -449,7 +489,13 @@ class _FrozenManagerTabState extends State<FrozenManagerTab> {
                                       ),
                                       Text(
                                           'Yêu cầu: ${_value(row, 'requestedQuantity')} cua · ${_value(row, 'requestedWeightKg')} kg'),
-                                      _transactionCrabDetails(row, lots),
+                                      if (parseHarvestInstant(_value(row, 'createdAt')) != null)
+                                        Text('Gửi: ${formatHarvestInstant(_value(row, 'createdAt'), relative: true)}'),
+                                      ExpansionTile(
+                                        tilePadding: EdgeInsets.zero,
+                                        title: const Text('Chi tiết phiếu'),
+                                        children: [_transactionCrabDetails(row, lots)],
+                                      ),
                                       if (_value(row, 'rejectionReason') != '—')
                                         Text(
                                             'Lý do từ chối: ${_value(row, 'rejectionReason')}'),
@@ -469,6 +515,7 @@ class _FrozenManagerTabState extends State<FrozenManagerTab> {
                                         ]),
                                     ],
                                   ))),
+                        ],
                       ]);
                     })),
           ],

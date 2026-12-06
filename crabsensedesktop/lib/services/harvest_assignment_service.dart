@@ -32,6 +32,14 @@ class HarvestAssignmentService {
   /// Trả về khu đang được chọn trong desktop.
   String get selectedAreaId => _session.selectedFarm.id;
 
+  String? signedInUserName(String userId) {
+    final user = _session.user;
+    if (userId.trim().toLowerCase() != user.id.trim().toLowerCase()) return null;
+    final name = user.displayName.trim();
+    return name.isEmpty ? null : name;
+  }
+
+
   String get selectedAreaLabel {
     final area = _session.selectedFarm;
     if (area.code.isEmpty || area.code == area.name) return area.name;
@@ -221,6 +229,7 @@ class HarvestAssignmentService {
     _checkScope(farmingAreaId, generation);
     return staff;
   }
+
   /// Tải danh sách các cua được AI gợi ý thu hoạch.
   Future<List<Map<String, dynamic>>> loadAiHarvestCandidates({
     required String farmingAreaId,
@@ -229,6 +238,82 @@ class HarvestAssignmentService {
   }) async {
     _requireArea(farmingAreaId);
     final generation = _generation;
+
+    final notifications = await _api.fetchMyNotifications(
+      _session.token,
+      activeMoltingOnly: true,
+    );
+    _checkScope(farmingAreaId, generation);
+    final moltNotifications = notifications
+        .where(_isMoltingNotification)
+        .toList()
+      ..sort((a, b) => _notificationTime(b).compareTo(_notificationTime(a)));
+
+    if (moltNotifications.isNotEmpty) {
+      final notificationsByBox = <String, Map<String, dynamic>>{};
+      for (final notification in moltNotifications) {
+        final code = _moltingBoxCode(notification);
+        if (code != null) {
+          notificationsByBox.putIfAbsent(code, () => notification);
+        }
+      }
+      final latestBoxNotifications = notificationsByBox.values.toList(
+        growable: false,
+      );
+      if (latestBoxNotifications.isEmpty) return const [];
+
+      final farmCrabs = await _api.fetchFarmCrabs(
+        _session.token,
+        farmingAreaId,
+      );
+      _checkScope(farmingAreaId, generation);
+      final reserved = await _api.fetchOpenHarvestAssignmentCrabIds(
+        _session.token,
+        farmingAreaId: farmingAreaId,
+      );
+      _checkScope(farmingAreaId, generation);
+
+      final candidates = <Map<String, dynamic>>[];
+      for (final notification in latestBoxNotifications) {
+        final code = _moltingBoxCode(notification)!;
+        final detectedAt = _notificationTime(notification).toIso8601String();
+        candidates.addAll(
+          farmCrabs.crabs
+              .where((crab) =>
+                  crab.areaId == farmingAreaId &&
+                  crab.boxId.isNotEmpty &&
+                  (boxId == null || crab.boxId == boxId) &&
+                  crab.boxCode.trim().toUpperCase() == code &&
+                  const {'alive', 'molting'}
+                      .contains(crab.rawStatus.trim().toLowerCase()) &&
+                  !reserved.contains(crab.id))
+              .map((crab) => <String, dynamic>{
+                    'crabId': crab.id,
+                    'crabCode': crab.crabCode,
+                    'boxId': crab.boxId,
+                    'boxCode': crab.boxCode,
+                    'weightGram': crab.weight,
+                    'condition': crab.healthStatus,
+                    'moltingStage': crab.growthStage,
+                    'crabStatus': crab.rawStatus,
+                    'moltingStartedAt': crab.moltingStartedAt,
+                    'notificationId':
+                        (notification['id'] ?? notification['Id'] ?? '')
+                            .toString(),
+                    'detectionId': _moltingDetectionId(notification),
+                    'detectionType': 'molt',
+                    'confidence': null,
+                    'detectedAt': detectedAt,
+                    'modelVersion': 'notification-feed',
+                    'mediaId': null,
+                    'imageContentUrl': null,
+                    'resultJson': null,
+                    'isBoxLevelMoltingDetection': true,
+                  }),
+        );
+      }
+      return candidates;
+    }
 
     final rows = await _api.fetchAiHarvestCandidates(
       _session.token,
@@ -240,6 +325,59 @@ class HarvestAssignmentService {
     _checkScope(farmingAreaId, generation);
     return rows;
   }
+
+  Future<void> rejectMoltingCandidate({
+    required String farmingAreaId,
+    required String notificationId,
+    required String crabId,
+  }) async {
+    _requireArea(farmingAreaId);
+    final generation = _generation;
+    await _api.rejectMoltingNotification(
+      _session.token,
+      notificationId,
+      crabId: crabId,
+    );
+    _checkScope(farmingAreaId, generation);
+  }
+
+  static bool _isMoltingNotification(Map<String, dynamic> notification) {
+    final typeCode =
+        (notification['typeCode'] ?? notification['TypeCode'] ?? '')
+            .toString()
+            .toLowerCase();
+    final text = '${notification['title'] ?? notification['Title'] ?? ''} '
+            '${notification['body'] ?? notification['Body'] ?? ''}'
+        .toLowerCase();
+    return typeCode.contains('molting') ||
+        text.contains('ai nhận diện cua lột');
+  }
+
+  static DateTime _notificationTime(Map<String, dynamic> notification) =>
+      DateTime.tryParse(
+        (notification['createdAt'] ?? notification['CreatedAt'] ?? '')
+            .toString(),
+      ) ??
+      DateTime.fromMillisecondsSinceEpoch(0, isUtc: true);
+
+  static String? _moltingBoxCode(Map<String, dynamic> notification) {
+    final text = '${notification['title'] ?? notification['Title'] ?? ''} '
+            '${notification['body'] ?? notification['Body'] ?? ''}'
+        .toUpperCase();
+    return RegExp(r'\bBOX-[A-Z0-9][A-Z0-9-]*\b').firstMatch(text)?.group(0);
+  }
+
+  static String _moltingDetectionId(Map<String, dynamic> notification) {
+    final evidenceImageUrl = (notification['evidenceImageUrl'] ??
+            notification['EvidenceImageUrl'] ??
+            '')
+        .toString();
+    return RegExp(r'/ai/detections/([0-9a-fA-F-]+)/image')
+            .firstMatch(evidenceImageUrl)
+            ?.group(1) ??
+        '';
+  }
+
   /// Tải ảnh phát hiện AI (dạng nhị phân) từ BE.
   Future<Uint8List> loadAiDetectionImage({
     required String farmingAreaId,
