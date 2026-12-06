@@ -25,9 +25,28 @@ class ScannerRemoteDataSourceImpl implements ScannerRemoteDataSource {
 
   String _lookupCode(String qrCode) {
     final sanitized = qrCode.trim();
-    if (sanitized.toUpperCase().startsWith('CRABSENSE:BOX:')) {
-      return sanitized.substring('CRABSENSE:BOX:'.length);
+
+    // QR mới: https://.../visit/box/BOX-0055
+    final uri = Uri.tryParse(sanitized);
+    if (uri != null &&
+        (uri.scheme == 'http' || uri.scheme == 'https') &&
+        uri.host.isNotEmpty) {
+      final segments = uri.pathSegments;
+      if (segments.length == 3 &&
+          segments[0] == 'visit' &&
+          segments[1] == 'box' &&
+          segments[2].isNotEmpty) {
+        return segments[2];
+      }
     }
+
+    // Giữ tương thích QR format cũ: CRABSENSE:BOX:<boxCode>
+    const legacyPrefix = 'CRABSENSE:BOX:';
+    if (sanitized.toUpperCase().startsWith(legacyPrefix)) {
+      return sanitized.substring(legacyPrefix.length);
+    }
+
+    // QR chứa trực tiếp mã hộp vẫn được xử lý như trước.
     return sanitized;
   }
 
@@ -70,8 +89,9 @@ class ScannerRemoteDataSourceImpl implements ScannerRemoteDataSource {
         alerts.add(
           ScanAlertItem(
             title: (a['title'] ?? a['Title'] ?? 'Cảnh báo').toString(),
-            severity:
-                (a['severity'] ?? a['Severity'] ?? 'medium').toString().toLowerCase(),
+            severity: (a['severity'] ?? a['Severity'] ?? 'medium')
+                .toString()
+                .toLowerCase(),
           ),
         );
       }
@@ -97,14 +117,15 @@ class ScannerRemoteDataSourceImpl implements ScannerRemoteDataSource {
       scannedAt: DateTime.now(),
       farmId: (data['farmId'] ?? data['FarmId'] ?? '').toString(),
       farmName: (data['farmName'] ?? data['FarmName'] ?? '—').toString(),
-      statusLabel:
-          (data['statusLabel'] ?? data['StatusLabel'] ?? '—').toString(),
+      statusLabel: (data['statusLabel'] ?? data['StatusLabel'] ?? '—')
+          .toString(),
       healthScore: asInt(data['healthScore'] ?? data['HealthScore']),
       aiScore: asInt(data['aiScore'] ?? data['AiScore']),
       crabCount: asInt(data['crabCount'] ?? data['CrabCount']),
       temperature: asDouble(data['temperature'] ?? data['Temperature']),
       ph: asDouble(data['ph'] ?? data['Ph']),
-      updatedAt: DateTime.tryParse(
+      updatedAt:
+          DateTime.tryParse(
             (data['updatedAt'] ?? data['UpdatedAt'] ?? '').toString(),
           ) ??
           DateTime.now(),
