@@ -64,7 +64,7 @@ class _CrabLoginScreenState extends State<CrabLoginScreen> {
               children: [
                 // 2026-12-06 14:10 (+07): bỏ ảnh nền AI, dùng nền mint + sóng như FE.
                 // 2026-12-06 14:20 (+07): sóng rõ hơn như web (opacity 1).
-                const FeWaveBackground(opacity: 1),
+                const FeWaveBackground(base: Color(0xFFF7FBFB), blur: false, opacity: 1),
                 Container(color: Colors.white.withValues(alpha: .08)),
                 SafeArea(
                   child: SingleChildScrollView(
@@ -106,89 +106,121 @@ class _CrabLoginScreenState extends State<CrabLoginScreen> {
     },
   );
 
-  // 2026-12-06 14:30 (+07): brand giống web: logo, tên, slogan, mô tả và 4 thẻ tính năng.
+  // 2026-12-06 14:35 (+07): brand khớp web Login.jsx: logo 132px có bóng, tiêu đề gradient, 4 thẻ pill.
   Widget _brand({required bool compact}) => Column(
     children: [
-      Image.asset(
-        'assets/images/crabsense_web_logo.png',
-        width: compact ? 110 : 150,
-        height: compact ? 110 : 150,
-        fit: BoxFit.contain,
-      ),
-      SizedBox(height: compact ? 2 : 4),
-      Text(
-        'CrabSense',
-        style: TextStyle(
-          fontSize: compact ? 30 : 36,
-          fontWeight: FontWeight.w800,
-          color: CrabSenseColors.primary,
+      Container(
+        decoration: const BoxDecoration(
+          boxShadow: [
+            BoxShadow(color: Color(0x380E7E75), blurRadius: 24, offset: Offset(0, 10)),
+          ],
+        ),
+        child: Image.asset(
+          'assets/images/crabsense_web_logo.png',
+          height: compact ? 112 : 132,
+          fit: BoxFit.contain,
         ),
       ),
-      SizedBox(height: compact ? 2 : 4),
+      const SizedBox(height: 8),
+      ShaderMask(
+        shaderCallback: (rect) => const LinearGradient(
+          colors: [Color(0xFF3FA83F), Color(0xFF147E75), Color(0xFF0F6F86)],
+        ).createShader(rect),
+        child: Text(
+          'CrabSense',
+          style: TextStyle(
+            fontSize: compact ? 36 : 40,
+            fontWeight: FontWeight.w800,
+            height: 1.05,
+            color: Colors.white,
+          ),
+        ),
+      ),
+      const SizedBox(height: 8),
       Text(
         'TRẠI NUÔI CUA LỘT THÔNG MINH',
         textAlign: TextAlign.center,
-        style: TextStyle(
-          fontSize: compact ? 14 : 16,
+        style: const TextStyle(
+          fontSize: 11,
           fontWeight: FontWeight.w800,
-          color: CrabSenseColors.primaryDark,
+          letterSpacing: 0.3,
+          color: Color(0xFF163A5C),
         ),
       ),
-      SizedBox(height: compact ? 2 : 4),
-      Text(
+      const SizedBox(height: 8),
+      const Text(
         'Công nghệ đồng hành — Cua khỏe mỗi ngày',
         textAlign: TextAlign.center,
         style: TextStyle(
-          fontSize: compact ? 12 : 14,
-          color: CrabSenseColors.textSecondary,
+          fontSize: 12,
+          fontWeight: FontWeight.w500,
+          color: Color(0xFF5A6B75),
         ),
       ),
-      SizedBox(height: compact ? 10 : 14),
-      Row(
-        children: [
-          Expanded(child: _featureChip(Icons.bar_chart_rounded, 'Giám sát\nthông minh')),
-          const SizedBox(width: 10),
-          Expanded(child: _featureChip(Icons.settings_rounded, 'Quản lý\ndễ dàng')),
-        ],
+      const SizedBox(height: 8),
+      Container(
+        width: 180,
+        height: 2.5,
+        decoration: BoxDecoration(
+          borderRadius: BorderRadius.circular(2),
+          gradient: const LinearGradient(
+            colors: [Color(0xFF147E75), Color(0x1A147E75)],
+          ),
+        ),
       ),
-      const SizedBox(height: 10),
-      Row(
-        children: [
-          Expanded(child: _featureChip(Icons.eco_rounded, 'Môi trường\nổn định')),
-          const SizedBox(width: 10),
-          Expanded(child: _featureChip(Icons.verified_user_outlined, 'Năng suất\nbền vững')),
-        ],
+      SizedBox(height: compact ? 12 : 22),
+      ConstrainedBox(
+        constraints: const BoxConstraints(maxWidth: 460),
+        child: Column(
+          children: [
+            Row(
+              children: [
+                Expanded(child: _featureChip(Icons.bar_chart_rounded, 'Giám sát\nthông minh')),
+                const SizedBox(width: 12),
+                Expanded(child: _featureChip(Icons.settings_rounded, 'Quản lý\ndễ dàng')),
+              ],
+            ),
+            const SizedBox(height: 12),
+            Row(
+              children: [
+                Expanded(child: _featureChip(Icons.eco_rounded, 'Môi trường\nổn định')),
+                const SizedBox(width: 12),
+                Expanded(child: _featureChip(Icons.verified_user_outlined, 'Năng suất\nbền vững')),
+              ],
+            ),
+          ],
+        ),
       ),
     ],
   );
 
   Widget _featureChip(IconData icon, String label) => Container(
-    padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 10),
+    padding: const EdgeInsets.fromLTRB(8, 8, 14, 8),
     decoration: BoxDecoration(
-      color: Colors.white.withValues(alpha: .92),
-      borderRadius: BorderRadius.circular(16),
-      border: Border.all(color: CrabSenseColors.border),
+      color: Colors.white.withValues(alpha: .8),
+      borderRadius: BorderRadius.circular(999),
+      border: Border.all(color: const Color(0xFFCFE6E0)),
     ),
     child: Row(
       children: [
         Container(
-          width: 36,
-          height: 36,
+          width: 40,
+          height: 40,
           decoration: const BoxDecoration(
-            color: CrabSenseColors.primaryLight,
+            color: Color(0xFFDFF3EA),
             shape: BoxShape.circle,
           ),
-          child: Icon(icon, size: 18, color: CrabSenseColors.primary),
+          child: Icon(icon, size: 22, color: const Color(0xFF147E75)),
         ),
-        const SizedBox(width: 8),
+        const SizedBox(width: 10),
         Expanded(
           child: Text(
             label,
             style: const TextStyle(
-              fontSize: 12,
-              fontWeight: FontWeight.w600,
-              height: 1.2,
-              color: CrabSenseColors.primaryDark,
+              fontSize: 11.5,
+              fontWeight: FontWeight.w500,
+              height: 1.3,
+              color: Color(0xFF153B56),
             ),
           ),
         ),

@@ -2,23 +2,34 @@ import 'dart:ui' show ImageFilter;
 
 import 'package:flutter/material.dart';
 
-// 2026-12-06 13:58 (+07): thêm nền mint + sóng nhẹ đồng bộ CrabSenseFE (thay ảnh nền AI trước đây).
+// 2026-12-06 14:30 (+07): thêm base/blur để login khớp web (#F7FBFB, không mờ). 2026-12-06 13:58 (+07): thêm nền mint + sóng nhẹ đồng bộ CrabSenseFE (thay ảnh nền AI trước đây).
 /// Nền FE web: mint #EDF6F5 + sóng nhẹ, path lấy từ `CrabSenseFE/src/pages/LoginWaves.jsx`.
 const feMintBase = Color(0xFFEDF6F5);
 
 class FeWaveBackground extends StatelessWidget {
-  const FeWaveBackground({super.key, this.opacity = 0.5});
+  const FeWaveBackground({
+    super.key,
+    this.opacity = 0.5,
+    this.base = feMintBase,
+    this.blur = true,
+  });
 
   /// Độ đậm của sóng (0–1). Mặc định 0.5 như nền dashboard FE.
   final double opacity;
 
+  /// Màu nền phía sau sóng. Màn đăng nhập web dùng #F7FBFB.
+  final Color base;
+
+  /// Làm mờ mép sóng. Màn đăng nhập web không mờ.
+  final bool blur;
+
   @override
   Widget build(BuildContext context) {
     return ColoredBox(
-      color: feMintBase,
+      color: base,
       child: IgnorePointer(
         child: CustomPaint(
-          painter: _FeWavesPainter(opacity: opacity),
+          painter: _FeWavesPainter(opacity: opacity, blur: blur),
           size: Size.infinite,
         ),
       ),
@@ -27,9 +38,10 @@ class FeWaveBackground extends StatelessWidget {
 }
 
 class _FeWavesPainter extends CustomPainter {
-  const _FeWavesPainter({required this.opacity});
+  const _FeWavesPainter({required this.opacity, required this.blur});
 
   final double opacity;
+  final bool blur;
 
   static const _vb = Size(1672, 941);
 
@@ -42,7 +54,7 @@ class _FeWavesPainter extends CustomPainter {
       Offset.zero & _vb,
       Paint()
         ..color = Color.fromRGBO(0, 0, 0, opacity)
-        ..imageFilter = ImageFilter.blur(sigmaX: 6, sigmaY: 6),
+        ..imageFilter = blur ? ImageFilter.blur(sigmaX: 6, sigmaY: 6) : null,
     );
 
     _fill(canvas, _tl(), const [Color(0xFFD2F1E7), Color(0xFFE6F7F2), Color(0xFFF5FBFA)],
@@ -107,5 +119,6 @@ class _FeWavesPainter extends CustomPainter {
     ..close();
 
   @override
-  bool shouldRepaint(covariant _FeWavesPainter oldDelegate) => oldDelegate.opacity != opacity;
+  bool shouldRepaint(covariant _FeWavesPainter oldDelegate) =>
+      oldDelegate.opacity != opacity || oldDelegate.blur != blur;
 }
