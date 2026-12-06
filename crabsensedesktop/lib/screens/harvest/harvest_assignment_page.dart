@@ -435,6 +435,9 @@ class _HarvestAssignmentPageState extends State<HarvestAssignmentPage> {
                                         _candidateValue(candidate, 'crabId');
                                     final detectionId = _candidateValue(
                                         candidate, 'detectionId');
+                                    final canReject = crabId.isNotEmpty &&
+                                        _candidateValue(candidate, 'notificationId')
+                                            .isNotEmpty;
                                     final imageFuture = detectionId.isEmpty
                                         ? null
                                         : _candidateImageFutures.putIfAbsent(
@@ -499,35 +502,36 @@ class _HarvestAssignmentPageState extends State<HarvestAssignmentPage> {
                                               '${crabStatus.isEmpty ? '' : ' · Trạng thái: $crabStatus'}'
                                               '$countdownText',
                                             ),
-                                            Align(
-                                              alignment: Alignment.centerLeft,
-                                              child: TextButton.icon(
-                                                onPressed: _loading ||
-                                                        _submitting ||
-                                                        _rejectingCrabIds
-                                                            .contains(crabId)
-                                                    ? null
-                                                    : () =>
-                                                        _rejectMoltingCandidate(
-                                                            candidate),
-                                                icon: _rejectingCrabIds
-                                                        .contains(crabId)
-                                                    ? const SizedBox(
-                                                        width: 14,
-                                                        height: 14,
-                                                        child:
-                                                            CircularProgressIndicator(
-                                                          strokeWidth: 2,
+                                            if (canReject)
+                                              Align(
+                                                alignment: Alignment.centerLeft,
+                                                child: TextButton.icon(
+                                                  onPressed: _loading ||
+                                                          _submitting ||
+                                                          _rejectingCrabIds
+                                                              .contains(crabId)
+                                                      ? null
+                                                      : () =>
+                                                          _rejectMoltingCandidate(
+                                                              candidate),
+                                                  icon: _rejectingCrabIds
+                                                          .contains(crabId)
+                                                      ? const SizedBox(
+                                                          width: 14,
+                                                          height: 14,
+                                                          child:
+                                                              CircularProgressIndicator(
+                                                            strokeWidth: 2,
+                                                          ),
+                                                        )
+                                                      : const Icon(
+                                                          Icons
+                                                              .thumb_down_alt_outlined,
+                                                          size: 16,
                                                         ),
-                                                      )
-                                                    : const Icon(
-                                                        Icons
-                                                            .thumb_down_alt_outlined,
-                                                        size: 16,
-                                                      ),
-                                                label: const Text('AI báo sai'),
+                                                  label: const Text('AI báo sai'),
+                                                ),
                                               ),
-                                            ),
                                           ],
                                         ),
                                         secondary: imageFuture == null

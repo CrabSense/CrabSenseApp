@@ -231,7 +231,10 @@ class HarvestAssignmentService {
     _requireArea(farmingAreaId);
     final generation = _generation;
 
-    final notifications = await _api.fetchMyNotifications(_session.token);
+    final notifications = await _api.fetchMyNotifications(
+      _session.token,
+      activeMoltingOnly: true,
+    );
     _checkScope(farmingAreaId, generation);
     final moltNotifications = notifications
         .where(_isMoltingNotification)

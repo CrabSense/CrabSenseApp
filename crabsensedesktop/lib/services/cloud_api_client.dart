@@ -1470,6 +1470,7 @@ class CloudApiClient {
   Future<List<Map<String, dynamic>>> fetchMyNotifications(
     String token, {
     bool unreadOnly = false,
+    bool activeMoltingOnly = false,
   }) =>
       _getDataList(
         token,
@@ -1477,6 +1478,7 @@ class CloudApiClient {
         extraQuery: {
           'unreadOnly': '$unreadOnly',
           'includeMolting': 'true',
+          if (activeMoltingOnly) 'activeMoltingOnly': 'true',
         },
       );
 

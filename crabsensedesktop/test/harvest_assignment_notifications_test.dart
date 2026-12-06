@@ -39,6 +39,7 @@ void main() {
     var fetchedAiCandidates = false;
     final api = CloudApiClient(client: MockClient((req) async {
       if (req.url.path == '/api/notifications/me') {
+        expect(req.url.queryParameters['activeMoltingOnly'], 'true');
         return ok([
           {
             'typeCode': 'crab_molting',
@@ -145,6 +146,7 @@ void main() {
     var fetchedAiCandidates = false;
     final api = CloudApiClient(client: MockClient((req) async {
       if (req.url.path == '/api/notifications/me') {
+        expect(req.url.queryParameters['activeMoltingOnly'], 'true');
         return ok([
           {
             'typeCode': 'crab_molting',
