@@ -23,6 +23,7 @@ import '../bloc/harvest_bloc.dart';
 import '../bloc/harvest_event.dart';
 import '../bloc/harvest_state.dart';
 import '../widgets/harvest_assignments_screen.dart';
+
 /// Screen for recording harvest data in CrabSense.
 ///
 /// Captures harvest metrics including box ID, total weight, crab count,
@@ -85,15 +86,17 @@ class HarvestScreen extends StatelessWidget {
     return BlocProvider<HarvestBloc>(
       create: (_) {
         final bloc = sl<HarvestBloc>()
-          ..add(LoadHarvestForm(
-            boxId: initialBoxId,
-            farmId: initialFarmId,
-            crabId: initialCrabId,
-            boxGuid: initialBoxGuid,
-            weightBefore: initialWeightBefore,
-            lengthBefore: initialLengthBefore,
-            widthBefore: initialWidthBefore,
-          ));
+          ..add(
+            LoadHarvestForm(
+              boxId: initialBoxId,
+              farmId: initialFarmId,
+              crabId: initialCrabId,
+              boxGuid: initialBoxGuid,
+              weightBefore: initialWeightBefore,
+              lengthBefore: initialLengthBefore,
+              widthBefore: initialWidthBefore,
+            ),
+          );
         _resolveFarmCode(bloc, initialFarmId, initialBoxId);
         return bloc;
       },
@@ -118,9 +121,7 @@ Future<void> _resolveFarmCode(
       r'^[0-9a-fA-F]{8}-([0-9a-fA-F]{4}-){3}[0-9a-fA-F]{12}$',
     );
     final emptyGuid = farm.replaceAll('0', '').replaceAll('-', '').isEmpty;
-    if ((farm.isEmpty || emptyGuid) &&
-        boxId != null &&
-        uuid.hasMatch(boxId)) {
+    if ((farm.isEmpty || emptyGuid) && boxId != null && uuid.hasMatch(boxId)) {
       final res = await api.get<dynamic>(ApiConstants.boxDetails(boxId));
       final decoded = jsonDecode(jsonEncode(res.data));
       dynamic raw = decoded;
@@ -128,16 +129,18 @@ Future<void> _resolveFarmCode(
         raw = decoded['data'] ?? decoded['Data'] ?? decoded;
       }
       if (raw is Map) {
-        farm = (raw['farmId'] ??
-                raw['FarmId'] ??
-                raw['farmingAreaId'] ??
-                raw['FarmingAreaId'] ??
-                '')
-            .toString()
-            .trim();
+        farm =
+            (raw['farmId'] ??
+                    raw['FarmId'] ??
+                    raw['farmingAreaId'] ??
+                    raw['FarmingAreaId'] ??
+                    '')
+                .toString()
+                .trim();
       }
     }
-    if (!uuid.hasMatch(farm) || farm.replaceAll('0', '').replaceAll('-', '').isEmpty) {
+    if (!uuid.hasMatch(farm) ||
+        farm.replaceAll('0', '').replaceAll('-', '').isEmpty) {
       if (farm.isNotEmpty) {
         bloc.add(HarvestFarmIdChanged(farmId: farm));
       }
@@ -180,7 +183,10 @@ InputDecoration _fieldDecoration({
     suffixText: suffixText,
     prefixIcon: prefixIcon,
     labelStyle: const TextStyle(color: CrabSenseColors.textSecondary),
-    hintStyle: const TextStyle(color: CrabSenseColors.textDisabled, fontSize: 13),
+    hintStyle: const TextStyle(
+      color: CrabSenseColors.textDisabled,
+      fontSize: 13,
+    ),
     suffixStyle: const TextStyle(color: CrabSenseColors.textSecondary),
     filled: true,
     fillColor: kHomeBg.withValues(alpha: 0.75),
@@ -255,7 +261,18 @@ class _HarvestView extends StatelessWidget {
           ],
         ),
         centerTitle: true,
-        actions: [if (userRole == UserRole.farmStaff) IconButton(tooltip: 'Nhiệm vụ thu hoạch', icon: const Icon(Icons.assignment_outlined), onPressed: () => Navigator.of(context).push(MaterialPageRoute<void>(builder: (_) => const HarvestAssignmentsScreen())))],
+        actions: [
+          if (userRole == UserRole.farmStaff)
+            IconButton(
+              tooltip: 'Nhiệm vụ thu hoạch',
+              icon: const Icon(Icons.assignment_outlined),
+              onPressed: () => Navigator.of(context).push(
+                MaterialPageRoute<void>(
+                  builder: (_) => const HarvestAssignmentsScreen(),
+                ),
+              ),
+            ),
+        ],
       ),
       body: BlocConsumer<HarvestBloc, HarvestState>(
         listener: (context, state) {
@@ -263,11 +280,11 @@ class _HarvestView extends StatelessWidget {
             if (state.isSubmitted) {
               final message = state.keepRaising
                   ? (state.isOffline
-                      ? 'Đã lưu nuôi tiếp ngoại tuyến.'
-                      : 'Đã ghi nhận lột — cua ở lại hộp nuôi tiếp.')
+                        ? 'Đã lưu nuôi tiếp ngoại tuyến.'
+                        : 'Đã ghi nhận lột — cua ở lại hộp nuôi tiếp.')
                   : (state.isOffline
-                      ? 'Đã lưu thu hoạch ngoại tuyến, sẽ đồng bộ khi có mạng.'
-                      : 'Đã gửi yêu cầu thu hoạch, chờ Manager duyệt.');
+                        ? 'Đã lưu thu hoạch ngoại tuyến, sẽ đồng bộ khi có mạng.'
+                        : 'Đã ghi nhận thu hoạch và cập nhật trạng thái cua.');
               ScaffoldMessenger.of(context).showSnackBar(
                 SnackBar(
                   content: Text(message),
@@ -355,6 +372,18 @@ class _HarvestView extends StatelessWidget {
                     _buildSectionHeader('SAU LỘT'),
                     const SizedBox(height: 8),
                     _buildOutcomeSelector(context, state),
+                    if (!state.keepRaising)
+                      SwitchListTile(
+                        contentPadding: EdgeInsets.zero,
+                        title: const Text('Xác nhận cua đã lột'),
+                        subtitle: const Text(
+                          'Ghi nhận sự kiện lột xác trong hồ sơ cua.',
+                        ),
+                        value: state.moltConfirmed,
+                        onChanged: (value) => context.read<HarvestBloc>().add(
+                          HarvestMoltConfirmedChanged(moltConfirmed: value),
+                        ),
+                      ),
                     const SizedBox(height: 16),
 
                     _SubmitButton(
@@ -409,7 +438,10 @@ class _HarvestView extends StatelessWidget {
             label: 'Mã hộp *',
             hint: 'VD: BOX-101',
             errorText: state.boxIdError,
-            prefixIcon: const Icon(Icons.grid_view_rounded, color: kHomeBlueLight),
+            prefixIcon: const Icon(
+              Icons.grid_view_rounded,
+              color: kHomeBlueLight,
+            ),
           ),
           onChanged: (val) =>
               context.read<HarvestBloc>().add(HarvestBoxIdChanged(boxId: val)),
@@ -423,7 +455,10 @@ class _HarvestView extends StatelessWidget {
           decoration: _fieldDecoration(
             label: 'Mã trang trại',
             hint: state.farmId.isEmpty ? 'Đang lấy từ hộp…' : null,
-            prefixIcon: const Icon(Icons.agriculture_rounded, color: kHomeBlueLight),
+            prefixIcon: const Icon(
+              Icons.agriculture_rounded,
+              color: kHomeBlueLight,
+            ),
           ),
         ),
       ],
@@ -522,7 +557,9 @@ class _HarvestView extends StatelessWidget {
             prefixIcon: const Icon(Icons.scale_rounded, color: kHomeBlueLight),
           ),
           onChanged: (val) {
-            context.read<HarvestBloc>().add(HarvestWeightChanged(weightText: val));
+            context.read<HarvestBloc>().add(
+              HarvestWeightChanged(weightText: val),
+            );
             context.read<HarvestBloc>().add(
               const HarvestCrabCountChanged(crabCountText: '1'),
             );
@@ -534,12 +571,17 @@ class _HarvestView extends StatelessWidget {
             Expanded(
               child: TextFormField(
                 decoration: _fieldDecoration(
-                  label: 'Dài mai sau lột',
+                  label: 'Dài mai sau lột *',
                   hint: 'mm',
                   suffixText: 'mm',
-                  prefixIcon: const Icon(Icons.straighten_rounded, color: kHomeBlueLight),
+                  prefixIcon: const Icon(
+                    Icons.straighten_rounded,
+                    color: kHomeBlueLight,
+                  ),
                 ),
-                keyboardType: const TextInputType.numberWithOptions(decimal: true),
+                keyboardType: const TextInputType.numberWithOptions(
+                  decimal: true,
+                ),
                 onChanged: (val) => context.read<HarvestBloc>().add(
                   HarvestLengthChanged(lengthText: val),
                 ),
@@ -549,12 +591,17 @@ class _HarvestView extends StatelessWidget {
             Expanded(
               child: TextFormField(
                 decoration: _fieldDecoration(
-                  label: 'Rộng mai sau lột',
+                  label: 'Rộng mai sau lột *',
                   hint: 'mm',
                   suffixText: 'mm',
-                  prefixIcon: const Icon(Icons.swap_horiz_rounded, color: kHomeBlueLight),
+                  prefixIcon: const Icon(
+                    Icons.swap_horiz_rounded,
+                    color: kHomeBlueLight,
+                  ),
                 ),
-                keyboardType: const TextInputType.numberWithOptions(decimal: true),
+                keyboardType: const TextInputType.numberWithOptions(
+                  decimal: true,
+                ),
                 onChanged: (val) => context.read<HarvestBloc>().add(
                   HarvestWidthChanged(widthText: val),
                 ),
@@ -581,25 +628,31 @@ class _HarvestView extends StatelessWidget {
         children: [
           const Row(
             children: [
-              Icon(Icons.functions_rounded, color: CrabSenseColors.textSecondary, size: 20),
+              Icon(
+                Icons.functions_rounded,
+                color: CrabSenseColors.textSecondary,
+                size: 20,
+              ),
               SizedBox(width: 8),
               Text(
                 'KL trung bình mỗi con',
-                style: TextStyle(color: CrabSenseColors.textSecondary, fontSize: 13),
+                style: TextStyle(
+                  color: CrabSenseColors.textSecondary,
+                  fontSize: 13,
+                ),
               ),
             ],
           ),
           Text(
-            avgWeight > 0 ? '${avgWeight.toStringAsFixed(2)} kg / con' : '-- kg / con',
+            avgWeight > 0
+                ? '${avgWeight.toStringAsFixed(2)} kg / con'
+                : '-- kg / con',
             style: TextStyle(
               color: kHomePrimaryDark,
               fontSize: 14,
               fontWeight: FontWeight.bold,
               shadows: [
-                Shadow(
-                  color: kHomeBlue.withValues(alpha: 0.6),
-                  blurRadius: 8,
-                ),
+                Shadow(color: kHomeBlue.withValues(alpha: 0.6), blurRadius: 8),
               ],
             ),
           ),
@@ -608,7 +661,10 @@ class _HarvestView extends StatelessWidget {
     );
   }
 
-  Widget _buildQualityGradeSelector(BuildContext context, HarvestFormState state) {
+  Widget _buildQualityGradeSelector(
+    BuildContext context,
+    HarvestFormState state,
+  ) {
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
@@ -619,9 +675,9 @@ class _HarvestView extends StatelessWidget {
               child: Padding(
                 padding: const EdgeInsets.symmetric(horizontal: 4.0),
                 child: InkWell(
-                  onTap: () => context
-                      .read<HarvestBloc>()
-                      .add(HarvestQualityGradeChanged(qualityGrade: grade)),
+                  onTap: () => context.read<HarvestBloc>().add(
+                    HarvestQualityGradeChanged(qualityGrade: grade),
+                  ),
                   borderRadius: BorderRadius.circular(12),
                   child: Container(
                     padding: const EdgeInsets.symmetric(vertical: 12),
@@ -743,9 +799,9 @@ class _HarvestView extends StatelessWidget {
               pickedTime.hour,
               pickedTime.minute,
             );
-            context
-                .read<HarvestBloc>()
-                .add(HarvestDateChanged(harvestDate: combinedDateTime));
+            context.read<HarvestBloc>().add(
+              HarvestDateChanged(harvestDate: combinedDateTime),
+            );
           }
         }
       },
@@ -766,8 +822,11 @@ class _HarvestView extends StatelessWidget {
           children: [
             Row(
               children: [
-                const Icon(Icons.calendar_today_rounded,
-                    color: kHomeBlueLight, size: 20),
+                const Icon(
+                  Icons.calendar_today_rounded,
+                  color: kHomeBlueLight,
+                  size: 20,
+                ),
                 const SizedBox(width: 12),
                 Text(
                   formattedDate,
@@ -779,7 +838,11 @@ class _HarvestView extends StatelessWidget {
                 ),
               ],
             ),
-            const Icon(Icons.edit_rounded, color: CrabSenseColors.textSecondary, size: 18),
+            const Icon(
+              Icons.edit_rounded,
+              color: CrabSenseColors.textSecondary,
+              size: 18,
+            ),
           ],
         ),
       ),
@@ -817,7 +880,9 @@ class _PhotoSection extends StatelessWidget {
       maxWidth: 1920,
     );
     if (pickedFile != null && context.mounted) {
-      context.read<HarvestBloc>().add(AddHarvestPhoto(photoPath: pickedFile.path));
+      context.read<HarvestBloc>().add(
+        AddHarvestPhoto(photoPath: pickedFile.path),
+      );
     }
   }
 
@@ -833,11 +898,8 @@ class _PhotoSection extends StatelessWidget {
               end: Alignment.bottomRight,
               colors: [kHomeSurface, kHomeBg, kHomeBg],
             ),
-            borderRadius:
-                const BorderRadius.vertical(top: Radius.circular(20)),
-            border: Border.all(
-              color: kHomeBorderBlue.withValues(alpha: 0.5),
-            ),
+            borderRadius: const BorderRadius.vertical(top: Radius.circular(20)),
+            border: Border.all(color: kHomeBorderBlue.withValues(alpha: 0.5)),
           ),
           child: SafeArea(
             child: Column(
@@ -854,16 +916,28 @@ class _PhotoSection extends StatelessWidget {
                 ),
                 const SizedBox(height: 6),
                 ListTile(
-                  leading: const Icon(Icons.camera_alt_rounded, color: kHomeBlueLight),
-                  title: const Text('Chụp ảnh', style: TextStyle(color: CrabSenseColors.textPrimary)),
+                  leading: const Icon(
+                    Icons.camera_alt_rounded,
+                    color: kHomeBlueLight,
+                  ),
+                  title: const Text(
+                    'Chụp ảnh',
+                    style: TextStyle(color: CrabSenseColors.textPrimary),
+                  ),
                   onTap: () {
                     Navigator.pop(bottomSheetContext);
                     _pickPhoto(context, ImageSource.camera);
                   },
                 ),
                 ListTile(
-                  leading: const Icon(Icons.photo_library_rounded, color: kHomeBlueLight),
-                  title: const Text('Chọn từ thư viện', style: TextStyle(color: CrabSenseColors.textPrimary)),
+                  leading: const Icon(
+                    Icons.photo_library_rounded,
+                    color: kHomeBlueLight,
+                  ),
+                  title: const Text(
+                    'Chọn từ thư viện',
+                    style: TextStyle(color: CrabSenseColors.textPrimary),
+                  ),
                   onTap: () {
                     Navigator.pop(bottomSheetContext);
                     _pickPhoto(context, ImageSource.gallery);
@@ -904,9 +978,7 @@ class _PhotoSection extends StatelessWidget {
                   decoration: BoxDecoration(
                     color: kHomeBg.withValues(alpha: 0.75),
                     borderRadius: BorderRadius.circular(12),
-                    border: Border.all(
-                      color: kHomeBlue.withValues(alpha: 0.5),
-                    ),
+                    border: Border.all(color: kHomeBlue.withValues(alpha: 0.5)),
                     boxShadow: [
                       BoxShadow(
                         color: kHomeBlue.withValues(alpha: 0.2),
@@ -917,13 +989,15 @@ class _PhotoSection extends StatelessWidget {
                   child: const Column(
                     mainAxisAlignment: MainAxisAlignment.center,
                     children: [
-                      Icon(Icons.add_a_photo_outlined,
-                          color: kHomeBlueLight, size: 24),
+                      Icon(
+                        Icons.add_a_photo_outlined,
+                        color: kHomeBlueLight,
+                        size: 24,
+                      ),
                       SizedBox(height: 4),
                       Text(
                         'Thêm ảnh',
-                        style: TextStyle(
-                            color: kHomePrimaryDark, fontSize: 10),
+                        style: TextStyle(color: kHomePrimaryDark, fontSize: 10),
                       ),
                     ],
                   ),
@@ -960,8 +1034,10 @@ class _PhotoThumbnail extends StatelessWidget {
                 width: 80,
                 height: 80,
                 color: kHomeSurface,
-                child: const Icon(Icons.broken_image_outlined,
-                    color: CrabSenseColors.textSecondary),
+                child: const Icon(
+                  Icons.broken_image_outlined,
+                  color: CrabSenseColors.textSecondary,
+                ),
               ),
             ),
           ),
@@ -969,9 +1045,9 @@ class _PhotoThumbnail extends StatelessWidget {
             top: 4,
             right: 4,
             child: GestureDetector(
-              onTap: () => context
-                  .read<HarvestBloc>()
-                  .add(RemoveHarvestPhoto(index: index)),
+              onTap: () => context.read<HarvestBloc>().add(
+                RemoveHarvestPhoto(index: index),
+              ),
               child: Container(
                 width: 22,
                 height: 22,
@@ -979,8 +1055,11 @@ class _PhotoThumbnail extends StatelessWidget {
                   color: CrabSenseColors.error,
                   shape: BoxShape.circle,
                 ),
-                child: const Icon(Icons.close_rounded,
-                    color: Colors.white, size: 14),
+                child: const Icon(
+                  Icons.close_rounded,
+                  color: Colors.white,
+                  size: 14,
+                ),
               ),
             ),
           ),
@@ -1020,12 +1099,12 @@ class _SubmitButton extends StatelessWidget {
             ? null
             : () {
                 context.read<HarvestBloc>().add(
-                      SubmitHarvest(
-                        operatorId: operatorId,
-                        operatorName: operatorName,
-                        userRole: userRole,
-                      ),
-                    );
+                  SubmitHarvest(
+                    operatorId: operatorId,
+                    operatorName: operatorName,
+                    userRole: userRole,
+                  ),
+                );
               },
         style: ElevatedButton.styleFrom(
           backgroundColor: kHomeBlue,
@@ -1049,10 +1128,7 @@ class _SubmitButton extends StatelessWidget {
               )
             : Text(
                 state.keepRaising ? 'Ghi nhận nuôi tiếp' : 'Ghi nhận thu hoạch',
-                style: TextStyle(
-                  fontSize: 16,
-                  fontWeight: FontWeight.w700,
-                ),
+                style: TextStyle(fontSize: 16, fontWeight: FontWeight.w700),
               ),
       ),
     );

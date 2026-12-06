@@ -36,8 +36,15 @@ class LoadHarvestForm extends HarvestEvent {
   final double? widthBefore;
 
   @override
-  List<Object?> get props =>
-      [boxId, farmId, crabId, boxGuid, weightBefore, lengthBefore, widthBefore];
+  List<Object?> get props => [
+    boxId,
+    farmId,
+    crabId,
+    boxGuid,
+    weightBefore,
+    lengthBefore,
+    widthBefore,
+  ];
 }
 
 class HarvestKeepRaisingChanged extends HarvestEvent {
@@ -122,6 +129,15 @@ class HarvestWidthChanged extends HarvestEvent {
   final String widthText;
   @override
   List<Object?> get props => [widthText];
+}
+
+class HarvestMoltConfirmedChanged extends HarvestEvent {
+  const HarvestMoltConfirmedChanged({required this.moltConfirmed});
+
+  final bool moltConfirmed;
+
+  @override
+  List<Object?> get props => [moltConfirmed];
 }
 
 class HarvestNotesChanged extends HarvestEvent {

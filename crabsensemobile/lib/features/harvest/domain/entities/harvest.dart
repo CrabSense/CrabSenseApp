@@ -84,6 +84,9 @@ class Harvest {
     this.createdAt,
     this.isSynced = false,
     this.crabId,
+    this.carapaceLengthMm,
+    this.carapaceWidthMm,
+    this.moltConfirmed = false,
   });
 
   /// Unique record identifier
@@ -128,8 +131,13 @@ class Harvest {
   /// Crab being harvested. The voucher API needs this id.
   final String? crabId;
 
+  final double? carapaceLengthMm;
+  final double? carapaceWidthMm;
+  final bool moltConfirmed;
+
   /// Average weight per crab in kilograms.
-  double get averageWeightPerCrab => crabCount > 0 ? totalWeight / crabCount : 0.0;
+  double get averageWeightPerCrab =>
+      crabCount > 0 ? totalWeight / crabCount : 0.0;
 
   /// Creates a copy of this harvest record with updated fields.
   Harvest copyWith({
@@ -147,6 +155,9 @@ class Harvest {
     DateTime? createdAt,
     bool? isSynced,
     String? crabId,
+    double? carapaceLengthMm,
+    double? carapaceWidthMm,
+    bool? moltConfirmed,
   }) {
     return Harvest(
       id: id ?? this.id,
@@ -163,6 +174,9 @@ class Harvest {
       createdAt: createdAt ?? this.createdAt,
       isSynced: isSynced ?? this.isSynced,
       crabId: crabId ?? this.crabId,
+      carapaceLengthMm: carapaceLengthMm ?? this.carapaceLengthMm,
+      carapaceWidthMm: carapaceWidthMm ?? this.carapaceWidthMm,
+      moltConfirmed: moltConfirmed ?? this.moltConfirmed,
     );
   }
 
@@ -180,23 +194,29 @@ class Harvest {
         other.operatorId == operatorId &&
         other.operatorName == operatorName &&
         other.notes == notes &&
-        other.isSynced == isSynced;
+        other.isSynced == isSynced &&
+        other.carapaceLengthMm == carapaceLengthMm &&
+        other.carapaceWidthMm == carapaceWidthMm &&
+        other.moltConfirmed == moltConfirmed;
   }
 
   @override
   int get hashCode => Object.hash(
-        id,
-        boxId,
-        farmId,
-        totalWeight,
-        crabCount,
-        qualityGrade,
-        harvestDate,
-        operatorId,
-        operatorName,
-        notes,
-        isSynced,
-      );
+    id,
+    boxId,
+    farmId,
+    totalWeight,
+    crabCount,
+    qualityGrade,
+    harvestDate,
+    operatorId,
+    operatorName,
+    notes,
+    isSynced,
+    carapaceLengthMm,
+    carapaceWidthMm,
+    moltConfirmed,
+  );
 
   @override
   String toString() {
