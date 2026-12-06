@@ -1,0 +1,1079 @@
+import 'package:flutter/material.dart';
+
+import '../../models/crab_lot_status.dart';
+import '../../models/crab_lot_inspection_models.dart';
+import '../../models/production_models.dart';
+import '../crab/crab_auth_image.dart';
+import '../../services/crab_lot_inbound_service.dart';
+import '../../services/crab_service.dart';
+import '../../theme/dashboard_theme.dart';
+import 'crab_lot_direct_inspection_dialog.dart';
+
+/// Shared Manager inspection entry point for both detail surfaces.
+///
+/// All canonical state and mutation protection remain in the service.
+class CrabLotInspectionSection extends StatefulWidget {
+  const CrabLotInspectionSection({
+    super.key,
+    required this.service,
+    required this.crabService,
+    required this.lotId,
+    this.enabled = true,
+  });
+
+  final CrabLotInboundService service;
+  final CrabService crabService;
+  final String lotId;
+  final bool enabled;
+
+  @override
+  State<CrabLotInspectionSection> createState() =>
+      _CrabLotInspectionSectionState();
+}
+
+class _CrabLotInspectionSectionState extends State<CrabLotInspectionSection> {
+  bool _dialogOpen = false;
+  bool _executing = false;
+  bool _synchronizing = false;
+  bool _synchronizationRequired = false;
+
+  CrabLotInboundService get _service => widget.service;
+
+  @override
+  void initState() {
+    super.initState();
+    _service.addListener(_onServiceChanged);
+    _scheduleInitialLoad();
+  }
+
+  @override
+  void didUpdateWidget(
+    covariant CrabLotInspectionSection oldWidget,
+  ) {
+    super.didUpdateWidget(oldWidget);
+
+    if (!identical(oldWidget.service, widget.service)) {
+      oldWidget.service.removeListener(_onServiceChanged);
+      _service.addListener(_onServiceChanged);
+    }
+
+    if (!identical(oldWidget.service, widget.service) ||
+        !identical(oldWidget.crabService, widget.crabService) ||
+        oldWidget.lotId != widget.lotId) {
+      _dialogOpen = false;
+      _executing = false;
+      _synchronizing = false;
+      _synchronizationRequired = false;
+      _scheduleInitialLoad();
+    }
+  }
+
+  @override
+  void dispose() {
+    _service.removeListener(_onServiceChanged);
+    super.dispose();
+  }
+
+  void _onServiceChanged() {
+    if (!mounted) return;
+    setState(() {});
+    _scheduleInitialLoad();
+  }
+
+  void _scheduleInitialLoad() {
+    final service = _service;
+    final lotId = widget.lotId;
+    final generation = service.inspectionScopeGeneration;
+
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (!_isCurrent(service, lotId, generation)) return;
+
+      final lot = service.findById(lotId);
+
+      if (lot == null || !service.canManageLot(lot)) return;
+
+      final state = service.inspectionStateFor(lotId);
+
+      if (state.status == CrabLotInspectionLoadStatus.notLoaded) {
+        service.loadInspectionDetails(lotId);
+      }
+    });
+  }
+
+  bool _isCurrent(
+    CrabLotInboundService service,
+    String lotId,
+    int generation,
+  ) =>
+      mounted &&
+      identical(widget.service, service) &&
+      widget.lotId == lotId &&
+      service.isInspectionScopeCurrent(generation);
+
+  void _message(String message) {
+    if (!mounted) return;
+
+    ScaffoldMessenger.maybeOf(context)?.showSnackBar(
+      SnackBar(content: Text(message)),
+    );
+  }
+
+  bool _sameCacheScope(
+    CrabLotInboundService inbound,
+    CrabService crabs,
+    String lotId,
+    int inboundGeneration,
+    int crabGeneration,
+  ) =>
+      _isCurrent(inbound, lotId, inboundGeneration) &&
+      identical(widget.crabService, crabs) &&
+      crabs.scopeGeneration == crabGeneration &&
+      crabs.canManageCurrentArea &&
+      inbound.areaId.isNotEmpty &&
+      inbound.areaId == crabs.farmId &&
+      inbound.token == crabs.token;
+
+  bool _matchesInspectionStatus(
+    FarmingBatchRecord lot,
+    String expectedStatus,
+  ) {
+    return switch (expectedStatus) {
+      'Allocating' =>
+        lot.workflowStatus == CrabLotWorkflowStatus.allocating,
+      'Cancelled' =>
+        lot.workflowStatus == CrabLotWorkflowStatus.cancelled,
+      'Pending' =>
+        lot.workflowStatus == CrabLotWorkflowStatus.pending,
+      'PendingApproval' =>
+        lot.workflowStatus == CrabLotWorkflowStatus.pendingApproval,
+      'Completed' =>
+        lot.workflowStatus == CrabLotWorkflowStatus.completed,
+      _ => false,
+    };
+  }
+
+  Future<bool> _synchronizeCaches({
+    required CrabLotInboundService inbound,
+    required CrabService crabs,
+    required String lotId,
+    required int inboundGeneration,
+    required int crabGeneration,
+  }) async {
+    bool scopeCurrent() => _sameCacheScope(
+          inbound,
+          crabs,
+          lotId,
+          inboundGeneration,
+          crabGeneration,
+        );
+
+    if (!scopeCurrent() || _synchronizing) return false;
+
+    setState(() {
+      _synchronizing = true;
+      _synchronizationRequired = true;
+    });
+
+    try {
+      // Refresh the inbound cache from the canonical lot endpoint.
+      final lot = await inbound.refreshOne(lotId);
+
+      if (!scopeCurrent()) return false;
+
+      // Independently reconcile the canonical inspection report.
+      final details = await inbound.loadInspectionDetails(
+        lotId,
+        force: true,
+      );
+
+      if (!scopeCurrent()) return false;
+
+      // Refresh the second existing cache, even if the first
+      // cache could not be fully reconciled.
+      final crabRefresh = await crabs.refreshLotsWithResult();
+
+      if (!scopeCurrent()) return false;
+
+      final state = inbound.inspectionStateFor(lotId);
+
+      final expectedStatus = details?.crabLotStatus;
+
+      if (lot == null ||
+          details == null ||
+          expectedStatus == null ||
+          !state.hasAcceptedInspection ||
+          state.error != null ||
+          !crabRefresh ||
+          !inbound.canManageLot(lot) ||
+          !_matchesInspectionStatus(lot, expectedStatus)) {
+        return false;
+      }
+
+      FarmingBatchRecord? cachedLot;
+
+      for (final item in crabs.lots) {
+        if (item.id == lotId) {
+          cachedLot = item;
+          break;
+        }
+      }
+
+      final inboundLot = inbound.findById(lotId);
+
+      if (cachedLot == null ||
+          inboundLot == null ||
+          !_matchesInspectionStatus(
+            inboundLot,
+            expectedStatus,
+          ) ||
+          !_matchesInspectionStatus(
+            cachedLot,
+            expectedStatus,
+          ) ||
+          cachedLot.initialQuantity != lot.initialQuantity ||
+          cachedLot.deadOnArrival != lot.deadOnArrival ||
+          cachedLot.stockedAt != lot.stockedAt ||
+          cachedLot.closedAt != lot.closedAt ||
+          cachedLot.registeredQuantity != lot.registeredQuantity) {
+        return false;
+      }
+
+      setState(() => _synchronizationRequired = false);
+      return true;
+    } catch (_) {
+      // A cache refresh failure never changes a confirmed POST
+      // into a failed or retryable inspection mutation.
+      return false;
+    } finally {
+      if (scopeCurrent()) {
+        setState(() => _synchronizing = false);
+      }
+    }
+  }
+
+  Future<void> _openInspection() async {
+    final service = _service;
+    final crabs = widget.crabService;
+    final crabGeneration = crabs.scopeGeneration;
+    final lotId = widget.lotId;
+    final generation = service.inspectionScopeGeneration;
+    final lot = service.findById(lotId);
+
+    if (!widget.enabled ||
+        _dialogOpen ||
+        _executing ||
+        _synchronizing ||
+        !_sameCacheScope(
+          service, crabs, lotId, generation, crabGeneration,
+        ) ||
+        lot == null ||
+        !service.canDirectInspectLot(lot)) {
+      return;
+    }
+
+    setState(() => _dialogOpen = true);
+
+    try {
+      final request = await showCrabLotDirectInspectionDialog(
+        context,
+        lot: lot,
+        token: service.token,
+      );
+
+      if (!_isCurrent(service, lotId, generation)) return;
+
+      if (request == null ||
+          !_sameCacheScope(
+            service, crabs, lotId, generation, crabGeneration,
+          )) {
+        return;
+      }
+
+      final currentLot = service.findById(lotId);
+
+      if (!widget.enabled ||
+          currentLot == null ||
+          !service.canDirectInspectLot(currentLot)) {
+        _message('Lô cua không còn đủ điều kiện kiểm tra.');
+        return;
+      }
+
+      setState(() {
+        _dialogOpen = false;
+        _executing = true;
+      });
+
+      final result = await service.executeDirectInspection(
+        lotId,
+        request,
+        expectedScopeGeneration: generation,
+      );
+
+      if (!_isCurrent(service, lotId, generation)) return;
+
+      switch (result.outcome) {
+        case CrabLotDirectInspectionOutcome.confirmed:
+          final synchronized = await _synchronizeCaches(
+            inbound: service,
+            crabs: crabs,
+            lotId: lotId,
+            inboundGeneration: generation,
+            crabGeneration: crabGeneration,
+          );
+
+          if (!_sameCacheScope(
+            service, crabs, lotId, generation, crabGeneration,
+          )) {
+            return;
+          }
+
+          _message(
+            synchronized
+                ? 'Kiểm tra lô cua thành công.'
+                : 'Kết quả đã được chấp nhận. '
+                    'Cần tải lại dữ liệu để đồng bộ.',
+          );
+          break;
+
+        case CrabLotDirectInspectionOutcome.rejected:
+          _message(
+            'Không thể thực hiện kiểm tra. '
+            'Vui lòng kiểm tra lại thông tin lô.',
+          );
+          break;
+
+        case CrabLotDirectInspectionOutcome.uncertain:
+          _message(
+            'Chưa xác minh được kết quả kiểm tra. '
+            'Vui lòng tải lại kết quả, không gửi lại.',
+          );
+          break;
+
+        case CrabLotDirectInspectionOutcome.scopeChanged:
+          break;
+
+        case CrabLotDirectInspectionOutcome.alreadySubmitting:
+          _message('Lô cua đang được kiểm tra.');
+          break;
+      }
+    } finally {
+      if (mounted &&
+          identical(widget.service, service) &&
+          widget.lotId == lotId) {
+        setState(() {
+          _dialogOpen = false;
+          _executing = false;
+        });
+      }
+    }
+  }
+
+  Future<void> _reloadInspection() async {
+    final service = _service;
+    final crabs = widget.crabService;
+    final lotId = widget.lotId;
+    final generation = service.inspectionScopeGeneration;
+    final crabGeneration = crabs.scopeGeneration;
+
+    bool scopeCurrent() => _sameCacheScope(
+          service,
+          crabs,
+          lotId,
+          generation,
+          crabGeneration,
+        );
+
+    if (!scopeCurrent() || _synchronizing || _executing) {
+      return;
+    }
+
+    final state = service.inspectionStateFor(lotId);
+
+    if (state.hasAcceptedInspection) {
+      final synchronized = await _synchronizeCaches(
+        inbound: service,
+        crabs: crabs,
+        lotId: lotId,
+        inboundGeneration: generation,
+        crabGeneration: crabGeneration,
+      );
+
+      if (!scopeCurrent()) return;
+
+      _message(
+        synchronized
+            ? 'Đã đồng bộ dữ liệu lô cua.'
+            : 'Chưa đồng bộ đầy đủ dữ liệu lô cua.',
+      );
+      return;
+    }
+
+    await service.loadInspectionDetails(lotId, force: true);
+
+    if (!scopeCurrent()) return;
+
+    final refreshed = service.inspectionStateFor(lotId);
+
+    if (refreshed.hasAcceptedInspection) {
+      await _synchronizeCaches(
+        inbound: service,
+        crabs: crabs,
+        lotId: lotId,
+        inboundGeneration: generation,
+        crabGeneration: crabGeneration,
+      );
+    }
+  }
+
+  String _statusMessage(
+    CrabLotInspectionState state,
+    bool eligible,
+  ) {
+    if (_synchronizing) {
+      return 'Đang đồng bộ dữ liệu lô cua...';
+    }
+
+    if (state.isSubmitting || _executing) {
+      return 'Đang gửi kết quả kiểm tra...';
+    }
+
+    if (state.hasAcceptedInspection) {
+      return 'Kết quả kiểm tra đã được chấp nhận.';
+    }
+
+    switch (state.status) {
+      case CrabLotInspectionLoadStatus.notLoaded:
+      case CrabLotInspectionLoadStatus.loading:
+        return 'Đang tải thông tin kiểm tra...';
+
+      case CrabLotInspectionLoadStatus.unavailable:
+        return 'Chưa tải được thông tin kiểm tra.';
+
+      case CrabLotInspectionLoadStatus.uncertain:
+        return 'Chưa xác minh được kết quả gửi kiểm tra.';
+
+      case CrabLotInspectionLoadStatus.accepted:
+        return 'Kết quả kiểm tra đã được chấp nhận.';
+
+      case CrabLotInspectionLoadStatus.submitting:
+        return 'Đang gửi kết quả kiểm tra...';
+
+      case CrabLotInspectionLoadStatus.loaded:
+        if (state.details?.hasAssignment == true ||
+            state.details?.hasReports == true) {
+          return 'Lô đã có quy trình kiểm tra.';
+        }
+
+        return eligible
+            ? 'Lô chưa được kiểm tra.'
+            : 'Lô không đủ điều kiện kiểm tra trực tiếp.';
+    }
+  }
+
+  String _reportTimestamp(DateTime? value) {
+    if (value == null) return '—';
+
+    final local = value.toLocal();
+
+    String two(int number) =>
+        number.toString().padLeft(2, '0');
+
+    return '${two(local.day)}/${two(local.month)}/${local.year} '
+        '${two(local.hour)}:${two(local.minute)}';
+  }
+
+  Widget _reportHeading(String label) {
+    return Padding(
+      padding: const EdgeInsets.only(top: 12, bottom: 6),
+      child: Text(
+        label,
+        style: TextStyle(
+          color: DashboardColors.textPrimary,
+          fontSize: 12,
+          fontWeight: FontWeight.w700,
+        ),
+      ),
+    );
+  }
+
+  Widget _reportValue(String label, String? value) {
+    final display = value?.trim();
+
+    return Padding(
+      padding: const EdgeInsets.symmetric(vertical: 4),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Text(
+            label,
+            style: TextStyle(
+              color: DashboardColors.textMuted,
+              fontSize: 11,
+            ),
+          ),
+          const SizedBox(height: 3),
+          SelectableText(
+            display == null || display.isEmpty
+                ? '—'
+                : display,
+            style: TextStyle(
+              color: DashboardColors.textPrimary,
+              fontSize: 12,
+              fontWeight: FontWeight.w500,
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+
+  Widget _quantityRow(
+    String label,
+    int declared,
+    int actual,
+  ) {
+    return Padding(
+      padding: const EdgeInsets.symmetric(vertical: 6),
+      child: Row(
+        children: [
+          Expanded(
+            flex: 4,
+            child: Text(
+              label,
+              style: TextStyle(
+                color: DashboardColors.textMuted,
+                fontSize: 11,
+              ),
+            ),
+          ),
+          Expanded(
+            flex: 3,
+            child: Text(
+              '$declared',
+              textAlign: TextAlign.right,
+              style: TextStyle(
+                color: DashboardColors.textPrimary,
+                fontSize: 12,
+              ),
+            ),
+          ),
+          Expanded(
+            flex: 3,
+            child: Text(
+              '$actual',
+              textAlign: TextAlign.right,
+              style: TextStyle(
+                color: DashboardColors.textPrimary,
+                fontSize: 12,
+                fontWeight: FontWeight.w700,
+              ),
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+
+  Widget _reportQuantities({
+    required int declaredQuantity,
+    required int declaredDoa,
+    required int actualQuantity,
+    required int actualDoa,
+    required int actualLiveQuantity,
+  }) {
+    return Container(
+      padding: const EdgeInsets.all(10),
+      decoration: BoxDecoration(
+        border: Border.all(
+          color: Theme.of(context).dividerColor,
+        ),
+        borderRadius: BorderRadius.circular(8),
+      ),
+      child: Column(
+        children: [
+          const Row(
+            children: [
+              Expanded(
+                flex: 4,
+                child: Text(
+                  'Số lượng',
+                  style: TextStyle(fontSize: 11),
+                ),
+              ),
+              Expanded(
+                flex: 3,
+                child: Text(
+                  'Khai báo',
+                  textAlign: TextAlign.right,
+                  style: TextStyle(fontSize: 11),
+                ),
+              ),
+              Expanded(
+                flex: 3,
+                child: Text(
+                  'Thực tế',
+                  textAlign: TextAlign.right,
+                  style: TextStyle(fontSize: 11),
+                ),
+              ),
+            ],
+          ),
+          const Divider(),
+          _quantityRow(
+            'Tổng số',
+            declaredQuantity,
+            actualQuantity,
+          ),
+          _quantityRow(
+            'Cua chết',
+            declaredDoa,
+            actualDoa,
+          ),
+          _quantityRow(
+            'Cua sống',
+            declaredQuantity - declaredDoa,
+            actualLiveQuantity,
+          ),
+        ],
+      ),
+    );
+  }
+
+  Widget _reportEvidence(
+    FarmingBatchRecord lot,
+    List<String> evidenceUrls,
+  ) {
+    if (evidenceUrls.isEmpty) {
+      return Text(
+        'Không có ảnh minh chứng.',
+        style: TextStyle(
+          color: DashboardColors.textMuted,
+          fontSize: 12,
+        ),
+      );
+    }
+
+    final items = <Widget>[];
+
+    for (var i = 0; i < evidenceUrls.length; i++) {
+      final url = evidenceUrls[i];
+
+      // The report stores the exact registered evidence URL.
+      // Resolve its current index without using crab fallbacks.
+      final lotImageIndex = lot.imageUrls.indexOf(url);
+
+      items.add(
+        SizedBox(
+          width: 112,
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              ClipRRect(
+                borderRadius: BorderRadius.circular(8),
+                child: Container(
+                  height: 80,
+                  width: double.infinity,
+                  decoration: BoxDecoration(
+                    border: Border.all(
+                      color: Theme.of(context).dividerColor,
+                    ),
+                  ),
+                  child: lotImageIndex < 0
+                      ? const Center(
+                          child: Icon(
+                            Icons.image_not_supported_outlined,
+                          ),
+                        )
+                      : CrabAuthImage(
+                          key: ValueKey(
+                            '${lot.id}:$lotImageIndex:$url',
+                          ),
+                          crabId: '',
+                          index: lotImageIndex,
+                          token: _service.token,
+                          proxyUrl: CrabAuthImage.lotProxyUrl(
+                            lot.id,
+                            lotImageIndex,
+                          ),
+                          fit: BoxFit.cover,
+                          error: const Center(
+                            child: Icon(
+                              Icons.broken_image_outlined,
+                            ),
+                          ),
+                        ),
+                ),
+              ),
+              const SizedBox(height: 4),
+              Text(
+                'Minh chứng ${i + 1}',
+                style: TextStyle(
+                  color: DashboardColors.textMuted,
+                  fontSize: 11,
+                ),
+              ),
+              if (lotImageIndex < 0)
+                const Text(
+                  'Ảnh chưa khả dụng',
+                  style: TextStyle(fontSize: 10),
+                ),
+            ],
+          ),
+        ),
+      );
+    }
+
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        Text(
+          '${evidenceUrls.length} ảnh đã ghi nhận',
+          style: TextStyle(
+            color: DashboardColors.textMuted,
+            fontSize: 11,
+          ),
+        ),
+        const SizedBox(height: 8),
+        Wrap(
+          spacing: 8,
+          runSpacing: 10,
+          children: items,
+        ),
+      ],
+    );
+  }
+
+  Widget _acceptedReport(
+    FarmingBatchRecord lot,
+    CrabLotInspectionState state,
+  ) {
+    final confirmed = state.confirmedResponse;
+    final assignment = state.details?.assignment;
+
+    // Prefer a reconciled report matching the confirmed POST.
+    // Without a local POST, use the latest Accepted report.
+    final latest = state.details?.latestReport;
+
+    CrabLotInspectionReport? report;
+
+    if (latest != null &&
+        latest.isAccepted &&
+        (confirmed == null || latest.id == confirmed.id)) {
+      report = latest;
+    }
+
+    if (report == null && confirmed != null) {
+      for (final item
+          in state.details?.reports ??
+              const <CrabLotInspectionReport>[]) {
+        if (item.id == confirmed.id && item.isAccepted) {
+          report = item;
+          break;
+        }
+      }
+    }
+
+    if (report == null &&
+        (confirmed == null || !confirmed.isAccepted)) {
+      return const SizedBox.shrink();
+    }
+
+    // Choose one canonical report source for all snapshot fields.
+    // Do not combine optional fields from different revisions.
+    final result = report != null
+        ? report.result
+        : confirmed!.result;
+
+    final revision = report != null
+        ? report.revisionNumber
+        : confirmed!.revisionNumber;
+
+    final declaredQuantity = report != null
+        ? report.declaredQuantity
+        : confirmed!.declaredQuantity;
+
+    final declaredDoa = report != null
+        ? report.declaredDeadOnArrival
+        : confirmed!.declaredDeadOnArrival;
+
+    final actualQuantity = report != null
+        ? report.actualQuantity
+        : confirmed!.actualQuantity;
+
+    final actualDoa = report != null
+        ? report.actualDeadOnArrival
+        : confirmed!.actualDeadOnArrival;
+
+    final actualLive = report != null
+        ? report.actualLiveQuantity
+        : confirmed!.actualLiveQuantity;
+
+    final conditionNotes = report != null
+        ? report.conditionNotes
+        : confirmed!.conditionNotes;
+
+    final rejectionReason = report != null
+        ? report.rejectionReason
+        : confirmed!.rejectionReason;
+
+    final inspector = report != null
+        ? report.inspectorUserId
+        : confirmed!.inspectorUserId;
+
+    final reviewer = report != null
+        ? report.reviewedByUserId
+        : confirmed!.reviewedByUserId;
+
+    final assignmentMatchesReport =
+        report != null &&
+        assignment?.id == report.inspectionAssignmentId;
+
+    final mode = report != null
+        ? (assignmentMatchesReport
+            ? assignment?.inspectionMode
+            : null)
+        : confirmed!.inspectionMode;
+
+    final manager = report != null
+        ? (assignmentMatchesReport
+            ? assignment?.responsibleManagerId
+            : null)
+        : confirmed!.responsibleManagerId;
+
+    final inspectedAt = report != null
+        ? report.inspectedAt
+        : confirmed!.inspectedAt;
+
+    final submittedAt = report != null
+        ? report.submittedAt
+        : confirmed!.submittedAt;
+
+    final reviewedAt = report != null
+        ? report.reviewedAt
+        : confirmed!.reviewedAt;
+
+    final evidenceUrls = report != null
+        ? report.evidenceUrls
+        : confirmed!.evidenceUrls;
+
+    final reportStatus = report != null
+        ? report.status
+        : confirmed!.reportStatus;
+
+    final good = result == CrabLotInspectionResult.good;
+
+    final resultColor = good
+        ? DashboardColors.healthy
+        : DashboardColors.risk;
+
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        const SizedBox(height: 12),
+        const Divider(),
+        Text(
+          good ? 'Đạt — Good' : 'Không đạt — Bad',
+          style: TextStyle(
+            color: resultColor,
+            fontWeight: FontWeight.w700,
+            fontSize: 15,
+          ),
+        ),
+        const SizedBox(height: 4),
+        Text(
+          '$reportStatus · Revision $revision',
+          style: TextStyle(
+            color: DashboardColors.textMuted,
+            fontSize: 11,
+          ),
+        ),
+        _reportHeading('Số lượng kiểm tra'),
+        _reportQuantities(
+          declaredQuantity: declaredQuantity,
+          declaredDoa: declaredDoa,
+          actualQuantity: actualQuantity,
+          actualDoa: actualDoa,
+          actualLiveQuantity: actualLive,
+        ),
+        _reportHeading('Tình trạng lô cua'),
+        _reportValue('Ghi chú tình trạng', conditionNotes),
+        if (!good)
+          _reportValue('Lý do không đạt', rejectionReason),
+        _reportHeading('Ảnh minh chứng'),
+        _reportEvidence(lot, evidenceUrls),
+        _reportHeading('Thông tin kiểm tra và phê duyệt'),
+        _reportValue(
+          'Hình thức kiểm tra',
+          mode == 'SelfInspection'
+              ? 'Kiểm tra trực tiếp'
+              : mode,
+        ),
+        _reportValue('ID người kiểm tra', inspector),
+        _reportValue('ID quản lý phụ trách', manager),
+        _reportValue('ID người phê duyệt', reviewer),
+        _reportValue(
+          'Thời điểm kiểm tra',
+          _reportTimestamp(inspectedAt),
+        ),
+        _reportValue(
+          'Thời điểm gửi báo cáo',
+          _reportTimestamp(submittedAt),
+        ),
+        _reportValue(
+          'Thời điểm phê duyệt',
+          _reportTimestamp(reviewedAt),
+        ),
+        if (report?.reviewNotes?.trim().isNotEmpty == true)
+          _reportValue(
+            'Ghi chú phê duyệt',
+            report?.reviewNotes,
+          ),
+        const SizedBox(height: 10),
+        Row(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Icon(
+              Icons.lock_outline,
+              size: 16,
+              color: DashboardColors.textMuted,
+            ),
+            const SizedBox(width: 6),
+            Expanded(
+              child: Text(
+                'Báo cáo đã được chấp nhận và '
+                'không thể chỉnh sửa.',
+                style: TextStyle(
+                  color: DashboardColors.textMuted,
+                  fontSize: 11,
+                ),
+              ),
+            ),
+          ],
+        ),
+      ],
+    );
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final lot = _service.findById(widget.lotId);
+
+    if (lot == null || !_service.canManageLot(lot)) {
+      return const SizedBox.shrink();
+    }
+
+    final state = _service.inspectionStateFor(lot.id);
+
+    final busy = state.isLoading ||
+        state.isSubmitting ||
+        _dialogOpen ||
+        _executing ||
+        _synchronizing;
+
+    final eligible =
+        widget.enabled && !busy && _service.canDirectInspectLot(lot);
+
+    final accepted = state.hasAcceptedInspection;
+
+    final pending = lot.workflowStatus == CrabLotWorkflowStatus.pending;
+
+    final canReload = !busy &&
+        (state.status == CrabLotInspectionLoadStatus.unavailable ||
+            state.status == CrabLotInspectionLoadStatus.uncertain ||
+            state.status == CrabLotInspectionLoadStatus.notLoaded ||
+            (accepted && (state.error != null || _synchronizationRequired)));
+
+    return Container(
+      width: double.infinity,
+      padding: const EdgeInsets.all(14),
+      decoration: BoxDecoration(
+        color: Theme.of(context).colorScheme.surfaceContainerLow,
+        borderRadius: BorderRadius.circular(12),
+        border: Border.all(
+          color: Theme.of(context).dividerColor,
+        ),
+      ),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          Row(
+            children: [
+              Icon(
+                Icons.fact_check_outlined,
+                color: accepted
+                    ? DashboardColors.healthy
+                    : DashboardColors.textPrimary,
+                size: 20,
+              ),
+              const SizedBox(width: 8),
+              Expanded(
+                child: Text(
+                  'Kiểm tra lô cua',
+                  style: TextStyle(
+                    color: DashboardColors.textPrimary,
+                    fontSize: 14,
+                    fontWeight: FontWeight.w700,
+                  ),
+                ),
+              ),
+              if (busy)
+                const SizedBox(
+                  width: 16,
+                  height: 16,
+                  child: CircularProgressIndicator(
+                    strokeWidth: 2,
+                  ),
+                ),
+            ],
+          ),
+          const SizedBox(height: 8),
+          Text(
+            _statusMessage(state, eligible),
+            style: TextStyle(
+              color: accepted
+                  ? DashboardColors.healthy
+                  : DashboardColors.textMuted,
+              fontSize: 12,
+            ),
+          ),
+          if (accepted) _acceptedReport(lot, state),
+          if (accepted && (state.error != null || _synchronizationRequired)) ...[
+            const SizedBox(height: 6),
+            const Text(
+              'Kết quả đã được ghi nhận nhưng '
+              'dữ liệu hiển thị cần được đồng bộ.',
+              style: TextStyle(fontSize: 12),
+            ),
+          ],
+          if (pending && !accepted) ...[
+            const SizedBox(height: 12),
+            SizedBox(
+              width: double.infinity,
+              child: FilledButton.icon(
+                onPressed: eligible ? _openInspection : null,
+                style: FilledButton.styleFrom(
+                  backgroundColor: DashboardColors.healthy,
+                  foregroundColor: Colors.white,
+                ),
+                icon: const Icon(
+                  Icons.fact_check_outlined,
+                  size: 18,
+                ),
+                label: const Text('Kiểm tra trực tiếp'),
+              ),
+            ),
+          ],
+          if (canReload) ...[
+            const SizedBox(height: 8),
+            TextButton.icon(
+              onPressed: _reloadInspection,
+              icon: const Icon(Icons.refresh, size: 18),
+              label: const Text('Tải lại kết quả kiểm tra'),
+            ),
+          ],
+        ],
+      ),
+    );
+  }
+}

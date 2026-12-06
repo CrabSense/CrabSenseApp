@@ -9,6 +9,7 @@ import '../../theme/dashboard_theme.dart';
 import '../../widgets/crab/crab_bulk_add_dialog.dart';
 import '../../widgets/dashboard/glass_card.dart';
 import '../../widgets/lot/crab_lot_status_badge.dart';
+import '../../widgets/lot/crab_lot_inspection_section.dart';
 
 class CrabLotInboundDetailPage extends StatefulWidget {
   const CrabLotInboundDetailPage({
@@ -193,6 +194,18 @@ class _CrabLotInboundDetailPageState extends State<CrabLotInboundDetailPage> {
             for(final e in const {'registeredCountAtClose':'Đã đăng ký','aliveCountAtClose':'Còn sống','unmoltedCountAtClose':'Chưa lột','moltedCountAtClose':'Đã lột','harvestedCountAtClose':'Thu hoạch','deadCountAtClose':'Chết','missingCountAtClose':'Thất lạc','unstockedCountAtClose':'Chưa thả'}.entries)
               Text('${e.value}: ${lot.closeCounts[e.key]??"—"}'),
           ])),
+          if (widget.service.canManageLot(lot)) ...[
+            const SizedBox(height: 16),
+            CrabLotInspectionSection(
+              key: ValueKey(
+                '${widget.service.inspectionScopeGeneration}:${lot.id}',
+              ),
+              service: widget.service,
+              crabService: widget.crabService,
+              lotId: lot.id,
+              enabled: !_writing,
+            ),
+          ],
           const SizedBox(height: 20),
           GlassCard(
             padding: const EdgeInsets.all(20),
