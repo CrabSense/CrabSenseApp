@@ -14,6 +14,7 @@ import '../../widgets/crab/crab_auth_image.dart';
 import '../../widgets/crab/crab_bulk_add_dialog.dart';
 import '../../widgets/crab/crab_lot_import_dialog.dart';
 import '../../widgets/lot/crab_lot_inbound_detail_panel.dart';
+import '../../widgets/lot/crab_lot_inspection_section.dart';
 import '../../widgets/lot/crab_lot_inbound_table.dart';
 import '../../widgets/shared/mgmt_ui.dart';
 
@@ -601,6 +602,17 @@ class _CrabLotInboundPageState extends State<CrabLotInboundPage> {
                             ? _emptyDetail()
                             : CrabLotInboundDetailPanel(
                                 lot: selected,
+                                inspectionSection:
+                                    _svc.canManageLot(selected)
+                                        ? CrabLotInspectionSection(
+                                            key: ValueKey(
+                                              '${_svc.inspectionScopeGeneration}:${selected.id}',
+                                            ),
+                                            service: _svc,
+                                            crabService: widget.crabService,
+                                            lotId: selected.id,
+                                          )
+                                        : null,
                                 crabs: widget.crabService.crabsInLot(
                                   lotId: selected.id,
                                   lotCode: selected.batchCode,
