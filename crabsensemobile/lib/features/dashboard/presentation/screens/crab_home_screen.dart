@@ -11,6 +11,10 @@ import 'package:flutter/cupertino.dart';
 
 import '../../../../app/routes.dart';
 import '../../../../core/di/injection.dart';
+import '../../../../core/theme/app_colors.dart';
+import '../../../../shared/models/crab_icon_kind.dart';
+import '../../../../shared/widgets/backgrounds/fe_wave_background.dart';
+import '../../../../shared/widgets/common/crab_icon.dart';
 import '../../../../core/network/network_info.dart';
 import '../../../../core/providers/selected_farm_provider.dart';
 import '../../../../widgets/branded_loading_screen.dart';
@@ -55,15 +59,23 @@ class _CrabHomeScreenState extends ConsumerState<CrabHomeScreen> {
     super.dispose();
   }
 
-  String _headerAsset() {
-    return 'assets/images/desktop/background_chao_user.png';
-  }
+  // 2026-12-06 15:00 (+07): map tên icon cũ sang icon vẽ bằng code (CrabIcon).
+  static CrabIconKind _kindFor(String file) => switch (file) {
+        'tab_crab_management.png' => CrabIconKind.crabManagement,
+        'iocn-crab-normal.png' => CrabIconKind.crabNormal,
+        'icon-carb-warning.png' => CrabIconKind.crabWarning,
+        'icon-crab-lt.png' => CrabIconKind.crabMolting,
+        'icon-box-empty.png' => CrabIconKind.boxEmpty,
+        'tab_water_analysis.png' => CrabIconKind.waterAnalysis,
+        'tab_RAS_control.png' => CrabIconKind.rasControl,
+        'logo-ai.png' => CrabIconKind.crabMolting,
+        _ => CrabIconKind.crabManagement,
+      };
 
-  Widget _desktopIcon(String file, {double size = 22}) => Image.asset(
-    'assets/images/desktop/$file',
-    width: size,
-    height: size,
-    fit: BoxFit.contain,
+  Widget _desktopIcon(String file, {double size = 22}) => CrabIcon(
+    kind: _kindFor(file),
+    size: size,
+    color: CrabSenseColors.primary,
   );
 
   @override
@@ -176,8 +188,9 @@ class _CrabHomeScreenState extends ConsumerState<CrabHomeScreen> {
           children: [
             Row(
               children: [
+                // 2026-12-06 15:00 (+07): dùng logo web thay logo PNG cũ.
                 Image.asset(
-                  'assets/images/crabsense_desktop_logo.png',
+                  'assets/images/crabsense_web_logo.png',
                   width: 38,
                   height: 38,
                   fit: BoxFit.contain,
@@ -264,11 +277,8 @@ class _CrabHomeScreenState extends ConsumerState<CrabHomeScreen> {
                 child: Stack(
                   fit: StackFit.expand,
                   children: [
-                    Image.asset(
-                      _headerAsset(),
-                      fit: BoxFit.cover,
-                      alignment: Alignment.center,
-                    ),
+                    // 2026-12-06 15:00 (+07): bỏ ảnh nền trang trại (AI), dùng nền sóng như FE.
+                    const FeWaveBackground(),
                     const DecoratedBox(
                       decoration: BoxDecoration(
                         gradient: LinearGradient(
@@ -314,10 +324,16 @@ class _CrabHomeScreenState extends ConsumerState<CrabHomeScreen> {
                             child: SizedBox(
                               width: 120,
                               height: 32,
-                              child: Image.asset(
-                                'assets/images/crabsense_splash_slogan.png',
-                                fit: BoxFit.contain,
+                              child: const Align(
                                 alignment: Alignment.bottomLeft,
+                                child: Text(
+                                  'Vì một tương lai xanh',
+                                  style: TextStyle(
+                                    color: CrabSenseColors.primary,
+                                    fontSize: 12,
+                                    fontWeight: FontWeight.w800,
+                                  ),
+                                ),
                               ),
                             ),
                           ),
@@ -1446,6 +1462,18 @@ class _Stat extends StatelessWidget {
   );
 }
 
+// 2026-12-06 15:00 (+07): map icon ô tổng quan sang CrabIconKind (vẽ bằng code).
+class _CrabHomeIconMap {
+  static CrabIconKind of(String file) => switch (file) {
+        'tab_crab_management.png' => CrabIconKind.crabManagement,
+        'iocn-crab-normal.png' => CrabIconKind.crabNormal,
+        'icon-carb-warning.png' => CrabIconKind.crabWarning,
+        'icon-crab-lt.png' => CrabIconKind.crabMolting,
+        'icon-box-empty.png' => CrabIconKind.boxEmpty,
+        _ => CrabIconKind.crabManagement,
+      };
+}
+
 class _OverviewTile extends StatelessWidget {
   const _OverviewTile(this.label, this.value, this.asset, this.color);
 
@@ -1466,13 +1494,10 @@ class _OverviewTile extends StatelessWidget {
         child: Column(
           mainAxisSize: MainAxisSize.min,
           children: [
-            Image.asset(
-              'assets/images/desktop/$asset',
-              width: 18,
-              height: 18,
-              fit: BoxFit.contain,
-              errorBuilder: (_, __, ___) =>
-                  Icon(Icons.inventory_2_outlined, size: 16, color: color),
+            CrabIcon(
+              kind: _CrabHomeIconMap.of(asset),
+              size: 18,
+              color: color,
             ),
             FittedBox(
               fit: BoxFit.scaleDown,
