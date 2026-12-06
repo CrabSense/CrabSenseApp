@@ -35,6 +35,8 @@ dependencies:
 
   # UI Components
   cupertino_icons: ^1.0.8
+  # 2026-12-06 15:10 (+07): bộ icon Lucide giống web (lucide-react) thay icon vẽ tay.
+  lucide_icons_flutter: any
   google_fonts: ^6.1.0
   
   # State Management
