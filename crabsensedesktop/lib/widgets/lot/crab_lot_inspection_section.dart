@@ -8,6 +8,8 @@ import '../../services/crab_lot_inbound_service.dart';
 import '../../services/crab_service.dart';
 import '../../theme/dashboard_theme.dart';
 import 'crab_lot_direct_inspection_dialog.dart';
+import 'crab_lot_staff_assignment_dialog.dart';
+import 'crab_lot_staff_review_dialog.dart';
 
 /// Shared Manager inspection entry point for both detail surfaces.
 ///
@@ -152,6 +154,41 @@ class _CrabLotInspectionSectionState extends State<CrabLotInspectionSection> {
     };
   }
 
+  /// Recognize authoritative acceptance for either inspection mode.
+  ///
+  /// A retained Staff confirmation remains accepted even if a
+  /// subsequent GET cannot reconcile the latest cache state.
+  bool _hasAcceptedInspection(
+    CrabLotInspectionState state,
+  ) {
+    if (state.hasAcceptedInspection) {
+      return true;
+    }
+
+    for (final details in [
+      state.details,
+      state.confirmedStaffAssignment,
+    ]) {
+      final assignment = details?.assignment;
+      final report = details?.latestReport;
+
+      if (assignment != null &&
+          report != null &&
+          assignment.inspectionMode == 'StaffInspection' &&
+          assignment.status == 'Completed' &&
+          report.isAccepted &&
+          report.inspectionAssignmentId == assignment.id &&
+          report.inspectorUserId == assignment.inspectorUserId &&
+          report.reviewedAt != null &&
+          report.reviewedByUserId ==
+              assignment.responsibleManagerId) {
+        return true;
+      }
+    }
+
+    return false;
+  }
+
   Future<bool> _synchronizeCaches({
     required CrabLotInboundService inbound,
     required CrabService crabs,
@@ -201,7 +238,7 @@ class _CrabLotInspectionSectionState extends State<CrabLotInspectionSection> {
       if (lot == null ||
           details == null ||
           expectedStatus == null ||
-          !state.hasAcceptedInspection ||
+          !_hasAcceptedInspection(state) ||
           state.error != null ||
           !crabRefresh ||
           !inbound.canManageLot(lot) ||
@@ -368,6 +405,385 @@ class _CrabLotInspectionSectionState extends State<CrabLotInspectionSection> {
     }
   }
 
+  /// Collect Staff assignment input and delegate execution to the service.
+  Future<void> _openStaffAssignment() async {
+    final service = _service;
+    final crabs = widget.crabService;
+    final lotId = widget.lotId;
+    final generation = service.inspectionScopeGeneration;
+    final crabGeneration = crabs.scopeGeneration;
+    final executionToken = service.token;
+    final lot = service.findById(lotId);
+
+    bool scopeCurrent() =>
+        _sameCacheScope(
+          service,
+          crabs,
+          lotId,
+          generation,
+          crabGeneration,
+        ) &&
+        service.token == executionToken;
+
+    if (!widget.enabled ||
+        _dialogOpen ||
+        _executing ||
+        _synchronizing ||
+        !scopeCurrent() ||
+        lot == null ||
+        !service.canAssignStaffInspection(lot)) {
+      return;
+    }
+
+    // Protect both inspection actions during candidate loading
+    // and dialog collection.
+    setState(() => _dialogOpen = true);
+
+    try {
+      final candidates = await service.loadInspectionStaffCandidates(
+        lotId,
+        expectedScopeGeneration: generation,
+      );
+
+      if (!scopeCurrent() || !widget.enabled) return;
+
+      final currentLot = service.findById(lotId);
+
+      if (currentLot == null ||
+          !service.canAssignStaffInspection(currentLot)) {
+        _message('Lô cua không còn đủ điều kiện phân công.');
+        return;
+      }
+
+      if (candidates.isEmpty) {
+        _message('Không có nhân viên kiểm tra phù hợp.');
+        return;
+      }
+
+      if (!mounted) return;
+
+      final request = await showCrabLotStaffAssignmentDialog(
+        context,
+        lot: currentLot,
+        candidates: candidates,
+      );
+
+      if (!scopeCurrent() || !widget.enabled || request == null) {
+        return;
+      }
+
+      final latestLot = service.findById(lotId);
+
+      if (latestLot == null ||
+          !service.canAssignStaffInspection(latestLot)) {
+        _message('Lô cua không còn đủ điều kiện phân công.');
+        return;
+      }
+
+      setState(() {
+        _dialogOpen = false;
+        _executing = true;
+      });
+
+      final result = await service.assignStaffInspection(
+        lotId,
+        request,
+        expectedScopeGeneration: generation,
+      );
+
+      if (!scopeCurrent()) return;
+
+      switch (result.outcome) {
+        case CrabLotStaffAssignmentOutcome.confirmed:
+          _message(
+            result.refreshComplete
+                ? 'Phân công kiểm tra thành công.'
+                : 'Đã phân công kiểm tra. '
+                    'Vui lòng tải lại để đồng bộ thông tin.',
+          );
+          break;
+
+        case CrabLotStaffAssignmentOutcome.rejected:
+          _message(
+            'Không thể phân công kiểm tra. '
+            'Vui lòng tải lại và kiểm tra thông tin lô.',
+          );
+          break;
+
+        case CrabLotStaffAssignmentOutcome.uncertain:
+          _message(
+            'Chưa xác minh được kết quả phân công. '
+            'Vui lòng tải lại thông tin, không gửi lại.',
+          );
+          break;
+
+        case CrabLotStaffAssignmentOutcome.scopeChanged:
+          break;
+
+        case CrabLotStaffAssignmentOutcome.alreadySubmitting:
+          _message('Lô cua đang có thao tác kiểm tra.');
+          break;
+      }
+    } catch (_) {
+      if (scopeCurrent()) {
+        _message(
+          'Không thể hoàn tất thao tác phân công. '
+          'Vui lòng tải lại thông tin kiểm tra.',
+        );
+      }
+    } finally {
+      if (_isCurrent(service, lotId, generation) &&
+          identical(widget.crabService, crabs) &&
+          crabs.scopeGeneration == crabGeneration &&
+          service.token == executionToken) {
+        setState(() {
+          _dialogOpen = false;
+          _executing = false;
+        });
+      }
+    }
+  }
+
+  Future<void> _openStaffReview() async {
+    final service = _service;
+    final crabs = widget.crabService;
+    final lotId = widget.lotId;
+    final generation = service.inspectionScopeGeneration;
+    final crabGeneration = crabs.scopeGeneration;
+    final executionToken = service.token;
+    final lot = service.findById(lotId);
+
+    bool scopeCurrent() =>
+        _sameCacheScope(
+          service,
+          crabs,
+          lotId,
+          generation,
+          crabGeneration,
+        ) &&
+        service.token == executionToken;
+
+    if (!widget.enabled ||
+        _dialogOpen ||
+        _executing ||
+        _synchronizing ||
+        !scopeCurrent() ||
+        lot == null ||
+        !service.canReviewStaffInspection(lot)) {
+      return;
+    }
+
+    final details = service.inspectionStateFor(lotId).details;
+    final report = details?.latestReport;
+    final assignment = details?.assignment;
+
+    if (details == null ||
+        report == null ||
+        assignment == null ||
+        report.status != 'Submitted') {
+      return;
+    }
+
+    final reportId = report.id;
+    final reportVersion = report.concurrencyVersion;
+    final assignmentId = assignment.id;
+    final assignmentVersion = assignment.concurrencyVersion;
+
+    setState(() => _dialogOpen = true);
+
+    try {
+      if (!mounted || !scopeCurrent()) return;
+
+      final request = await showCrabLotStaffReviewDialog(
+        context,
+        details: details,
+      );
+
+      if (!mounted ||
+          !scopeCurrent() ||
+          !widget.enabled ||
+          request == null) {
+        return;
+      }
+
+      final latestLot = service.findById(lotId);
+      final latestDetails =
+          service.inspectionStateFor(lotId).details;
+      final latestReport = latestDetails?.latestReport;
+      final latestAssignment = latestDetails?.assignment;
+
+      if (latestLot == null ||
+          !service.canReviewStaffInspection(latestLot) ||
+          latestReport == null ||
+          latestAssignment == null ||
+          latestReport.id != reportId ||
+          latestReport.concurrencyVersion != reportVersion ||
+          latestAssignment.id != assignmentId ||
+          latestAssignment.concurrencyVersion != assignmentVersion ||
+          request.expectedReportVersion != reportVersion ||
+          request.action != CrabLotInspectionReviewAction.accept) {
+        _message(
+          'Báo cáo kiểm tra đã thay đổi. '
+          'Vui lòng tải lại trước khi duyệt.',
+        );
+        return;
+      }
+
+      setState(() {
+        _dialogOpen = false;
+        _executing = true;
+      });
+
+      final result = await service.reviewStaffInspection(
+        lotId,
+        reportId,
+        request,
+        expectedScopeGeneration: generation,
+      );
+
+      if (!scopeCurrent()) return;
+
+      switch (result.outcome) {
+        case CrabLotStaffReviewOutcome.confirmed:
+          final acceptedReport = result.response?.latestReport;
+
+          // A confirmed review is never retried because of GET failure.
+          // Both existing caches must be independently reconciled.
+          var synchronized = false;
+
+          try {
+            synchronized = await _synchronizeCaches(
+              inbound: service,
+              crabs: crabs,
+              lotId: lotId,
+              inboundGeneration: generation,
+              crabGeneration: crabGeneration,
+            );
+          } catch (_) {
+            // The validated POST response remains authoritative.
+            // Synchronization is retried through read-only reload.
+            synchronized = false;
+          }
+
+          if (!scopeCurrent()) return;
+
+          if (!synchronized) {
+            setState(() => _synchronizationRequired = true);
+          }
+
+          final message = acceptedReport?.result ==
+                  CrabLotInspectionResult.good
+              ? 'Đã chấp nhận báo cáo. Lô cua chuyển sang phân bổ.'
+              : acceptedReport?.result == CrabLotInspectionResult.bad
+                  ? 'Đã chấp nhận báo cáo kiểm tra. Lô cua đã bị hủy.'
+                  : 'Đã chấp nhận báo cáo kiểm tra.';
+
+          _message(
+            synchronized
+                ? message
+                : '$message Vui lòng tải lại để đồng bộ thông tin.',
+          );
+          break;
+
+        case CrabLotStaffReviewOutcome.rejected:
+          _message(
+            'Không thể duyệt báo cáo. '
+            'Vui lòng tải lại và kiểm tra thông tin.',
+          );
+          break;
+
+        case CrabLotStaffReviewOutcome.uncertain:
+          _message(
+            'Chưa xác minh được kết quả duyệt báo cáo. '
+            'Vui lòng tải lại thông tin, không gửi lại.',
+          );
+          break;
+
+        case CrabLotStaffReviewOutcome.scopeChanged:
+          break;
+
+        case CrabLotStaffReviewOutcome.alreadySubmitting:
+          _message('Lô cua đang có thao tác kiểm tra.');
+          break;
+      }
+    } catch (_) {
+      if (scopeCurrent()) {
+        _message(
+          'Không thể hoàn tất thao tác duyệt báo cáo. '
+          'Vui lòng tải lại để xác minh kết quả.',
+        );
+      }
+    } finally {
+      if (mounted && scopeCurrent()) {
+        setState(() {
+          _dialogOpen = false;
+          _executing = false;
+        });
+      }
+    }
+  }
+
+  /// Render an Accept action only for a submitted Staff report.
+  ///
+  /// Visibility and authorization are separate: a report may exist
+  /// without granting this Manager permission to accept it.
+  Widget _staffReviewAction(
+    CrabLotInspectionState state,
+    bool canReview,
+  ) {
+    final details =
+        state.details ?? state.confirmedStaffAssignment;
+    final assignment = details?.assignment;
+    final report = details?.latestReport;
+
+    if (assignment == null ||
+        assignment.inspectionMode != 'StaffInspection' ||
+        report == null ||
+        report.status != 'Submitted') {
+      return const SizedBox.shrink();
+    }
+
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        const SizedBox(height: 12),
+        Row(
+          children: [
+            Expanded(
+              child: Text(
+                'Tổng số cua: ${report.actualQuantity}',
+              ),
+            ),
+            Expanded(
+              child: Text(
+                'Số cua chết: ${report.actualDeadOnArrival}',
+              ),
+            ),
+          ],
+        ),
+        const SizedBox(height: 6),
+        Text(
+          'Số cua sống: ${report.actualLiveQuantity}',
+        ),
+        const SizedBox(height: 6),
+        Text(
+          report.result == CrabLotInspectionResult.good
+              ? 'Kết quả: Good - Đạt'
+              : 'Kết quả: Bad - Không đạt',
+        ),
+        const SizedBox(height: 12),
+        SizedBox(
+          width: double.infinity,
+          child: FilledButton.icon(
+            onPressed: canReview ? _openStaffReview : null,
+            icon: const Icon(Icons.fact_check_outlined),
+            label: const Text('Duyệt báo cáo kiểm tra'),
+          ),
+        ),
+      ],
+    );
+  }
+
   Future<void> _reloadInspection() async {
     final service = _service;
     final crabs = widget.crabService;
@@ -383,13 +799,16 @@ class _CrabLotInspectionSectionState extends State<CrabLotInspectionSection> {
           crabGeneration,
         );
 
-    if (!scopeCurrent() || _synchronizing || _executing) {
+    if (!scopeCurrent() ||
+        _synchronizing ||
+        _executing ||
+        _dialogOpen) {
       return;
     }
 
     final state = service.inspectionStateFor(lotId);
 
-    if (state.hasAcceptedInspection) {
+    if (_hasAcceptedInspection(state)) {
       final synchronized = await _synchronizeCaches(
         inbound: service,
         crabs: crabs,
@@ -414,7 +833,7 @@ class _CrabLotInspectionSectionState extends State<CrabLotInspectionSection> {
 
     final refreshed = service.inspectionStateFor(lotId);
 
-    if (refreshed.hasAcceptedInspection) {
+    if (_hasAcceptedInspection(refreshed)) {
       await _synchronizeCaches(
         inbound: service,
         crabs: crabs,
@@ -423,6 +842,85 @@ class _CrabLotInspectionSectionState extends State<CrabLotInspectionSection> {
         crabGeneration: crabGeneration,
       );
     }
+  }
+
+  CrabLotInspectionAssignment? _staffAssignment(
+    CrabLotInspectionState state,
+  ) {
+    final assignment =
+        state.details?.assignment ??
+        state.confirmedStaffAssignment?.assignment;
+
+    return assignment?.inspectionMode == 'StaffInspection'
+        ? assignment
+        : null;
+  }
+
+  Widget _staffAssignmentSummary(CrabLotInspectionState state) {
+    final assignment = _staffAssignment(state);
+
+    if (assignment == null) {
+      return const SizedBox.shrink();
+    }
+
+    final report = state.details?.latestReport;
+
+    final status = switch (report?.status) {
+      'Submitted' => 'Nhân viên đã gửi báo cáo, đang chờ duyệt.',
+      'Accepted' => 'Báo cáo kiểm tra đã được chấp nhận.',
+      'ChangesRequested' => 'Báo cáo cần được chỉnh sửa.',
+      _ => 'Đang chờ nhân viên thực hiện kiểm tra.',
+    };
+
+    return Container(
+      width: double.infinity,
+      margin: const EdgeInsets.only(top: 10),
+      padding: const EdgeInsets.all(12),
+      decoration: BoxDecoration(
+        color: Theme.of(context).colorScheme.surfaceContainerHighest,
+        borderRadius: BorderRadius.circular(10),
+      ),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Text(
+            'Đã phân công kiểm tra',
+            style: TextStyle(
+              fontWeight: FontWeight.w600,
+              fontSize: 13,
+              color: DashboardColors.textPrimary,
+            ),
+          ),
+          const SizedBox(height: 6),
+          Text(
+            status,
+            style: const TextStyle(fontSize: 12),
+          ),
+          const SizedBox(height: 6),
+          SelectableText(
+            'Mã nhân viên: ${assignment.inspectorUserId}',
+            style: TextStyle(
+              fontSize: 11,
+              color: DashboardColors.textMuted,
+            ),
+          ),
+          if (assignment.notes?.trim().isNotEmpty == true) ...[
+            const SizedBox(height: 6),
+            Text(
+              'Ghi chú: ${assignment.notes}',
+              style: const TextStyle(fontSize: 12),
+            ),
+          ],
+          if (state.error != null) ...[
+            const SizedBox(height: 6),
+            const Text(
+              'Cần tải lại để xác minh thông tin mới nhất.',
+              style: TextStyle(fontSize: 12),
+            ),
+          ],
+        ],
+      ),
+    );
   }
 
   String _statusMessage(
@@ -437,7 +935,7 @@ class _CrabLotInspectionSectionState extends State<CrabLotInspectionSection> {
       return 'Đang gửi kết quả kiểm tra...';
     }
 
-    if (state.hasAcceptedInspection) {
+    if (_hasAcceptedInspection(state)) {
       return 'Kết quả kiểm tra đã được chấp nhận.';
     }
 
@@ -973,12 +1471,25 @@ class _CrabLotInspectionSectionState extends State<CrabLotInspectionSection> {
     final eligible =
         widget.enabled && !busy && _service.canDirectInspectLot(lot);
 
-    final accepted = state.hasAcceptedInspection;
+    final accepted = _hasAcceptedInspection(state);
 
     final pending = lot.workflowStatus == CrabLotWorkflowStatus.pending;
 
+    final staffAssignment = _staffAssignment(state);
+
+    final canAssign = widget.enabled &&
+        !busy &&
+        staffAssignment == null &&
+        _service.canAssignStaffInspection(lot);
+    final canReview = widget.enabled &&
+        !_dialogOpen &&
+        !_executing &&
+        !_synchronizing &&
+        _service.canReviewStaffInspection(lot);
+
     final canReload = !busy &&
-        (state.status == CrabLotInspectionLoadStatus.unavailable ||
+        (staffAssignment != null ||
+            state.status == CrabLotInspectionLoadStatus.unavailable ||
             state.status == CrabLotInspectionLoadStatus.uncertain ||
             state.status == CrabLotInspectionLoadStatus.notLoaded ||
             (accepted && (state.error != null || _synchronizationRequired)));
@@ -1037,6 +1548,9 @@ class _CrabLotInspectionSectionState extends State<CrabLotInspectionSection> {
               fontSize: 12,
             ),
           ),
+          if (staffAssignment != null)
+            _staffAssignmentSummary(state),
+            _staffReviewAction(state, canReview),
           if (accepted) _acceptedReport(lot, state),
           if (accepted && (state.error != null || _synchronizationRequired)) ...[
             const SizedBox(height: 6),
@@ -1061,6 +1575,20 @@ class _CrabLotInspectionSectionState extends State<CrabLotInspectionSection> {
                   size: 18,
                 ),
                 label: const Text('Kiểm tra trực tiếp'),
+              ),
+            ),
+          ],
+          if (pending && !accepted && staffAssignment == null) ...[
+            const SizedBox(height: 8),
+            SizedBox(
+              width: double.infinity,
+              child: OutlinedButton.icon(
+                onPressed: canAssign ? _openStaffAssignment : null,
+                icon: const Icon(
+                  Icons.assignment_ind_outlined,
+                  size: 18,
+                ),
+                label: const Text('Phân công nhân viên'),
               ),
             ),
           ],

@@ -1,0 +1,125 @@
+import '../models/crab_lot_inspection_models.dart';
+
+abstract final class CrabLotInspectionValidator {
+  static const int maxQuantity = 2147483647;
+  static const int maxNotesLength = 2000;
+
+  static int? parseQuantity(String? input) {
+    final value = input?.trim() ?? '';
+
+    if (!RegExp(r'^[0-9]+$').hasMatch(value)) {
+      return null;
+    }
+
+    final quantity = int.tryParse(value);
+
+    if (quantity == null || quantity > maxQuantity) {
+      return null;
+    }
+
+    return quantity;
+  }
+
+  static String? validateActualQuantity(String? input) {
+    final quantity = parseQuantity(input);
+
+    if (quantity == null || quantity <= 0) {
+      return 'Số lượng thực tế phải là số nguyên lớn hơn 0.';
+    }
+
+    return null;
+  }
+
+  static String? validateActualDeadOnArrival(
+    String? input,
+    int? actualQuantity,
+  ) {
+    final doa = parseQuantity(input);
+
+    if (doa == null ||
+        actualQuantity == null ||
+        actualQuantity <= 0 ||
+        actualQuantity > maxQuantity ||
+        doa > actualQuantity) {
+      return 'Số cua chết phải từ 0 đến số lượng thực tế.';
+    }
+
+    return null;
+  }
+
+  static String? validateResult(
+    CrabLotInspectionResult? result,
+    int? actualQuantity,
+    int? actualDeadOnArrival,
+  ) {
+    if (result == null) {
+      return 'Vui lòng chọn kết quả kiểm tra.';
+    }
+
+    if (actualQuantity == null ||
+        actualDeadOnArrival == null ||
+        actualQuantity <= 0 ||
+        actualQuantity > maxQuantity ||
+        actualDeadOnArrival < 0 ||
+        actualDeadOnArrival > actualQuantity) {
+      return 'Số lượng kiểm tra không hợp lệ.';
+    }
+
+    if (result == CrabLotInspectionResult.good &&
+        actualQuantity == actualDeadOnArrival) {
+      return 'Kết quả Tốt yêu cầu có ít nhất một cua còn sống.';
+    }
+
+    return null;
+  }
+
+  static String? validateConditionNotes(String? input) {
+    if ((input ?? '').length > maxNotesLength) {
+      return 'Ghi chú tình trạng không được vượt quá 2000 ký tự.';
+    }
+
+    return null;
+  }
+
+  static String? validateRejectionReason(
+    String? input,
+    CrabLotInspectionResult? result,
+  ) {
+    if ((input ?? '').length > maxNotesLength) {
+      return 'Lý do đánh giá không được vượt quá 2000 ký tự.';
+    }
+
+    if (result == CrabLotInspectionResult.good &&
+        (input ?? '').trim().isNotEmpty) {
+      return 'Kết quả Tốt không được có lý do đánh giá Xấu.';
+    }
+
+    return null;
+  }
+
+  static String? validateExpectedAssignmentVersion(int? version) {
+    if (version == null || version < 0) {
+      return 'Phiên bản phân công kiểm tra không hợp lệ.';
+    }
+
+    return null;
+  }
+
+  static String? validateSubmissionRequest(
+    SubmitCrabLotInspectionReportRequest request,
+  ) {
+    return validateActualQuantity(request.actualQuantity.toString()) ??
+        validateActualDeadOnArrival(
+          request.actualDeadOnArrival.toString(),
+          request.actualQuantity,
+        ) ??
+        validateResult(
+          request.result,
+          request.actualQuantity,
+          request.actualDeadOnArrival,
+        ) ??
+        validateConditionNotes(request.conditionNotes) ??
+        validateRejectionReason(request.rejectionReason, request.result) ??
+        validateExpectedAssignmentVersion(request.expectedAssignmentVersion);
+  }
+}
