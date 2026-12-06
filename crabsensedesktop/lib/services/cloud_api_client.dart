@@ -1519,6 +1519,7 @@ class CloudApiClient {
   Future<List<Map<String, dynamic>>> fetchMyNotifications(
     String token, {
     bool unreadOnly = false,
+    bool activeMoltingOnly = false,
   }) =>
       _getDataList(
         token,
@@ -1526,8 +1527,33 @@ class CloudApiClient {
         extraQuery: {
           'unreadOnly': '$unreadOnly',
           'includeMolting': 'true',
+          if (activeMoltingOnly) 'activeMoltingOnly': 'true',
         },
       );
+
+  Future<void> rejectMoltingNotification(
+    String token,
+    String notificationId, {
+    required String crabId,
+  }) async {
+    if (notificationId.isEmpty || crabId.isEmpty) {
+      throw CloudApiException('Thiếu thông tin cảnh báo cua lột.');
+    }
+    final uri =
+        Uri.parse('$_base/api/notifications/$notificationId/reject-molting');
+    final res = await _client.post(
+      uri,
+      headers: {...authHeaders(token), 'Content-Type': 'application/json'},
+      body: jsonEncode({'crabId': crabId}),
+    );
+    final body = _decode(res);
+    if (_isApiFailure(res, body)) {
+      throw CloudApiException(
+        _errorMessage(body) ?? 'Không thể từ chối cảnh báo AI cua lột',
+        statusCode: res.statusCode,
+      );
+    }
+  }
 
   /// CrabSenseBE `PATCH /api/notifications/{id}/read`
   Future<void> markNotificationRead(String token, String id) async {

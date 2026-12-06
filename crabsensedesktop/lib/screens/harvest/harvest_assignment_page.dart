@@ -33,6 +33,7 @@ class _HarvestAssignmentPageState extends State<HarvestAssignmentPage> {
   final _searchController = TextEditingController();
   final _notesController = TextEditingController();
   final _selectedCrabIds = <String>{};
+  final _rejectingCrabIds = <String>{};
   List<Map<String, dynamic>> _aiCandidates = [];
   final Map<String, Future<Uint8List>> _candidateImageFutures = {};
 
@@ -131,6 +132,62 @@ class _HarvestAssignmentPageState extends State<HarvestAssignmentPage> {
   String _candidateValue(Map<String, dynamic> row, String key) {
     final pascal = '${key[0].toUpperCase()}${key.substring(1)}';
     return (row[key] ?? row[pascal] ?? '').toString();
+  }
+
+  String _moltingCountdownText(String startedAtValue) {
+    final startedAt = DateTime.tryParse(startedAtValue);
+    if (startedAt == null) return '';
+    final remaining =
+        startedAt.add(const Duration(hours: 3)).difference(DateTime.now());
+    if (remaining.isNegative) return ' · Cửa sổ 3 giờ đã hết';
+    final hours = remaining.inHours;
+    final minutes = remaining.inMinutes.remainder(60);
+    final seconds = remaining.inSeconds.remainder(60);
+    return ' · Còn ${hours.toString().padLeft(2, '0')}:'
+        '${minutes.toString().padLeft(2, '0')}:'
+        '${seconds.toString().padLeft(2, '0')}';
+  }
+
+  Future<void> _rejectMoltingCandidate(Map<String, dynamic> candidate) async {
+    final crabId = _candidateValue(candidate, 'crabId');
+    final notificationId = _candidateValue(candidate, 'notificationId');
+    if (crabId.isEmpty || notificationId.isEmpty) {
+      setState(() => _error = 'Thiếu ID cảnh báo hoặc cua để từ chối.');
+      return;
+    }
+
+    setState(() {
+      _rejectingCrabIds.add(crabId);
+      _error = null;
+    });
+
+    try {
+      await widget.service.rejectMoltingCandidate(
+        farmingAreaId: widget.areaId,
+        notificationId: notificationId,
+        crabId: crabId,
+      );
+      if (!mounted) return;
+      setState(() {
+        _aiCandidates.removeWhere(
+          (row) => _candidateValue(row, 'crabId') == crabId,
+        );
+        _selectedCrabIds.remove(crabId);
+      });
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(
+          content: Text(
+            'Đã từ chối cảnh báo AI; trạng thái hiện tại của cua được cập nhật.',
+          ),
+        ),
+      );
+      await _loadData();
+    } catch (error) {
+      if (!mounted) return;
+      setState(() => _error = '$error');
+    } finally {
+      if (mounted) setState(() => _rejectingCrabIds.remove(crabId));
+    }
   }
 
   Future<void> _submit() async {
@@ -379,17 +436,28 @@ class _HarvestAssignmentPageState extends State<HarvestAssignmentPage> {
                                         _candidateValue(candidate, 'crabId');
                                     final detectionId = _candidateValue(
                                         candidate, 'detectionId');
-                                    final imageFuture =
-                                        _candidateImageFutures.putIfAbsent(
-                                      detectionId,
-                                      () => widget.service.loadAiDetectionImage(
-                                        farmingAreaId: widget.areaId,
-                                        detectionId: detectionId,
-                                      ),
-                                    );
+                                    final canReject = crabId.isNotEmpty &&
+                                        _candidateValue(candidate, 'notificationId')
+                                            .isNotEmpty;
+                                    final imageFuture = detectionId.isEmpty
+                                        ? null
+                                        : _candidateImageFutures.putIfAbsent(
+                                            detectionId,
+                                            () => widget.service
+                                                .loadAiDetectionImage(
+                                              farmingAreaId: widget.areaId,
+                                              detectionId: detectionId,
+                                            ),
+                                          );
                                     final confidence = double.tryParse(
                                         _candidateValue(
                                             candidate, 'confidence'));
+                                    final crabStatus = _candidateValue(
+                                        candidate, 'crabStatus');
+                                    final moltingStartedAt = _candidateValue(
+                                        candidate, 'moltingStartedAt');
+                                    final countdownText =
+                                        _moltingCountdownText(moltingStartedAt);
                                     final boxLevelMoltingDetection = candidate[
                                                 'isBoxLevelMoltingDetection'] ==
                                             true ||
@@ -422,44 +490,105 @@ class _HarvestAssignmentPageState extends State<HarvestAssignmentPage> {
                                           '${_candidateValue(candidate, 'crabCode')} · '
                                           'Hộp ${_candidateValue(candidate, 'boxCode')}',
                                         ),
-                                        subtitle: Text(
-                                          '${boxLevelMoltingDetection ? 'AI phát hiện ở cấp hộp; Manager cần xác nhận đúng từng con · ' : 'Phát hiện: ${_candidateValue(candidate, 'detectionType')} · '}'
-                                          'Độ tin cậy: '
-                                          '${confidence?.toStringAsFixed(2) ?? '—'} · '
-                                          '${_candidateValue(candidate, 'detectedAt')}',
+                                        subtitle: Column(
+                                          crossAxisAlignment:
+                                              CrossAxisAlignment.start,
+                                          mainAxisSize: MainAxisSize.min,
+                                          children: [
+                                            Text(
+                                              '${boxLevelMoltingDetection ? 'AI phát hiện ở cấp hộp; Manager cần xác nhận đúng từng con · ' : 'Phát hiện: ${_candidateValue(candidate, 'detectionType')} · '}'
+                                              'Độ tin cậy: '
+                                              '${confidence?.toStringAsFixed(2) ?? '—'} · '
+                                              '${_candidateValue(candidate, 'detectedAt')}'
+                                              '${crabStatus.isEmpty ? '' : ' · Trạng thái: $crabStatus'}'
+                                              '$countdownText',
+                                            ),
+                                            if (canReject)
+                                              Align(
+                                                alignment: Alignment.centerLeft,
+                                                child: TextButton.icon(
+                                                  onPressed: _loading ||
+                                                          _submitting ||
+                                                          _rejectingCrabIds
+                                                              .contains(crabId)
+                                                      ? null
+                                                      : () =>
+                                                          _rejectMoltingCandidate(
+                                                              candidate),
+                                                  icon: _rejectingCrabIds
+                                                          .contains(crabId)
+                                                      ? const SizedBox(
+                                                          width: 14,
+                                                          height: 14,
+                                                          child:
+                                                              CircularProgressIndicator(
+                                                            strokeWidth: 2,
+                                                          ),
+                                                        )
+                                                      : const Icon(
+                                                          Icons
+                                                              .thumb_down_alt_outlined,
+                                                          size: 16,
+                                                        ),
+                                                  label: const Text('AI báo sai'),
+                                                ),
+                                              ),
+                                          ],
                                         ),
-                                        secondary: FutureBuilder<Uint8List>(
-                                          future: imageFuture,
-                                          builder: (context, snapshot) {
-                                            if (snapshot.hasData) {
-                                              return Image.memory(
-                                                snapshot.data!,
+                                        secondary: imageFuture == null
+                                            ? const SizedBox(
                                                 width: 96,
                                                 height: 72,
-                                                fit: BoxFit.cover,
-                                              );
-                                            }
-                                            if (snapshot.hasError) {
-                                              return SizedBox(
-                                                width: 180,
-                                                child: Text(
-                                                  'Lỗi ảnh: ${snapshot.error}',
-                                                  style: const TextStyle(
-                                                      fontSize: 11),
+                                                child: Icon(
+                                                  Icons.image_outlined,
                                                 ),
-                                              );
-                                            }
-                                            return const SizedBox(
-                                              width: 96,
-                                              height: 72,
-                                              child: Center(
-                                                child:
-                                                    CircularProgressIndicator(
-                                                        strokeWidth: 2),
+                                              )
+                                            : FutureBuilder<Uint8List>(
+                                                future: imageFuture,
+                                                builder: (context, snapshot) {
+                                                  if (snapshot.hasData) {
+                                                    return Image.memory(
+                                                      snapshot.data!,
+                                                      width: 96,
+                                                      height: 72,
+                                                      fit: BoxFit.cover,
+                                                    );
+                                                  }
+                                                  if (snapshot.hasError) {
+                                                    return SizedBox(
+                                                      width: 96,
+                                                      height: 72,
+                                                      child: Tooltip(
+                                                        message:
+                                                            'Lỗi ảnh: ${snapshot.error}',
+                                                        child: const Center(
+                                                          child: Text(
+                                                            'Lỗi ảnh',
+                                                            maxLines: 2,
+                                                            overflow:
+                                                                TextOverflow
+                                                                    .ellipsis,
+                                                            textAlign: TextAlign
+                                                                .center,
+                                                            style: TextStyle(
+                                                                fontSize: 11),
+                                                          ),
+                                                        ),
+                                                      ),
+                                                    );
+                                                  }
+                                                  return const SizedBox(
+                                                    width: 96,
+                                                    height: 72,
+                                                    child: Center(
+                                                      child:
+                                                          CircularProgressIndicator(
+                                                        strokeWidth: 2,
+                                                      ),
+                                                    ),
+                                                  );
+                                                },
                                               ),
-                                            );
-                                          },
-                                        ),
                                       ),
                                     );
                                   },
