@@ -1,10 +1,15 @@
 import 'package:flutter/material.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
+import '../../../box_management/presentation/providers/boxes_provider.dart';
+import '../../../crab_management/presentation/providers/crab_management_provider.dart';
 
 import '../../domain/models/crab_lot_stocking_models.dart';
+import '../../domain/models/crab_lot_registration_models.dart';
 import '../providers/crab_lot_stocking_provider.dart';
 import '../widgets/crab_lot_stocking_tasks_section.dart';
+import '../widgets/crab_lot_registration_dialog.dart';
 
-class CrabLotStockingDetailScreen extends StatelessWidget {
+class CrabLotStockingDetailScreen extends ConsumerWidget {
   const CrabLotStockingDetailScreen({
     super.key,
     required this.provider,
@@ -69,11 +74,83 @@ class CrabLotStockingDetailScreen extends StatelessWidget {
     );
   }
 
+  Future<void> _register(
+    BuildContext context,
+    WidgetRef ref,
+    CrabLotStockingDetails d,
+  ) async {
+    if (!provider.canRegister(task)) return;
+    final request = await showDialog<RegistrationRequest>(
+      context: context,
+      barrierDismissible: false,
+      builder: (_) => CrabLotRegistrationDialog(
+        details: d,
+        loadBoxes: () =>
+            provider.registrationBoxes(task, d, expectedScopeGeneration),
+      ),
+    );
+    if (!context.mounted ||
+        request == null ||
+        !provider.isScopeCurrent(expectedScopeGeneration))
+      return;
+    final result = await provider.register(
+      task,
+      d,
+      request,
+      expectedScopeGeneration,
+    );
+    if (!context.mounted || !provider.isScopeCurrent(expectedScopeGeneration))
+      return;
+    ScaffoldMessenger.maybeOf(context)?.showSnackBar(
+      SnackBar(
+        content: Text(
+          result != null
+              ? 'Đã đăng ký ${result.registeredInOperation} cua.'
+              : provider.registrationUncertain(task)
+              ? 'Chưa xác định kết quả. Không gửi lại.'
+              : 'Không thể đăng ký. Hãy tải lại.',
+        ),
+      ),
+    );
+    if (result != null || provider.registrationUncertain(task)) {
+      ref.invalidate(boxesStateProvider);
+      ref.invalidate(crabManagementProvider);
+    }
+    if (result != null && context.mounted) {
+      await showDialog<void>(
+        context: context,
+        builder: (ctx) => AlertDialog(
+          title: const Text('Kết quả đăng ký'),
+          content: SizedBox(
+            width: 360,
+            child: ListView(
+              shrinkWrap: true,
+              children: result.crabs
+                  .map(
+                    (c) => ListTile(
+                      title: Text(c.crabCode),
+                      subtitle: Text('${c.qrCode} • ${c.boxCode}'),
+                    ),
+                  )
+                  .toList(),
+            ),
+          ),
+          actions: [
+            TextButton(
+              onPressed: () => Navigator.pop(ctx),
+              child: const Text('Đóng'),
+            ),
+          ],
+        ),
+      );
+    }
+  }
+
   @override
-  Widget build(BuildContext context) => ListenableBuilder(
+  Widget build(BuildContext context, WidgetRef ref) => ListenableBuilder(
     listenable: provider,
     builder: (context, _) => PopScope(
-      canPop: !provider.starting(task),
+      canPop: !provider.starting(task) && !provider.registering(task),
       child: Scaffold(
         appBar: AppBar(title: const Text('Chi tiết nhiệm vụ thả cua')),
         body: ListenableBuilder(
@@ -96,8 +173,12 @@ class CrabLotStockingDetailScreen extends StatelessWidget {
                 physics: const AlwaysScrollableScrollPhysics(),
                 padding: const EdgeInsets.all(16),
                 children: [
-                  if (provider.loadingDetails || provider.starting(task))
+                  if (provider.loadingDetails ||
+                      provider.starting(task) ||
+                      provider.registering(task))
                     const LinearProgressIndicator(),
+                  if (provider.registrationUncertain(task))
+                    const Text('Chưa xác định kết quả đăng ký. Không gửi lại.'),
                   if (provider.startUncertain(task))
                     const Text(
                       'Chưa xác định kết quả bắt đầu. Không gửi lại thao tác.',
@@ -162,10 +243,17 @@ class CrabLotStockingDetailScreen extends StatelessWidget {
                       ),
                     ],
                     Text('Thả cua lúc: ${_time(details.stockedAt)}'),
-                    if (details.assignment.isInProgress)
-                      const Text(
-                        'Đã bắt đầu. Đăng ký cua và phân bổ hộp thuộc bước tiếp theo.',
+                    if (details.assignment.isInProgress) ...[
+                      if (details.remainingQuantity == 0)
+                        const Text('Đã đăng ký đủ cua. Chờ lập tổng kết.'),
+                      FilledButton.icon(
+                        onPressed: provider.canRegister(task)
+                            ? () => _register(context, ref, details)
+                            : null,
+                        icon: const Icon(Icons.add_box),
+                        label: const Text('Đăng ký cua và phân bổ hộp'),
                       ),
+                    ],
                   ],
                 ],
               ),

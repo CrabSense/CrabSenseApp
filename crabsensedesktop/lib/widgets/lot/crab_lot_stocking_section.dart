@@ -37,6 +37,8 @@ class _CrabLotStockingSectionState extends State<CrabLotStockingSection> {
   late final String _lotId;
   bool _busy = false;
   bool _syncRequired = false;
+  int? _registeredListVersion;
+  List<({String code, String box})> _registeredRows = const [];
 
   bool get _current =>
       mounted &&
@@ -101,21 +103,28 @@ class _CrabLotStockingSectionState extends State<CrabLotStockingSection> {
   }
 
   Map<String, String> get _areaNames => {
-    for (final farm in _crabs.assignedFarms) farm.id.toLowerCase(): farm.name,
-  };
+        for (final farm in _crabs.assignedFarms)
+          farm.id.toLowerCase(): farm.name,
+      };
 
   Future<void> _refresh() async {
     if (!_current ||
         _busy ||
         _service.stateFor(_lotId).executionStatus ==
-            CrabLotStockingExecutionStatus.executing)
-      return;
-    setState(() => _busy = true);
+            CrabLotStockingExecutionStatus.executing) return;
+    setState(() {
+      _busy = true;
+      _registeredListVersion = null;
+      _registeredRows = const [];
+    });
     try {
       await _service.loadDetails(_lotId);
       if (!_current) return;
       final lot = await _inbound.refreshOne(_lotId);
       if (!_current) return;
+      await _crabs.load();
+      if (!_current) return;
+      final crabReadOk = _crabs.error == null;
       final ok = await _crabs.refreshLotsWithResult();
       if (!_current) return;
       final details = _service.stateFor(_lotId).details;
@@ -127,14 +136,28 @@ class _CrabLotStockingSectionState extends State<CrabLotStockingSection> {
           item.stockedAt == details.stockedAt &&
           item.closedAt == details.closedAt &&
           item.registeredQuantity == details.registeredQuantity;
-      _syncRequired =
-          !ok ||
+      _syncRequired = !ok ||
+          !crabReadOk ||
           lot == null ||
           (details != null &&
               (!matches(lot) ||
                   cached.length != 1 ||
                   !matches(cached.single))) ||
           _service.stateFor(_lotId).status == CrabLotStockingReadStatus.failed;
+      if (!_syncRequired &&
+          details != null &&
+          details.assignment.farmingAreaId.toLowerCase() ==
+              _crabs.farmId.toLowerCase()) {
+        final rows = _crabs
+            .crabsInLot(lotId: _lotId, lotCode: details.lotCode)
+            .where((c) =>
+                c.areaId.toLowerCase() ==
+                details.assignment.farmingAreaId.toLowerCase())
+            .map((c) => (code: c.code, box: c.boxName ?? c.boxId))
+            .toList();
+        _registeredRows = List.unmodifiable(rows);
+        _registeredListVersion = details.lotConcurrencyVersion;
+      }
     } catch (_) {
       if (_current) _syncRequired = true;
     } finally {
@@ -147,8 +170,7 @@ class _CrabLotStockingSectionState extends State<CrabLotStockingSection> {
         _busy ||
         !widget.enabled ||
         _syncRequired ||
-        !_service.canAssignStocking(widget.lot))
-      return;
+        !_service.canAssignStocking(widget.lot)) return;
     setState(() => _busy = true);
     CrabLotStockingExecutionResult? result;
     try {
@@ -172,10 +194,9 @@ class _CrabLotStockingSectionState extends State<CrabLotStockingSection> {
     }
     if (!mounted || !_current) return;
     final message = switch (result.status) {
-      CrabLotStockingExecutionStatus.confirmed =>
-        _syncRequired
-            ? 'Đã phân công. Cần tải lại để đồng bộ dữ liệu.'
-            : 'Đã phân công thả cua.',
+      CrabLotStockingExecutionStatus.confirmed => _syncRequired
+          ? 'Đã phân công. Cần tải lại để đồng bộ dữ liệu.'
+          : 'Đã phân công thả cua.',
       CrabLotStockingExecutionStatus.uncertain =>
         'Chưa xác định kết quả phân công. Không gửi lại thao tác.',
       _ => result.message ?? 'Không thể phân công. Vui lòng tải lại.',
@@ -189,12 +210,12 @@ class _CrabLotStockingSectionState extends State<CrabLotStockingSection> {
       value == null ? 'Chưa có' : value.toLocal().toString();
 
   String _status(CrabLotStockingAssignmentStatus value) => switch (value) {
-    CrabLotStockingAssignmentStatus.assigned => 'Chờ nhân viên bắt đầu',
-    CrabLotStockingAssignmentStatus.inProgress => 'Đang thả cua',
-    CrabLotStockingAssignmentStatus.summarySubmitted =>
-      'Đã gửi báo cáo thả cua',
-    CrabLotStockingAssignmentStatus.completed => 'Đã hoàn thành',
-  };
+        CrabLotStockingAssignmentStatus.assigned => 'Chờ nhân viên bắt đầu',
+        CrabLotStockingAssignmentStatus.inProgress => 'Đang thả cua',
+        CrabLotStockingAssignmentStatus.summarySubmitted =>
+          'Đã gửi báo cáo thả cua',
+        CrabLotStockingAssignmentStatus.completed => 'Đã hoàn thành',
+      };
 
   @override
   Widget build(BuildContext context) {
@@ -256,18 +277,36 @@ class _CrabLotStockingSectionState extends State<CrabLotStockingSection> {
             if (assignment.notes?.isNotEmpty == true)
               Text('Ghi chú: ${assignment.notes}'),
             const Text('Nhân viên thực hiện thả cua trên Mobile.'),
-            if (assignment.isInProgress)
-              const Text(
-                'Đã bắt đầu thả cua. Đăng ký cua và phân bổ hộp thuộc bước tiếp theo.',
-              ),
+            if (assignment.isInProgress) ...[
+              Text(details.remainingQuantity == 0
+                  ? 'Đã đăng ký đủ cua. Chờ lập tổng kết.'
+                  : 'Nhân viên đang đăng ký cua và phân bổ hộp.'),
+              if (_registeredListVersion == details.lotConcurrencyVersion &&
+                  !_syncRequired &&
+                  !_busy)
+                ExpansionTile(
+                  title: Text(
+                      'Cua trong khu vực hiện tại (${_registeredRows.length})'),
+                  subtitle:
+                      const Text('Danh sách theo phạm vi dữ liệu hiện tại'),
+                  children: [
+                    for (final row in _registeredRows)
+                      ListTile(
+                          title: Text(row.code),
+                          subtitle: Text('Hộp: ${row.box}')),
+                  ],
+                )
+              else
+                const Text(
+                    'Tải lại để xem danh sách cua và hộp trong khu vực thực hiện.'),
+            ],
           ] else if (eligible) ...[
             Text('Số cua cần thả: ${state.targetQuantity}'),
             const Text('Chưa phân công'),
             const SizedBox(height: 8),
             FilledButton.icon(
-              onPressed: widget.enabled && !_busy && !executing
-                  ? _assign
-                  : null,
+              onPressed:
+                  widget.enabled && !_busy && !executing ? _assign : null,
               icon: const Icon(Icons.person_add_alt_1),
               label: const Text('Phân công thả cua'),
             ),
