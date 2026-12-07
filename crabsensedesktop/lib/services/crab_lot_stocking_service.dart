@@ -4,6 +4,7 @@ import 'package:flutter/foundation.dart';
 import '../models/auth_models.dart';
 import '../models/crab_lot_inspection_models.dart';
 import '../models/crab_lot_stocking_models.dart';
+import '../models/crab_lot_stocking_summary_models.dart';
 import '../models/production_models.dart';
 import '../models/harvest_assignment.dart';
 import '../utils/crab_lot_stocking_validator.dart';
@@ -399,6 +400,81 @@ class CrabLotStockingService extends ChangeNotifier {
   /// A resource-specific 404 is corroborated by a successful scoped task
   /// read and fresh lot/inspection reads. This is only a read snapshot,
   /// not a transaction or permission to bypass the POST preflight.
+  // Read-only; never changes assignment or summary state.
+  Future<({CrabLotStockingSummaryReviewDto review,
+      CrabLotStockingSummaryHistoryDto history})> readSummaryMonitor(
+    FarmingBatchRecord lot, {required bool Function() viewCurrent,}
+  ) async {
+    final generation = _scopeGeneration;
+    final pinnedToken = token;
+    final manager = _session.user.id;
+    final signature = _scopeSignature();
+    bool current() => viewCurrent() && isScopeCurrent(generation) &&
+        _isManager && token == pinnedToken && _scopeSignature() == signature &&
+        canManageLot(lot);
+    void guard() {
+      if (!current()) throw StateError('Summary scope changed.');
+    }
+    guard();
+    final freshLot = await _api.fetchCrabLot(pinnedToken, lot.id);
+    guard();
+    if (!_same(freshLot.id, lot.id) || !canManageLot(freshLot)) {
+      throw StateError('Summary lot scope changed.');
+    }
+    final d = await _api.fetchCrabLotStockingDetails(pinnedToken, lot.id,
+        managerUserId: manager);
+    guard();
+    final a = d.assignment;
+    if (!_areas(freshLot).contains(a.farmingAreaId.toLowerCase()) ||
+        !_same(a.crabLotId, lot.id) || d.lotCode != freshLot.batchCode ||
+        d.lotStatus != (freshLot.rawWorkflowStatus ?? freshLot.status)) {
+      throw StateError('Summary assignment scope changed.');
+    }
+    final r = await _api.fetchStockingSummaryReview(pinnedToken, lot.id);
+    guard();
+    if (!_same(r.crabLotId, lot.id) || !_same(r.stockingAssignmentId, a.id) ||
+        !_same(r.inspectionReportId, a.inspectionReportId) ||
+        !_same(r.responsibleManagerId, manager) ||
+        !_same(r.assignedStaffUserId, a.assignedStaffUserId) ||
+        !_same(r.farmingAreaId, a.farmingAreaId) ||
+        r.lotConcurrencyVersion != d.lotConcurrencyVersion ||
+        r.assignmentConcurrencyVersion != a.concurrencyVersion ||
+        r.lotStatus != d.lotStatus || r.targetQuantity != a.targetQuantity ||
+        r.registeredQuantity != d.registeredQuantity ||
+        r.remainingQuantity != d.remainingQuantity) {
+      throw StateError('Summary context changed. Refresh required.');
+    }
+    final s = r.summary;
+    if (s != null && (!_same(s.crabLotId, lot.id) ||
+        !_same(s.stockingAssignmentId, a.id) ||
+        !_same(s.farmingAreaId, a.farmingAreaId) ||
+        !_same(s.responsibleManagerId, manager) ||
+        !_same(s.inspectionReportId, a.inspectionReportId))) {
+      throw StateError('Summary identity mismatch.');
+    }
+    final h = await _api.fetchStockingSummaryHistory(pinnedToken, lot.id);
+    guard();
+    if (!_same(h.crabLotId, lot.id) || !_same(h.stockingAssignmentId, a.id) ||
+        !_same(h.farmingAreaId, a.farmingAreaId) ||
+        !_same(h.responsibleManagerId, manager) ||
+        !_same(h.assignedStaffUserId, a.assignedStaffUserId) ||
+        h.lotConcurrencyVersion != r.lotConcurrencyVersion ||
+        h.assignmentConcurrencyVersion != r.assignmentConcurrencyVersion ||
+        h.lotStatus != r.lotStatus || h.assignmentStatus != r.assignmentStatus ||
+        (r.historyCount != null && h.historyCount != r.historyCount)) {
+      throw StateError('Summary history context changed. Refresh required.');
+    }
+    final metadata = r.currentSummaryMetadata;
+    if (metadata != null) {
+      final matches = h.revisions.where((v) => _same(v.summaryId, metadata.summaryId)).toList();
+      if (matches.length != 1 || matches.single.concurrencyVersion != metadata.concurrencyVersion ||
+          matches.single.status != metadata.status || matches.single.revision != metadata.revision) {
+        throw StateError('Summary revision changed. Refresh required.');
+      }
+    }
+    return (review: r, history: h);
+  }
+
   Future<void> loadDetails(String lotId) async {
     if (!_isManager || !_guid(lotId)) return;
     final key = lotId.toLowerCase();

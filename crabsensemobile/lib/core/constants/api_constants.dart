@@ -364,6 +364,17 @@ class ApiConstants {
   static String crabLotStockingRegister(String lotId) =>
       '${crabLotStockingDetails(lotId)}/register';
 
+  // WF-01 STEP 08: canonical stocking summary and history.
+  static String crabLotStockingSummary(String lotId) =>
+      '${crabLotStockingDetails(lotId)}/summary';
+
+  static String crabLotStockingSummaryHistory(String lotId) =>
+      '${crabLotStockingSummary(lotId)}/history';
+
+  // F08-02: route only; correction execution is not enabled.
+  static String crabLotStockingRegistrationCorrection(String lotId, String crabId) =>
+      '${crabLotStockingDetails(lotId)}/crabs/${Uri.encodeComponent(crabId)}/registration';
+
   static String crabLotStockingStart(String lotId) =>
       '${crabLotStockingDetails(lotId)}/start';
 

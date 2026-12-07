@@ -10,6 +10,7 @@ import '../../../water_quality/data/repositories/scoped_history_service.dart';
 import '../../data/crab_lot_stocking_repository.dart';
 import '../../domain/models/crab_lot_stocking_models.dart';
 import '../../domain/models/crab_lot_registration_models.dart';
+import '../../domain/models/crab_lot_stocking_summary_models.dart';
 import '../../domain/validators/crab_lot_stocking_validator.dart';
 
 enum StockingStartOutcome { rejected, confirmed, uncertain }
@@ -88,6 +89,7 @@ class CrabLotStockingProvider extends ChangeNotifier {
         !_loadingDetails &&
         !starting(task) &&
         _registrationLocks.isEmpty &&
+        _summaryLocks.isEmpty &&
         !registrationUncertain(task) &&
         d != null &&
         _matchesTask(d, _currentTask(task)!) &&
@@ -211,12 +213,133 @@ class CrabLotStockingProvider extends ChangeNotifier {
     }
   }
 
+  // WF-01 STEP 08: summary operations share the existing session scope.
+  final Set<String> _summaryLocks = {};
+  final Set<String> _uncertainSummaries = {};
+  final Map<String, CrabLotStockingSummaryDto> _summaryFloors = {};
+
+  bool summaryBusy(CrabLotStockingTask task) => _summaryLocks.contains(_startKey(task));
+  bool summaryUncertain(CrabLotStockingTask task) => _uncertainSummaries.contains(_startKey(task));
+
+  bool canOpenSummary(CrabLotStockingTask task) =>
+      canOpenTask(task) && !_loadingDetails && !_loadingTasks &&
+      _startLocks.isEmpty && _registrationLocks.isEmpty &&
+      !registrationUncertain(task) && details != null &&
+      _matchesTask(details!, _currentTask(task)!) &&
+      _aboveRegistrationFloor(task, details!) &&
+      !details!.assignment.isAssigned;
+
+  void _verifySummaryFloor(CrabLotStockingTask task, CrabLotStockingSummaryReviewDto review) {
+    final floor = _summaryFloors[_startKey(task)];
+    final m = review.currentSummaryMetadata;
+    if (floor != null && (m == null || m.revision < floor.revision ||
+        (m.revision == floor.revision && (!_sameId(m.summaryId, floor.id) ||
+          m.concurrencyVersion < floor.summaryConcurrencyVersion)))) {
+      throw StateError('Stale summary response.');
+    }
+  }
+
+  Future<CrabLotStockingSummaryReviewDto> readSummary(CrabLotStockingTask task, int generation) async {
+    if (!isScopeCurrent(generation) || !canOpenSummary(task) || _summaryLocks.isNotEmpty) {
+      throw StateError('Summary context unavailable.');
+    }
+    final d = details!;
+    final revision = _session.revision;
+    final lv = _listVersion;
+    final dv = _detailVersion;
+    bool current() => isScopeCurrent(generation) && _session.revision == revision &&
+        lv == _listVersion && dv == _detailVersion && canOpenSummary(task) && identical(d, details);
+    final identity = await _readBoundIdentity(generation, revision);
+    if (!current()) throw StateError('Summary context changed.');
+    final review = await _repository.fetchSummary(identity: identity, staffUserId: identity.userId, currentDetails: d);
+    final after = await _readBoundIdentity(generation, revision);
+    if (!current() || !identity.matches(after) ||
+        review.lotConcurrencyVersion < d.lotConcurrencyVersion ||
+        review.assignmentConcurrencyVersion < d.assignment.concurrencyVersion) {
+      throw StateError('Summary context changed.');
+    }
+    _verifySummaryFloor(task, review);
+    return review;
+  }
+
+  Future<CrabLotStockingSummaryHistoryDto> readSummaryHistory(CrabLotStockingTask task, int generation) async {
+    if (!isScopeCurrent(generation) || !canOpenSummary(task) || _summaryLocks.isNotEmpty) {
+      throw StateError('History context unavailable.');
+    }
+    final d = details!;
+    final revision = _session.revision;
+    final lv = _listVersion;
+    final dv = _detailVersion;
+    final identity = await _readBoundIdentity(generation, revision);
+    bool current() => isScopeCurrent(generation) && _session.revision == revision &&
+        lv == _listVersion && dv == _detailVersion && canOpenSummary(task) && identical(d, details);
+    if (!current()) throw StateError('History context changed.');
+    final result = await _repository.fetchSummaryHistory(identity: identity, staffUserId: identity.userId, currentDetails: d);
+    final after = await _readBoundIdentity(generation, revision);
+    if (!current() || !identity.matches(after) || result.lotConcurrencyVersion < d.lotConcurrencyVersion ||
+        result.assignmentConcurrencyVersion < d.assignment.concurrencyVersion) {
+      throw StateError('History context changed.');
+    }
+    final floor = _summaryFloors[_startKey(task)];
+    if (floor != null && !result.revisions.any((m) => _sameId(m.summaryId, floor.id) && m.concurrencyVersion >= floor.summaryConcurrencyVersion)) {
+      throw StateError('Stale history response.');
+    }
+    return result;
+  }
+
+  Future<CrabLotStockingSummaryDto?> generateStockingSummary(CrabLotStockingTask task,
+      CrabLotStockingSummaryReviewDto reviewed, GenerateCrabLotStockingSummaryRequest request, int generation) async {
+    if (!isScopeCurrent(generation) || !canOpenSummary(task) || summaryUncertain(task) || _summaryLocks.isNotEmpty) return null;
+    final key = _startKey(task);
+    final revision = _session.revision;
+    final lv = _listVersion;
+    final dv = ++_detailVersion;
+    _summaryLocks.add(key);
+    bool current() => isScopeCurrent(generation) && _session.revision == revision &&
+        lv == _listVersion && dv == _detailVersion && canOpenSummary(task);
+    CrabLotStockingSummaryDto? result;
+    try {
+      _emit();
+      _verifySummaryFloor(task, reviewed);
+      final identity = await _readBoundIdentity(generation, revision);
+      if (!current()) return null;
+      final fresh = await _repository.fetchDetails(identity: identity, staffUserId: identity.userId,
+          lotId: task.crabLotId, assignmentId: task.assignmentId);
+      if (!current() || !_matchesTask(fresh, _currentTask(task)!) ||
+          !_aboveRegistrationFloor(task, fresh) || fresh.lotConcurrencyVersion != reviewed.lotConcurrencyVersion ||
+          fresh.assignment.concurrencyVersion != reviewed.assignmentConcurrencyVersion ||
+          fresh.registeredQuantity != reviewed.registeredQuantity || fresh.remainingQuantity != reviewed.remainingQuantity ||
+          fresh.stockedAt != reviewed.stockedAt) return null;
+      final after = await _readBoundIdentity(generation, revision);
+      if (!current() || !identity.matches(after)) return null;
+      // Conservative lock: repository may fail during its internal preflight or after dispatch.
+      // Never retry automatically or clear this lock solely from an ambiguous response.
+      _uncertainSummaries.add(key);
+      result = await _repository.generateSummary(identity: identity, staffUserId: identity.userId,
+          currentDetails: fresh, reviewed: reviewed, request: request, isSessionCurrent: current);
+      _summaryFloors[key] = result;
+      _uncertainSummaries.remove(key);
+      return current() ? result : null;
+    } catch (_) {
+      return null;
+    } finally {
+      _summaryLocks.remove(key);
+      if (isScopeCurrent(generation)) {
+        _details = null;
+        await loadTasks();
+        if (isScopeCurrent(generation)) await loadDetails(task);
+      }
+      _emit();
+    }
+  }
+
   bool canStart(CrabLotStockingTask task) {
     final snapshot = details;
     return canOpenTask(task) &&
         !_loadingDetails &&
         !starting(task) &&
         _registrationLocks.isEmpty &&
+        _summaryLocks.isEmpty &&
         !startUncertain(task) &&
         !startConfirmed(task) &&
         snapshot != null &&
@@ -436,7 +559,7 @@ class CrabLotStockingProvider extends ChangeNotifier {
         _loadingTasks ||
         _loadingDetails ||
         _startLocks.isNotEmpty ||
-        _registrationLocks.isNotEmpty)
+        _registrationLocks.isNotEmpty || _summaryLocks.isNotEmpty)
       return;
     final generation = _generation;
     final revision = _session.revision;
@@ -545,7 +668,7 @@ class CrabLotStockingProvider extends ChangeNotifier {
   }
 
   Future<CrabLotStockingDetails?> loadDetails(CrabLotStockingTask task) async {
-    if (!canOpenTask(task) || starting(task) || _registrationLocks.isNotEmpty)
+    if (!canOpenTask(task) || starting(task) || _registrationLocks.isNotEmpty || _summaryLocks.isNotEmpty)
       return null;
     final generation = _generation;
     final revision = _session.revision;
