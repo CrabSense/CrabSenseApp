@@ -1,10 +1,6 @@
-import 'dart:convert';
 
-import 'package:dio/dio.dart';
 import 'package:flutter/material.dart';
-import 'package:flutter/services.dart';
 import 'package:go_router/go_router.dart';
-import 'package:image_picker/image_picker.dart';
 
 import '../../../../app/routes.dart';
 import '../../../../core/utils/app_back.dart';
@@ -13,14 +9,15 @@ import '../../../../core/di/injection.dart';
 import '../../../../core/network/api_client.dart';
 import '../../../../core/theme/app_colors.dart';
 import '../../../../shared/models/crab_condition.dart';
-import '../../../../shared/widgets/local_file_image.dart';
 import '../../data/datasources/box_remote_data_source.dart';
 import '../../data/models/crab_model.dart';
+import '../../../crab_lot_stocking/domain/models/crab_lot_stocking_models.dart';
+import '../../../crab_lot_stocking/presentation/providers/crab_lot_stocking_provider.dart';
+import '../../../crab_lot_stocking/presentation/screens/crab_lot_stocking_detail_screen.dart';
 import '../../../home/presentation/widgets/home_palette.dart';
 import '../widgets/box_history_panel.dart';
 import '../widgets/crab_avatar.dart';
 import '../widgets/daily_box_care_sheet.dart';
-import '../../domain/lot_registration_policy.dart';
 
 const _primary = kHomePrimary;
 const _primaryDk = kHomePrimaryDark;
@@ -121,33 +118,19 @@ class _CrabListScreenState extends State<CrabListScreen> {
   }
 
   // ── Thêm cua vào hộp ──────────────────────────────────────────────────────
-  void _showAddCrabSheet() {
-    showModalBottomSheet(
+  Future<void> _showAddCrabSheet() async {
+    await showModalBottomSheet<void>(
       context: context,
       isScrollControlled: true,
       backgroundColor: Colors.transparent,
       builder: (_) => _AddCrabSheet(
         boxId: widget.boxId,
         boxCode: widget.boxCode ?? widget.boxId.substring(0, 8),
-        onSuccess: (crab) async {
-          setState(() {
-            _crabs = [crab, ..._crabs.where((c) => c.id != crab.id)];
-            _loading = false;
-            _error = null;
-          });
-          _snack('Đã nhập cua vào hộp');
-          try {
-            final list =
-                await sl<BoxRemoteDataSource>().getCrabsByBox(widget.boxId);
-            if (!mounted || list.isEmpty) return;
-            setState(() => _crabs = list);
-          } catch (_) {}
-        },
       ),
     );
+    if (mounted) await _refresh();
   }
 
-  // ── Di chuyển cua sang hộp khác ───────────────────────────────────────────
   void _showMoveCrabSheet(CrabModel crab) {
     showModalBottomSheet(
       context: context,
@@ -527,36 +510,22 @@ class _ErrorState extends StatelessWidget {
 
 // ── Bottom sheet: Thêm cua ────────────────────────────────────────────────────
 class _AddCrabSheet extends StatefulWidget {
-  const _AddCrabSheet({
-    required this.boxId,
-    required this.boxCode,
-    required this.onSuccess,
-  });
+  const _AddCrabSheet({required this.boxId, required this.boxCode});
+
   final String boxId;
   final String boxCode;
-  final void Function(CrabModel crab) onSuccess;
 
   @override
   State<_AddCrabSheet> createState() => _AddCrabSheetState();
 }
 
 class _AddCrabSheetState extends State<_AddCrabSheet> {
-  final _api = sl<ApiClient>();
-  final _formKey = GlobalKey<FormState>();
-  final _weightCtrl = TextEditingController();
-  final _lengthCtrl = TextEditingController();
-  final _widthCtrl = TextEditingController();
-  final _notesCtrl = TextEditingController();
-  final _crabTypeCtrl = TextEditingController();
-  String _gender = 'male';
-  String _shell = 'hard';
-  String _spots = 'few';
-  final List<XFile> _images = [];
-  bool _submitting = false;
-  bool _loadingLots = true;
-  List<({String id, String code, String name, String meta})> _lots = [];
-  String? _selectedLotId;
-  String? _lotError;
+  final _provider = CrabLotStockingProvider.fromServices();
+  String? _areaId;
+  String? _selectedAssignmentId;
+  String? _error;
+  bool _loading = true;
+  bool _opening = false;
 
   @override
   void initState() {
@@ -564,704 +533,143 @@ class _AddCrabSheetState extends State<_AddCrabSheet> {
     _loadLots();
   }
 
-  Future<void> _loadLots() async {
-    try {
-      final boxResponse = await _api.get<dynamic>(ApiConstants.boxDetails(widget.boxId));
-      final boxBody = boxResponse.data;
-      final boxData = boxBody is Map ? boxBody['data'] : null;
-      final areaId = boxData is Map ? boxData['farmingAreaId']?.toString() : null;
-      if (areaId == null || areaId.isEmpty) {
-        throw const FormatException('Không xác định được khu của hộp.');
-      }
-      final res = await _api.get<dynamic>(ApiConstants.crabLots);
-      final decoded = jsonDecode(jsonEncode(res.data));
-      final list = <({String id, String code, String name, String meta})>[];
-      dynamic raw = decoded;
-      if (decoded is Map) raw = decoded['data'] ?? decoded;
-      if (raw is! List) throw const FormatException('Thiếu danh sách lô nhập');
-      if (raw is List) {
-        for (final item in raw) {
-          if (item is! Map) continue;
-          final id = (item['id'] ?? item['Id'])?.toString() ?? '';
-          final code =
-              (item['lotCode'] ?? item['LotCode'] ?? item['code'])?.toString() ??
-                  '';
-          if (id.isEmpty || !canRegisterInLot(item, areaId)) continue;
-          list.add((
-            id: id,
-            code: code.isEmpty ? id : code,
-            name: (item['name'] ?? item['Name'])?.toString() ?? '',
-            meta: item['isPartialScope'] == true ? 'Lô nhiều khu · số còn lại do BE kiểm tra' : lotOptionMeta(
-              item['quantity'] ?? item['Quantity'],
-              item['placedCount'] ?? item['PlacedCount'],
-              (item['importDate'] ?? item['ImportDate'])?.toString() ?? '',
-            ),
-          ));
-        }
-      }
-      if (mounted) {
-        setState(() {
-          _lots = list;
-          _selectedLotId = list.isNotEmpty ? list.first.id : null;
-          _lotError = null;
-          _loadingLots = false;
-        });
-      }
-    } catch (_) {
-      if (mounted) {
-        setState(() {
-          _loadingLots = false;
-          _lots = [];
-          _selectedLotId = null;
-          _lotError = 'Không tải được lô nhập. Vui lòng thử lại.';
-        });
-      }
-    }
-  }
-
-  /// Hỏi nguồn ảnh trước: chụp tại chỗ hay lấy ảnh có sẵn.
-  Future<ImageSource?> _askImageSource() => showModalBottomSheet<ImageSource>(
-        context: context,
-        backgroundColor: Colors.transparent,
-        builder: (ctx) => Container(
-          margin: const EdgeInsets.fromLTRB(12, 0, 12, 12),
-          padding: const EdgeInsets.fromLTRB(20, 14, 20, 20),
-          decoration: BoxDecoration(
-            color: _surface,
-            borderRadius: BorderRadius.circular(20),
-            border: Border.all(color: _border),
-          ),
-          child: Column(
-            mainAxisSize: MainAxisSize.min,
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              Center(
-                child: Container(
-                  width: 36,
-                  height: 4,
-                  decoration: BoxDecoration(
-                    color: _border,
-                    borderRadius: BorderRadius.circular(2),
-                  ),
-                ),
-              ),
-              const SizedBox(height: 14),
-              const Text(
-                'Thêm ảnh cua',
-                style: TextStyle(
-                  fontSize: 17,
-                  fontWeight: FontWeight.w800,
-                  color: _textMain,
-                ),
-              ),
-              const SizedBox(height: 14),
-              _sourceTile(
-                icon: Icons.photo_camera_outlined,
-                label: 'Chụp ảnh',
-                hint: 'Mở camera chụp trực tiếp',
-                onTap: () => Navigator.pop(ctx, ImageSource.camera),
-              ),
-              const SizedBox(height: 10),
-              _sourceTile(
-                icon: Icons.photo_library_outlined,
-                label: 'Chọn từ thư viện',
-                hint: 'Lấy tối đa $_maxImages ảnh có sẵn',
-                onTap: () => Navigator.pop(ctx, ImageSource.gallery),
-              ),
-            ],
-          ),
-        ),
-      );
-
-  Widget _sourceTile({
-    required IconData icon,
-    required String label,
-    required String hint,
-    required VoidCallback onTap,
-  }) =>
-      Material(
-        color: Colors.transparent,
-        child: InkWell(
-          onTap: onTap,
-          borderRadius: BorderRadius.circular(14),
-          child: Container(
-            padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 12),
-            decoration: BoxDecoration(
-              color: kHomeBg,
-              borderRadius: BorderRadius.circular(14),
-              border: Border.all(color: _border),
-            ),
-            child: Row(
-              children: [
-                Icon(icon, color: _primaryDk),
-                const SizedBox(width: 12),
-                Expanded(
-                  child: Column(
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    children: [
-                      Text(
-                        label,
-                        style: const TextStyle(
-                          fontSize: 14,
-                          fontWeight: FontWeight.w700,
-                          color: _textMain,
-                        ),
-                      ),
-                      Text(
-                        hint,
-                        style: const TextStyle(fontSize: 12, color: _textSub),
-                      ),
-                    ],
-                  ),
-                ),
-              ],
-            ),
-          ),
-        ),
-      );
-
-  Future<void> _pickImages() async {
-    if (_images.length >= _maxImages) return;
-    final source = await _askImageSource();
-    if (source == null || !mounted) return;
-
-    final picker = ImagePicker();
-    List<XFile> picked = const [];
-    try {
-      if (source == ImageSource.camera) {
-        final shot = await picker.pickImage(
-          source: ImageSource.camera,
-          imageQuality: 70,
-        );
-        if (shot != null) picked = [shot];
-      } else {
-        picked = await picker.pickMultiImage(imageQuality: 70);
-      }
-    } catch (error) {
-      if (!mounted) return;
-      ScaffoldMessenger.of(context).showSnackBar(SnackBar(
-        content: Text(
-          source == ImageSource.camera
-              ? 'Không mở được camera: $error'
-              : 'Không chọn được ảnh: $error',
-        ),
-        backgroundColor: _danger,
-        behavior: SnackBarBehavior.floating,
-      ));
-      return;
-    }
-    if (!mounted || picked.isEmpty) return;
-    setState(() {
-      for (final f in picked) {
-        if (_images.length >= _maxImages) break;
-        _images.add(f);
-      }
-    });
-  }
-
-  /// Đẩy ảnh lên S3 trước, lấy URL để gửi kèm khi tạo cua (BE không nhận file thô).
-  Future<List<String>> _uploadImages() async {
-    if (_images.isEmpty) return const [];
-    final form = FormData.fromMap({
-      'files': [
-        for (final f in _images)
-          MultipartFile.fromBytes(
-            await f.readAsBytes(),
-            filename: f.name.isNotEmpty
-                ? f.name
-                : 'crab_${DateTime.now().millisecondsSinceEpoch}.jpg',
-          ),
-      ],
-    });
-    final res =
-        await _api.dio.post<dynamic>(ApiConstants.crabImages, data: form);
-    final decoded = jsonDecode(jsonEncode(res.data));
-    dynamic raw = decoded is Map ? (decoded['data'] ?? decoded) : decoded;
-    if (raw is Map) raw = raw['items'] ?? raw['data'] ?? raw;
-    final urls = <String>[];
-    if (raw is List) {
-      for (final item in raw) {
-        if (item is! Map) continue;
-        final url = (item['url'] ??
-                item['Url'] ??
-                item['storageKey'] ??
-                item['StorageKey'])
-            ?.toString();
-        if (url != null && url.isNotEmpty) urls.add(url);
-      }
-    }
-    if (urls.isEmpty) throw Exception('Upload ảnh không trả về URL');
-    return urls;
-  }
-
   @override
   void dispose() {
-    _weightCtrl.dispose();
-    _lengthCtrl.dispose();
-    _widthCtrl.dispose();
-    _notesCtrl.dispose();
-    _crabTypeCtrl.dispose();
+    _provider.dispose();
     super.dispose();
   }
 
-  /// UI nhập cm nhưng BE lưu mm (CarapaceLengthMm / CarapaceWidthMm).
-  double? _toMm(TextEditingController c) {
-    final v = double.tryParse(c.text.trim());
-    return v == null ? null : v * 10;
+  Future<void> _loadLots() async {
+    setState(() {
+      _loading = true;
+      _error = null;
+      _selectedAssignmentId = null;
+    });
+    try {
+      final response = await sl<ApiClient>().get<dynamic>(
+        ApiConstants.boxDetails(widget.boxId),
+      );
+      final body = response.data;
+      final box = body is Map ? body['data'] : null;
+      final areaId = box is Map ? box['farmingAreaId']?.toString() : null;
+      if (areaId == null || areaId.isEmpty) {
+        throw const FormatException('Missing farming area.');
+      }
+      if (!mounted) return;
+      await _provider.loadTasks();
+      if (!mounted) return;
+      setState(() {
+        _areaId = areaId;
+        _error = _provider.taskError;
+      });
+    } catch (_) {
+      if (mounted) {
+        setState(() => _error = 'Không tải được lô nhập. Vui lòng thử lại.');
+      }
+    } finally {
+      if (mounted) setState(() => _loading = false);
+    }
   }
 
-  Future<void> _submit() async {
-    if (_submitting || _loadingLots || _selectedLotId == null ||
-        !(_formKey.currentState?.validate() ?? false)) return;
-    final crabTag = 'CRAB-${DateTime.now().millisecondsSinceEpoch}';
-    setState(() => _submitting = true);
+  Future<void> _openTask(CrabLotStockingTask task) async {
+    if (_opening || !_provider.canOpenTask(task)) return;
+    setState(() => _opening = true);
+    final generation = _provider.scopeGeneration;
     try {
-      final isMale = _gender == 'male';
-      final weight = int.parse(_weightCtrl.text.trim());
-      final lotId = _selectedLotId!;
-      final imageUrls = await _uploadImages();
-      final lengthMm = _toMm(_lengthCtrl);
-      final widthMm = _toMm(_widthCtrl);
-      final crabType = _crabTypeCtrl.text.trim();
-      final notes = _notesCtrl.text.trim();
-
-      final res = await _api.post<dynamic>(
-        ApiConstants.addCrabToBox(widget.boxId),
-        data: {
-          'weightGram': weight,
-          'tag': crabTag,
-          'gender': _gender,
-          // Tình trạng để BE tự suy ra từ tình trạng vỏ / gạch cua.
-          if (crabType.isNotEmpty) 'crabType': crabType,
-          'crabLotId': lotId,
-          if (isMale) 'moltingStage': _shell,
-          if (!isMale) 'roeStatus': _spots,
-          if (lengthMm != null) 'carapaceLengthMm': lengthMm,
-          if (widthMm != null) 'carapaceWidthMm': widthMm,
-          if (notes.isNotEmpty) 'notes': notes,
-          if (imageUrls.isNotEmpty) 'imageUrls': imageUrls,
-        },
+      final details = await _provider.loadDetails(task);
+      if (!mounted || !_provider.isScopeCurrent(generation)) return;
+      if (details == null) {
+        ScaffoldMessenger.maybeOf(context)?.showSnackBar(
+          const SnackBar(content: Text('Không tải được chi tiết thả cua.')),
+        );
+        return;
+      }
+      await Navigator.of(context).push<void>(
+        MaterialPageRoute(
+          builder: (_) => CrabLotStockingDetailScreen(
+            provider: _provider,
+            task: task,
+            expectedScopeGeneration: generation,
+            registrationBoxId: widget.boxId,
+          ),
+        ),
       );
-      final decoded = jsonDecode(jsonEncode(res.data));
-      if (decoded is Map && decoded['success'] == false) {
-        throw decoded['message'] ?? 'Không lưu được cua';
-      }
-      Map<String, dynamic> payload = {
-        'id': '',
-        'boxId': widget.boxId,
-        'tag': crabTag,
-        'weightGram': weight,
-        'moltingStage': isMale ? _shell : 'hardShell',
-      };
-      if (decoded is Map) {
-        final data = decoded['data'];
-        if (data is Map) {
-          payload = Map<String, dynamic>.from(data);
-        }
-      }
-      final crab = CrabModel.fromJson(payload);
-      if (!mounted) return;
-      Navigator.pop(context);
-      widget.onSuccess(crab);
-    } catch (error) {
-      if (!mounted) return;
-      ScaffoldMessenger.of(context).showSnackBar(SnackBar(
-        content: Text('Lỗi nhập cua: $error'),
-        backgroundColor: _danger,
-        behavior: SnackBarBehavior.floating,
-      ));
+      if (!mounted || !_provider.isScopeCurrent(generation)) return;
+      _provider.clearDetails();
+      await _loadLots();
     } finally {
-      if (mounted) setState(() => _submitting = false);
+      if (mounted) setState(() => _opening = false);
     }
   }
 
   @override
-  Widget build(BuildContext context) {
-    final viewInsets = MediaQuery.viewInsetsOf(context);
-    final isMale = _gender == 'male';
-    return Container(
-      margin: const EdgeInsets.fromLTRB(12, 0, 12, 12),
-      decoration: BoxDecoration(
-        color: _surface,
-        borderRadius: BorderRadius.circular(24),
-        border: Border.all(color: _border),
-      ),
-      padding: EdgeInsets.fromLTRB(20, 12, 20, 16 + viewInsets.bottom),
-      child: SingleChildScrollView(
-        child: Form(
-          key: _formKey,
-          child: Column(
-            mainAxisSize: MainAxisSize.min,
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              Center(
-                child: Container(
-                  width: 36,
-                  height: 4,
-                  decoration: BoxDecoration(
-                    color: _border,
-                    borderRadius: BorderRadius.circular(2),
-                  ),
-                ),
-              ),
-              const SizedBox(height: 16),
-              Text(
-                'Nhập cua · ${widget.boxCode}',
-                style: const TextStyle(
-                  fontSize: 18,
-                  fontWeight: FontWeight.w800,
-                  color: _textMain,
-                ),
-              ),
-              const SizedBox(height: 4),
-              const Text(
-                'Chỉ điền những gì cần theo dõi.',
-                style: TextStyle(fontSize: 13, color: _textSub, height: 1.35),
-              ),
-              const SizedBox(height: 16),
-              _section('Lô nhập'),
-              if (_loadingLots)
-                const Padding(
-                  padding: EdgeInsets.symmetric(vertical: 8),
-                  child: LinearProgressIndicator(color: _primary),
-                )
-              else ...[
-                if (_lots.isNotEmpty)
-                  DropdownButtonFormField<String>(
-                    value: _selectedLotId,
-                    isExpanded: true,
-                    // Ô đã chọn chỉ cao 24px -> phải là bản 1 dòng, nếu không sẽ tràn.
-                    selectedItemBuilder: (_) => [
-                      for (final lot in _lots)
-                        Text(
-                          lotOptionLabel(lot),
-                          maxLines: 1,
-                          overflow: TextOverflow.ellipsis,
-                          style: const TextStyle(
-                            fontSize: 14,
-                            fontWeight: FontWeight.w700,
-                            color: _textMain,
-                          ),
-                        ),
-                    ],
-                    decoration: _deco('Lô cua'),
-                    items: [
-                      for (final lot in _lots)
-                        DropdownMenuItem(
-                          value: lot.id,
-                          child: Column(
-                            mainAxisSize: MainAxisSize.min,
-                            crossAxisAlignment: CrossAxisAlignment.start,
-                            children: [
-                              Text(
-                                lotOptionLabel(lot),
-                                maxLines: 1,
-                                overflow: TextOverflow.ellipsis,
-                                style: const TextStyle(
-                                  fontSize: 14,
-                                  fontWeight: FontWeight.w700,
-                                  color: _textMain,
-                                ),
-                              ),
-                              if (lot.meta.isNotEmpty)
-                                Text(
-                                  lot.meta,
-                                  maxLines: 1,
-                                  overflow: TextOverflow.ellipsis,
-                                  style: const TextStyle(
-                                    fontSize: 12,
-                                    color: _textSub,
-                                  ),
-                                ),
-                            ],
-                          ),
-                        ),
-                    ],
-                    onChanged: (v) => setState(() => _selectedLotId = v),
-                  )
-                else ...[
-                  Text(_lotError ?? 'Không có lô phù hợp. Liên hệ Farm Manager để tạo lô.'),
-                  TextButton(onPressed: () { setState(() => _loadingLots = true); _loadLots(); }, child: const Text('Tải lại lô')),
-                ],
-              ],
-              const SizedBox(height: 20),
-              _section('Cân nặng (g)'),
-              TextFormField(
-                controller: _weightCtrl,
-                keyboardType: TextInputType.number,
-                inputFormatters: [FilteringTextInputFormatter.digitsOnly],
-                decoration: _deco('220'),
-                validator: (v) {
-                  if (v == null || v.trim().isEmpty) return 'Nhập cân nặng';
-                  if ((int.tryParse(v.trim()) ?? 0) <= 0) return 'Không hợp lệ';
-                  return null;
-                },
-              ),
-              const SizedBox(height: 14),
-              _section('Kích thước (bắt buộc)'),
-              Row(
-                children: [
-                  Expanded(child: _numberField(_lengthCtrl, 'Dài cm')),
-                  const SizedBox(width: 10),
-                  Expanded(child: _numberField(_widthCtrl, 'Rộng cm')),
-                ],
-              ),
-              const SizedBox(height: 18),
-              _section('Giới tính'),
-              _OptionPills(
-                value: _gender,
-                options: const {'male': 'Đực', 'female': 'Cái'},
-                onChanged: (v) => setState(() => _gender = v),
-              ),
-              const SizedBox(height: 16),
-              _section(isMale ? 'Tình trạng vỏ' : 'Gạch cua'),
-              if (isMale)
-                _OptionPills(
-                  value: _shell,
-                  options: const {
-                    'hard': 'Cứng',
-                    'medium': 'Vừa',
-                    'soft': 'Mềm',
-                  },
-                  onChanged: (v) => setState(() => _shell = v),
-                )
-              else
-                _OptionPills(
-                  value: _spots,
-                  options: const {
-                    'none': 'Không gạch',
-                    'few': 'Ít gạch',
-                    'many': 'Có gạch',
-                  },
-                  onChanged: (v) => setState(() => _spots = v),
-                ),
-              const SizedBox(height: 16),
-              _section('Loại cua'),
-              TextFormField(
-                controller: _crabTypeCtrl,
-                decoration: _deco('VD: Cua biển'),
-              ),
-              const SizedBox(height: 16),
-              _section('Ảnh cua (${_images.length}/$_maxImages)'),
-              _imagePicker(),
-              const SizedBox(height: 16),
-              _section('Ghi chú'),
-              TextFormField(
-                controller: _notesCtrl,
-                maxLines: 2,
-                decoration: _deco('Không bắt buộc'),
-              ),
-              const SizedBox(height: 22),
-              SizedBox(
-                width: double.infinity,
-                height: 52,
-                child: FilledButton(
-                  onPressed: _submitting || _loadingLots || _selectedLotId == null ? null : _submit,
-                  style: FilledButton.styleFrom(
-                    backgroundColor: CrabSenseColors.primary,
-                    foregroundColor: CrabSenseColors.textOnPrimary,
-                    shape: RoundedRectangleBorder(
-                      borderRadius: BorderRadius.circular(16),
-                    ),
-                  ),
-                  child: _submitting
-                      ? const SizedBox(
-                          width: 22,
-                          height: 22,
-                          child: CircularProgressIndicator(
-                            strokeWidth: 2,
-                            color: CrabSenseColors.textOnPrimary,
-                          ),
-                        )
-                      : const Text(
-                          'Lưu',
-                          style: TextStyle(
-                            fontSize: 16,
-                            fontWeight: FontWeight.w800,
-                          ),
-                        ),
-                ),
-              ),
-            ],
-          ),
-        ),
-      ),
-    );
-  }
+  Widget build(BuildContext context) => ListenableBuilder(
+    listenable: _provider,
+    builder: (context, _) {
+      final tasks = _provider.tasks.where((task) =>
+          _provider.canOpenTask(task) &&
+          task.farmingAreaId.toLowerCase() == _areaId?.toLowerCase() &&
+          task.closedAt == null &&
+          task.remainingQuantity > 0 &&
+          (task.assignmentStatus == CrabLotStockingAssignmentStatus.assigned ||
+              task.assignmentStatus == CrabLotStockingAssignmentStatus.inProgress)
+      ).toList();
+      final selected = tasks
+          .where((task) => task.assignmentId == _selectedAssignmentId)
+          .firstOrNull ?? tasks.firstOrNull;
 
-  Widget _imagePicker() => SizedBox(
-        height: 84,
-        child: ListView.separated(
-          scrollDirection: Axis.horizontal,
-          itemCount: _images.length + (_images.length < _maxImages ? 1 : 0),
-          separatorBuilder: (_, _) => const SizedBox(width: 10),
-          itemBuilder: (_, i) {
-            if (i >= _images.length) {
-              return InkWell(
-                onTap: _pickImages,
-                borderRadius: BorderRadius.circular(14),
-                child: Container(
-                  width: 84,
-                  decoration: BoxDecoration(
-                    color: kHomeBg,
-                    borderRadius: BorderRadius.circular(14),
-                    border: Border.all(color: _border),
-                  ),
-                  child: const Column(
-                    mainAxisAlignment: MainAxisAlignment.center,
-                    children: [
-                      Icon(Icons.add_a_photo_outlined, color: _primaryDk),
-                      SizedBox(height: 4),
-                      Text(
-                        'Thêm ảnh',
-                        style: TextStyle(fontSize: 11, color: _textSub),
-                      ),
-                    ],
-                  ),
-                ),
-              );
-            }
-            return Stack(
+      return SafeArea(
+        top: false,
+        child: Material(
+          color: _surface,
+          borderRadius: const BorderRadius.vertical(top: Radius.circular(24)),
+          child: Padding(
+            padding: const EdgeInsets.all(20),
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
+              crossAxisAlignment: CrossAxisAlignment.stretch,
               children: [
-                ClipRRect(
-                  borderRadius: BorderRadius.circular(14),
-                  child: LocalFileImage(
-                    path: _images[i].path,
-                    width: 84,
-                    height: 84,
+                Text('Nhập cua · ${widget.boxCode}',
+                    style: Theme.of(context).textTheme.titleLarge),
+                const SizedBox(height: 16),
+                if (_loading)
+                  const LinearProgressIndicator()
+                else if (selected == null) ...[
+                  Text(_error ?? 'Chưa có lô được giao thả cua tại khu của hộp này.'),
+                  TextButton(onPressed: _loadLots, child: const Text('Tải lại')),
+                ] else ...[
+                  DropdownButtonFormField<String>(
+                    key: ValueKey(selected.assignmentId),
+                    initialValue: selected.assignmentId,
+                    isExpanded: true,
+                    decoration: const InputDecoration(labelText: 'Lô nhập'),
+                    items: [
+                      for (final task in tasks)
+                        DropdownMenuItem(
+                          value: task.assignmentId,
+                          child: Text(
+                            '${task.lotCode} · còn ${task.remainingQuantity} con',
+                            overflow: TextOverflow.ellipsis,
+                          ),
+                        ),
+                    ],
+                    onChanged: _opening
+                        ? null
+                        : (id) => setState(() => _selectedAssignmentId = id),
                   ),
-                ),
-                Positioned(
-                  top: 2,
-                  right: 2,
-                  child: InkWell(
-                    onTap: () => setState(() => _images.removeAt(i)),
-                    child: Container(
-                      padding: const EdgeInsets.all(2),
-                      decoration: const BoxDecoration(
-                        color: Colors.black54,
-                        shape: BoxShape.circle,
-                      ),
-                      child: const Icon(
-                        Icons.close,
-                        size: 14,
-                        color: Colors.white,
-                      ),
-                    ),
+                  const SizedBox(height: 16),
+                  FilledButton(
+                    onPressed: _opening ? null : () => _openTask(selected),
+                    child: const Text('Mở nhiệm vụ thả cua'),
                   ),
-                ),
+                ],
               ],
-            );
-          },
-        ),
-      );
-
-  Widget _numberField(TextEditingController controller, String label) =>
-      TextFormField(
-        controller: controller,
-        keyboardType: const TextInputType.numberWithOptions(decimal: true),
-        inputFormatters: [
-          FilteringTextInputFormatter.allow(RegExp(r'[0-9.]')),
-        ],
-        decoration: _deco(label),
-        validator: (value) {
-          final number = double.tryParse(value?.trim() ?? '');
-          return number == null || !number.isFinite || number <= 0 ? 'Nhập số đo > 0' : null;
-        },
-      );
-
-  /// Tiêu đề mục — cùng style phiếu chăm sóc (đậm, xanh rừng, cách dưới 10).
-  Widget _section(String title) => Padding(
-    padding: const EdgeInsets.only(bottom: 10),
-    child: Text(
-      title,
-      style: const TextStyle(
-        fontSize: 14,
-        fontWeight: FontWeight.w800,
-        color: _primaryDk,
-      ),
-    ),
-  );
-
-  InputDecoration _deco(String? hint) => InputDecoration(
-    hintText: hint,
-    hintStyle: const TextStyle(
-      color: _textSub,
-      fontWeight: FontWeight.w500,
-      fontSize: 14,
-    ),
-    filled: true,
-    fillColor: kHomeBg,
-    contentPadding: const EdgeInsets.symmetric(horizontal: 14, vertical: 14),
-    border: OutlineInputBorder(borderRadius: BorderRadius.circular(14), borderSide: const BorderSide(color: _border)),
-    enabledBorder: OutlineInputBorder(borderRadius: BorderRadius.circular(14), borderSide: const BorderSide(color: _border)),
-    focusedBorder: OutlineInputBorder(borderRadius: BorderRadius.circular(14), borderSide: const BorderSide(color: _primaryDk, width: 1.5)),
-    errorBorder: OutlineInputBorder(borderRadius: BorderRadius.circular(14), borderSide: const BorderSide(color: _danger)),
-    focusedErrorBorder: OutlineInputBorder(borderRadius: BorderRadius.circular(14), borderSide: const BorderSide(color: _danger)),
-  );
-}
-
-class _OptionPills extends StatelessWidget {
-  const _OptionPills({
-    required this.value,
-    required this.options,
-    required this.onChanged,
-  });
-
-  final String value;
-  final Map<String, String> options;
-  final ValueChanged<String> onChanged;
-
-  @override
-  Widget build(BuildContext context) {
-    // Cùng hệ với phiếu chăm sóc: chọn = nền lime + chữ đậm, chưa chọn = trắng + viền.
-    return Row(
-      children: [
-        for (final entry in options.entries) ...[
-          if (entry.key != options.keys.first) const SizedBox(width: 8),
-          Expanded(
-            child: Material(
-              color: Colors.transparent,
-              child: InkWell(
-                onTap: () => onChanged(entry.key),
-                borderRadius: BorderRadius.circular(12),
-                child: AnimatedContainer(
-                  duration: const Duration(milliseconds: 160),
-                  height: 42,
-                  alignment: Alignment.center,
-                  padding: const EdgeInsets.symmetric(horizontal: 4),
-                  decoration: BoxDecoration(
-                    color: value == entry.key
-                        ? CrabSenseColors.primary
-                        : Colors.white,
-                    borderRadius: BorderRadius.circular(12),
-                    border: Border.all(
-                      color: value == entry.key
-                          ? CrabSenseColors.primary
-                          : _border,
-                      width: value == entry.key ? 1.5 : 1,
-                    ),
-                  ),
-                  child: Text(
-                    entry.value,
-                    textAlign: TextAlign.center,
-                    maxLines: 2,
-                    style: TextStyle(
-                      fontSize: 12,
-                      fontWeight: FontWeight.w800,
-                      color: value == entry.key
-                          ? CrabSenseColors.textOnPrimary
-                          : _textMain,
-                    ),
-                  ),
-                ),
-              ),
             ),
           ),
-        ],
-      ],
-    );
-  }
+        ),
+      );
+    },
+  );
 }
 
 // ── Bottom sheet: Di chuyển cua ───────────────────────────────────────────────

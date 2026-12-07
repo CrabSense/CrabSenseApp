@@ -7,9 +7,11 @@ class CrabLotRegistrationDialog extends StatefulWidget {
     super.key,
     required this.details,
     required this.loadBoxes,
+    this.initialBoxId,
   });
   final CrabLotStockingDetails details;
   final Future<List<RegistrationBoxCandidate>> Function() loadBoxes;
+  final String? initialBoxId;
   @override
   State<CrabLotRegistrationDialog> createState() =>
       _CrabLotRegistrationDialogState();
@@ -44,6 +46,14 @@ class _CrabLotRegistrationDialogState extends State<CrabLotRegistrationDialog> {
   int get limit => widget.details.remainingQuantity < 80
       ? widget.details.remainingQuantity
       : 80;
+
+  @override
+  void initState() {
+    super.initState();
+    if (widget.initialBoxId != null) {
+      chooseMode(RegistrationAllocationMode.manual);
+    }
+  }
   @override
   void dispose() {
     for (final e in entries) {
@@ -69,6 +79,18 @@ class _CrabLotRegistrationDialogState extends State<CrabLotRegistrationDialog> {
           boxes = result;
           for (final e in entries) {
             e.box = null;
+          }
+          final initialBox = widget.initialBoxId;
+          if (initialBox != null && mode == RegistrationAllocationMode.manual) {
+            for (final box in result) {
+              if (registrationSame(box.id, initialBox)) {
+                entries.first.box = box.id;
+                break;
+              }
+            }
+            if (entries.first.box == null) {
+              error = 'Hộp đã chọn hiện không còn trống hoặc không đủ điều kiện.';
+            }
           }
         });
     } catch (_) {
