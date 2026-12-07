@@ -160,7 +160,8 @@ flutter:
   assets:
     - assets/images/
     - assets/images/desktop/
-    - assets/icons/
+    - assets/icons/crab.svg
+    - assets/icons/LUCIDE-LAB-LICENSE.txt
     
   # Fonts - Inter font family for Material Design 3
   # TODO: Add Inter font files to assets/fonts/ directory
