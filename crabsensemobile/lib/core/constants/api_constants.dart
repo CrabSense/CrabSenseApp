@@ -361,6 +361,9 @@ class ApiConstants {
   static String crabLotStockingDetails(String lotId) =>
       '/crab-lots/${Uri.encodeComponent(lotId)}/stocking';
 
+  static String crabLotStockingRegister(String lotId) =>
+      '${crabLotStockingDetails(lotId)}/register';
+
   static String crabLotStockingStart(String lotId) =>
       '${crabLotStockingDetails(lotId)}/start';
 

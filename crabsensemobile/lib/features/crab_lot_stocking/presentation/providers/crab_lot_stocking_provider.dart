@@ -9,6 +9,7 @@ import '../../../authentication/domain/entities/user.dart';
 import '../../../water_quality/data/repositories/scoped_history_service.dart';
 import '../../data/crab_lot_stocking_repository.dart';
 import '../../domain/models/crab_lot_stocking_models.dart';
+import '../../domain/models/crab_lot_registration_models.dart';
 import '../../domain/validators/crab_lot_stocking_validator.dart';
 
 enum StockingStartOutcome { rejected, confirmed, uncertain }
@@ -62,11 +63,160 @@ class CrabLotStockingProvider extends ChangeNotifier {
   bool startConfirmed(CrabLotStockingTask task) =>
       _confirmedStarts.contains(_startKey(task));
 
+  final Set<String> _registrationLocks = {};
+  final Set<String> _uncertainRegistrations = {};
+  final Map<String, RegistrationResult> _registrationFloors = {};
+  bool registering(CrabLotStockingTask task) =>
+      _registrationLocks.contains(_startKey(task));
+  bool registrationUncertain(CrabLotStockingTask task) =>
+      _uncertainRegistrations.contains(_startKey(task));
+  bool _aboveRegistrationFloor(
+    CrabLotStockingTask task,
+    CrabLotStockingDetails d,
+  ) {
+    final floor = _registrationFloors[_startKey(task)];
+    return floor == null ||
+        (d.lotConcurrencyVersion >= floor.lotConcurrencyVersion &&
+            d.assignment.concurrencyVersion >=
+                floor.assignmentConcurrencyVersion &&
+            d.registeredQuantity >= floor.registeredQuantity);
+  }
+
+  bool canRegister(CrabLotStockingTask task) {
+    final d = details;
+    return canOpenTask(task) &&
+        !_loadingDetails &&
+        !starting(task) &&
+        _registrationLocks.isEmpty &&
+        !registrationUncertain(task) &&
+        d != null &&
+        _matchesTask(d, _currentTask(task)!) &&
+        _aboveRegistrationFloor(task, d) &&
+        d.assignment.isInProgress &&
+        d.lotStatus == 'Allocating' &&
+        d.closedAt == null &&
+        d.assignment.startedAt != null &&
+        d.stockedAt == d.assignment.startedAt &&
+        d.remainingQuantity > 0;
+  }
+
+  Future<List<RegistrationBoxCandidate>> registrationBoxes(
+    CrabLotStockingTask task,
+    CrabLotStockingDetails reviewed,
+    int generation,
+  ) async {
+    if (!isScopeCurrent(generation) ||
+        !canRegister(task) ||
+        !identical(details, reviewed)) {
+      throw StateError('Registration snapshot changed.');
+    }
+    final revision = _session.revision;
+    final identity = await _readBoundIdentity(generation, revision);
+    final boxes = await _repository.fetchRegistrationBoxes(
+      identity: identity,
+      staffUserId: identity.userId,
+      currentDetails: reviewed,
+    );
+    final verified = await _readBoundIdentity(generation, revision);
+    if (!identity.matches(verified) ||
+        !isScopeCurrent(generation) ||
+        !canRegister(task) ||
+        !identical(details, reviewed)) {
+      throw StateError('Registration snapshot changed.');
+    }
+    return boxes;
+  }
+
+  Future<RegistrationResult?> register(
+    CrabLotStockingTask task,
+    CrabLotStockingDetails reviewed,
+    RegistrationRequest request,
+    int generation,
+  ) async {
+    if (!isScopeCurrent(generation) ||
+        !canRegister(task) ||
+        !identical(details, reviewed))
+      return null;
+    final key = _startKey(task);
+    if (!_registrationLocks.add(key)) return null;
+    final revision = _session.revision;
+    final version = ++_detailVersion;
+    final listVersion = _listVersion;
+    bool current() =>
+        isScopeCurrent(generation) &&
+        _session.revision == revision &&
+        _detailVersion == version &&
+        _listVersion == listVersion &&
+        canOpenTask(task);
+    RegistrationResult? result;
+    var invoked = false;
+    try {
+      _emit();
+      request.validate(reviewed);
+      final identity = await _readBoundIdentity(generation, revision);
+      if (!current()) return null;
+      final fresh = await _repository.fetchDetails(
+        identity: identity,
+        staffUserId: identity.userId,
+        lotId: task.crabLotId,
+        assignmentId: task.assignmentId,
+      );
+      if (!current()) return null;
+      if (!_matchesTask(fresh, _currentTask(task)!) ||
+          !_aboveRegistrationFloor(task, fresh) ||
+          fresh.registeredQuantity != reviewed.registeredQuantity ||
+          fresh.remainingQuantity != reviewed.remainingQuantity ||
+          fresh.stockedAt != reviewed.stockedAt)
+        return null;
+      request.validate(fresh);
+      if (request.mode == RegistrationAllocationMode.manual) {
+        final boxes = await _repository.fetchRegistrationBoxes(
+          identity: identity,
+          staffUserId: identity.userId,
+          currentDetails: fresh,
+          farmingRowId: request.farmingRowId,
+        );
+        final ids = boxes.map((b) => b.id.toLowerCase()).toSet();
+        if (request.items.any((i) => !ids.contains(i.boxId!.toLowerCase())))
+          return null;
+      }
+      final verified = await _readBoundIdentity(generation, revision);
+      if (!current() || !identity.matches(verified)) return null;
+      _uncertainRegistrations.add(key);
+      invoked = true;
+      result = await _repository.registerCrabs(
+        identity: identity,
+        staffUserId: identity.userId,
+        currentDetails: fresh,
+        request: request,
+      );
+      _registrationFloors[key] = result;
+      _uncertainRegistrations.remove(key);
+      return current() ? result : null;
+    } catch (_) {
+      return null;
+    } finally {
+      if (isScopeCurrent(generation)) {
+        _details = null;
+        _detailError = invoked && result == null
+            ? 'Chưa xác định kết quả đăng ký. Không gửi lại.'
+            : null;
+      }
+      _registrationLocks.remove(key);
+      if (isScopeCurrent(generation)) {
+        await loadTasks();
+        if (isScopeCurrent(generation)) await loadDetails(task);
+      }
+      _emit();
+    }
+  }
+
   bool canStart(CrabLotStockingTask task) {
     final snapshot = details;
     return canOpenTask(task) &&
         !_loadingDetails &&
         !starting(task) &&
+        _registrationLocks.isEmpty &&
         !startUncertain(task) &&
         !startConfirmed(task) &&
         snapshot != null &&
@@ -282,7 +432,11 @@ class CrabLotStockingProvider extends ChangeNotifier {
   }
 
   Future<void> loadTasks() async {
-    if (_disposed || _loadingTasks || _loadingDetails || _startLocks.isNotEmpty)
+    if (_disposed ||
+        _loadingTasks ||
+        _loadingDetails ||
+        _startLocks.isNotEmpty ||
+        _registrationLocks.isNotEmpty)
       return;
     final generation = _generation;
     final revision = _session.revision;
@@ -391,7 +545,8 @@ class CrabLotStockingProvider extends ChangeNotifier {
   }
 
   Future<CrabLotStockingDetails?> loadDetails(CrabLotStockingTask task) async {
-    if (!canOpenTask(task) || starting(task)) return null;
+    if (!canOpenTask(task) || starting(task) || _registrationLocks.isNotEmpty)
+      return null;
     final generation = _generation;
     final revision = _session.revision;
     final version = ++_detailVersion;
@@ -420,6 +575,9 @@ class CrabLotStockingProvider extends ChangeNotifier {
           !canOpenTask(task) ||
           !_matchesTask(response, _currentTask(task)!)) {
         throw StateError('Stocking snapshot changed.');
+      }
+      if (!_aboveRegistrationFloor(task, response)) {
+        throw StateError('Stale registration response.');
       }
       if (startConfirmed(task) && response.assignment.isAssigned) {
         throw StateError('Stale stocking response.');

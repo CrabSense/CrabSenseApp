@@ -4,6 +4,7 @@ import '../../../core/constants/api_constants.dart';
 import '../../../core/network/api_client.dart';
 import '../../water_quality/data/repositories/scoped_history_service.dart';
 import '../domain/models/crab_lot_stocking_models.dart';
+import '../domain/models/crab_lot_registration_models.dart';
 import '../domain/validators/crab_lot_stocking_validator.dart';
 
 /// Online-only Staff transport. The provider owns session generation,
@@ -114,6 +115,48 @@ class CrabLotStockingRepository {
       throw const FormatException('Unverified stocking start response.');
     }
     return result;
+  }
+
+  /// Candidate read only; the atomic registration endpoint revalidates eligibility.
+  Future<List<RegistrationBoxCandidate>> fetchRegistrationBoxes({
+    required HistoryIdentity identity,
+    required String staffUserId,
+    required CrabLotStockingDetails currentDetails,
+    String? farmingRowId,
+  }) async {
+    _requireIdentity(identity, staffUserId);
+    final a = currentDetails.assignment;
+    _verifyDetails(currentDetails, staffUserId, currentDetails.crabLotId, a.id);
+    if (!a.isInProgress || currentDetails.lotStatus != 'Allocating' || currentDetails.closedAt != null) throw StateError('Inactive registration.');
+    if (farmingRowId != null) _requireGuid(farmingRowId);
+    final response = await _apiClient.get<dynamic>(ApiConstants.availableBoxes,
+      queryParameters: {'farmingAreaId': a.farmingAreaId, if (farmingRowId != null) 'farmingRowId': farmingRowId}, options: _options(identity));
+    final data = _object(_data(response));
+    final raw = data['emptyBoxes'];
+    if (raw is! List || data['emptyBoxCount'] is! int || data['emptyBoxCount'] != raw.length) throw const FormatException('Invalid availability snapshot.');
+    final ids = <String>{};
+    final boxes = <RegistrationBoxCandidate>[];
+    for (final item in raw) {
+      final box = RegistrationBoxCandidate.fromJson(_object(item));
+      if (!_same(box.farmingAreaId, a.farmingAreaId) || (farmingRowId != null && !_same(box.farmingRowId, farmingRowId)) || !ids.add(box.id.toLowerCase())) throw const FormatException('Invalid availability scope.');
+      boxes.add(box);
+    }
+    return List.unmodifiable(boxes);
+  }
+
+  /// Caller must enforce a fresh reviewed snapshot and uncertain-outcome lock.
+  Future<RegistrationResult> registerCrabs({
+    required HistoryIdentity identity,
+    required String staffUserId,
+    required CrabLotStockingDetails currentDetails,
+    required RegistrationRequest request,
+  }) async {
+    _requireIdentity(identity, staffUserId);
+    final lotId = currentDetails.crabLotId;
+    _verifyDetails(currentDetails, staffUserId, lotId, currentDetails.assignment.id);
+    request.validate(currentDetails);
+    final response = await _apiClient.post<dynamic>(ApiConstants.crabLotStockingRegister(lotId), data: request.toJson(), options: _options(identity));
+    return RegistrationResult.fromJson(_object(_data(response)), currentDetails, request);
   }
 
   static void _verifyDetails(
