@@ -219,6 +219,7 @@ class _NotificationCenterPanel extends StatelessWidget {
 
   Widget _tile(BuildContext context, AppNotification n) {
     final hasAlert = n.alertId != null && n.alertId!.isNotEmpty;
+    final isRead = service.isRead(n);
     final deathBox = deathReportBoxCode(
       typeCode: n.typeCode,
       title: n.title,
@@ -232,13 +233,13 @@ class _NotificationCenterPanel extends StatelessWidget {
           onOpenDeathBox!(deathBox);
           return;
         }
-        if (hasAlert && onOpenAlerts != null) {
+        if (hasAlert && !n.isUncertainAi && onOpenAlerts != null) {
           Navigator.of(context).pop();
           onOpenAlerts!();
         }
       },
       child: Container(
-        color: n.isRead ? null : DashboardColors.brand.withValues(alpha: 0.04),
+        color: isRead ? null : DashboardColors.brand.withValues(alpha: 0.04),
         padding: const EdgeInsets.fromLTRB(20, 12, 20, 12),
         child: Row(
           crossAxisAlignment: CrossAxisAlignment.start,
@@ -249,7 +250,7 @@ class _NotificationCenterPanel extends StatelessWidget {
                 width: 7,
                 height: 7,
                 decoration: BoxDecoration(
-                  color: n.isRead ? Colors.transparent : DashboardColors.brand,
+                  color: isRead ? Colors.transparent : DashboardColors.brand,
                   shape: BoxShape.circle,
                 ),
               ),
@@ -265,7 +266,7 @@ class _NotificationCenterPanel extends StatelessWidget {
                     overflow: TextOverflow.ellipsis,
                     style: TextStyle(
                       fontSize: 13,
-                      fontWeight: n.isRead ? FontWeight.w500 : FontWeight.w700,
+                      fontWeight: isRead ? FontWeight.w500 : FontWeight.w700,
                       color: DashboardColors.textPrimary,
                     ),
                   ),
@@ -307,6 +308,11 @@ class _NotificationCenterPanel extends StatelessWidget {
                       ),
                     ),
                   ],
+                  if (n.isUncertainAi)
+                    TextButton(
+                      onPressed: () => service.dismissUncertainAi(n),
+                      child: const Text('Bỏ qua'),
+                    ),
                   const SizedBox(height: 5),
                   Text(
                     _timeLabel(n.createdAt),
