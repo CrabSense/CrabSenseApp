@@ -971,13 +971,8 @@ class CloudApiClient {
   Future<Map<String, dynamic>> createFrozenLot(
     String token, {
     required String farmingAreaId,
-    required String lotCode,
-    String? harvestVoucherId,
-    required DateTime frozenDate,
-    required DateTime expiryDate,
-    String? grade,
     String? storageLocation,
-    bool isOpenForInbound = false, // Lô nhận cua tự động từ Assignment
+    required bool isOpenForInbound,
   }) async {
     final uri = Uri.parse('$_base/api/frozen-lots');
     final res = await _client.post(
@@ -986,16 +981,10 @@ class CloudApiClient {
         ...authHeaders(token, farmId: farmingAreaId),
         'Content-Type': 'application/json',
       },
+      // BE tự sinh mã, ngày và tồn kho. Request tạo lô chỉ gửi ba trường này.
       body: jsonEncode({
-        'lotCode': lotCode,
-        'harvestVoucherId': isOpenForInbound ? null : harvestVoucherId,
         'farmingAreaId': farmingAreaId,
-        'frozenDate': frozenDate.toIso8601String(),
-        'expiryDate': expiryDate.toIso8601String(),
-        'grade': grade,
         'storageLocation': storageLocation,
-        'quantity': 0,
-        'weightKg': 0,
         'isOpenForInbound': isOpenForInbound,
       }),
     );

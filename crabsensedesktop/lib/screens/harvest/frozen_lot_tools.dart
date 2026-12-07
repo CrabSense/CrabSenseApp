@@ -138,31 +138,176 @@ Future<void> _showLotBarcode(
   );
 }
 
-Future<void> editFrozenLotDialog(
+Future<void> createFrozenLotDialog(
   BuildContext context,
   HarvestSalesService service, {
-  Map<String, dynamic>? lot,
+  required Map<String, dynamic>? openLot,
   required VoidCallback onChanged,
 }) async {
   final area = service.areaId;
-  final code =
-      TextEditingController(text: lot == null ? '' : _text(lot, 'lotCode'));
-  final location = TextEditingController(
-      text: lot == null ? '' : _text(lot, 'storageLocation'));
-  DateTime? frozen = lot == null
-      ? DateTime.now()
-      : DateTime.tryParse(_text(lot, 'frozenDate'));
-  DateTime? expiry =
-      lot == null ? null : DateTime.tryParse(_text(lot, 'expiryDate'));
-  String grade = lot == null ? '' : _text(lot, 'grade');
-  // Khi sửa lô, lấy trạng thái đang mở từ dữ liệu BE trả về.
-  bool isOpenForInbound = lot == null
-      ? false
-      : (lot['isOpenForInbound'] ?? lot['IsOpenForInbound']) == true;
+  final areaName = service.areaName;
+  final generation = service.scopeGeneration;
+  // Dự kiến theo giờ tạo lô của BE (UTC). Nếu gặp ngày 29/02 thì lấy
+  // ngày cuối tháng ở năm hết hạn, giống DateTime.AddYears(1) của BE.
+  final frozenAt = DateTime.now().toUtc();
+  final expiryYear = frozenAt.year + 1;
+  final lastExpiryDay = DateTime.utc(expiryYear, frozenAt.month + 1, 0).day;
+  final expiryAt = DateTime.utc(
+    expiryYear,
+    frozenAt.month,
+    frozenAt.day.clamp(1, lastExpiryDay),
+    frozenAt.hour,
+    frozenAt.minute,
+  );
+  var location = '';
+  // Chỉ bật mặc định khi khu chưa có lô mở nhận cua.
+  var isOpenForInbound = openLot == null;
+  var busy = false;
+
+  Future<void> showCreateError(BuildContext dialog, String message) =>
+      showDialog<void>(
+        context: dialog,
+        builder: (errorDialog) => AlertDialog(
+          title: const Text('Không thể tạo lô cấp đông'),
+          content: Text(message),
+          actions: [
+            TextButton(
+              onPressed: () => Navigator.pop(errorDialog),
+              child: const Text('Đóng'),
+            ),
+          ],
+        ),
+      );
+
+  final created = await showDialog<({String id, String lotCode})>(
+    context: context,
+    barrierDismissible: false,
+    builder: (dialog) => StatefulBuilder(
+      builder: (dialog, setState) => PopScope(
+        canPop: !busy,
+        child: AlertDialog(
+          title: const Text('Tạo lô cấp đông mới'),
+          content: SizedBox(
+            width: 480,
+            child: SingleChildScrollView(
+              child: Column(
+                mainAxisSize: MainAxisSize.min,
+                crossAxisAlignment: CrossAxisAlignment.stretch,
+                children: [
+                  TextField(
+                    enabled: !busy,
+                    decoration: const InputDecoration(
+                      labelText: 'Vị trí lưu kho (tùy chọn)',
+                      hintText: 'Ví dụ: Tủ 2, ngăn A',
+                    ),
+                    onChanged: (value) => location = value,
+                  ),
+                  CheckboxListTile(
+                    contentPadding: EdgeInsets.zero,
+                    value: isOpenForInbound,
+                    title: const Text('Mở lô để nhận cua thu hoạch'),
+                    subtitle: openLot == null
+                        ? null
+                        : const Text(
+                            'Không thể tạo lô mới vì có lô đang mở',
+                          ),
+                    onChanged: busy || openLot != null
+                        ? null
+                        : (value) => setState(() => isOpenForInbound = value ?? false),
+                  ),
+                  const Divider(),
+                  Text('Thông tin chỉ đọc', style: Theme.of(dialog).textTheme.titleMedium),
+                  const SizedBox(height: 8),
+                  // Giá trị ngày chỉ để xem trước. BE chốt ngày khi tạo lô.
+                  LayoutBuilder(
+                    builder: (context, constraints) {
+                      final width = constraints.maxWidth >= 420
+                          ? (constraints.maxWidth - 12) / 2
+                          : constraints.maxWidth;
+                      return Wrap(
+                        spacing: 12,
+                        runSpacing: 12,
+                        children: [
+                          for (final (label, value) in [
+                            ('Khu nuôi', areaName),
+                            ('Ngày cấp đông', _date(harvestVietnamCalendarDay(frozenAt))),
+                            ('Ngày hết hạn', _date(harvestVietnamCalendarDay(expiryAt))),
+                            ('Trạng thái kho', _frozenLotStatusLabel('Available')),
+                          ])
+                            SizedBox(
+                              width: width,
+                              child: InputDecorator(
+                                decoration: InputDecoration(
+                                  labelText: label,
+                                  floatingLabelBehavior: FloatingLabelBehavior.always,
+                                ),
+                                child: Text(value),
+                              ),
+                            ),
+                        ],
+                      );
+                    },
+                  ),
+                ],
+              ),
+            ),
+          ),
+          actions: [
+            TextButton(
+              onPressed: busy ? null : () => Navigator.pop(dialog),
+              child: const Text('Hủy'),
+            ),
+            FilledButton(
+              onPressed: busy || openLot != null
+                  ? null
+                  : () async {
+                      if (area != service.areaId || generation != service.scopeGeneration) {
+                        await showCreateError(dialog, 'Khu nuôi hoặc phiên đã thay đổi.');
+                        return;
+                      }
+                      setState(() => busy = true);
+                      try {
+                        final lot = await service.createFrozenLot(
+                          expectedArea: area,
+                          location: location,
+                          isOpenForInbound: isOpenForInbound,
+                        );
+                        if (dialog.mounted) Navigator.pop(dialog, lot);
+                      } catch (e) {
+                        if (!dialog.mounted) return;
+                        setState(() => busy = false);
+                        await showCreateError(dialog, '$e');
+                      }
+                    },
+              child: Text(busy ? 'Đang tạo...' : 'Tạo lô'),
+            ),
+          ],
+        ),
+      ),
+    ),
+  );
+  if (created == null || !context.mounted || area != service.areaId ||
+      generation != service.scopeGeneration) return;
+  onChanged();
+  await _showLotBarcode(
+    context, service, area: area, lotId: created.id,
+    lotCode: created.lotCode, justCreated: true,
+  );
+}
+
+Future<void> editFrozenLotDialog(
+  BuildContext context,
+  HarvestSalesService service, {
+  required Map<String, dynamic> lot,
+  required VoidCallback onChanged,
+}) async {
+  final area = service.areaId;
+  final location = TextEditingController(text: _text(lot, 'storageLocation'));
+  DateTime? frozen = DateTime.tryParse(_text(lot, 'frozenDate'));
+  DateTime? expiry = DateTime.tryParse(_text(lot, 'expiryDate'));
+  String grade = _text(lot, 'grade');
   if (!const {'', 'S', 'M', 'L'}.contains(grade)) grade = '';
-  String? voucher;
   String? error;
-  String? createdLotId;
   bool busy = false;
   try {
     final saved = await showDialog<bool>(
@@ -172,8 +317,7 @@ Future<void> editFrozenLotDialog(
           builder: (dialog, setState) => PopScope(
                 canPop: !busy,
                 child: AlertDialog(
-                  title: Text(
-                      lot == null ? 'Tạo lô cấp đông' : 'Sửa thông tin lô'),
+                  title: const Text('Sửa thông tin lô'),
                   content: SizedBox(
                       width: 480,
                       child: SingleChildScrollView(
@@ -182,56 +326,11 @@ Future<void> editFrozenLotDialog(
                         crossAxisAlignment: CrossAxisAlignment.stretch,
                         children: [
                           Text('Khu: ${service.areaName}'),
-                          TextField(
-                              controller: code,
-                              enabled: !busy && lot == null,
-                              decoration:
-                                  const InputDecoration(labelText: 'Mã lô')),
+                          InputDecorator(
+                            decoration: const InputDecoration(labelText: 'Mã lô'),
+                            child: Text(_text(lot, 'lotCode')),
+                          ),
                           const SizedBox(height: 12),
-                          // Chỉ lô mới có thể được tạo làm lô nhận cua tự động.
-                          // BE giới hạn một lô đang mở trên mỗi khu nuôi.
-                          if (lot == null)
-                            CheckboxListTile(
-                              contentPadding: EdgeInsets.zero,
-                              value: isOpenForInbound,
-                              title:
-                                  const Text('Mở lô để nhận cua từ Assignment'),
-                              subtitle: const Text(
-                                'Khi Staff hoàn tất nhiệm vụ, cua thu hoạch '
-                                'và barcode sẽ tự được thêm vào lô này.',
-                              ),
-                              onChanged: busy
-                                  ? null
-                                  : (value) => setState(() {
-                                        isOpenForInbound = value ?? false;
-                                        // BE không cho lô đang mở liên kết
-                                        // sẵn với một phiếu thu hoạch.
-                                        if (isOpenForInbound) voucher = null;
-                                      }),
-                            ),
-                          if (lot == null && !isOpenForInbound)
-                            DropdownButtonFormField<String>(
-                              value: voucher ?? '',
-                              isExpanded: true,
-                              decoration: const InputDecoration(
-                                  labelText:
-                                      'Phiếu thu hoạch đã hoàn tất (tùy chọn)'),
-                              items: [
-                                const DropdownMenuItem(
-                                    value: '', child: Text('Không liên kết')),
-                                ...service.harvestSlips
-                                    .where((v) =>
-                                        v.farmingAreaId == area &&
-                                        v.isCompleted)
-                                    .map((v) => DropdownMenuItem(
-                                        value: v.id, child: Text(v.code))),
-                              ],
-                              onChanged: busy
-                                  ? null
-                                  : (v) => setState(() => voucher =
-                                      v == null || v.isEmpty ? null : v),
-                            ),
-
                           OutlinedButton(
                               onPressed: busy
                                   ? null
@@ -281,11 +380,7 @@ Future<void> editFrozenLotDialog(
                               decoration: const InputDecoration(
                                   labelText: 'Vị trí lưu kho')),
                           const SizedBox(height: 12),
-                          Text(lot == null
-                              ? isOpenForInbound
-                                  ? 'Lô mở bắt đầu với tồn bằng 0. Barcode được tạo khi Assignment hoàn tất; cua được cộng tồn sau khi phiếu nhập được thực hiện.'
-                                  : 'Tạo lô với tồn bằng 0. Staff lập phiếu nhập kho để cập nhật số tồn.'
-                              : 'Số lượng, khối lượng và trạng thái được giữ nguyên.'),
+                          const Text('Số lượng, khối lượng và trạng thái được giữ nguyên.'),
                           if (error != null)
                             Text(error!,
                                 style: TextStyle(
@@ -303,10 +398,9 @@ Future<void> editFrozenLotDialog(
                             : () async {
                                 if (frozen == null ||
                                     expiry == null ||
-                                    !expiry!.isAfter(frozen!) ||
-                                    code.text.trim().isEmpty) {
+                                    !expiry!.isAfter(frozen!)) {
                                   setState(() => error =
-                                      'Nhập mã lô và ngày hết hạn sau ngày cấp đông.');
+                                      'Ngày hết hạn phải sau ngày cấp đông.');
                                   return;
                                 }
                                 if (service.areaId != area) {
@@ -319,23 +413,11 @@ Future<void> editFrozenLotDialog(
                                   error = null;
                                 });
                                 try {
-                                  if (lot == null) {
-                                    createdLotId = await service.createFrozenLot(
-                                        expectedArea: area,
-                                        code: code.text,
-                                        frozenDate: frozen!,
-                                        expiryDate: expiry!,
-                                        grade: grade.isEmpty ? null : grade,
-                                        location: location.text.trim(),
-                                        voucherId: voucher,
-                                        isOpenForInbound: isOpenForInbound);
-                                  } else {
-                                    await service.editFrozenLot(lot,
-                                        frozenDate: frozen!,
-                                        expiryDate: expiry!,
-                                        grade: grade.isEmpty ? null : grade,
-                                        location: location.text.trim());
-                                  }
+                                  await service.editFrozenLot(lot,
+                                      frozenDate: frozen!,
+                                      expiryDate: expiry!,
+                                      grade: grade.isEmpty ? null : grade,
+                                      location: location.text.trim());
                                   if (dialog.mounted)
                                     Navigator.pop(dialog, true);
                                 } catch (e) {
@@ -353,21 +435,9 @@ Future<void> editFrozenLotDialog(
     );
     if (saved == true && context.mounted && service.areaId == area) {
       onChanged();
-      if (lot == null && createdLotId != null) {
-        await _showLotBarcode(
-          context,
-          service,
-          area: area,
-          lotId: createdLotId!,
-          lotCode: code.text.trim(),
-          justCreated: true,
-        );
-      } else {
-        _message(context, 'Đã lưu thông tin lô.');
-      }
+      _message(context, 'Đã lưu thông tin lô.');
     }
   } finally {
-    code.dispose();
     location.dispose();
   }
 }

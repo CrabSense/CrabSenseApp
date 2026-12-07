@@ -215,7 +215,7 @@ enum HarvestUiStatus {
   pending,
   inProgress,
   completed,
-  waitingSale,
+  waitingInbound,
   transferred,
   cancelled,
 }
@@ -545,28 +545,31 @@ class HarvestSlipDetail extends HarvestSlip {
       }.contains(_state);
 }
 
-String harvestUiStatusLabel(HarvestUiStatus s) => switch (s) {
+String harvestUiStatusLabel(HarvestUiStatus? s) => switch (s) {
       HarvestUiStatus.draft => 'Nháp',
       HarvestUiStatus.pending => 'Chờ thực hiện',
       HarvestUiStatus.inProgress => 'Đang thực hiện',
       HarvestUiStatus.completed => 'Hoàn thành',
-      HarvestUiStatus.waitingSale => 'Chờ bán',
+      HarvestUiStatus.waitingInbound => 'Chờ nhập kho',
       HarvestUiStatus.transferred => 'Đã chuyển bán hàng',
       HarvestUiStatus.cancelled => 'Đã hủy',
+      _ => 'Chưa rõ trạng thái',
     };
 
-Color harvestUiStatusColor(HarvestUiStatus s) => switch (s) {
+Color harvestUiStatusColor(HarvestUiStatus? s) => switch (s) {
       HarvestUiStatus.draft => const Color(0xFF94A3B8),
       HarvestUiStatus.pending => DashboardColors.blue,
       HarvestUiStatus.inProgress => DashboardColors.blue,
       HarvestUiStatus.completed => DashboardColors.healthy,
-      HarvestUiStatus.waitingSale => const Color(0xFFF5B700),
+      HarvestUiStatus.waitingInbound => const Color(0xFFF5B700),
       HarvestUiStatus.transferred => DashboardColors.brand,
       HarvestUiStatus.cancelled => DashboardColors.risk,
+      // Dùng màu dự phòng nếu phiên debug còn giữ trạng thái trước hot reload.
+      _ => DashboardColors.textMuted,
     };
 
 HarvestUiStatus parseHarvestUiStatus(String raw,
-    {required bool stillInInventory}) {
+    {required bool hasPendingInbound}) {
   final s = raw.toLowerCase();
   if (s == 'rejected' || s.contains('cancel') || s.contains('hủy'))
     return HarvestUiStatus.cancelled;
@@ -578,13 +581,13 @@ HarvestUiStatus parseHarvestUiStatus(String raw,
     return HarvestUiStatus.draft;
   }
   if (s.contains('complete') || s.contains('hoàn')) {
-    return stillInInventory
-        ? HarvestUiStatus.waitingSale
+    return hasPendingInbound
+        ? HarvestUiStatus.waitingInbound
         : HarvestUiStatus.completed;
   }
   if (s.contains('sale') || s.contains('bán')) {
-    return stillInInventory
-        ? HarvestUiStatus.waitingSale
+    return hasPendingInbound
+        ? HarvestUiStatus.waitingInbound
         : HarvestUiStatus.transferred;
   }
   return HarvestUiStatus.pending;

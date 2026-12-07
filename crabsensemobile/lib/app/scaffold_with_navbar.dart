@@ -102,7 +102,7 @@ class ScaffoldWithNavBar extends ConsumerWidget {
                 _NavItem(
                   icon: Icons.person_outline_rounded,
                   activeIcon: Icons.person_rounded,
-                  label: 'Thêm',
+                  label: 'Tài khoản',
                   index: 4,
                   selectedIndex: idx,
                   onTap: (i) => _onTap(i, context),

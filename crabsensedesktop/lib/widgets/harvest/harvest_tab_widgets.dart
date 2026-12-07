@@ -6,7 +6,6 @@ import '../../services/harvest_sales_service.dart';
 import '../../theme/dashboard_theme.dart';
 import '../shared/mgmt_ui.dart';
 
-const _kBlue = Color(0xFF2495E8);
 const _kAmber = Color(0xFFF5B700);
 const _kRed = Color(0xFFEF4444);
 
@@ -61,105 +60,38 @@ class HarvestKpiRow extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final cards = [
-      (
-        HarvestKpiFocus.harvestable,
-        Icons.set_meal_outlined,
-        'Cua có thể thu hoạch',
-        '${kpi.harvestable}',
-        'con',
-        DashboardColors.brand,
-      ),
-      (
-        HarvestKpiFocus.softshell,
-        Icons.water_drop_outlined,
-        'Cua lột chờ xuất',
-        '${kpi.softshellWaiting}',
-        'con',
-        _kBlue,
-      ),
-      (
-        HarvestKpiFocus.harvestedToday,
-        Icons.event_available_outlined,
-        'Đã thu hoạch hôm nay',
-        '${kpi.harvestedToday}',
-        'con',
-        DashboardColors.brandGreen,
-      ),
-      (
-        HarvestKpiFocus.waitingSale,
-        Icons.shopping_cart_outlined,
-        'Chờ bán',
-        '${kpi.waitingSale}',
-        'con',
-        _kAmber,
-      ),
-    ];
-    return LayoutBuilder(
-      builder: (context, c) {
-        final wide = c.maxWidth >= 1100;
-        final weight = _KpiTap(
-          onTap: () => onTap(HarvestKpiFocus.harvestedToday),
-          child: loading
-              ? const _KpiSkeleton()
-              : MgmtKpiCard(
-                  icon: Icons.monitor_weight_outlined,
-                  label: 'Tổng trọng lượng hôm nay',
-                  value: kpi.totalWeightKg.toStringAsFixed(2),
-                  suffix: 'kg',
-                  color: DashboardColors.brand,
-                ),
-        );
-        final children = [
-          for (final e in cards)
-            Expanded(
-              child: _KpiTap(
-                onTap: () => onTap(e.$1),
-                child: loading
-                    ? const _KpiSkeleton()
-                    : MgmtKpiCard(
-                        icon: e.$2,
-                        label: e.$3,
-                        value: e.$4,
-                        suffix: e.$5,
-                        color: e.$6,
-                      ),
-              ),
-            ),
-          Expanded(child: weight),
-        ];
-        if (wide) {
-          return Row(
-            children: [
-              for (var i = 0; i < children.length; i++) ...[
-                if (i > 0) const SizedBox(width: 12),
-                children[i],
-              ],
-            ],
-          );
-        }
-        return Column(
-          children: [
-            Row(
-              children: [
-                children[0],
-                const SizedBox(width: 12),
-                children[1],
-                const SizedBox(width: 12),
-                children[2],
-              ],
-            ),
-            const SizedBox(height: 12),
-            Row(
-              children: [
-                children[3],
-                const SizedBox(width: 12),
-                children[4],
-              ],
-            ),
-          ],
-        );
-      },
+    return Row(
+      children: [
+        Expanded(
+          child: _KpiTap(
+            onTap: () => onTap(HarvestKpiFocus.harvestedToday),
+            child: loading
+                ? const _KpiSkeleton()
+                : MgmtKpiCard(
+                    icon: Icons.event_available_outlined,
+                    label: 'Đã thu hoạch hôm nay',
+                    value: kpi.harvestedToday.toString(),
+                    suffix: 'con',
+                    color: DashboardColors.brandGreen,
+                  ),
+          ),
+        ),
+        const SizedBox(width: 12),
+        Expanded(
+          child: _KpiTap(
+            onTap: () => onTap(HarvestKpiFocus.harvestedToday),
+            child: loading
+                ? const _KpiSkeleton()
+                : MgmtKpiCard(
+                    icon: Icons.monitor_weight_outlined,
+                    label: 'Tổng trọng lượng đã thu hoạch hôm nay',
+                    value: kpi.totalWeightKg.toStringAsFixed(2),
+                    suffix: 'kg',
+                    color: DashboardColors.brand,
+                  ),
+          ),
+        ),
+      ],
     );
   }
 }
@@ -277,7 +209,7 @@ class HarvestFilterToolbar extends StatelessWidget {
               (HarvestUiStatus.pending, 'Chờ thực hiện'),
               (HarvestUiStatus.inProgress, 'Đang thực hiện'),
               (HarvestUiStatus.completed, 'Hoàn thành'),
-              (HarvestUiStatus.waitingSale, 'Chờ bán'),
+              (HarvestUiStatus.waitingInbound, 'Chờ nhập kho'),
               (HarvestUiStatus.transferred, 'Đã chuyển bán hàng'),
               (HarvestUiStatus.cancelled, 'Đã hủy'),
             ],
@@ -315,17 +247,18 @@ class HarvestFilterToolbar extends StatelessWidget {
               service.clearFilters();
             },
           ),
-          if (onExport != null)
-            MgmtOutlineButton(
-              label: 'Xuất dữ liệu',
-              icon: Icons.download_outlined,
-              onTap: onExport,
-            ),
-          MgmtPrimaryButton(
-            icon: Icons.add_rounded,
-            label: 'Tạo phiếu thu hoạch',
-            onTap: onCreate,
-          ),
+          // Tạm ẩn Xuất dữ liệu và Tạo phiếu thu hoạch trên thanh bộ lọc.
+          // if (onExport != null)
+          //   MgmtOutlineButton(
+          //     label: 'Xuất dữ liệu',
+          //     icon: Icons.download_outlined,
+          //     onTap: onExport,
+          //   ),
+          // MgmtPrimaryButton(
+          //   icon: Icons.add_rounded,
+          //   label: 'Tạo phiếu thu hoạch',
+          //   onTap: onCreate,
+          // ),
         ],
       ),
     );
@@ -675,6 +608,9 @@ class HarvestSelectionBar extends StatelessWidget {
 }
 
 class HarvestSlipTable extends StatelessWidget {
+  // Bật lại khi danh sách có thao tác hàng loạt cho các phiếu đã chọn.
+  static const _showSelection = false;
+
   const HarvestSlipTable({
     super.key,
     required this.service,
@@ -755,6 +691,8 @@ class HarvestSlipTable extends StatelessWidget {
               child: ConstrainedBox(
                 constraints: const BoxConstraints(minWidth: 980),
                 child: DataTable(
+                  // Tắt checkbox tự sinh để hàng vẫn có thể mở chi tiết.
+                  showCheckboxColumn: false,
                   headingRowHeight: 42,
                   dataRowMinHeight: 52,
                   dataRowMaxHeight: 64,
@@ -765,7 +703,7 @@ class HarvestSlipTable extends StatelessWidget {
                     letterSpacing: 0.3,
                   ),
                   columns: [
-                    DataColumn(
+                    if (_showSelection) DataColumn(
                       label: Checkbox(
                         value: allOnPage,
                         onChanged: (v) => onToggleAll(v == true),
@@ -798,7 +736,7 @@ class HarvestSlipTable extends StatelessWidget {
                         }),
                         onSelectChanged: (_) => onSelect(slip),
                         cells: [
-                          DataCell(
+                          if (_showSelection) DataCell(
                             Checkbox(
                               value: rowSelected.contains(slip.id),
                               onChanged: (v) => onToggleRow(slip, v == true),
@@ -845,11 +783,12 @@ class HarvestSlipTable extends StatelessWidget {
                                 ],
                                 if (service.canAdjustHarvest(slip)) const PopupMenuItem(value:HarvestRowAction.adjust,child:Text('Yêu cầu điều chỉnh')),
                                 if (service.canDeleteHarvest(slip)) const PopupMenuItem(value: HarvestRowAction.delete,child:Text('Xóa phiếu chưa thực hiện')),
-                                if (slip.canTransferToSale)
-                                  const PopupMenuItem(
-                                    value: HarvestRowAction.sale,
-                                    child: Text('Chuyển sang bán hàng'),
-                                  ),
+                                // Tạm ẩn thao tác khi tab Bán hàng đã tắt.
+                                // if (slip.canTransferToSale)
+                                //   const PopupMenuItem(
+                                //     value: HarvestRowAction.sale,
+                                //     child: Text('Chuyển sang bán hàng'),
+                                //   ),
                                 if (service.canConfirm(slip))
                                   const PopupMenuItem(
                                     value: HarvestRowAction.complete,
@@ -934,7 +873,7 @@ class HarvestDetailPanel extends StatelessWidget {
             ),
             const SizedBox(height: 20),
             Text(
-              'Chọn một phiếu để xem cua, truy xuất nguồn gốc và chuyển bán hàng.',
+              'Chọn một phiếu để xem cua và truy xuất nguồn gốc.',
               style: bvText(color: DashboardColors.textMuted),
             ),
           ],
@@ -969,10 +908,12 @@ class HarvestDetailPanel extends StatelessWidget {
             child: ListView(
               padding: const EdgeInsets.fromLTRB(16, 0, 16, 16),
               children: [
-                Row(
+                Wrap(
+                  spacing: 8,
+                  runSpacing: 4,
+                  crossAxisAlignment: WrapCrossAlignment.center,
                   children: [
                     Text(s.code, style: bvText(fontSize: 18, fontWeight: FontWeight.w800)),
-                    const SizedBox(width: 8),
                     MgmtStatusBadge(
                       label: s.statusLabel,
                       color: harvestUiStatusColor(s.uiStatus),
@@ -1031,12 +972,13 @@ class HarvestDetailPanel extends StatelessWidget {
                     ],
                   ),
                 const SizedBox(height: 16),
-                if (s.canTransferToSale)
-                  MgmtPrimaryButton(
-                    icon: Icons.shopping_cart_outlined,
-                    label: 'Chuyển sang bán hàng',
-                    onTap: onTransfer,
-                  ),
+                // Tạm ẩn thao tác chuyển phiếu sang bán hàng.
+                // if (s.canTransferToSale)
+                //   MgmtPrimaryButton(
+                //     icon: Icons.shopping_cart_outlined,
+                //     label: 'Chuyển sang bán hàng',
+                //     onTap: onTransfer,
+                //   ),
                 if (s.canComplete) ...[
                   const SizedBox(height: 8),
                   MgmtPrimaryButton(
@@ -1158,10 +1100,12 @@ class HarvestMobileSlipCard extends StatelessWidget {
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
-              Row(
+              Wrap(
+                spacing: 8,
+                runSpacing: 4,
+                crossAxisAlignment: WrapCrossAlignment.center,
                 children: [
                   Text(slip.code, style: bvText(fontWeight: FontWeight.w800)),
-                  const Spacer(),
                   MgmtStatusBadge(
                     label: slip.statusLabel,
                     color: harvestUiStatusColor(slip.uiStatus),

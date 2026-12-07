@@ -41,6 +41,32 @@ class _FrozenManagerTabState extends State<FrozenManagerTab> {
         _barcodeImageFutures.clear();
         _data = _fetch();
       });
+  Future<void> _createLot() async {
+    if (_busy) return;
+    final service = widget.service;
+    final area = service.areaId;
+    final generation = service.scopeGeneration;
+    setState(() => _busy = true);
+    try {
+      // Đọc lại danh sách lô để kiểm tra lô mở trước khi hiện form.
+      final lots = await service.loadFrozenLots();
+      if (!mounted || area != service.areaId ||
+          generation != service.scopeGeneration) return;
+      final openLot = lots.where((lot) =>
+          (lot['isOpenForInbound'] ?? lot['IsOpenForInbound']) == true).firstOrNull;
+      await createFrozenLotDialog(
+        context, service, openLot: openLot, onChanged: _reload,
+      );
+    } catch (e) {
+      if (mounted && generation == service.scopeGeneration) {
+        ScaffoldMessenger.of(context)
+            .showSnackBar(SnackBar(content: Text('$e')));
+      }
+    } finally {
+      if (mounted) setState(() => _busy = false);
+    }
+  }
+
   String _value(Map<String, dynamic> row, String key) =>
       (row[key] ?? row[key[0].toUpperCase() + key.substring(1)] ?? '—')
           .toString();
@@ -363,12 +389,7 @@ class _FrozenManagerTabState extends State<FrozenManagerTab> {
                   child: Text('Kho đông lạnh — ${widget.service.areaName}',
                       style: Theme.of(context).textTheme.titleLarge)),
               FilledButton.icon(
-                  onPressed: _busy
-                      ? null
-                      : () => editFrozenLotDialog(context, widget.service,
-                              onChanged: () {
-                            if (mounted) _reload();
-                          }),
+                  onPressed: _busy ? null : _createLot,
                   icon: const Icon(Icons.add),
                   label: const Text('Tạo lô')),
               const SizedBox(width: 8),
