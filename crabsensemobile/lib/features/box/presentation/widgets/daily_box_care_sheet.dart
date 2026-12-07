@@ -213,7 +213,7 @@ class _DailyBoxCareSheetState extends State<DailyBoxCareSheet> {
             _endCase == 'escaped'
                 ? 'Đã ghi nhận thất lạc và giải phóng hộp'
                 : _endCase == 'dead'
-                ? 'Đã gửi báo cáo chết, chờ quản lý xác nhận'
+                ? 'Đã ghi nhận cua chết và giải phóng hộp'
                 : result == 'ended'
                 ? 'Đã kết thúc hộp'
                 : 'Đã lưu phiếu hôm nay',
@@ -659,7 +659,7 @@ class _DailyBoxCareSheetState extends State<DailyBoxCareSheet> {
                   )
                 : Text(
                     _endCase == 'dead'
-                        ? 'Gửi báo cáo chết'
+                        ? 'Ghi nhận cua chết'
                         : _endCase == 'escaped'
                         ? 'Xác nhận thất lạc'
                         : 'Lưu phiếu hôm nay',

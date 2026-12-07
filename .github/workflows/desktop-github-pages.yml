@@ -87,8 +87,12 @@ jobs:
           PY
           rm -f "$headers"
       - run: flutter pub get
-      - name: Test preview policy and Manager role
-        run: flutter test test/preview_policy_test.dart test/user_role_contract_test.dart
+      - name: Test preview policy and Manager workflows
+        run: >-
+          flutter test test/preview_policy_test.dart
+          test/user_role_contract_test.dart
+          test/harvest_assignment_notifications_test.dart
+          test/staff_outcome_notifications_test.dart
       - name: Build Pages release
         run: |
           flutter build web --release --pwa-strategy=none --base-href "$PAGES_BASE" \
