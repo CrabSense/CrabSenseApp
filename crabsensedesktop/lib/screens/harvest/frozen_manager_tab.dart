@@ -81,7 +81,7 @@ class _FrozenManagerTabState extends State<FrozenManagerTab> {
         _ => status.isEmpty ? 'Không rõ trạng thái' : status,
       };
 
-  Widget _barcodeImage(String barcodeValue) {
+  Widget _barcodeImage(String barcodeValue, {String? downloadName}) {
     final cacheKey = '${widget.service.areaId}:$barcodeValue';
     final imageFuture = _barcodeImageFutures.putIfAbsent(
       cacheKey,
@@ -113,17 +113,35 @@ class _FrozenManagerTabState extends State<FrozenManagerTab> {
             ),
           );
         }
-        return SizedBox(
+        final bytes = snapshot.data!;
+        final image = SizedBox(
           width: 150,
           height: 56,
-          child: Image.memory(snapshot.data!, fit: BoxFit.contain),
+          child: Image.memory(bytes, fit: BoxFit.contain),
+        );
+        if (downloadName == null) return image;
+        return Row(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            image,
+            IconButton(
+              tooltip: 'Tải ảnh barcode cua',
+              icon: const Icon(Icons.download_outlined),
+              onPressed: () => saveFrozenBarcodeImage(
+                context,
+                bytes,
+                barcodeName: downloadName,
+              ),
+            ),
+          ],
         );
       },
     );
   }
 
-  Widget _barcodeItemTile(Map<String, dynamic> item) {
-    final barcode = _value(item, 'barcodeValue');
+  Widget _barcodeItemTile(Map<String, dynamic> item, {bool allowDownload = false}) {
+    final barcode = _value(item, 'barcodeValue').trim();
+    final crabCode = _value(item, 'crabCode').trim();
     return ListTile(
       dense: true,
       contentPadding: EdgeInsets.zero,
@@ -133,7 +151,14 @@ class _FrozenManagerTabState extends State<FrozenManagerTab> {
         'Hạng ${_value(item, 'grade')} · '
         '${_frozenItemStatusLabel(_value(item, 'stockState'))}',
       ),
-      trailing: barcode == '—' ? null : _barcodeImage(barcode),
+      trailing: barcode == '—' || barcode.isEmpty
+          ? null
+          : _barcodeImage(
+              barcode,
+              downloadName: allowDownload
+                  ? (crabCode.isEmpty || crabCode == '—' ? barcode : crabCode)
+                  : null,
+            ),
     );
   }
 
@@ -207,7 +232,7 @@ class _FrozenManagerTabState extends State<FrozenManagerTab> {
               'Barcode cua thuộc voucher (${items.length})',
               style: const TextStyle(fontWeight: FontWeight.w600),
             ),
-            for (final item in items) _barcodeItemTile(item),
+            for (final item in items) _barcodeItemTile(item, allowDownload: true),
           ],
         );
       },

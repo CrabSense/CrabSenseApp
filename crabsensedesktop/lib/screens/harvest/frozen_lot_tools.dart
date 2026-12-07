@@ -1,3 +1,4 @@
+import 'dart:io';
 import 'dart:typed_data';
 
 import 'package:file_picker/file_picker.dart';
@@ -48,6 +49,48 @@ void _message(BuildContext context, String value) {
   if (context.mounted) {
     ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(value)));
   }
+}
+
+Future<void> saveFrozenBarcodeImage(
+  BuildContext context,
+  Uint8List bytes, {
+  required String barcodeName,
+}) async {
+  final safeName = barcodeName.replaceAll(RegExp(r'[<>:"/\\|?*]'), '_');
+  String title;
+  String message;
+  try {
+    final selectedPath = await FilePicker.platform.saveFile(
+      dialogTitle: 'Lưu ảnh barcode',
+      fileName: '$safeName-barcode.png',
+      type: FileType.custom,
+      allowedExtensions: const ['png'],
+    );
+    if (selectedPath == null) return;
+
+    // Trên Windows, hộp thoại chỉ trả đường dẫn. Phải ghi ảnh xuống đĩa.
+    final file = File(selectedPath);
+    await file.writeAsBytes(bytes, flush: true);
+    title = 'Đã lưu ảnh barcode';
+    message = file.absolute.path;
+  } catch (error) {
+    title = 'Không lưu được ảnh barcode';
+    message = error.toString();
+  }
+  if (!context.mounted) return;
+  await showDialog<void>(
+    context: context,
+    builder: (dialog) => AlertDialog(
+      title: Text(title),
+      content: SizedBox(width: 480, child: SelectableText(message)),
+      actions: [
+        TextButton(
+          onPressed: () => Navigator.pop(dialog),
+          child: const Text('Đóng'),
+        ),
+      ],
+    ),
+  );
 }
 
 Future<void> _showLotBarcode(
@@ -106,24 +149,11 @@ Future<void> _showLotBarcode(
           actions: [
             if (snapshot.hasData)
               FilledButton.icon(
-                onPressed: () async {
-                  try {
-                    final path = await FilePicker.platform.saveFile(
-                      dialogTitle: 'Lưu barcode lô cấp đông',
-                      fileName: 'frozen-lot-$lotId-barcode.png',
-                      type: FileType.custom,
-                      allowedExtensions: const ['png'],
-                      bytes: snapshot.data!,
-                    );
-                    if (path != null && dialog.mounted) {
-                      _message(dialog, 'Đã lưu ảnh barcode: $path');
-                    }
-                  } catch (e) {
-                    if (dialog.mounted) {
-                      _message(dialog, 'Không lưu được ảnh barcode: $e');
-                    }
-                  }
-                },
+                onPressed: () => saveFrozenBarcodeImage(
+                  dialog,
+                  snapshot.data!,
+                  barcodeName: lotCode,
+                ),
                 icon: const Icon(Icons.download),
                 label: const Text('Lưu ảnh'),
               ),
