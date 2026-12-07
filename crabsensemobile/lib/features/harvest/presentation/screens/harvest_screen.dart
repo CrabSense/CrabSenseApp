@@ -284,7 +284,7 @@ class _HarvestView extends StatelessWidget {
                         : 'Đã ghi nhận lột — cua ở lại hộp nuôi tiếp.')
                   : (state.isOffline
                         ? 'Đã lưu thu hoạch ngoại tuyến, sẽ đồng bộ khi có mạng.'
-                        : 'Đã ghi nhận thu hoạch và cập nhật trạng thái cua.');
+                        : 'Đã ghi nhận thu hoạch.');
               ScaffoldMessenger.of(context).showSnackBar(
                 SnackBar(
                   content: Text(message),
