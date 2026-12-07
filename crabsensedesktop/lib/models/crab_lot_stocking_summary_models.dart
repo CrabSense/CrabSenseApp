@@ -580,6 +580,10 @@ class CrabLotStockingSummaryReviewDto {
     required this.farmingAreaId,
     required this.responsibleManagerId,
     required this.assignedStaffUserId,
+    required this.lotName,
+    required this.farmingAreaName,
+    required this.responsibleManagerName,
+    required this.assignedStaffName,
     required this.targetQuantity,
     required this.registeredQuantity,
     required this.remainingQuantity,
@@ -602,6 +606,10 @@ class CrabLotStockingSummaryReviewDto {
   final String farmingAreaId;
   final String responsibleManagerId;
   final String assignedStaffUserId;
+  final String? lotName;
+  final String? farmingAreaName;
+  final String? responsibleManagerName;
+  final String? assignedStaffName;
   final int targetQuantity;
   final int registeredQuantity;
   final int remainingQuantity;
@@ -635,6 +643,10 @@ class CrabLotStockingSummaryReviewDto {
         j['assignedStaffUserId'],
         'assignedStaffUserId',
       ),
+      lotName: j['lotName'] as String?,
+      farmingAreaName: j['farmingAreaName'] as String?,
+      responsibleManagerName: j['responsibleManagerName'] as String?,
+      assignedStaffName: j['assignedStaffName'] as String?,
       targetQuantity: _int(j['targetQuantity'], 'targetQuantity', _intMax),
       registeredQuantity: _int(
         j['registeredQuantity'],
@@ -935,3 +947,4 @@ class CorrectCrabLotRegistrationRequest {
     'reason': reason,
   };
 }
+
