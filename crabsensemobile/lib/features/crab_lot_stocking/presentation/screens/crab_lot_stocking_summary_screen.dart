@@ -175,7 +175,7 @@ class _SummaryState extends State<CrabLotStockingSummaryScreen> {
       builder: (ctx) => AlertDialog(
         title: const Text('Xác nhận gửi tổng kết'),
         content: SingleChildScrollView(child: Text(
-          'Lot: ${widget.task.lotCode} (${r.crabLotId})\nAssignment: ${r.stockingAssignmentId}\nStaff: ${r.assignedStaffUserId}\nManager: ${r.responsibleManagerId}\nArea: ${r.farmingAreaId}\nRegistered: ${r.registeredQuantity}/${r.targetQuantity}\nSummary: ${m.summaryId} / Rev ${m.revision}\nBoxes: ${r.summary!.boxCount}\nNotes: ${r.summary!.notes ?? "-"}\nValidity: ${r.validity.status}\n${r.validity.findings.map((f) => f.message).join("; ")}\nDraft -> Submitted; Allocating -> PendingApproval; InProgress -> SummarySubmitted.\nTổng kết đã gửi sẽ không được sửa trực tiếp.')),
+          'Lô: ${r.lotName ?? widget.task.lotCode}\nNhân viên: ${r.assignedStaffName ?? "Chưa có tên"}\nQuản lý: ${r.responsibleManagerName ?? "Chưa có tên"}\nKhu vực: ${r.farmingAreaName ?? "Chưa có tên"}\nĐã đăng ký: ${r.registeredQuantity}/${r.targetQuantity}\nTổng kết: Phiên bản ${m.revision}\nSố hộp: ${r.summary!.boxCount}\nGhi chú: ${r.summary!.notes ?? "-"}\nTính hợp lệ: ${r.validity.status}\n${r.validity.findings.map((f) => f.message).join("; ")}\nNháp -> Đã gửi; Đang phân bổ -> Chờ duyệt; Đang thực hiện -> Đã gửi tổng kết.\nTổng kết đã gửi sẽ không được sửa trực tiếp.')),
         actions: [TextButton(onPressed: () => Navigator.pop(ctx, false), child: const Text('Hủy')),
           FilledButton(onPressed: () => Navigator.pop(ctx, true), child: const Text('Gửi'))],));
     if (!mounted) return;
@@ -192,9 +192,9 @@ class _SummaryState extends State<CrabLotStockingSummaryScreen> {
 
   Widget _reviewMetadata(CrabLotStockingSummaryRevisionMetadataDto m) => Column(
     crossAxisAlignment: CrossAxisAlignment.start, children: [
-      _field('Summary ID', m.summaryId), _field('Revision', m.revision),
-      _field('Status', m.status), _field('Submitted by', m.submittedByUserId),
-      _field('Submitted at', _time(m.submittedAt)), _field('Reviewed by', m.reviewedByUserId),
+      _field('Phiên bản', m.revision),
+      _field('Trạng thái', m.status),
+      _field('Đã gửi lúc', _time(m.submittedAt)),
       _field('Reviewed at', _time(m.reviewedAt)),
       _field(m.status == 'Rejected' ? 'Rejection reason' : 'Review notes', m.reviewNotes),
     ]);
@@ -237,11 +237,9 @@ class _SummaryState extends State<CrabLotStockingSummaryScreen> {
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
-        _field('Summary ID', s.id),
         _field('Trạng thái', s.status),
         _field('Phiên bản', s.revision),
         _field('Concurrency version', s.summaryConcurrencyVersion),
-        _field('Người tạo (ID)', s.generatedByUserId),
         _field('Tạo lúc', _time(s.generatedAt)),
         _field('Cập nhật lúc', _time(s.updatedAt)),
         _field('Mất hiệu lực lúc', _time(s.invalidatedAt)),
@@ -277,8 +275,6 @@ class _SummaryState extends State<CrabLotStockingSummaryScreen> {
                 title: Text('${c['crabCode']}'),
                 subtitle: Text('${c['qrCode']}'),
                 children: [
-                  _field('Box ID', c['initialBoxId']),
-                  _field('Allocation ID', c['initialAllocationId']),
                   _field('Khối lượng (g)', c['initialWeightGram']),
                   _field('Rộng mai (mm)', c['initialCarapaceWidthMm']),
                   _field('Dài mai (mm)', c['initialCarapaceLengthMm']),
@@ -334,12 +330,12 @@ class _SummaryState extends State<CrabLotStockingSummaryScreen> {
                       ),
                       _field(
                         'Lô / phân công',
-                        '${r.crabLotId} / ${r.stockingAssignmentId}',
+                        r.lotName ?? widget.task.lotCode,
                       ),
-                      _field('Báo cáo kiểm tra (ID)', r.inspectionReportId),
-                      _field('Khu vực (ID)', r.farmingAreaId),
-                      _field('Nhân viên (ID)', r.assignedStaffUserId),
-                      _field('Quản lý (ID)', r.responsibleManagerId),
+                      _field('Báo cáo kiểm tra', 'Đã xác nhận'),
+                      _field('Khu vực', r.farmingAreaName ?? 'Chưa có tên'),
+                      _field('Nhân viên', r.assignedStaffName ?? 'Chưa có tên'),
+                      _field('Quản lý', r.responsibleManagerName ?? 'Chưa có tên'),
                       _field('Trạng thái lô', r.lotStatus),
                       _field('Trạng thái phân công', r.assignmentStatus),
                       _field('Thả cua lúc', _time(r.stockedAt)),
@@ -431,3 +427,4 @@ class _SummaryState extends State<CrabLotStockingSummaryScreen> {
     },
   );
 }
+
