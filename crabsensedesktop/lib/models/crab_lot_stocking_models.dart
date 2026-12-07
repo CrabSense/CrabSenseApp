@@ -293,7 +293,7 @@ class CrabLotStockingOperation {
         ) ||
         operation.capacity.targetQuantity !=
             operation.assignment.targetQuantity ||
-        !operation.capacity.hasSufficientCapacity) {
+        operation.capacity.availableBoxCount <= 0) {
       throw const FormatException(
         'Stocking operation identity or capacity mismatch.',
       );

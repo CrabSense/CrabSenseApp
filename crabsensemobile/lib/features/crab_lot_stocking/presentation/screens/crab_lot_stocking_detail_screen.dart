@@ -16,7 +16,9 @@ class CrabLotStockingDetailScreen extends ConsumerWidget {
     required this.provider,
     required this.task,
     required this.expectedScopeGeneration,
+    this.registrationBoxId,
   });
+  final String? registrationBoxId;
   final CrabLotStockingProvider provider;
   final CrabLotStockingTask task;
   final int expectedScopeGeneration;
@@ -86,6 +88,7 @@ class CrabLotStockingDetailScreen extends ConsumerWidget {
       barrierDismissible: false,
       builder: (_) => CrabLotRegistrationDialog(
         details: d,
+        initialBoxId: registrationBoxId,
         loadBoxes: () =>
             provider.registrationBoxes(task, d, expectedScopeGeneration),
       ),
