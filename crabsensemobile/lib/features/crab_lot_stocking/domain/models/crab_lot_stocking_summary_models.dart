@@ -781,6 +781,63 @@ class CrabLotStockingSummaryHistoryDto {
 }
 
 /// Built from the reviewed canonical context; never from local counters.
+class SubmitStockingSummaryRequest {
+  SubmitStockingSummaryRequest.fromReview(CrabLotStockingSummaryReviewDto r)
+      : lotVersion = r.lotConcurrencyVersion,
+        assignmentVersion = r.assignmentConcurrencyVersion,
+        summaryVersion = r.currentSummaryMetadata?.concurrencyVersion ?? -1 {
+    final m = r.currentSummaryMetadata;
+    if (r.lotStatus != 'Allocating' || r.assignmentStatus != 'InProgress' ||
+        r.stockedAt == null || r.closedAt != null || !r.hasSummary ||
+        !r.validity.isValid || r.validity.requiresRegeneration ||
+        r.summary == null || m == null || m.status != 'Draft' ||
+        m.revision < 1 || m.submittedAt != null ||
+        r.targetQuantity <= 0 || r.registeredQuantity != r.targetQuantity ||
+        r.remainingQuantity != 0 || r.historyCount == null ||
+        lotVersion < 0 || lotVersion >= _uintMax ||
+        assignmentVersion < 0 || assignmentVersion >= _safeVersion ||
+        summaryVersion < 0 || summaryVersion >= _safeVersion) {
+      throw StateError('Submission context is not eligible.');
+    }
+  }
+  final int lotVersion, assignmentVersion, summaryVersion;
+  Map<String, dynamic> toJson() => {
+    'expectedLotVersion': lotVersion,
+    'expectedAssignmentVersion': assignmentVersion,
+    'expectedSummaryVersion': summaryVersion,
+  };
+}
+
+class StockingSubmissionResult {
+  StockingSubmissionResult.verify(Map<String, dynamic> j,
+      CrabLotStockingSummaryReviewDto r)
+      : summaryId = _guid(j['summaryId'], 'summaryId'),
+        revision = _int(j['revision'], 'revision', _intMax),
+        lotVersion = _int(j['lotConcurrencyVersion'], 'lotConcurrencyVersion', _uintMax),
+        assignmentVersion = _int(j['assignmentConcurrencyVersion'], 'assignmentConcurrencyVersion', _safeVersion),
+        summaryVersion = _int(j['summaryConcurrencyVersion'], 'summaryConcurrencyVersion', _safeVersion),
+        submittedAt = _date(j['submittedAt'], 'submittedAt') {
+    final m = r.currentSummaryMetadata!;
+    bool same(String a, String b) => a.toLowerCase() == b.toLowerCase();
+    if (!same(summaryId, m.summaryId) || revision != m.revision ||
+        !same(_guid(j['crabLotId'], 'crabLotId'), r.crabLotId) ||
+        !same(_guid(j['stockingAssignmentId'], 'stockingAssignmentId'), r.stockingAssignmentId) ||
+        !same(_guid(j['submittedByUserId'], 'submittedByUserId'), r.assignedStaffUserId) ||
+        j['summaryStatus'] != 'Submitted' || j['lotStatus'] != 'PendingApproval' ||
+        j['assignmentStatus'] != 'SummarySubmitted' ||
+        j['reviewedByUserId'] != null || j['reviewedAt'] != null || j['reviewNotes'] != null ||
+        _date(j['stockedAt'], 'stockedAt') != r.stockedAt || j['closedAt'] != null ||
+        lotVersion <= r.lotConcurrencyVersion || assignmentVersion <= r.assignmentConcurrencyVersion ||
+        summaryVersion <= m.concurrencyVersion) {
+      throw const FormatException('Unverified submission response.');
+    }
+    if (j['updatedAt'] != null) _date(j['updatedAt'], 'updatedAt');
+  }
+  final String summaryId;
+  final int revision, lotVersion, assignmentVersion, summaryVersion;
+  final DateTime submittedAt;
+}
+
 class GenerateCrabLotStockingSummaryRequest {
   GenerateCrabLotStockingSummaryRequest.fromReview(
     CrabLotStockingSummaryReviewDto review, {

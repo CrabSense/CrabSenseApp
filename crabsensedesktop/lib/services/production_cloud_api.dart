@@ -1930,6 +1930,20 @@ CrabManagementListItem _withRowFromBox(
 /// WF-01 STEP 06: Manager stocking transport. Read errors never
 /// establish absence. The service owns current scope and eligibility.
 extension Wf01StockingCloudApi on CloudApiClient {
+  Future<StockingReviewResult> reviewStockingSummary(
+    String token, StockingReviewRequest request,
+  ) async {
+    final r = request.review;
+    final id = r.currentSummaryMetadata!.summaryId;
+    _requireStockingGuid(r.crabLotId);
+    _requireStockingGuid(id);
+    final operation = request.approve ? 'approve' : 'reject';
+    final data = await _sendStockingRequest(token, 'POST',
+        '/api/crab-lots/${Uri.encodeComponent(r.crabLotId)}/stocking/summary/${Uri.encodeComponent(id)}/$operation',
+        payload: request.toJson());
+    return StockingReviewResult.verify(_stockingObject(data), request);
+  }
+
   // WF-01 STEP 08: read-only Manager summary monitoring.
   Future<CrabLotStockingSummaryReviewDto> fetchStockingSummaryReview(
     String token, String lotId,
