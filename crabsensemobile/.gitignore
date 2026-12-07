@@ -44,6 +44,7 @@ app.*.map.json
 /android/app/profile
 /android/app/release
 
-# Bộ icon thiết kế chưa khai báo trong pubspec (chỉ khai assets/images/).
-# Bỏ dòng dưới khi thật sự nối icon vào app.
-/assets/icons/
+# Giữ các icon thiết kế cục bộ ngoài Git. Đưa SVG đang dùng và giấy phép vào repo.
+/assets/icons/*
+!/assets/icons/crab.svg
+!/assets/icons/LUCIDE-LAB-LICENSE.txt
