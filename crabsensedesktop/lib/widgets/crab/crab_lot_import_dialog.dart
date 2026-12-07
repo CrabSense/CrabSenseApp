@@ -9,11 +9,6 @@ import '../../services/crab_service.dart';
 import '../../utils/crab_lot_creation_validator.dart';
 import '../../theme/dashboard_theme.dart';
 
-const _conditions = <(String, String, Color)>[
-  ('Good', 'Tốt', DashboardColors.healthy),
-  ('Average', 'Trung bình', DashboardColors.monitoring),
-  ('Problem', 'Có vấn đề', DashboardColors.risk),
-];
 
 Future<FarmingBatchRecord?> showCrabLotImportDialog(
   BuildContext context,
@@ -325,35 +320,6 @@ class _CrabLotImportDialogState extends State<_CrabLotImportDialog> {
     if (kg == null || kg <= 0 || _qty <= 0) return null;
     final value = kg * 1000 / _qty;
     return value.isFinite ? value : null;
-  }
-
-  double? get _crabCost {
-    final kg = _kg;
-    final price = _unitPrice;
-    if (kg == null || kg <= 0 || price == null || price < 0) {
-      return null;
-    }
-    final value = price * kg;
-    return value.isFinite ? value : null;
-  }
-
-  double? get _totalCost {
-    final crab = _crabCost;
-    if (crab == null && _ship == 0 && _otherCost == 0) return null;
-    final value = (crab ?? 0) + _ship + _otherCost;
-    return value.isFinite ? value : null;
-  }
-
-  String _vnd(double? v) {
-    if (v == null || !v.isFinite) return '\u2014';
-    final s = v.round().abs().toString();
-    final buf = StringBuffer();
-    if (v < 0) buf.write('-');
-    for (var i = 0; i < s.length; i++) {
-      if (i > 0 && (s.length - i) % 3 == 0) buf.write('.');
-      buf.write(s[i]);
-    }
-    return '$buf VNĐ';
   }
 
   InputDecoration _dec({required String hint, Widget? suffix, String? prefix}) =>
@@ -844,123 +810,6 @@ class _CrabLotImportDialogState extends State<_CrabLotImportDialog> {
                             ),
                           ),
                         ],
-                      ),
-                      const SizedBox(height: 20),
-                      Divider(color: DashboardColors.cardBorder),
-                      const SizedBox(height: 16),
-                      _label('Giá nhập'),
-                      TextFormField(
-                        controller: _price,
-                        keyboardType: const TextInputType.numberWithOptions(decimal: true),
-                        decoration: _dec(hint: '180000', suffix: _unit('VNĐ/kg')),
-                        validator: (v) => CrabLotCreationValidator.validateCost(
-                          v,
-                          fieldLabel: 'Giá nhập',
-                        ),
-                      ),
-                      const SizedBox(height: 16),
-                      Row(
-                        children: [
-                          Expanded(
-                            child: Column(
-                              crossAxisAlignment: CrossAxisAlignment.stretch,
-                              children: [
-                                _label('Chi phí vận chuyển'),
-                                TextFormField(
-                                  controller: _shipping,
-                                  keyboardType: const TextInputType.numberWithOptions(decimal: true),
-                                  decoration: _dec(hint: '100000', suffix: _unit('VNĐ')),
-                                  validator: (v) =>
-                                      CrabLotCreationValidator.validateCost(
-                                    v,
-                                    fieldLabel: 'Chi phí vận chuyển',
-                                  ),
-                                ),
-                              ],
-                            ),
-                          ),
-                          const SizedBox(width: 12),
-                          Expanded(
-                            child: Column(
-                              crossAxisAlignment: CrossAxisAlignment.stretch,
-                              children: [
-                                _label('Chi phí khác'),
-                                TextFormField(
-                                  controller: _other,
-                                  keyboardType: const TextInputType.numberWithOptions(decimal: true),
-                                  decoration: _dec(hint: '0', suffix: _unit('VNĐ')),
-                                  validator: (v) =>
-                                      CrabLotCreationValidator.validateCost(
-                                    v,
-                                    fieldLabel: 'Chi phí khác',
-                                  ),
-                                ),
-                              ],
-                            ),
-                          ),
-                        ],
-                      ),
-                      if (_totalCost != null) ...[
-                        const SizedBox(height: 12),
-                        Container(
-                          padding: const EdgeInsets.all(12),
-                          decoration: BoxDecoration(
-                            color: DashboardColors.darkNavy.withValues(alpha: 0.04),
-                            borderRadius: BorderRadius.circular(12),
-                            border: Border.all(color: DashboardColors.cardBorder),
-                          ),
-                          child: Column(
-                            crossAxisAlignment: CrossAxisAlignment.start,
-                            children: [
-                              Text(
-                                'Tiền cua: ${_vnd(_crabCost)}',
-                                style: GoogleFonts.beVietnamPro(
-                                  color: DashboardColors.textMuted,
-                                  fontSize: 13,
-                                ),
-                              ),
-                              const SizedBox(height: 4),
-                              Text(
-                                'Tổng chi phí: ${_vnd(_totalCost)}',
-                                style: GoogleFonts.beVietnamPro(
-                                  color: DashboardColors.textPrimary,
-                                  fontSize: 14,
-                                  fontWeight: FontWeight.w700,
-                                ),
-                              ),
-                            ],
-                          ),
-                        ),
-                      ],
-                      const SizedBox(height: 20),
-                      Divider(color: DashboardColors.cardBorder),
-                      const SizedBox(height: 16),
-                      _label('Tình trạng khai báo ban đầu'),
-                      DropdownButtonFormField<String>(
-                        initialValue: _condition,
-                        dropdownColor: DashboardColors.card,
-                        decoration: _dec(hint: 'Tốt'),
-                        items: [
-                          for (final item in _conditions)
-                            DropdownMenuItem(
-                              value: item.$1,
-                              child: Text(
-                                item.$2,
-                                style: GoogleFonts.beVietnamPro(color: item.$3),
-                              ),
-                            ),
-                        ],
-                        onChanged: (v) {
-                          if (v != null) setState(() => _condition = v);
-                        },
-                      ),
-                      const SizedBox(height: 6),
-                      Text(
-                        'Thông tin khai báo, chưa phải kết quả kiểm tra chất lượng.',
-                        style: GoogleFonts.beVietnamPro(
-                          color: DashboardColors.textMuted,
-                          fontSize: 12,
-                        ),
                       ),
                       const SizedBox(height: 16),
                       _label('Số cua chết khi nhập'),
