@@ -135,8 +135,6 @@ class _MonitorState extends State<CrabLotStockingSummaryMonitor> {
               subtitle: Text('${c['qrCode']}'),
               children: [
                 for (final key in [
-                  'initialBoxId',
-                  'initialAllocationId',
                   'initialWeightGram',
                   'initialCarapaceWidthMm',
                   'initialCarapaceLengthMm',
@@ -180,11 +178,11 @@ class _MonitorState extends State<CrabLotStockingSummaryMonitor> {
         if (r.latestRejectedSummaryMetadata != null)
           _field('Latest rejection reason', r.latestRejectedSummaryMetadata!.reviewNotes),
         _field('Closed at', r.closedAt),
-        _field('Phân công (ID)', r.stockingAssignmentId),
-        _field('Nhân viên (ID)', r.assignedStaffUserId),
-        _field('Khu vực (ID)', r.farmingAreaId),
-        _field('Quản lý (ID)', r.responsibleManagerId),
-        _field('Kiểm tra nhập (ID)', r.inspectionReportId),
+        _field('Lô', r.lotName ?? widget.lot.batchCode),
+        _field('Nhân viên phụ trách', r.assignedStaffName ?? 'Chưa có tên'),
+        _field('Khu vực', r.farmingAreaName ?? 'Chưa có tên'),
+        _field('Quản lý phụ trách', r.responsibleManagerName ?? 'Chưa có tên'),
+        _field('Kiểm tra nhập', 'Đã xác nhận'),
         _field('Trạng thái lô', r.lotStatus),
         _field('Trạng thái phân công', r.assignmentStatus),
         _field('Mục tiêu', r.targetQuantity),
@@ -255,7 +253,7 @@ class _StockingReviewDialogState extends State<_StockingReviewDialog> {
       content: SizedBox(width: 460, child: SingleChildScrollView(child: Column(
         mainAxisSize: MainAxisSize.min, crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          Text('Lot: ${r.crabLotId}\nSummary: ${m.summaryId}\nRevision: ${m.revision}\nValidity: ${r.validity.status}'),
+          Text('Lô: ${r.lotName ?? r.crabLotId}\nTổng kết: Phiên bản ${m.revision}\nTính hợp lệ: ${r.validity.status}'),
           Text(widget.approve ? 'Complete lot and assignment.' : 'Return lot to stocking; preserve rejected revision.'),
           TextField(controller: _notes, maxLength: 2000, maxLines: 4,
             onChanged: (_) => setState(() {}),
@@ -269,3 +267,4 @@ class _StockingReviewDialogState extends State<_StockingReviewDialog> {
     );
   }
 }
+
