@@ -1930,6 +1930,25 @@ CrabManagementListItem _withRowFromBox(
 /// WF-01 STEP 06: Manager stocking transport. Read errors never
 /// establish absence. The service owns current scope and eligibility.
 extension Wf01StockingCloudApi on CloudApiClient {
+  // WF-01 STEP 08: read-only Manager summary monitoring.
+  Future<CrabLotStockingSummaryReviewDto> fetchStockingSummaryReview(
+    String token, String lotId,
+  ) async {
+    _requireStockingGuid(lotId);
+    final data = await _sendStockingRequest(token, 'GET',
+        '/api/crab-lots/${Uri.encodeComponent(lotId)}/stocking/summary');
+    return CrabLotStockingSummaryReviewDto.fromJson(_stockingObject(data));
+  }
+
+  Future<CrabLotStockingSummaryHistoryDto> fetchStockingSummaryHistory(
+    String token, String lotId,
+  ) async {
+    _requireStockingGuid(lotId);
+    final data = await _sendStockingRequest(token, 'GET',
+        '/api/crab-lots/${Uri.encodeComponent(lotId)}/stocking/summary/history');
+    return CrabLotStockingSummaryHistoryDto.fromJson(_stockingObject(data));
+  }
+
   Future<CrabLotStockingDetails> fetchCrabLotStockingDetails(
     String token,
     String lotId, {

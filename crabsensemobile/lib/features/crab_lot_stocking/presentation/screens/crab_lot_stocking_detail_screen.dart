@@ -6,6 +6,7 @@ import '../../../crab_management/presentation/providers/crab_management_provider
 import '../../domain/models/crab_lot_stocking_models.dart';
 import '../../domain/models/crab_lot_registration_models.dart';
 import '../providers/crab_lot_stocking_provider.dart';
+import 'crab_lot_stocking_summary_screen.dart';
 import '../widgets/crab_lot_stocking_tasks_section.dart';
 import '../widgets/crab_lot_registration_dialog.dart';
 
@@ -243,6 +244,16 @@ class CrabLotStockingDetailScreen extends ConsumerWidget {
                       ),
                     ],
                     Text('Thả cua lúc: ${_time(details.stockedAt)}'),
+                    if (provider.canOpenSummary(task))
+                      OutlinedButton.icon(
+                        onPressed: () => Navigator.of(context).push<void>(
+                          MaterialPageRoute<void>(builder: (_) => CrabLotStockingSummaryScreen(
+                            provider: provider, task: task, generation: expectedScopeGeneration,
+                          )),
+                        ),
+                        icon: const Icon(Icons.assignment),
+                        label: const Text('Tổng kết thả cua'),
+                      ),
                     if (details.assignment.isInProgress) ...[
                       if (details.remainingQuantity == 0)
                         const Text('Đã đăng ký đủ cua. Chờ lập tổng kết.'),

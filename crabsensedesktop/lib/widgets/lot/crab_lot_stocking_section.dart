@@ -8,6 +8,7 @@ import '../../services/crab_lot_stocking_service.dart';
 import '../../services/crab_service.dart';
 import '../dashboard/glass_card.dart';
 import 'crab_lot_stocking_assignment_dialog.dart';
+import 'crab_lot_stocking_summary_monitor.dart';
 
 class CrabLotStockingSection extends StatefulWidget {
   const CrabLotStockingSection({
@@ -277,6 +278,13 @@ class _CrabLotStockingSectionState extends State<CrabLotStockingSection> {
             if (assignment.notes?.isNotEmpty == true)
               Text('Ghi chú: ${assignment.notes}'),
             const Text('Nhân viên thực hiện thả cua trên Mobile.'),
+            if (!_busy && !_syncRequired && !executing && !assignment.isAssigned)
+              CrabLotStockingSummaryMonitor(
+                key: ValueKey('${_generation}:${_lotId}:${details.lotConcurrencyVersion}:${assignment.concurrencyVersion}'),
+                service: _service,
+                lot: widget.lot,
+                scopeCurrent: () => _current && !_busy && !_syncRequired,
+              ),
             if (assignment.isInProgress) ...[
               Text(details.remainingQuantity == 0
                   ? 'Đã đăng ký đủ cua. Chờ lập tổng kết.'
