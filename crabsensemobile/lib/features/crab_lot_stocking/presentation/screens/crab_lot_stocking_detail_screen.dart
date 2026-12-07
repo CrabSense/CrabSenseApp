@@ -3,11 +3,13 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../../../box_management/presentation/providers/boxes_provider.dart';
 import '../../../crab_management/presentation/providers/crab_management_provider.dart';
 
+import '../../../../core/theme/app_colors.dart';
 import '../../domain/models/crab_lot_stocking_models.dart';
 import '../../domain/models/crab_lot_registration_models.dart';
 import '../providers/crab_lot_stocking_provider.dart';
 import 'crab_lot_stocking_summary_screen.dart';
-import '../widgets/crab_lot_stocking_tasks_section.dart';
+import '../../../harvest/presentation/utils/harvest_time.dart';
+import '../widgets/crab_lot_stocking_progress.dart';
 import '../widgets/crab_lot_registration_dialog.dart';
 
 class CrabLotStockingDetailScreen extends ConsumerWidget {
@@ -16,15 +18,10 @@ class CrabLotStockingDetailScreen extends ConsumerWidget {
     required this.provider,
     required this.task,
     required this.expectedScopeGeneration,
-    this.registrationBoxId,
   });
-  final String? registrationBoxId;
   final CrabLotStockingProvider provider;
   final CrabLotStockingTask task;
   final int expectedScopeGeneration;
-
-  String _time(DateTime? value) =>
-      value == null ? 'Chưa có' : value.toLocal().toString();
 
   Future<void> _start(
     BuildContext context,
@@ -77,76 +74,105 @@ class CrabLotStockingDetailScreen extends ConsumerWidget {
     );
   }
 
-  Future<void> _register(
-    BuildContext context,
-    WidgetRef ref,
-    CrabLotStockingDetails d,
-  ) async {
-    if (!provider.canRegister(task)) return;
-    final request = await showDialog<RegistrationRequest>(
-      context: context,
-      barrierDismissible: false,
-      builder: (_) => CrabLotRegistrationDialog(
-        details: d,
-        initialBoxId: registrationBoxId,
-        loadBoxes: () =>
-            provider.registrationBoxes(task, d, expectedScopeGeneration),
-      ),
-    );
-    if (!context.mounted ||
-        request == null ||
-        !provider.isScopeCurrent(expectedScopeGeneration))
-      return;
-    final result = await provider.register(
-      task,
-      d,
-      request,
-      expectedScopeGeneration,
-    );
-    if (!context.mounted || !provider.isScopeCurrent(expectedScopeGeneration))
-      return;
-    ScaffoldMessenger.maybeOf(context)?.showSnackBar(
-      SnackBar(
-        content: Text(
-          result != null
-              ? 'Đã đăng ký ${result.registeredInOperation} cua.'
-              : provider.registrationUncertain(task)
-              ? 'Chưa xác định kết quả. Không gửi lại.'
-              : 'Không thể đăng ký. Hãy tải lại.',
-        ),
-      ),
-    );
-    if (result != null || provider.registrationUncertain(task)) {
-      ref.invalidate(boxesStateProvider);
-      ref.invalidate(crabManagementProvider);
-    }
-    if (result != null && context.mounted) {
-      await showDialog<void>(
+  Future<void> _register(BuildContext context, WidgetRef ref) async {
+    final usedBoxIds = <String>{};
+    bool isCurrent() =>
+        context.mounted && provider.isScopeCurrent(expectedScopeGeneration);
+
+    while (isCurrent() && provider.canRegister(task)) {
+      final details = provider.details!;
+      final request = await showDialog<RegistrationRequest>(
         context: context,
-        builder: (ctx) => AlertDialog(
-          title: const Text('Kết quả đăng ký'),
-          content: SizedBox(
-            width: 360,
-            child: ListView(
-              shrinkWrap: true,
-              children: result.crabs
-                  .map(
-                    (c) => ListTile(
-                      title: Text(c.crabCode),
-                      subtitle: Text('${c.qrCode} • ${c.boxCode}'),
-                    ),
-                  )
-                  .toList(),
+        barrierDismissible: false,
+        builder: (_) => CrabLotRegistrationDialog(
+          details: details,
+          usedBoxIds: usedBoxIds,
+          loadBoxes: () => provider.registrationBoxes(
+            task,
+            details,
+            expectedScopeGeneration,
+          ),
+        ),
+      );
+      if (!context.mounted || !isCurrent() || request == null) return;
+
+      final result = await provider.register(
+        task,
+        details,
+        request,
+        expectedScopeGeneration,
+      );
+      if (!context.mounted || !isCurrent()) return;
+
+      final uncertain = provider.registrationUncertain(task);
+      if (result != null || uncertain) {
+        ref.invalidate(boxesStateProvider);
+        ref.invalidate(crabManagementProvider);
+      }
+      if (result == null) {
+        ScaffoldMessenger.maybeOf(context)?.showSnackBar(
+          SnackBar(
+            content: Text(
+              uncertain
+                  ? 'Chưa xác nhận được kết quả lưu. Hãy kiểm tra hộp trước khi nhập lại.'
+                  : 'Chưa lưu được cua. Hãy tải lại thông tin lô và hộp.',
             ),
+          ),
+        );
+        return;
+      }
+
+      final crab = result.crabs.single;
+      usedBoxIds.add(crab.boxId);
+      final canContinue =
+          result.remainingQuantity > 0 && provider.canRegister(task);
+      final next = await showDialog<bool>(
+        context: context,
+        builder: (dialogContext) => AlertDialog(
+          backgroundColor: CrabSenseColors.surface,
+          shape: RoundedRectangleBorder(
+            borderRadius: BorderRadius.circular(24),
+          ),
+          title: const Text('Đã lưu 1 con cua'),
+          content: Column(
+            mainAxisSize: MainAxisSize.min,
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Text(
+                '${crab.crabCode} · Hộp ${crab.boxCode}',
+                style: const TextStyle(
+                  color: CrabSenseColors.textPrimary,
+                  fontWeight: FontWeight.w700,
+                ),
+              ),
+              const SizedBox(height: 8),
+              Text(
+                'Lô đã nhập ${result.registeredQuantity}/${result.targetQuantity} con.',
+              ),
+              if (result.remainingQuantity == 0)
+                const Text('Đã nhập đủ số cua của lô.')
+              else if (!canContinue)
+                const Text('Tải lại chi tiết lô để tiếp tục nhập cua.'),
+            ],
           ),
           actions: [
             TextButton(
-              onPressed: () => Navigator.pop(ctx),
-              child: const Text('Đóng'),
+              onPressed: () => Navigator.pop(dialogContext, false),
+              child: const Text('Xong'),
             ),
+            if (canContinue)
+              FilledButton(
+                onPressed: () => Navigator.pop(dialogContext, true),
+                style: FilledButton.styleFrom(
+                  backgroundColor: CrabSenseColors.primary,
+                  foregroundColor: CrabSenseColors.textOnDark,
+                ),
+                child: const Text('Nhập hộp tiếp theo'),
+              ),
           ],
         ),
       );
+      if (next != true) return;
     }
   }
 
@@ -175,12 +201,19 @@ class CrabLotStockingDetailScreen extends ConsumerWidget {
               },
               child: ListView(
                 physics: const AlwaysScrollableScrollPhysics(),
-                padding: const EdgeInsets.all(16),
+                padding: EdgeInsets.fromLTRB(
+                  16,
+                  16,
+                  16,
+                  88 + MediaQuery.paddingOf(context).bottom,
+                ),
                 children: [
                   if (provider.loadingDetails ||
                       provider.starting(task) ||
                       provider.registering(task))
                     const LinearProgressIndicator(),
+                  if (provider.registering(task))
+                    const Text('Đang lưu cua vào hộp…'),
                   if (provider.registrationUncertain(task))
                     const Text('Chưa xác định kết quả đăng ký. Không gửi lại.'),
                   if (provider.startUncertain(task))
@@ -207,35 +240,24 @@ class CrabLotStockingDetailScreen extends ConsumerWidget {
                   if (details != null &&
                       details.assignment.id.toLowerCase() ==
                           task.assignmentId.toLowerCase()) ...[
-                    Text(
-                      details.lotCode,
-                      style: Theme.of(context).textTheme.headlineSmall,
+                    CrabLotStockingProgress(
+                      lotCode: details.lotCode,
+                      areaId: details.assignment.farmingAreaId,
+                      status: details.assignment.status,
+                      target: details.assignment.targetQuantity,
+                      registered: details.registeredQuantity,
+                      remaining: details.remainingQuantity,
                     ),
                     const SizedBox(height: 12),
-                    Text(
-                      'Trạng thái: ${stockingStatusLabel(details.assignment.status)}',
-                    ),
-                    Text(
-                      'Khu vực thực hiện (ID): ${details.assignment.farmingAreaId}',
-                    ),
-                    Text(
-                      'Số cua cần thả: ${details.assignment.targetQuantity}',
-                    ),
-                    Text('Đã đăng ký: ${details.registeredQuantity}'),
-                    Text('Còn lại: ${details.remainingQuantity}'),
-                    const SizedBox(height: 8),
-                    LinearProgressIndicator(
-                      value:
-                          details.registeredQuantity /
-                          details.assignment.targetQuantity,
-                    ),
-                    const SizedBox(height: 12),
-                    Text(
-                      'Phân công lúc: ${_time(details.assignment.assignedAt)}',
-                    ),
-                    Text('Bắt đầu lúc: ${_time(details.assignment.startedAt)}'),
-                    if (details.assignment.notes?.isNotEmpty == true)
-                      Text('Ghi chú: ${details.assignment.notes}'),
+                    if (details.assignment.isInProgress &&
+                        details.remainingQuantity > 0)
+                      FilledButton.icon(
+                        onPressed: provider.canRegister(task)
+                            ? () => _register(context, ref)
+                            : null,
+                        icon: const Icon(Icons.add_box),
+                        label: const Text('Nhập lần lượt theo hộp'),
+                      ),
                     if (details.assignment.isAssigned) ...[
                       const Text('Nhiệm vụ đang chờ bắt đầu thả cua.'),
                       FilledButton.icon(
@@ -246,28 +268,33 @@ class CrabLotStockingDetailScreen extends ConsumerWidget {
                         label: const Text('Bắt đầu thả cua'),
                       ),
                     ],
-                    Text('Thả cua lúc: ${_time(details.stockedAt)}'),
                     if (provider.canOpenSummary(task))
                       OutlinedButton.icon(
                         onPressed: () => Navigator.of(context).push<void>(
-                          MaterialPageRoute<void>(builder: (_) => CrabLotStockingSummaryScreen(
-                            provider: provider, task: task, generation: expectedScopeGeneration,
-                          )),
+                          MaterialPageRoute<void>(
+                            builder: (_) => CrabLotStockingSummaryScreen(
+                              provider: provider,
+                              task: task,
+                              generation: expectedScopeGeneration,
+                            ),
+                          ),
                         ),
                         icon: const Icon(Icons.assignment),
-                        label: const Text('Tổng kết thả cua'),
+                        label: const Text('Xem kết quả thả cua'),
                       ),
-                    if (details.assignment.isInProgress) ...[
-                      if (details.remainingQuantity == 0)
-                        const Text('Đã đăng ký đủ cua. Chờ lập tổng kết.'),
-                      FilledButton.icon(
-                        onPressed: provider.canRegister(task)
-                            ? () => _register(context, ref, details)
-                            : null,
-                        icon: const Icon(Icons.add_box),
-                        label: const Text('Đăng ký cua và phân bổ hộp'),
+                    if (details.assignment.isInProgress &&
+                        details.remainingQuantity == 0)
+                      const Text('Đã đăng ký đủ cua. Chờ lập tổng kết.'),
+                    const Divider(height: 28),
+                    Text(
+                      'Phân công lúc: ${harvestTimeLabel(details.assignment.assignedAt)}',
+                    ),
+                    if (details.assignment.startedAt != null)
+                      Text(
+                        'Bắt đầu thả: ${harvestTimeLabel(details.assignment.startedAt)}',
                       ),
-                    ],
+                    if (details.assignment.notes?.trim().isNotEmpty == true)
+                      Text('Ghi chú: ${details.assignment.notes}'),
                   ],
                 ],
               ),

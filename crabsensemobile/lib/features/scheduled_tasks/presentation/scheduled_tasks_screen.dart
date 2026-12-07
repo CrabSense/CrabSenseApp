@@ -445,7 +445,9 @@ class _StableTaskDialogState extends State<_StableTaskDialog> {
 
 
 class ScheduledTasksScreen extends StatefulWidget {
-  const ScheduledTasksScreen({super.key});
+  const ScheduledTasksScreen({super.key, this.stockingOnly = false});
+
+  final bool stockingOnly;
 
   @override
   State<ScheduledTasksScreen> createState() => _ScheduledTasksScreenState();
@@ -476,19 +478,21 @@ class _ScheduledTasksScreenState extends State<ScheduledTasksScreen> {
   @override
   void initState() {
     super.initState();
+    _stockingProvider = CrabLotStockingProvider.fromServices();
+    unawaited(_stockingProvider.loadTasks());
+    if (widget.stockingOnly) return;
+
     _repository = ScheduledTaskRepository(sl<ApiClient>());
     _inspectionProvider = CrabLotInspectionProvider.fromServices();
-    _stockingProvider = CrabLotStockingProvider.fromServices();
 
     _load();
     unawaited(_inspectionProvider.loadTasks());
-    unawaited(_stockingProvider.loadTasks());
   }
 
   @override
   void dispose() {
     _stockingProvider.dispose();
-    _inspectionProvider.dispose();
+    if (!widget.stockingOnly) _inspectionProvider.dispose();
     super.dispose();
   }
 
@@ -652,6 +656,23 @@ class _ScheduledTasksScreenState extends State<ScheduledTasksScreen> {
 
   @override
   Widget build(BuildContext context) {
+    final stockingTasks = CrabLotStockingTasksSection(
+      provider: _stockingProvider,
+      onOpenTask: _openAssignedStocking,
+    );
+    if (widget.stockingOnly) {
+      return Scaffold(
+        appBar: AppBar(title: const Text('Nhập cua nhanh')),
+        body: RefreshIndicator(
+          onRefresh: _stockingProvider.loadTasks,
+          child: ListView(
+            physics: const AlwaysScrollableScrollPhysics(),
+            padding: const EdgeInsets.all(12),
+            children: [stockingTasks],
+          ),
+        ),
+      );
+    }
     final dayTasks = _forDay(_selectedDate);
     final done = _doneCount(_selectedDate);
     final total = dayTasks.length;
@@ -706,10 +727,7 @@ class _ScheduledTasksScreenState extends State<ScheduledTasksScreen> {
             SliverPadding(
               padding: const EdgeInsets.fromLTRB(12, 12, 12, 0),
               sliver: SliverToBoxAdapter(
-                child: CrabLotStockingTasksSection(
-                  provider: _stockingProvider,
-                  onOpenTask: _openAssignedStocking,
-                ),
+                child: stockingTasks,
               ),
             ),
             SliverPadding(

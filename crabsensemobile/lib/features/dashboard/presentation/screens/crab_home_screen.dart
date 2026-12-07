@@ -1,3 +1,4 @@
+import '../../../scheduled_tasks/presentation/scheduled_tasks_screen.dart';
 import '../../../../core/errors/exceptions.dart';
 import 'dart:async';
 import 'dart:math' as math;
@@ -41,6 +42,7 @@ class _CrabHomeScreenState extends ConsumerState<CrabHomeScreen> {
   static const navy = Color(0xFF123968);
   static const blue = Color(0xFF168BE5);
   static const page = kHomeBg;
+  static const _showQuickActions = bool.fromEnvironment('SHOW_HOME_QUICK_ACTIONS');
   final Set<String> _completedTaskIds = <String>{};
   Timer? _activityPoll;
 
@@ -643,11 +645,14 @@ class _CrabHomeScreenState extends ConsumerState<CrabHomeScreen> {
     ],
   );
   Widget _tasksAndQuick(HomeStateData data, {required bool isFarmStaff}) {
+    final tasks = _tasksCard(data, isFarmStaff: isFarmStaff);
+    if (!_showQuickActions) return tasks;
+
     return IntrinsicHeight(
       child: Row(
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
-          Expanded(child: _tasksCard(data, isFarmStaff: isFarmStaff)),
+          Expanded(child: tasks),
           const SizedBox(width: 14),
           Expanded(child: _quickActions()),
         ],
@@ -1155,6 +1160,40 @@ class _CrabHomeScreenState extends ConsumerState<CrabHomeScreen> {
         // Đây là lối vào danh sách Assignment; không phải checkbox hoàn thành.
         // Chỉ Staff mới được hiển thị mục này.
         if (isFarmStaff) ...[
+          const Divider(height: 14),
+          InkWell(
+            onTap: () => Navigator.of(context).push(
+              MaterialPageRoute<void>(
+                builder: (_) => const ScheduledTasksScreen(stockingOnly: true),
+              ),
+            ),
+            borderRadius: BorderRadius.circular(8),
+            child: const Padding(
+              padding: EdgeInsets.symmetric(vertical: 6),
+              child: Row(
+                children: [
+                  Icon(Icons.add_box_outlined, color: blue, size: 18),
+                  SizedBox(width: 7),
+                  Expanded(
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        Text(
+                          'Nhập cua nhanh',
+                          style: TextStyle(fontSize: 10, fontWeight: FontWeight.w700),
+                        ),
+                        Text(
+                          'Nhập lần lượt theo hộp và xem kết quả',
+                          style: TextStyle(fontSize: 8, color: Color(0xFF708090)),
+                        ),
+                      ],
+                    ),
+                  ),
+                  Icon(Icons.chevron_right_rounded, color: Color(0xFF708090), size: 18),
+                ],
+              ),
+            ),
+          ),
           const Divider(height: 14),
           InkWell(
             onTap: () => Navigator.of(context).push(

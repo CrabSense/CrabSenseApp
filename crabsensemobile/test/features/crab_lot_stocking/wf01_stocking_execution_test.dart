@@ -153,6 +153,7 @@ class _Adapter implements HttpClientAdapter {
   bool startedStocking = false;
   bool wrongStaff = false;
   bool badEnvelope = false;
+  bool loseStartResponse = false;
   Completer<void>? entered;
   Completer<void>? release;
   int get posts => requests.where((r) => r.method == 'POST').length;
@@ -180,6 +181,9 @@ class _Adapter implements HttpClientAdapter {
       entered?.complete();
       if (release != null) await release!.future;
       startedStocking = true;
+      if (loseStartResponse) {
+        return ResponseBody.fromString('Bad Gateway', 502);
+      }
       data = _operation(started: true);
     } else {
       throw StateError('Unexpected fixture route: $path');
@@ -308,6 +312,38 @@ void main() {
     expect(result.stockedAt, DateTime.parse(_started));
     expect(result.assignment.startedAt, result.stockedAt);
     expect(auth.refreshReads, 0);
+  });
+  test('a committed start is recovered by reading the task after a 502', () async {
+    final session = ScopedHistoryService(
+      cache: _Cache(),
+      identity: () => readHistoryIdentity(auth),
+      persist: false,
+      loadPage: (query, page, asOf, identity) async =>
+          throw StateError('Unexpected history read'),
+    );
+    await session.bindUser(auth.user);
+    final provider = CrabLotStockingProvider(
+      repository: repo,
+      auth: auth,
+      session: session,
+    );
+    addTearDown(provider.dispose);
+    await provider.loadTasks();
+    final task = provider.tasks.single;
+    final snapshot = (await provider.loadDetails(task))!;
+    adapter.loseStartResponse = true;
+
+    final outcome = await provider.startStocking(
+      task,
+      snapshot,
+      expectedScopeGeneration: provider.scopeGeneration,
+    );
+
+    expect(outcome, StockingStartOutcome.confirmed);
+    expect(provider.startUncertain(task), isFalse);
+    expect(provider.details?.assignment.isInProgress, isTrue);
+    expect(provider.canRegister(task), isTrue);
+    expect(adapter.posts, 1);
   });
   test(
     'CT-05 duplicate start and obsolete session response isolation',

@@ -3,6 +3,8 @@ import 'package:flutter/material.dart';
 import '../../domain/models/crab_lot_stocking_models.dart';
 import '../../domain/models/crab_lot_stocking_summary_models.dart';
 import '../providers/crab_lot_stocking_provider.dart';
+import '../../../harvest/presentation/utils/harvest_time.dart';
+import '../widgets/crab_lot_stocking_progress.dart';
 
 class CrabLotStockingSummaryScreen extends StatefulWidget {
   const CrabLotStockingSummaryScreen({
@@ -120,7 +122,7 @@ class _SummaryState extends State<CrabLotStockingSummaryScreen> {
         ),
         content: SingleChildScrollView(
           child: Text(
-            'Lô: ${widget.task.lotCode}\nĐã đăng ký: ${r.registeredQuantity}/${r.targetQuantity}\nPhiên bản: ${r.currentSummaryMetadata?.revision ?? "Mới"}\nGhi chú: ${notes.isEmpty ? "Không có" : notes}\nBackend sẽ tính lại dữ liệu tổng kết.',
+            'Lô: ${widget.task.lotCode}\nĐã đăng ký: ${r.registeredQuantity}/${r.targetQuantity}\nPhiên bản: ${r.currentSummaryMetadata?.revision ?? "Mới"}\nGhi chú: ${notes.isEmpty ? "Không có" : notes}',
           ),
         ),
         actions: [
@@ -160,7 +162,7 @@ class _SummaryState extends State<CrabLotStockingSummaryScreen> {
     });
     await _load(
       message: result != null
-          ? 'Đã lưu tổng kết. Dữ liệu bên dưới được tải lại từ Backend.'
+          ? 'Đã lưu tổng kết.'
           : p.summaryUncertain(widget.task)
           ? 'Chưa xác minh kết quả. Không gửi lại thao tác.'
           : 'Dữ liệu đã thay đổi hoặc chưa đủ điều kiện.',
@@ -168,36 +170,81 @@ class _SummaryState extends State<CrabLotStockingSummaryScreen> {
   }
 
   Future<void> _submit(CrabLotStockingSummaryReviewDto r) async {
-    if (_busy || !_current || !identical(r, _review) || !p.canSubmitSummary(widget.task, r)) return;
+    if (_busy ||
+        !_current ||
+        !identical(r, _review) ||
+        !p.canSubmitSummary(widget.task, r))
+      return;
     final m = r.currentSummaryMetadata!;
-    setState(() { _busy = true; _message = null; });
-    final accepted = await showDialog<bool>(context: context, barrierDismissible: false,
+    setState(() {
+      _busy = true;
+      _message = null;
+    });
+    final accepted = await showDialog<bool>(
+      context: context,
+      barrierDismissible: false,
       builder: (ctx) => AlertDialog(
         title: const Text('Xác nhận gửi tổng kết'),
-        content: SingleChildScrollView(child: Text(
-          'Lot: ${widget.task.lotCode} (${r.crabLotId})\nAssignment: ${r.stockingAssignmentId}\nStaff: ${r.assignedStaffUserId}\nManager: ${r.responsibleManagerId}\nArea: ${r.farmingAreaId}\nRegistered: ${r.registeredQuantity}/${r.targetQuantity}\nSummary: ${m.summaryId} / Rev ${m.revision}\nBoxes: ${r.summary!.boxCount}\nNotes: ${r.summary!.notes ?? "-"}\nValidity: ${r.validity.status}\n${r.validity.findings.map((f) => f.message).join("; ")}\nDraft -> Submitted; Allocating -> PendingApproval; InProgress -> SummarySubmitted.\nTổng kết đã gửi sẽ không được sửa trực tiếp.')),
-        actions: [TextButton(onPressed: () => Navigator.pop(ctx, false), child: const Text('Hủy')),
-          FilledButton(onPressed: () => Navigator.pop(ctx, true), child: const Text('Gửi'))],));
+        content: SingleChildScrollView(
+          child: Text(
+            'Lô ${widget.task.lotCode}\n'
+            'Đã nhập ${r.registeredQuantity}/${r.targetQuantity} con vào ${r.summary!.boxCount} hộp.\n'
+            'Phiên bản ${m.revision}\n'
+            'Ghi chú: ${r.summary!.notes ?? "—"}\n\n'
+            'Sau khi gửi, tổng kết sẽ chờ quản lý duyệt.',
+          ),
+        ),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.pop(ctx, false),
+            child: const Text('Hủy'),
+          ),
+          FilledButton(
+            onPressed: () => Navigator.pop(ctx, true),
+            child: const Text('Gửi'),
+          ),
+        ],
+      ),
+    );
     if (!mounted) return;
     if (!_current || accepted != true || !identical(r, _review)) {
-      setState(() { _busy = false; }); return;
+      setState(() {
+        _busy = false;
+      });
+      return;
     }
-    final result = await p.submitStockingSummary(widget.task, r, widget.generation);
+    final result = await p.submitStockingSummary(
+      widget.task,
+      r,
+      widget.generation,
+    );
     if (!mounted) return;
-    setState(() { _busy = false; });
+    setState(() {
+      _busy = false;
+    });
     if (!_current) return;
-    await _load(message: result != null ? 'Đã gửi tổng kết. Đang tải lại trạng thái Backend.' :
-      p.summaryUncertain(widget.task) ? 'Chưa xác minh kết quả. Không gửi lại.' : 'Dữ liệu thay đổi hoặc chưa đủ điều kiện.');
+    await _load(
+      message: result != null
+          ? 'Đã gửi tổng kết. Đang tải lại trạng thái.'
+          : p.summaryUncertain(widget.task)
+          ? 'Chưa xác minh kết quả. Không gửi lại.'
+          : 'Dữ liệu thay đổi hoặc chưa đủ điều kiện.',
+    );
   }
 
   Widget _reviewMetadata(CrabLotStockingSummaryRevisionMetadataDto m) => Column(
-    crossAxisAlignment: CrossAxisAlignment.start, children: [
-      _field('Summary ID', m.summaryId), _field('Revision', m.revision),
-      _field('Status', m.status), _field('Submitted by', m.submittedByUserId),
-      _field('Submitted at', _time(m.submittedAt)), _field('Reviewed by', m.reviewedByUserId),
-      _field('Reviewed at', _time(m.reviewedAt)),
-      _field(m.status == 'Rejected' ? 'Rejection reason' : 'Review notes', m.reviewNotes),
-    ]);
+    crossAxisAlignment: CrossAxisAlignment.start,
+    children: [
+      _field('Phiên bản', m.revision),
+      _field('Trạng thái', _summaryStatus(m.status)),
+      _field('Gửi lúc', _time(m.submittedAt)),
+      _field('Duyệt lúc', _time(m.reviewedAt)),
+      _field(
+        m.status == 'Rejected' ? 'Lý do trả lại' : 'Ghi chú duyệt',
+        m.reviewNotes,
+      ),
+    ],
+  );
 
   Future<void> _loadHistory() async {
     if (!_current || _busy) return;
@@ -225,7 +272,24 @@ class _SummaryState extends State<CrabLotStockingSummaryScreen> {
     }
   }
 
-  String _time(DateTime? d) => d?.toLocal().toString() ?? '—';
+  String _time(Object? value) => harvestTimeLabel(value);
+  String _summaryStatus(String status) => switch (status) {
+    'Draft' => 'Bản nháp',
+    'Submitted' => 'Chờ duyệt',
+    'Approved' => 'Đã duyệt',
+    'Rejected' => 'Bị trả lại',
+    _ => 'Chưa xác định',
+  };
+
+  String _validityStatus(String status) => switch (status) {
+    'Missing' => 'Chưa lập tổng kết',
+    'Valid' => 'Tổng kết hợp lệ',
+    'Stale' => 'Tổng kết cần cập nhật',
+    'Invalid' => 'Tổng kết không hợp lệ',
+    'Ineligible' => 'Chưa đủ điều kiện lập tổng kết',
+    _ => 'Chưa xác định',
+  };
+
   Widget _field(String label, Object? value) => Padding(
     padding: const EdgeInsets.symmetric(vertical: 3),
     child: SelectableText('$label: ${value ?? "—"}'),
@@ -237,11 +301,6 @@ class _SummaryState extends State<CrabLotStockingSummaryScreen> {
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
-        _field('Summary ID', s.id),
-        _field('Trạng thái', s.status),
-        _field('Phiên bản', s.revision),
-        _field('Concurrency version', s.summaryConcurrencyVersion),
-        _field('Người tạo (ID)', s.generatedByUserId),
         _field('Tạo lúc', _time(s.generatedAt)),
         _field('Cập nhật lúc', _time(s.updatedAt)),
         _field('Mất hiệu lực lúc', _time(s.invalidatedAt)),
@@ -277,8 +336,6 @@ class _SummaryState extends State<CrabLotStockingSummaryScreen> {
                 title: Text('${c['crabCode']}'),
                 subtitle: Text('${c['qrCode']}'),
                 children: [
-                  _field('Box ID', c['initialBoxId']),
-                  _field('Allocation ID', c['initialAllocationId']),
                   _field('Khối lượng (g)', c['initialWeightGram']),
                   _field('Rộng mai (mm)', c['initialCarapaceWidthMm']),
                   _field('Dài mai (mm)', c['initialCarapaceLengthMm']),
@@ -286,7 +343,7 @@ class _SummaryState extends State<CrabLotStockingSummaryScreen> {
                   _field('Loại cua', c['initialCrabType']),
                   _field('Tình trạng', c['initialCondition']),
                   _field('Ghi chú', c['initialRegistrationNotes']),
-                  _field('Đăng ký lúc', c['registeredAt']),
+                  _field('Đăng ký lúc', _time(c['registeredAt'])),
                 ],
               ),
           ],
@@ -317,7 +374,12 @@ class _SummaryState extends State<CrabLotStockingSummaryScreen> {
           body: !validScope
               ? const Center(child: Text('Phiên hoặc nhiệm vụ đã thay đổi.'))
               : ListView(
-                  padding: const EdgeInsets.all(16),
+                  padding: EdgeInsets.fromLTRB(
+                    16,
+                    16,
+                    16,
+                    88 + MediaQuery.paddingOf(context).bottom,
+                  ),
                   children: [
                     if (_busy) const LinearProgressIndicator(),
                     if (_message != null) Text(_message!),
@@ -328,81 +390,80 @@ class _SummaryState extends State<CrabLotStockingSummaryScreen> {
                     if (r != null &&
                         p.canOpenSummary(widget.task) &&
                         !p.summaryBusy(widget.task)) ...[
-                      Text(
-                        widget.task.lotCode,
-                        style: Theme.of(context).textTheme.headlineSmall,
+                      CrabLotStockingProgress(
+                        lotCode: widget.task.lotCode,
+                        areaId: r.farmingAreaId,
+                        status: CrabLotStockingAssignmentStatus.fromWire(
+                          r.assignmentStatus,
+                        ),
+                        target: r.targetQuantity,
+                        registered: r.registeredQuantity,
+                        remaining: r.remainingQuantity,
                       ),
-                      _field(
-                        'Lô / phân công',
-                        '${r.crabLotId} / ${r.stockingAssignmentId}',
-                      ),
-                      _field('Báo cáo kiểm tra (ID)', r.inspectionReportId),
-                      _field('Khu vực (ID)', r.farmingAreaId),
-                      _field('Nhân viên (ID)', r.assignedStaffUserId),
-                      _field('Quản lý (ID)', r.responsibleManagerId),
-                      _field('Trạng thái lô', r.lotStatus),
-                      _field('Trạng thái phân công', r.assignmentStatus),
-                      _field('Thả cua lúc', _time(r.stockedAt)),
-                      _field('Mục tiêu', r.targetQuantity),
-                      _field('Đã đăng ký', r.registeredQuantity),
-                      _field('Còn lại', r.remainingQuantity),
-                      const Divider(),
-                      Text(
-                        'Tính hợp lệ: ${r.validity.status}',
-                        style: Theme.of(context).textTheme.titleLarge,
-                      ),
-                      _field('Hợp lệ', r.validity.isValid ? 'Có' : 'Không'),
-                      _field(
-                        'Cần tạo lại',
-                        r.validity.requiresRegeneration ? 'Có' : 'Không',
-                      ),
-                      _field('Kiểm tra lúc', _time(r.validity.evaluatedAt)),
-                      for (final f in r.validity.findings)
-                        _field(f.code, f.message),
-                      _field('Closed at', _time(r.closedAt)),
+                      const SizedBox(height: 16),
+                      Text(switch (r.currentSummaryMetadata?.status) {
+                        'Approved' => 'Tổng kết đã được duyệt',
+                        'Submitted' => 'Tổng kết đang chờ duyệt',
+                        _ => _validityStatus(r.validity.status),
+                      }, style: Theme.of(context).textTheme.titleMedium),
+                      if (r.validity.status == 'Missing' &&
+                          r.remainingQuantity > 0)
+                        const Text('Nhập đủ cua của lô để lập tổng kết.'),
+                      if (r.stockedAt != null)
+                        _field('Bắt đầu thả', _time(r.stockedAt)),
+                      if (r.closedAt != null)
+                        _field('Đóng lô lúc', _time(r.closedAt)),
+                      if (r.currentSummaryMetadata?.status != 'Approved' &&
+                          r.currentSummaryMetadata?.status != 'Submitted' &&
+                          r.validity.status != 'Missing' &&
+                          r.validity.findings.isNotEmpty)
+                        ExpansionTile(
+                          tilePadding: EdgeInsets.zero,
+                          title: const Text('Chi tiết kiểm tra tổng kết'),
+                          children: [
+                            for (final finding in r.validity.findings)
+                              _field(finding.code, finding.message),
+                          ],
+                        ),
                       if (r.currentSummaryMetadata != null)
                         _reviewMetadata(r.currentSummaryMetadata!),
                       if (r.latestRejectedSummaryMetadata != null) ...[
-                        const Text('Previous rejected revision'),
+                        const Text('Bản tổng kết đã bị trả lại'),
                         _reviewMetadata(r.latestRejectedSummaryMetadata!),
                       ],
                       if (r.currentSummaryMetadata?.status == 'Draft' &&
                           p.canSubmitSummary(widget.task, r))
-                        FilledButton(onPressed: _busy ? null : () => _submit(r),
-                            child: const Text('Gửi tổng kết để duyệt')),
+                        FilledButton(
+                          onPressed: _busy ? null : () => _submit(r),
+                          child: const Text('Gửi tổng kết để duyệt'),
+                        ),
                       if (r.currentSummaryMetadata?.status == 'Submitted')
                         const Text('Đang chờ quản lý duyệt. Tổng kết chỉ đọc.'),
                       if (r.summary != null)
                         _snapshot(r.summary!)
-                      else if (r.currentSummaryMetadata != null) ...[
-                        _field(
-                          'Summary ID',
-                          r.currentSummaryMetadata!.summaryId,
-                        ),
-                        _field('Phiên bản', r.currentSummaryMetadata!.revision),
-                        _field('Trạng thái', r.currentSummaryMetadata!.status),
-                        const Text('Snapshot không khả dụng.'),
-                      ] else
-                        const Text('Chưa có tổng kết đang làm việc.'),
+                      else if (r.currentSummaryMetadata?.status == 'Approved')
+                        const Text(
+                          'Xem lịch sử phiên bản để tra cứu bản đã duyệt.',
+                        )
+                      else if (r.currentSummaryMetadata != null)
+                        const Text('Chưa tải được nội dung tổng kết.'),
                       const Divider(),
-                      TextField(
-                        controller: _notes,
-                        maxLength: 2000,
-                        maxLines: 3,
-                        enabled: _eligible(r),
-                        decoration: const InputDecoration(
-                          labelText: 'Ghi chú tổng kết',
+                      if (_eligible(r)) ...[
+                        TextField(
+                          controller: _notes,
+                          maxLength: 2000,
+                          maxLines: 3,
+                          decoration: const InputDecoration(
+                            labelText: 'Ghi chú tổng kết',
+                          ),
                         ),
-                      ),
-                      FilledButton(
-                        onPressed: _eligible(r) ? () => _generate(r) : null,
-                        child: Text(
-                          r.hasSummary ? 'Cập nhật tổng kết' : 'Tạo tổng kết',
+                        FilledButton(
+                          onPressed: () => _generate(r),
+                          child: Text(
+                            r.hasSummary ? 'Cập nhật tổng kết' : 'Tạo tổng kết',
+                          ),
                         ),
-                      ),
-                      const Text(
-                        'Sửa dữ liệu đăng ký: chưa khả dụng (F08-02 — cần version chính thức từ Backend).',
-                      ),
+                      ],
                       OutlinedButton(
                         onPressed: !_busy ? _loadHistory : null,
                         child: const Text('Xem lịch sử phiên bản'),
@@ -410,19 +471,16 @@ class _SummaryState extends State<CrabLotStockingSummaryScreen> {
                       if (_history != null)
                         for (final h in _history!.revisions)
                           ExpansionTile(
-                            title: Text('Rev ${h.revision} — ${h.status}'),
+                            title: Text(
+                              'Phiên bản ${h.revision} · ${_summaryStatus(h.status)}',
+                            ),
                             children: [
-                              _field('Summary ID', h.summaryId),
-                              _field('Version', h.concurrencyVersion),
-                              _field('Người tạo (ID)', h.generatedByUserId),
                               _field('Tạo lúc', _time(h.generatedAt)),
                               _field('Gửi lúc', _time(h.submittedAt)),
                               _field('Duyệt lúc', _time(h.reviewedAt)),
-                              _field('Người duyệt (ID)', h.reviewedByUserId),
                               _field('Ghi chú duyệt', h.reviewNotes),
                             ],
                           ),
-
                     ],
                   ],
                 ),

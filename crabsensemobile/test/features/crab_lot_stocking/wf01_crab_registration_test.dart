@@ -1,3 +1,5 @@
+import 'package:crabsensemobile/features/crab_lot_stocking/presentation/widgets/crab_lot_registration_dialog.dart';
+import 'package:flutter/material.dart';
 import 'dart:async';
 import 'package:crabsensemobile/features/crab_lot_stocking/domain/models/crab_lot_registration_models.dart';
 import 'dart:convert';
@@ -261,6 +263,62 @@ RegistrationRequest request(
   items: items,
 );
 void main() {
+  testWidgets('quick entry saves one manual box and moves to a different box', (
+    tester,
+  ) async {
+    const firstBox = RegistrationBoxCandidate(
+      id: '00000000-0000-0000-0000-000000000208',
+      code: 'BOX-01',
+      farmingAreaId: _area,
+      farmingRowId: _area,
+    );
+    const secondBox = RegistrationBoxCandidate(
+      id: '00000000-0000-0000-0000-000000000209',
+      code: 'BOX-02',
+      farmingAreaId: _area,
+      farmingRowId: _area,
+    );
+    final details = CrabLotStockingDetails.fromJson(_details(started: true));
+    final navigator = GlobalKey<NavigatorState>();
+    await tester.pumpWidget(
+      MaterialApp(navigatorKey: navigator, home: const Scaffold()),
+    );
+
+    Future<RegistrationItem> saveOne(String code, Set<String> used) async {
+      final result = showDialog<RegistrationRequest>(
+        context: navigator.currentContext!,
+        builder: (_) => CrabLotRegistrationDialog(
+          details: details,
+          loadBoxes: () async => [firstBox, secondBox],
+          usedBoxIds: used,
+        ),
+      );
+      await tester.pumpAndSettle();
+      final dropdown = tester.widget<DropdownButtonFormField<String>>(
+        find.byType(DropdownButtonFormField<String>),
+      );
+      final expectedBox = code == firstBox.code ? firstBox : secondBox;
+      expect(dropdown.initialValue, expectedBox.id);
+      expect(find.text('Thêm cua'), findsNothing);
+      final fields = find.byType(TextFormField);
+      for (var index = 0; index < 3; index++) {
+        await tester.ensureVisible(fields.at(index));
+        await tester.enterText(fields.at(index), ['200', '80', '60'][index]);
+      }
+      await tester.tap(find.text('Lưu cua'));
+      await tester.pumpAndSettle();
+      final request = (await result)!;
+      expect(request.mode, RegistrationAllocationMode.manual);
+      expect(request.items, hasLength(1));
+      return request.items.single;
+    }
+
+    final first = await saveOne('BOX-01', {});
+    final second = await saveOne('BOX-02', {first.boxId!});
+    expect(first.boxId, firstBox.id);
+    expect(second.boxId, secondBox.id);
+  });
+
   TestWidgetsFlutterBinding.ensureInitialized();
   late _Auth auth;
   late _Adapter adapter;

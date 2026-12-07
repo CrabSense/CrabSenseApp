@@ -534,18 +534,20 @@ class CrabLotStockingProvider extends ChangeNotifier {
             ? 'Chưa xác định kết quả. Không gửi lại.'
             : 'Không thể xác minh điều kiện bắt đầu.';
       }
-      return confirmed
-          ? StockingStartOutcome.confirmed
-          : invoked
-          ? StockingStartOutcome.uncertain
-          : StockingStartOutcome.rejected;
+      if (!invoked) return StockingStartOutcome.rejected;
     } finally {
       _startLocks.remove(key);
       if (invoked && isScopeCurrent(generation)) {
         await loadTasks();
+        if (isScopeCurrent(generation) && details == null) {
+          await loadDetails(task);
+        }
       }
       _emit();
     }
+    return confirmed || startConfirmed(task)
+        ? StockingStartOutcome.confirmed
+        : StockingStartOutcome.uncertain;
   }
 
   bool get _sessionCurrent =>
