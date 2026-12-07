@@ -229,9 +229,82 @@ class CrabLotStockingProvider extends ChangeNotifier {
       _aboveRegistrationFloor(task, details!) &&
       !details!.assignment.isAssigned;
 
+  final Map<String, StockingSubmissionResult> _submissionFloors = {};
+
+  bool canSubmitSummary(CrabLotStockingTask task, CrabLotStockingSummaryReviewDto r) {
+    if (!canOpenSummary(task) || summaryUncertain(task) || _summaryLocks.isNotEmpty ||
+        !_sameId(r.assignedStaffUserId, task.assignedStaffUserId) ||
+        !_sameId(r.crabLotId, task.crabLotId) ||
+        !_sameId(r.stockingAssignmentId, task.assignmentId) ||
+        !_sameId(r.farmingAreaId, task.farmingAreaId) ||
+        !_sameId(r.responsibleManagerId, task.responsibleManagerId) ||
+        details!.lotConcurrencyVersion != r.lotConcurrencyVersion ||
+        details!.assignment.concurrencyVersion != r.assignmentConcurrencyVersion) return false;
+    try {
+      SubmitStockingSummaryRequest.fromReview(r);
+      _verifySummaryFloor(task, r);
+      return true;
+    } catch (_) { return false; }
+  }
+
+  Future<StockingSubmissionResult?> submitStockingSummary(CrabLotStockingTask task,
+      CrabLotStockingSummaryReviewDto reviewed, int generation) async {
+    if (!isScopeCurrent(generation) || !canSubmitSummary(task, reviewed)) return null;
+    final key = _startKey(task);
+    final revision = _session.revision;
+    final lv = _listVersion;
+    final dv = ++_detailVersion;
+    _summaryLocks.add(key);
+    bool current() => isScopeCurrent(generation) && _session.revision == revision &&
+        lv == _listVersion && dv == _detailVersion && canOpenSummary(task);
+    try {
+      _emit();
+      final identity = await _readBoundIdentity(generation, revision);
+      if (!current()) return null;
+      final fresh = await _repository.fetchDetails(identity: identity, staffUserId: identity.userId,
+          lotId: task.crabLotId, assignmentId: task.assignmentId);
+      if (!current() || !_matchesTask(fresh, _currentTask(task)!) ||
+          !_aboveRegistrationFloor(task, fresh) || fresh.lotStatus != 'Allocating' ||
+          !fresh.assignment.isInProgress || fresh.closedAt != null ||
+          fresh.lotConcurrencyVersion != reviewed.lotConcurrencyVersion ||
+          fresh.assignment.concurrencyVersion != reviewed.assignmentConcurrencyVersion ||
+          fresh.stockedAt != reviewed.stockedAt || fresh.remainingQuantity != 0 ||
+          fresh.registeredQuantity != reviewed.registeredQuantity) return null;
+      final after = await _readBoundIdentity(generation, revision);
+      if (!current() || !identity.matches(after)) return null;
+      final result = await _repository.submitSummary(identity: identity, staffUserId: identity.userId,
+          currentDetails: fresh, reviewed: reviewed, isSessionCurrent: current,
+          onDispatch: () { _uncertainSummaries.add(key); });
+      final verified = await _readBoundIdentity(generation, revision);
+      if (!current() || !identity.matches(verified)) return null;
+      _submissionFloors[key] = result;
+      _uncertainSummaries.remove(key);
+      return result;
+    } catch (_) { return null; }
+    finally {
+      _summaryLocks.remove(key);
+      if (isScopeCurrent(generation)) {
+        _details = null;
+        await loadTasks();
+        if (isScopeCurrent(generation)) await loadDetails(task);
+      }
+      _emit();
+    }
+  }
+
   void _verifySummaryFloor(CrabLotStockingTask task, CrabLotStockingSummaryReviewDto review) {
+    final submitted = _submissionFloors[_startKey(task)];
+    final canonical = review.currentSummaryMetadata ?? review.latestRejectedSummaryMetadata;
+    if (submitted != null && (review.lotConcurrencyVersion < submitted.lotVersion ||
+        review.assignmentConcurrencyVersion < submitted.assignmentVersion || canonical == null ||
+        canonical.revision < submitted.revision ||
+        (canonical.revision == submitted.revision &&
+          (!_sameId(canonical.summaryId, submitted.summaryId) ||
+           canonical.concurrencyVersion < submitted.summaryVersion || canonical.status == 'Draft')))) {
+      throw StateError('Stale submission response.');
+    }
     final floor = _summaryFloors[_startKey(task)];
-    final m = review.currentSummaryMetadata;
+    final m = review.currentSummaryMetadata ?? review.latestRejectedSummaryMetadata;
     if (floor != null && (m == null || m.revision < floor.revision ||
         (m.revision == floor.revision && (!_sameId(m.summaryId, floor.id) ||
           m.concurrencyVersion < floor.summaryConcurrencyVersion)))) {
@@ -279,6 +352,10 @@ class CrabLotStockingProvider extends ChangeNotifier {
     if (!current() || !identity.matches(after) || result.lotConcurrencyVersion < d.lotConcurrencyVersion ||
         result.assignmentConcurrencyVersion < d.assignment.concurrencyVersion) {
       throw StateError('History context changed.');
+    }
+    final submitted = _submissionFloors[_startKey(task)];
+    if (submitted != null && !result.revisions.any((m) => _sameId(m.summaryId, submitted.summaryId) && m.concurrencyVersion >= submitted.summaryVersion && m.status != 'Draft')) {
+      throw StateError('Stale submission history.');
     }
     final floor = _summaryFloors[_startKey(task)];
     if (floor != null && !result.revisions.any((m) => _sameId(m.summaryId, floor.id) && m.concurrencyVersion >= floor.summaryConcurrencyVersion)) {

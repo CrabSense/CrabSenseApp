@@ -475,6 +475,75 @@ class CrabLotStockingService extends ChangeNotifier {
     return (review: r, history: h);
   }
 
+  final Set<String> _summaryReviewLocks = {};
+  final Set<String> _summaryReviewUncertain = {};
+  final Set<String> _summaryReviewConfirmed = {};
+
+  String _summaryReviewKey(CrabLotStockingSummaryReviewDto r) =>
+      '${r.crabLotId.toLowerCase()}:${r.currentSummaryMetadata?.summaryId.toLowerCase()}';
+
+  bool canReviewSummary(FarmingBatchRecord lot, CrabLotStockingSummaryReviewDto r,
+      {required bool approve}) {
+    if (!canManageLot(lot) || !_same(lot.id, r.crabLotId) ||
+        !_same(r.responsibleManagerId, _session.user.id) ||
+        !_areas(lot).contains(r.farmingAreaId.toLowerCase()) ||
+        !_session.farms.any((f) => _same(f.id, r.farmingAreaId)) ||
+        _summaryReviewLocks.contains(_summaryReviewKey(r)) ||
+        _summaryReviewUncertain.contains(_summaryReviewKey(r)) ||
+        _summaryReviewConfirmed.contains(_summaryReviewKey(r))) return false;
+    try {
+      StockingReviewRequest(r, approve: approve, notes: approve ? null : 'validation');
+      return true;
+    } on Object { return false; }
+  }
+
+  Future<CrabLotStockingExecutionStatus> executeSummaryReview(
+    FarmingBatchRecord lot, StockingReviewRequest request, {
+    required int expectedScopeGeneration, required bool Function() viewCurrent,
+  }) async {
+    final r = request.review;
+    final key = _summaryReviewKey(r);
+    if (!viewCurrent() || !isScopeCurrent(expectedScopeGeneration) ||
+        !canReviewSummary(lot, r, approve: request.approve) ||
+        !_summaryReviewLocks.add(key)) return CrabLotStockingExecutionStatus.rejected;
+    final pinnedToken = token;
+    final signature = _scopeSignature();
+    bool current() => viewCurrent() && isScopeCurrent(expectedScopeGeneration) &&
+        _isManager && token == pinnedToken && _scopeSignature() == signature;
+    bool invoked = false;
+    try {
+      final fresh = (await readSummaryMonitor(lot, viewCurrent: current)).review;
+      final m = r.currentSummaryMetadata!;
+      final n = fresh.currentSummaryMetadata;
+      if (!current() || n == null || !_same(n.summaryId, m.summaryId) ||
+          n.revision != m.revision || n.status != m.status ||
+          n.concurrencyVersion != m.concurrencyVersion ||
+          fresh.lotConcurrencyVersion != r.lotConcurrencyVersion ||
+          fresh.assignmentConcurrencyVersion != r.assignmentConcurrencyVersion ||
+          !_same(fresh.stockingAssignmentId, r.stockingAssignmentId) ||
+          !_same(fresh.responsibleManagerId, r.responsibleManagerId) ||
+          !_same(fresh.assignedStaffUserId, r.assignedStaffUserId) ||
+          !_same(fresh.farmingAreaId, r.farmingAreaId) ||
+          !_same(fresh.inspectionReportId, r.inspectionReportId) ||
+          fresh.stockedAt != r.stockedAt || n.submittedAt != m.submittedAt ||
+          n.submittedByUserId != m.submittedByUserId) {
+        return CrabLotStockingExecutionStatus.rejected;
+      }
+      final checked = StockingReviewRequest(fresh, approve: request.approve, notes: request.notes);
+      if (!current()) return CrabLotStockingExecutionStatus.rejected;
+      _summaryReviewUncertain.add(key);
+      invoked = true;
+      await _api.reviewStockingSummary(pinnedToken, checked);
+      _summaryReviewConfirmed.add(key);
+      _summaryReviewUncertain.remove(key);
+      return CrabLotStockingExecutionStatus.confirmed;
+    } on Object {
+      return invoked ? CrabLotStockingExecutionStatus.uncertain : CrabLotStockingExecutionStatus.rejected;
+    } finally {
+      _summaryReviewLocks.remove(key);
+    }
+  }
+
   Future<void> loadDetails(String lotId) async {
     if (!_isManager || !_guid(lotId)) return;
     final key = lotId.toLowerCase();

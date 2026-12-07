@@ -53,7 +53,7 @@ class _SummaryState extends State<CrabLotStockingSummaryScreen> {
       _notes.clear();
     });
     try {
-      if (!p.canOpenSummary(widget.task)) {
+      {
         await p.loadTasks();
         if (!_current || seq != _sequence) return;
         await p.loadDetails(widget.task);
@@ -166,6 +166,38 @@ class _SummaryState extends State<CrabLotStockingSummaryScreen> {
           : 'Dữ liệu đã thay đổi hoặc chưa đủ điều kiện.',
     );
   }
+
+  Future<void> _submit(CrabLotStockingSummaryReviewDto r) async {
+    if (_busy || !_current || !identical(r, _review) || !p.canSubmitSummary(widget.task, r)) return;
+    final m = r.currentSummaryMetadata!;
+    setState(() { _busy = true; _message = null; });
+    final accepted = await showDialog<bool>(context: context, barrierDismissible: false,
+      builder: (ctx) => AlertDialog(
+        title: const Text('Xác nhận gửi tổng kết'),
+        content: SingleChildScrollView(child: Text(
+          'Lot: ${widget.task.lotCode} (${r.crabLotId})\nAssignment: ${r.stockingAssignmentId}\nStaff: ${r.assignedStaffUserId}\nManager: ${r.responsibleManagerId}\nArea: ${r.farmingAreaId}\nRegistered: ${r.registeredQuantity}/${r.targetQuantity}\nSummary: ${m.summaryId} / Rev ${m.revision}\nBoxes: ${r.summary!.boxCount}\nNotes: ${r.summary!.notes ?? "-"}\nValidity: ${r.validity.status}\n${r.validity.findings.map((f) => f.message).join("; ")}\nDraft -> Submitted; Allocating -> PendingApproval; InProgress -> SummarySubmitted.\nTổng kết đã gửi sẽ không được sửa trực tiếp.')),
+        actions: [TextButton(onPressed: () => Navigator.pop(ctx, false), child: const Text('Hủy')),
+          FilledButton(onPressed: () => Navigator.pop(ctx, true), child: const Text('Gửi'))],));
+    if (!mounted) return;
+    if (!_current || accepted != true || !identical(r, _review)) {
+      setState(() { _busy = false; }); return;
+    }
+    final result = await p.submitStockingSummary(widget.task, r, widget.generation);
+    if (!mounted) return;
+    setState(() { _busy = false; });
+    if (!_current) return;
+    await _load(message: result != null ? 'Đã gửi tổng kết. Đang tải lại trạng thái Backend.' :
+      p.summaryUncertain(widget.task) ? 'Chưa xác minh kết quả. Không gửi lại.' : 'Dữ liệu thay đổi hoặc chưa đủ điều kiện.');
+  }
+
+  Widget _reviewMetadata(CrabLotStockingSummaryRevisionMetadataDto m) => Column(
+    crossAxisAlignment: CrossAxisAlignment.start, children: [
+      _field('Summary ID', m.summaryId), _field('Revision', m.revision),
+      _field('Status', m.status), _field('Submitted by', m.submittedByUserId),
+      _field('Submitted at', _time(m.submittedAt)), _field('Reviewed by', m.reviewedByUserId),
+      _field('Reviewed at', _time(m.reviewedAt)),
+      _field(m.status == 'Rejected' ? 'Rejection reason' : 'Review notes', m.reviewNotes),
+    ]);
 
   Future<void> _loadHistory() async {
     if (!_current || _busy) return;
@@ -327,6 +359,19 @@ class _SummaryState extends State<CrabLotStockingSummaryScreen> {
                       _field('Kiểm tra lúc', _time(r.validity.evaluatedAt)),
                       for (final f in r.validity.findings)
                         _field(f.code, f.message),
+                      _field('Closed at', _time(r.closedAt)),
+                      if (r.currentSummaryMetadata != null)
+                        _reviewMetadata(r.currentSummaryMetadata!),
+                      if (r.latestRejectedSummaryMetadata != null) ...[
+                        const Text('Previous rejected revision'),
+                        _reviewMetadata(r.latestRejectedSummaryMetadata!),
+                      ],
+                      if (r.currentSummaryMetadata?.status == 'Draft' &&
+                          p.canSubmitSummary(widget.task, r))
+                        FilledButton(onPressed: _busy ? null : () => _submit(r),
+                            child: const Text('Gửi tổng kết để duyệt')),
+                      if (r.currentSummaryMetadata?.status == 'Submitted')
+                        const Text('Đang chờ quản lý duyệt. Tổng kết chỉ đọc.'),
                       if (r.summary != null)
                         _snapshot(r.summary!)
                       else if (r.currentSummaryMetadata != null) ...[
@@ -377,7 +422,7 @@ class _SummaryState extends State<CrabLotStockingSummaryScreen> {
                               _field('Ghi chú duyệt', h.reviewNotes),
                             ],
                           ),
-                      const Text('Gửi và phê duyệt tổng kết thuộc STEP 09.'),
+
                     ],
                   ],
                 ),

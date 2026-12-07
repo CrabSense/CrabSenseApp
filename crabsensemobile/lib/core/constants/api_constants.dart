@@ -368,6 +368,9 @@ class ApiConstants {
   static String crabLotStockingSummary(String lotId) =>
       '${crabLotStockingDetails(lotId)}/summary';
 
+  static String crabLotStockingSummarySubmit(String lotId, String summaryId) =>
+      '${crabLotStockingSummary(lotId)}/$summaryId/submit';
+
   static String crabLotStockingSummaryHistory(String lotId) =>
       '${crabLotStockingSummary(lotId)}/history';
 

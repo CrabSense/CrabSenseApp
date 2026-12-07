@@ -306,6 +306,50 @@ class CrabLotStockingRepository {
     return s;
   }
 
+  Future<StockingSubmissionResult> submitSummary({
+    required HistoryIdentity identity,
+    required String staffUserId,
+    required CrabLotStockingDetails currentDetails,
+    required CrabLotStockingSummaryReviewDto reviewed,
+    required bool Function() isSessionCurrent,
+    required void Function() onDispatch,
+  }) async {
+    _requireIdentity(identity, staffUserId);
+    final a = currentDetails.assignment;
+    final lotId = currentDetails.crabLotId;
+    _verifyDetails(currentDetails, staffUserId, lotId, a.id);
+    final request = SubmitStockingSummaryRequest.fromReview(reviewed);
+    if (!isSessionCurrent()) throw StateError('Session changed.');
+    final fresh = await fetchSummary(identity: identity, staffUserId: staffUserId,
+        currentDetails: currentDetails);
+    final expected = SubmitStockingSummaryRequest.fromReview(fresh);
+    final old = reviewed.currentSummaryMetadata!;
+    final now = fresh.currentSummaryMetadata!;
+    if (!isSessionCurrent() || !_same(reviewed.crabLotId, lotId) ||
+        !_same(reviewed.stockingAssignmentId, a.id) ||
+        !_same(reviewed.farmingAreaId, a.farmingAreaId) ||
+        !_same(reviewed.responsibleManagerId, a.assignedByUserId) ||
+        !_same(reviewed.assignedStaffUserId, staffUserId) ||
+        !_same(reviewed.inspectionReportId, a.inspectionReportId) ||
+        !_same(old.summaryId, now.summaryId) || old.revision != now.revision ||
+        reviewed.historyCount != fresh.historyCount ||
+        reviewed.summary!.notes != fresh.summary!.notes ||
+        reviewed.summary!.sourceFingerprint != fresh.summary!.sourceFingerprint ||
+        reviewed.stockedAt != fresh.stockedAt ||
+        request.lotVersion != expected.lotVersion ||
+        request.assignmentVersion != expected.assignmentVersion ||
+        request.summaryVersion != expected.summaryVersion ||
+        currentDetails.lotConcurrencyVersion != expected.lotVersion ||
+        a.concurrencyVersion != expected.assignmentVersion) {
+      throw StateError('Summary changed. Reload and confirm again.');
+    }
+    onDispatch();
+    final response = await _apiClient.post<dynamic>(
+      ApiConstants.crabLotStockingSummarySubmit(lotId, now.summaryId),
+      data: request.toJson(), options: _options(identity));
+    return StockingSubmissionResult.verify(_object(_data(response)), fresh);
+  }
+
   static void _verifyDetails(
     CrabLotStockingDetails details,
     String staffUserId,

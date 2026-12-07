@@ -515,6 +515,63 @@ class CrabLotStockingSummaryValidityDto {
   }
 }
 
+class StockingReviewRequest {
+  StockingReviewRequest(this.review, {required this.approve, String? notes})
+      : notes = notes == null || notes.trim().isEmpty ? null : notes.trim() {
+    final m = review.currentSummaryMetadata;
+    if (m == null || m.status != 'Submitted' || m.revision < 1 ||
+        m.submittedAt == null || m.submittedByUserId == null ||
+        review.lotStatus != 'PendingApproval' ||
+        review.assignmentStatus != 'SummarySubmitted' ||
+        review.stockedAt == null || review.closedAt != null ||
+        review.lotConcurrencyVersion >= _uintMax ||
+        review.assignmentConcurrencyVersion >= _safeVersion ||
+        m.concurrencyVersion >= _safeVersion ||
+        (notes != null && notes.length > 2000) ||
+        (!approve && this.notes == null) ||
+        (approve && (!review.validity.isValid || review.summary == null))) {
+      throw StateError('Review context is not eligible.');
+    }
+  }
+  final CrabLotStockingSummaryReviewDto review;
+  final bool approve;
+  final String? notes;
+  Map<String, dynamic> toJson() => {
+    'expectedLotVersion': review.lotConcurrencyVersion,
+    'expectedAssignmentVersion': review.assignmentConcurrencyVersion,
+    'expectedSummaryVersion': review.currentSummaryMetadata!.concurrencyVersion,
+    if (approve) 'reviewNotes': notes else 'rejectionReason': notes,
+  };
+}
+
+class StockingReviewResult {
+  StockingReviewResult.verify(Map<String, dynamic> j, StockingReviewRequest request) {
+    final r = request.review;
+    final m = r.currentSummaryMetadata!;
+    bool same(String key, String expected) =>
+        _guid(j[key], key).toLowerCase() == expected.toLowerCase();
+    if (!same('crabLotId', r.crabLotId) ||
+        !same('stockingAssignmentId', r.stockingAssignmentId) ||
+        !same('summaryId', m.summaryId) ||
+        !same('submittedByUserId', m.submittedByUserId!) ||
+        !same('reviewedByUserId', r.responsibleManagerId) ||
+        _int(j['revision'], 'revision', _intMax) != m.revision ||
+        j['summaryStatus'] != (request.approve ? 'Approved' : 'Rejected') ||
+        j['lotStatus'] != (request.approve ? 'Completed' : 'Allocating') ||
+        j['assignmentStatus'] != (request.approve ? 'Completed' : 'InProgress') ||
+        _date(j['submittedAt'], 'submittedAt') != m.submittedAt ||
+        _date(j['stockedAt'], 'stockedAt') != r.stockedAt ||
+        j['closedAt'] != null || j['reviewNotes'] != request.notes ||
+        _int(j['lotConcurrencyVersion'], 'lotConcurrencyVersion', _uintMax) <= r.lotConcurrencyVersion ||
+        _int(j['assignmentConcurrencyVersion'], 'assignmentConcurrencyVersion', _safeVersion) <= r.assignmentConcurrencyVersion ||
+        _int(j['summaryConcurrencyVersion'], 'summaryConcurrencyVersion', _safeVersion) <= m.concurrencyVersion) {
+      throw const FormatException('Unverified review result.');
+    }
+    _date(j['reviewedAt'], 'reviewedAt');
+    if (j['updatedAt'] != null) _date(j['updatedAt'], 'updatedAt');
+  }
+}
+
 class CrabLotStockingSummaryReviewDto {
   const CrabLotStockingSummaryReviewDto._({
     required this.crabLotId,

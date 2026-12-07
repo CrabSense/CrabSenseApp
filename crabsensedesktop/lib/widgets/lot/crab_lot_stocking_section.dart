@@ -284,6 +284,7 @@ class _CrabLotStockingSectionState extends State<CrabLotStockingSection> {
                 service: _service,
                 lot: widget.lot,
                 scopeCurrent: () => _current && !_busy && !_syncRequired,
+                onWorkflowRefresh: _refresh,
               ),
             if (assignment.isInProgress) ...[
               Text(details.remainingQuantity == 0
