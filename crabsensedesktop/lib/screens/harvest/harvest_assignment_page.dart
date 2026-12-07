@@ -4,6 +4,7 @@ import 'dart:typed_data';
 import 'package:flutter/material.dart';
 
 import '../../models/harvest_assignment.dart';
+import '../../models/crab_status.dart';
 import '../../models/production_models.dart';
 import '../../services/harvest_assignment_service.dart';
 import '../../theme/dashboard_theme.dart';
@@ -174,7 +175,9 @@ class _HarvestAssignmentPageState extends State<HarvestAssignmentPage> {
   Future<void> _rejectMoltingCandidate(Map<String, dynamic> candidate) async {
     final crabId = _candidateValue(candidate, 'crabId');
     final notificationId = _candidateValue(candidate, 'notificationId');
-    if (crabId.isEmpty || notificationId.isEmpty) {
+    final detectionId = _candidateValue(candidate, 'detectionId');
+    final isLocalReview = notificationId.isEmpty;
+    if (crabId.isEmpty || (isLocalReview && detectionId.isEmpty)) {
       setState(() => _error = 'Thiếu ID cảnh báo hoặc cua để từ chối.');
       return;
     }
@@ -185,11 +188,18 @@ class _HarvestAssignmentPageState extends State<HarvestAssignmentPage> {
     });
 
     try {
-      await widget.service.rejectMoltingCandidate(
-        farmingAreaId: widget.areaId,
-        notificationId: notificationId,
-        crabId: crabId,
-      );
+      if (isLocalReview) {
+        widget.service.dismissUnlinkedCandidate(
+          farmingAreaId: widget.areaId,
+          detectionId: detectionId,
+        );
+      } else {
+        await widget.service.rejectMoltingCandidate(
+          farmingAreaId: widget.areaId,
+          notificationId: notificationId,
+          crabId: crabId,
+        );
+      }
       if (!mounted) return;
       setState(() {
         _aiCandidates.removeWhere(
@@ -198,9 +208,9 @@ class _HarvestAssignmentPageState extends State<HarvestAssignmentPage> {
         _selectedCrabIds.remove(crabId);
       });
       ScaffoldMessenger.of(context).showSnackBar(
-        const SnackBar(
+        SnackBar(
           content: Text(
-            'Đã từ chối cảnh báo AI; trạng thái hiện tại của cua được cập nhật.',
+            isLocalReview ? 'Đã bỏ qua kết quả AI.' : 'Đã ghi nhận AI báo sai.',
           ),
         ),
       );
@@ -459,9 +469,15 @@ class _HarvestAssignmentPageState extends State<HarvestAssignmentPage> {
                                         _candidateValue(candidate, 'crabId');
                                     final detectionId = _candidateValue(
                                         candidate, 'detectionId');
+                                    final uncertain = _candidateValue(
+                                            candidate, 'detectionType') ==
+                                        'uncertain';
+                                    final hasNotification = _candidateValue(
+                                            candidate, 'notificationId')
+                                        .isNotEmpty;
                                     final canReject = crabId.isNotEmpty &&
-                                        _candidateValue(candidate, 'notificationId')
-                                            .isNotEmpty;
+                                        (hasNotification ||
+                                            detectionId.isNotEmpty);
                                     final imageFuture = detectionId.isEmpty
                                         ? null
                                         : _candidateImageFutures.putIfAbsent(
@@ -477,6 +493,14 @@ class _HarvestAssignmentPageState extends State<HarvestAssignmentPage> {
                                             candidate, 'confidence'));
                                     final crabStatus = _candidateValue(
                                         candidate, 'crabStatus');
+                                    final statusLabel = switch (
+                                        crabStatus.toLowerCase()) {
+                                      'alive' => CrabLifecycleStatus.growing.label,
+                                      'molting' => CrabLifecycleStatus.molting.label,
+                                      _ => '',
+                                    };
+                                    final recordedAt = formatHarvestInstant(
+                                        _candidateValue(candidate, 'detectedAt'));
                                     final moltingStartedAt =
                                         crabStatus.trim().toLowerCase() == 'molting'
                                             ? DateTime.tryParse(_candidateValue(
@@ -520,11 +544,20 @@ class _HarvestAssignmentPageState extends State<HarvestAssignmentPage> {
                                           mainAxisSize: MainAxisSize.min,
                                           children: [
                                             Text(
-                                              '${boxLevelMoltingDetection ? 'AI phát hiện ở cấp hộp; Manager cần xác nhận đúng từng con · ' : 'Phát hiện: ${_candidateValue(candidate, 'detectionType')} · '}'
-                                              'Độ tin cậy: '
-                                              '${confidence?.toStringAsFixed(2) ?? '—'} · '
-                                              '${_candidateValue(candidate, 'detectedAt')}'
-                                              '${crabStatus.isEmpty ? '' : ' · Trạng thái: $crabStatus'}',
+                                              [
+                                                if (uncertain)
+                                                  'Phát hiện: Chưa chắc chắn'
+                                                else if (boxLevelMoltingDetection)
+                                                  'Phát hiện: Cua lột ở cấp hộp'
+                                                else
+                                                  'Phát hiện: Cua lột',
+                                                if (confidence != null)
+                                                  'Độ tin cậy: ${(confidence * 100).toStringAsFixed(0)}%',
+                                                if (recordedAt != '—')
+                                                  'Đã ghi nhận lúc $recordedAt (giờ Việt Nam)',
+                                                if (statusLabel.isNotEmpty)
+                                                  'Trạng thái: $statusLabel',
+                                              ].join(' · '),
                                             ),
                                             if (moltingStartedAt != null)
                                               ValueListenableBuilder<DateTime>(
@@ -561,7 +594,9 @@ class _HarvestAssignmentPageState extends State<HarvestAssignmentPage> {
                                                               .thumb_down_alt_outlined,
                                                           size: 16,
                                                         ),
-                                                  label: const Text('AI báo sai'),
+                                                  label: Text(hasNotification
+                                                      ? 'AI báo sai'
+                                                      : 'Bỏ qua'),
                                                 ),
                                               ),
                                           ],

@@ -8,6 +8,7 @@ import 'package:http/testing.dart';
 import '../lib/models/auth_models.dart';
 import '../lib/services/cloud_api_client.dart';
 import '../lib/services/harvest_assignment_service.dart';
+import '../lib/services/notification_center_service.dart';
 
 void main() {
   const farm = FarmSummary(id: 'area-a', code: 'A', name: 'A');
@@ -140,8 +141,8 @@ void main() {
       ['BOX-0004', 'BOX-0002', 'BOX-0003', 'BOX-0001'],
     );
     expect(
-      candidates.singleWhere((row) => row['crabId'] == 'crab-molting')
-          ['moltingStartedAt'],
+      candidates.singleWhere(
+          (row) => row['crabId'] == 'crab-molting')['moltingStartedAt'],
       newestAlert.toIso8601String(),
     );
     expect(
@@ -153,7 +154,7 @@ void main() {
           .singleWhere((row) => row['crabId'] == 'crab-molting')['detectionId'],
       detectionId,
     );
-    expect(fetchedAiCandidates, isFalse);
+    expect(fetchedAiCandidates, isTrue);
   });
 
   test('returns all alerted boxes in newest-first order without a take limit',
@@ -240,7 +241,50 @@ void main() {
       candidates.map((row) => row['boxCode']).toList(),
       ['BOX-0004', 'BOX-0003', 'BOX-0002', 'BOX-0001'],
     );
-    expect(fetchedAiCandidates, isFalse);
+    expect(fetchedAiCandidates, isTrue);
+  });
+
+  test('Desktop only shows reviewable detections and shares dismissal',
+      () async {
+    final api = CloudApiClient(client: MockClient((req) async {
+      if (req.url.path == '/api/notifications/me') return ok([]);
+      expect(req.url.path, '/api/harvest-assignments/ai-candidates');
+      return ok([
+        for (final type in ['normal', 'uncertain', 'molt', 'no_detection'])
+          {
+            'crabId': type,
+            'detectionId': 'review-$type',
+            'detectionType': type,
+            'boxCode': 'BOX-0002',
+          },
+      ]);
+    }));
+
+    final service = HarvestAssignmentService(session: session, api: api);
+    final candidates = await service.loadAiHarvestCandidates(
+      farmingAreaId: farm.id,
+    );
+
+    expect(
+        candidates.map((row) => row['detectionType']), ['uncertain', 'molt']);
+    final center = NotificationCenterService(session: session, api: api);
+    addTearDown(center.dispose);
+    await center.load();
+    final uncertain = center.items.single;
+    expect(uncertain.reviewDetectionId, 'review-uncertain');
+    expect(center.unreadCount, 1);
+    await center.markRead(uncertain);
+    expect(center.unreadCount, 0);
+
+    service.dismissUnlinkedCandidate(
+      farmingAreaId: farm.id,
+      detectionId: 'review-uncertain',
+    );
+    expect(center.items, isEmpty);
+    final remaining = await service.loadAiHarvestCandidates(
+      farmingAreaId: farm.id,
+    );
+    expect(remaining.map((row) => row['detectionType']), ['molt']);
   });
 
   test('reject action posts the selected notification and crab IDs', () async {

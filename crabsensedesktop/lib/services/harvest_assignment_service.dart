@@ -1,6 +1,7 @@
 import '../models/auth_models.dart';
 import '../models/harvest_assignment.dart';
 import 'cloud_api_client.dart';
+import 'desktop_ai_review.dart';
 import '../models/production_models.dart';
 import 'package:flutter/foundation.dart';
 import 'dart:typed_data';
@@ -249,6 +250,7 @@ class HarvestAssignmentService {
         .toList()
       ..sort((a, b) => _notificationTime(b).compareTo(_notificationTime(a)));
 
+    final candidates = <Map<String, dynamic>>[];
     if (moltNotifications.isNotEmpty) {
       final notificationsByBox = <String, Map<String, dynamic>>{};
       for (final notification in moltNotifications) {
@@ -260,7 +262,6 @@ class HarvestAssignmentService {
       final latestBoxNotifications = notificationsByBox.values.toList(
         growable: false,
       );
-      if (latestBoxNotifications.isEmpty) return const [];
 
       final farmCrabs = await _api.fetchFarmCrabs(
         _session.token,
@@ -273,7 +274,6 @@ class HarvestAssignmentService {
       );
       _checkScope(farmingAreaId, generation);
 
-      final candidates = <Map<String, dynamic>>[];
       for (final notification in latestBoxNotifications) {
         final code = _moltingBoxCode(notification)!;
         final detectedAt = _notificationTime(notification).toIso8601String();
@@ -312,18 +312,46 @@ class HarvestAssignmentService {
                   }),
         );
       }
-      return candidates;
     }
 
-    final rows = await _api.fetchAiHarvestCandidates(
-      _session.token,
-      farmingAreaId: farmingAreaId,
-      boxId: boxId,
-      take: take,
-    );
-
+    final List<Map<String, dynamic>> rows;
+    try {
+      rows = await _api.fetchAiHarvestCandidates(
+        _session.token,
+        farmingAreaId: farmingAreaId,
+        boxId: boxId,
+        take: take,
+      );
+    } on CloudApiException {
+      _checkScope(farmingAreaId, generation);
+      if (candidates.isEmpty) rethrow;
+      return candidates;
+    }
     _checkScope(farmingAreaId, generation);
-    return rows;
+    final alertedCrabIds = candidates
+        .map((row) => DesktopAiReview.value(row, 'crabId'))
+        .toSet();
+    candidates.addAll(rows.where((row) {
+      final label = DesktopAiReview.label(row);
+      final detectionId = DesktopAiReview.value(row, 'detectionId');
+      final crabId = DesktopAiReview.value(row, 'crabId');
+      return (label == 'molt' || label == 'uncertain') &&
+          detectionId.isNotEmpty &&
+          crabId.isNotEmpty &&
+          !alertedCrabIds.contains(crabId) &&
+          !DesktopAiReview.instance.isDismissed(_session.user.id, detectionId);
+    }));
+    candidates.sort((a, b) => DesktopAiReview.value(b, 'detectedAt')
+        .compareTo(DesktopAiReview.value(a, 'detectedAt')));
+    return candidates;
+  }
+
+  void dismissUnlinkedCandidate({
+    required String farmingAreaId,
+    required String detectionId,
+  }) {
+    _requireArea(farmingAreaId);
+    DesktopAiReview.instance.dismiss(_session.user.id, detectionId);
   }
 
   Future<void> rejectMoltingCandidate({
