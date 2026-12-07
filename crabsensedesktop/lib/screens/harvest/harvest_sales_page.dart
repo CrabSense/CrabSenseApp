@@ -10,7 +10,7 @@ import '../../services/harvest_sales_service.dart';
 import '../../theme/dashboard_theme.dart';
 import '../../widgets/harvest/harvest_sales_dialogs.dart';
 import '../../widgets/harvest/harvest_tab_widgets.dart';
-import '../../widgets/harvest/sales_tab_widgets.dart';
+// import '../../widgets/harvest/sales_tab_widgets.dart';
 import '../../widgets/shared/mgmt_ui.dart';
 import 'frozen_manager_tab.dart';
 
@@ -35,7 +35,7 @@ class _HarvestSalesPageState extends State<HarvestSalesPage>
   @override
   void initState() {
     super.initState();
-    _tabs = TabController(length: 3, vsync: this);
+    _tabs = TabController(length: 2, vsync: this);
     widget.service.addListener(_onUpdate);
   }
 
@@ -73,7 +73,8 @@ class _HarvestSalesPageState extends State<HarvestSalesPage>
             tabs: const [
               Tab(text: 'Thu hoạch'),
               Tab(text: 'Kho đông lạnh'),
-              Tab(text: 'Bán hàng'),
+              // Tạm ẩn tab Bán hàng. Khi bật lại, tăng số tab lên 3.
+              // Tab(text: 'Bán hàng'),
             ],
           ),
         ),
@@ -83,7 +84,7 @@ class _HarvestSalesPageState extends State<HarvestSalesPage>
             children: [
               HarvestTab(service: service),
               FrozenManagerTab(key: ValueKey(service.areaId), service: service),
-              SalesTab(service: service),
+              // SalesTab(service: service),
             ],
           ),
         ),
@@ -112,7 +113,7 @@ class _HarvestHeader extends StatelessWidget {
             ),
             Text('  >  ', style: muted),
             Text(
-              'Thu hoạch & Bán hàng',
+              'Thu hoạch & Kho đông',
               style: muted.copyWith(
                 color: DashboardColors.textPrimary,
                 fontWeight: FontWeight.w700,
@@ -139,11 +140,11 @@ class _HarvestHeader extends StatelessWidget {
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
                   Text(
-                    'Thu hoạch & Bán hàng',
+                    'Thu hoạch & Kho đông',
                     style: bvText(fontSize: 26, fontWeight: FontWeight.w800),
                   ),
                   Text(
-                    'Quản lý quy trình thu hoạch cua và bán hàng, theo dõi sản lượng và truy xuất nguồn gốc.',
+                    'Quản lý thu hoạch cua, theo dõi tồn kho đông lạnh và truy xuất nguồn gốc.',
                     style: bvText(fontSize: 13, color: DashboardColors.textMuted),
                   ),
                 ],
@@ -168,12 +169,21 @@ class HarvestTab extends StatefulWidget {
 class _HarvestTabState extends State<HarvestTab> {
   final _search = TextEditingController();
   final _scroll = ScrollController();
-  final _readyKey = GlobalKey();
-  final _selectedCrabs = <String>{};
   final _selectedRows = <String>{};
   Timer? _debounce;
   HarvestSlipDetail? _detail;
-  var _showAllReady = false;
+  bool _detailClosed = false;
+
+  void _selectDetail(HarvestSlipDetail slip) => setState(() {
+        _detail = slip;
+        _detailClosed = false;
+      });
+
+  void _closeDetail() => setState(() {
+        _detail = null;
+        // Giữ trạng thái đóng dù danh sách vẫn còn phiếu.
+        _detailClosed = true;
+      });
 
   HarvestSalesService get service => widget.service;
 
@@ -203,36 +213,9 @@ class _HarvestTabState extends State<HarvestTab> {
     });
   }
 
-  List<HarvestableCrab> get _picked =>
-      service.readyCrabs.where((c) => _selectedCrabs.contains(c.id)).toList();
+  void _onKpi(HarvestKpiFocus focus) => service.applyKpi(focus);
 
-  void _scrollToReady() {
-    final ctx = _readyKey.currentContext;
-    if (ctx != null) {
-      Scrollable.ensureVisible(
-        ctx,
-        duration: const Duration(milliseconds: 350),
-        curve: Curves.easeOut,
-      );
-    }
-  }
-
-  void _onKpi(HarvestKpiFocus focus) {
-    service.applyKpi(focus);
-    if (focus == HarvestKpiFocus.harvestable ||
-        focus == HarvestKpiFocus.softshell) {
-      _scrollToReady();
-    }
-  }
-
-  Future<void> _create({List<HarvestableCrab>? crabs, bool softshell = false}) {
-    return showCreateHarvestSlipDialog(
-      context,
-      service,
-      softshellMode: softshell,
-      initialCrabs: crabs ?? _picked,
-    );
-  }
+  Future<void> _create() => showCreateHarvestSlipDialog(context, service);
 
   Future<void> _transfer(HarvestSlipDetail slip) async {
     if (!slip.canTransferToSale) return;
@@ -348,7 +331,7 @@ class _HarvestTabState extends State<HarvestTab> {
     catch(e){if(mounted&&generation==service.scopeGeneration)ScaffoldMessenger.of(context).showSnackBar(SnackBar(content:Text('$e')));}
   }
   void _onRowAction(HarvestSlipDetail slip, HarvestRowAction action) {
-    setState(() => _detail = slip);
+    _selectDetail(slip);
     switch (action) {
       case HarvestRowAction.detail:
         break;
@@ -380,7 +363,7 @@ class _HarvestTabState extends State<HarvestTab> {
       detail = still.isEmpty
           ? (svc.pagedHarvests.isEmpty ? null : svc.pagedHarvests.first)
           : still.first;
-    } else if (svc.pagedHarvests.isNotEmpty) {
+    } else if (!_detailClosed && svc.pagedHarvests.isNotEmpty) {
       detail = svc.pagedHarvests.first;
     }
 
@@ -406,46 +389,6 @@ class _HarvestTabState extends State<HarvestTab> {
               onTap: _onKpi,
             ),
             const SizedBox(height: 14),
-            KeyedSubtree(
-              key: _readyKey,
-              child: !svc.loading && svc.readyCrabs.isEmpty
-                  ? const ListTile(
-                      dense: true,
-                      leading: Icon(Icons.set_meal_outlined),
-                      title: Text('Cua sẵn sàng thu hoạch · 0 con'),
-                    )
-                  : ReadyToHarvestSection(
-                service: svc,
-                selected: _selectedCrabs,
-                showAll: _showAllReady,
-                onToggleShowAll: () => setState(() => _showAllReady = !_showAllReady),
-                onToggle: (c, v) => setState(() {
-                  if (v) {
-                    _selectedCrabs.add(c.id);
-                  } else {
-                    _selectedCrabs.remove(c.id);
-                  }
-                }),
-                onViewCrab: (c) {
-                  ScaffoldMessenger.of(context).showSnackBar(
-                    SnackBar(
-                      content: Text(
-                        '${c.code} · ${c.boxCode} · ${c.lotCode.isEmpty ? '—' : c.lotCode}',
-                      ),
-                    ),
-                  );
-                },
-              ),
-            ),
-            if (_picked.isNotEmpty) ...[
-              const SizedBox(height: 12),
-              HarvestSelectionBar(
-                crabs: _picked,
-                onCreate: () => _create(crabs: _picked),
-                onClear: () => setState(_selectedCrabs.clear),
-              ),
-            ],
-            const SizedBox(height: 14),
             if (desktop)
               SizedBox(
                 height: 620,
@@ -457,7 +400,7 @@ class _HarvestTabState extends State<HarvestTab> {
                       child: HarvestSlipTable(
                         service: svc,
                         selectedId: detail?.id,
-                        onSelect: (s) => setState(() => _detail = s),
+                        onSelect: _selectDetail,
                         onAction: _onRowAction,
                         rowSelected: _selectedRows,
                         onToggleRow: (s, v) => setState(() {
@@ -478,12 +421,12 @@ class _HarvestTabState extends State<HarvestTab> {
                         }),
                       ),
                     ),
-                    const SizedBox(width: 12),
-                    Expanded(
+                    if (detail != null) const SizedBox(width: 12),
+                    if (detail != null) Expanded(
                       flex: 3,
                       child: HarvestDetailPanel(
                         slip: detail,
-                        onClose: () => setState(() => _detail = null),
+                        onClose: _closeDetail,
                         onTransfer: () {
                           if (detail != null) _transfer(detail);
                         },
@@ -506,7 +449,7 @@ class _HarvestTabState extends State<HarvestTab> {
                 service: svc,
                 selectedId: detail?.id,
                 onSelect: (s) {
-                  setState(() => _detail = s);
+                  _selectDetail(s);
                   if (!tablet) _openDetailSheet(s);
                 },
                 onAction: _onRowAction,
@@ -534,7 +477,7 @@ class _HarvestTabState extends State<HarvestTab> {
                   height: 480,
                   child: HarvestDetailPanel(
                     slip: detail,
-                    onClose: () => setState(() => _detail = null),
+                    onClose: _closeDetail,
                     onTransfer: () => _transfer(detail!),
                     onComplete: () => _complete(detail!),
                     onPrint: () => _toastSlip(detail!, 'In phiếu'),

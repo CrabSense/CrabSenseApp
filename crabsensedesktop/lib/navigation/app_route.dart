@@ -63,7 +63,7 @@ extension AppRouteX on AppRoute {
         AppRoute.waterAnalysis => 'Phân tích nước',
         AppRoute.alerts => 'Hệ thống cảnh báo',
         AppRoute.farmLogs => 'Nhật ký',
-        AppRoute.harvestSales => 'Thu hoạch & Bán hàng',
+        AppRoute.harvestSales => 'Thu hoạch & Kho đông',
         AppRoute.reports => 'Báo cáo',
         AppRoute.aiInsight => 'AI Insight',
         AppRoute.sensorUpgrade => 'Nâng cấp Sensor',

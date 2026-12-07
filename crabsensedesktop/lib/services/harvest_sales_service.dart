@@ -764,7 +764,7 @@ class HarvestSalesService extends ChangeNotifier {
         _completedTodayOnly = true;
         _statusFilter = null;
       case HarvestKpiFocus.waitingSale:
-        _statusFilter = HarvestUiStatus.waitingSale;
+        _statusFilter = HarvestUiStatus.waitingInbound;
     }
     _page = 0;
     notifyListeners();
@@ -830,6 +830,7 @@ class HarvestSalesService extends ChangeNotifier {
         _api.fetchHarvestVouchers(_session.token, farmingAreaId: farmId),
         _api.fetchHarvestOverview(_session.token, farmingAreaId: farmId),
         _api.fetchSalesInventory(_session.token, farmingAreaId: farmId),
+        _loadPendingInboundVoucherCodes(farmId),
       ]);
       if (!active()) return;
       final vouchers = (results[0] as List<Map<String, dynamic>>)
@@ -839,8 +840,8 @@ class HarvestSalesService extends ChangeNotifier {
       final harvestOverview = results[1] as Map<String, dynamic>;
       final inventory = results[2] as List<Map<String, dynamic>>;
       _inventory = inventory.map(_inventoryFromJson).toList();
-      final invIds = _inventory.map((c) => c.id).toSet();
-      _harvests = vouchers.map((j) => _voucherToSlip(j, invIds)).toList();
+      final pendingInbound = results[3] as Set<String>;
+      _harvests = vouchers.map((j) => _voucherToSlip(j, pendingInbound)).toList();
       _harvestKpi = HarvestKpi(
         harvestable: _num(harvestOverview, const [
               'harvestableCount',
@@ -873,6 +874,30 @@ class HarvestSalesService extends ChangeNotifier {
       if (active()) harvestsError = e.message;
     } catch (e) {
       if (active()) harvestsError = '$e';
+    }
+  }
+
+  Future<Set<String>> _loadPendingInboundVoucherCodes(String area) async {
+    final currentToken = token;
+    try {
+      final lots = await _api.fetchFrozenLots(currentToken, farmingAreaId: area);
+      final itemsByLot = await Future.wait([
+        for (final lot in lots)
+          if (frozenText(lot, 'farmingAreaId') == area &&
+              frozenText(lot, 'id').isNotEmpty)
+            _api.fetchFrozenCrabItems(currentToken, frozenText(lot, 'id'),
+                farmingAreaId: area),
+      ]);
+      // Chỉ xác nhận chờ nhập khi có ít nhất một barcode chưa nhập của phiếu.
+      return {
+        for (final items in itemsByLot)
+          for (final item in items)
+            if (frozenText(item, 'stockState').toLowerCase() == 'pendinginbound')
+              frozenText(item, 'harvestVoucherCode').trim().toUpperCase(),
+      }..remove('');
+    } on CloudApiException catch (error) {
+      debugPrint('Không tải được trạng thái nhập kho: $error');
+      return <String>{};
     }
   }
 
@@ -1002,7 +1027,7 @@ class HarvestSalesService extends ChangeNotifier {
     final ids = <String>{};
     for (final h in _harvests) {
       if (h.uiStatus == HarvestUiStatus.completed ||
-          h.uiStatus == HarvestUiStatus.waitingSale ||
+          h.uiStatus == HarvestUiStatus.waitingInbound ||
           h.uiStatus == HarvestUiStatus.transferred ||
           h.uiStatus == HarvestUiStatus.cancelled) {
         continue;
@@ -1247,51 +1272,35 @@ class HarvestSalesService extends ChangeNotifier {
     }
   }
 
-  Future<String> createFrozenLot({
+  Future<({String id, String lotCode})> createFrozenLot({
     required String expectedArea,
-    required String code,
-    required DateTime frozenDate,
-    required DateTime expiryDate,
-    String? grade,
     String? location,
-    String? voucherId,
-    bool isOpenForInbound = false,
+    bool isOpenForInbound = true,
   }) async {
     _requireFrozenArea(expectedArea);
-    _validateFrozenMetadata(frozenDate, expiryDate, grade);
-    if (code.trim().isEmpty) throw CloudApiException('Nhập mã lô cấp đông.');
-    // BE không cho lô đang mở liên kết sẵn với Voucher.
-    if (isOpenForInbound && voucherId != null) {
-      throw CloudApiException(
-        'Lô đang mở nhận cua không được liên kết sẵn với phiếu thu hoạch.',
-      );
-    }
-    if (voucherId != null &&
-        voucherId.isNotEmpty &&
-        !_harvests.any((v) =>
-            v.id == voucherId &&
-            v.farmingAreaId == expectedArea &&
-            v.isCompleted)) {
-      throw CloudApiException(
-          'Phiếu thu hoạch chưa hoàn tất hoặc không thuộc khu hiện tại.');
-    }
-    final response = await _api.createFrozenLot(token,
-        farmingAreaId: expectedArea,
-        lotCode: code.trim(),
-        harvestVoucherId: voucherId,
-        frozenDate: frozenDate,
-        expiryDate: expiryDate,
-        grade: grade,
-        storageLocation: location,
-        isOpenForInbound: isOpenForInbound);
-    final id = frozenText(response, 'id').trim();
-    if (id.isEmpty || id == '—') {
-      throw CloudApiException(
-        'Lô đã được tạo nhưng phản hồi không có ID để tải barcode.',
-      );
+    final generation = scopeGeneration;
+    final storageLocation = location?.trim();
+    final response = await _api.createFrozenLot(
+      token,
+      farmingAreaId: expectedArea,
+      storageLocation: storageLocation == null || storageLocation.isEmpty
+          ? null
+          : storageLocation,
+      isOpenForInbound: isOpenForInbound,
+    );
+    if (!_current(generation)) {
+      throw CloudApiException('Khu nuôi hoặc phiên đã thay đổi.');
     }
     _requireFrozenArea(expectedArea);
-    return id;
+    // Dùng đúng mã lô do BE sinh khi hiển thị barcode.
+    final id = frozenText(response, 'id').trim();
+    final lotCode = frozenText(response, 'lotCode').trim();
+    if (id.isEmpty || lotCode.isEmpty || id == '—' || lotCode == '—') {
+      throw CloudApiException(
+        'Lô đã được tạo nhưng phản hồi thiếu ID hoặc mã lô. Hãy hủy và tải lại danh sách.',
+      );
+    }
+    return (id: id, lotCode: lotCode);
   }
 
   Future<void> editFrozenLot(
@@ -1761,7 +1770,7 @@ class HarvestSalesService extends ChangeNotifier {
 
   HarvestSlipDetail _voucherToSlip(
     Map<String, dynamic> json,
-    Set<String> inventoryIds,
+    Set<String> pendingInboundVoucherCodes,
   ) {
     final at = DateTime.tryParse(
           (json['harvestDate'] ?? json['HarvestDate'] ?? '').toString(),
@@ -1796,9 +1805,8 @@ class HarvestSalesService extends ChangeNotifier {
       }
     }
     final rawStatus = (json['status'] ?? json['Status'] ?? '').toString();
-    final stillInInv = lines.any(
-      (l) => l.crabId != null && inventoryIds.contains(l.crabId),
-    );
+    final code = frozenText(json, 'voucherCode').trim();
+    final hasPendingInbound = pendingInboundVoucherCodes.contains(code.toUpperCase());
     return HarvestSlipDetail(
       id: (json['id'] ?? json['Id']).toString(),
       code: (json['voucherCode'] ?? json['VoucherCode'] ?? '').toString(),
@@ -1858,7 +1866,7 @@ class HarvestSalesService extends ChangeNotifier {
       farmingAreaId:
           (json['farmingAreaId'] ?? json['FarmingAreaId'])?.toString(),
       areaCode: (json['areaCode'] ?? json['AreaCode'] ?? '').toString(),
-      uiStatus: parseHarvestUiStatus(rawStatus, stillInInventory: stillInInv),
+      uiStatus: parseHarvestUiStatus(rawStatus, hasPendingInbound: hasPendingInbound),
     );
   }
 

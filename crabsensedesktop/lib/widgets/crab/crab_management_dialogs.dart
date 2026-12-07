@@ -327,7 +327,7 @@ Future<void> showRecordMoltDialog(
           content: Text(
             success
                 ? (imagePaths.isEmpty
-                    ? 'Đã ghi nhận lột xác. Xuất cua lột ở Thu hoạch & Bán hàng hoặc menu cua.'
+                    ? 'Đã ghi nhận lột xác. Xuất cua lột ở Thu hoạch & Kho đông hoặc menu cua.'
                     : 'Đã ghi nhận lột xác và tải ${imagePaths.length} ảnh lên Drive.')
                 : (service.error ?? 'Lỗi'),
           ),

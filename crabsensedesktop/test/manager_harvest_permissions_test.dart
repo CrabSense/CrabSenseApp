@@ -30,8 +30,10 @@ void main() {
     await expectLater(svc.decideFrozen({'id':'id','farmingAreaId':'area-a','status':'Approved'}, approve:true), throwsA(isA<CloudApiException>()));
   });
   test('Approved and rejected vouchers never appear completed', () {
-    expect(parseHarvestUiStatus('Approved', stillInInventory: false), HarvestUiStatus.pending);
-    expect(parseHarvestUiStatus('Rejected', stillInInventory: false), HarvestUiStatus.cancelled);
-    expect(parseHarvestUiStatus('Unknown', stillInInventory: false), HarvestUiStatus.pending);
+    expect(parseHarvestUiStatus('Approved', hasPendingInbound: false), HarvestUiStatus.pending);
+    expect(parseHarvestUiStatus('Rejected', hasPendingInbound: false), HarvestUiStatus.cancelled);
+    expect(parseHarvestUiStatus('Unknown', hasPendingInbound: false), HarvestUiStatus.pending);
+    expect(parseHarvestUiStatus('Completed', hasPendingInbound: true), HarvestUiStatus.waitingInbound);
+    expect(parseHarvestUiStatus('Completed', hasPendingInbound: false), HarvestUiStatus.completed);
   });
 }

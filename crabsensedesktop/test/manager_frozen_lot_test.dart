@@ -1,9 +1,11 @@
 import 'dart:convert';
+import 'package:flutter/material.dart';
 import 'package:flutter_dotenv/flutter_dotenv.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:http/http.dart' as http;
 import 'package:http/testing.dart';
 import '../lib/models/auth_models.dart';
+import '../lib/screens/harvest/frozen_lot_tools.dart';
 import '../lib/services/cloud_api_client.dart';
 import '../lib/services/harvest_sales_service.dart';
 
@@ -31,7 +33,7 @@ void main() {
   setUp(
       () => dotenv.testLoad(fileInput: 'CLOUD_API_URL=http://localhost:5080'));
 
-  test('new lot starts with zero inventory and selected assigned area',
+  test('new lot sends only permitted fields and uses server lot code',
       () async {
     var requestCount = 0;
     final png = [137, 80, 78, 71, 13, 10, 26, 10];
@@ -43,12 +45,13 @@ void main() {
           expect(request.url.path, '/api/frozen-lots');
           expect(request.headers['authorization'], 'Bearer test');
           final body = jsonDecode(request.body) as Map;
-          expect(body['farmingAreaId'], 'area-a');
-          expect(body['quantity'], 0);
-          expect(body['weightKg'], 0);
-          expect(body['lotCode'], 'LOT-A');
+          expect(body, {
+            'farmingAreaId': 'area-a',
+            'storageLocation': 'Tủ 2',
+            'isOpenForInbound': true,
+          });
           return http.Response(
-            '{"success":true,"data":{"id":"lot-a"}}',
+            '{"success":true,"data":{"id":"lot-a","lotCode":"FZ-SERVER"}}',
             201,
           );
         }
@@ -65,17 +68,105 @@ void main() {
     );
     final service = HarvestSalesService(session: session, api: client);
     addTearDown(service.dispose);
-    final id = await service.createFrozenLot(
-        expectedArea: 'area-a',
-        code: ' LOT-A ',
-        frozenDate: frozen,
-        expiryDate: expiry);
-    expect(id, 'lot-a');
+    final created = await service.createFrozenLot(
+      expectedArea: 'area-a',
+      location: ' Tủ 2 ',
+    );
+    expect(created, (id: 'lot-a', lotCode: 'FZ-SERVER'));
     expect(
-      await service.loadFrozenLotBarcodePng(id, expectedArea: 'area-a'),
+      await service.loadFrozenLotBarcodePng(created.id, expectedArea: 'area-a'),
       png,
     );
     expect(requestCount, 2);
+  });
+
+  testWidgets('create dialog blocks a second open lot and shows barcode on success',
+      (tester) async {
+    final requests = <String>[];
+    var hasOpenLot = true;
+    var refreshed = false;
+    // PNG hợp lệ để kiểm tra hộp thoại tải và hiển thị ảnh trả về.
+    final png = base64Decode(
+      'iVBORw0KGgoAAAANSUhEUgAAAAIAAAABCAAAAADRSSBWAAAAC0lEQVR4nGNg+A8AAQIBAEK+vGgAAAAASUVORK5CYII=',
+    );
+    final service = HarvestSalesService(
+      session: session,
+      api: CloudApiClient(client: MockClient((request) async {
+        requests.add('${request.method} ${request.url.path}');
+        if (request.method == 'POST') {
+          expect(jsonDecode(request.body), {
+            'farmingAreaId': 'area-a',
+            'storageLocation': 'Tủ thử',
+            'isOpenForInbound': false,
+          });
+          return http.Response(
+            '{"success":true,"data":{"id":"lot-new","lotCode":"FZ-SERVER"}}',
+            201,
+          );
+        }
+        return http.Response.bytes(png, 200,
+            headers: {'content-type': 'image/png'});
+      })),
+    );
+    addTearDown(service.dispose);
+    await tester.pumpWidget(MaterialApp(
+      home: Scaffold(
+        body: Builder(builder: (context) {
+          return TextButton(
+            onPressed: () => createFrozenLotDialog(
+              context,
+              service,
+              openLot: hasOpenLot ? {'lotCode': 'FZ-OPEN'} : null,
+              onChanged: () => refreshed = true,
+            ),
+            child: const Text('Mở hộp thoại'),
+          );
+        }),
+      ),
+    ));
+    await tester.tap(find.text('Mở hộp thoại'));
+    await tester.pumpAndSettle();
+    expect(find.byType(TextField), findsOneWidget);
+    expect(find.text('Vị trí lưu kho (tùy chọn)'), findsOneWidget);
+    final open = tester.widget<CheckboxListTile>(find.byType(CheckboxListTile));
+    expect(open.value, isFalse);
+    expect(open.onChanged, isNull);
+    expect(find.text('Không thể tạo lô mới vì có lô đang mở'), findsOneWidget);
+    expect(find.text('Phiếu thu hoạch'), findsNothing);
+    expect(find.text('Phân loại'), findsNothing);
+    expect(find.text('Mã lô'), findsNothing);
+    expect(find.text('Ngày cấp đông'), findsOneWidget);
+    expect(find.text('Ngày hết hạn'), findsOneWidget);
+    expect(find.textContaining(RegExp(r'^\d{2}/\d{2}/\d{4}$')), findsNWidgets(2));
+    expect(find.text('Số lượng ban đầu'), findsNothing);
+    expect(find.text('Khối lượng ban đầu'), findsNothing);
+    expect(find.text('0 con'), findsNothing);
+    expect(find.text('0 kg'), findsNothing);
+    expect(requests, isEmpty);
+    final create = find.widgetWithText(FilledButton, 'Tạo lô');
+    expect(tester.widget<FilledButton>(create).onPressed, isNull);
+    await tester.tap(find.text('Hủy'));
+    await tester.pumpAndSettle();
+
+    hasOpenLot = false;
+    await tester.tap(find.text('Mở hộp thoại'));
+    await tester.pumpAndSettle();
+    expect(find.text('Không thể tạo lô mới vì có lô đang mở'), findsNothing);
+    expect(tester.widget<FilledButton>(create).onPressed, isNotNull);
+    await tester.tap(find.byType(CheckboxListTile));
+    await tester.pumpAndSettle();
+    await tester.enterText(find.byType(TextField), 'Tủ thử');
+    await tester.tap(create);
+    await tester.pumpAndSettle();
+    expect(refreshed, isTrue);
+    expect(requests, [
+      'POST /api/frozen-lots',
+      'GET /api/frozen-lots/lot-new/barcode.png',
+    ]);
+    expect(find.text('Đã tạo lô cấp đông FZ-SERVER'), findsOneWidget);
+    expect(find.byType(Image), findsOneWidget);
+    expect(find.text('Lưu ảnh'), findsOneWidget);
+    expect(tester.takeException(), isNull);
   });
 
   test('editing metadata preserves existing stock and status', () async {
@@ -104,18 +195,10 @@ void main() {
     final service = HarvestSalesService(session: session, api: client);
     addTearDown(service.dispose);
     await expectLater(
-        service.createFrozenLot(
-            expectedArea: 'area-b',
-            code: 'LOT-A',
-            frozenDate: frozen,
-            expiryDate: expiry),
+        service.createFrozenLot(expectedArea: 'area-b'),
         throwsA(isA<CloudApiException>()));
     await expectLater(
-        service.createFrozenLot(
-            expectedArea: 'area-a',
-            code: 'LOT-A',
-            frozenDate: expiry,
-            expiryDate: frozen),
+        service.editFrozenLot(lot, frozenDate: expiry, expiryDate: frozen),
         throwsA(isA<CloudApiException>()));
     await expectLater(
         service.editFrozenLot({...lot, 'farmingAreaId': 'area-b'},
