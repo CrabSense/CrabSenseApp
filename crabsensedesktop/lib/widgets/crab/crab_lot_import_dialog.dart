@@ -8,6 +8,7 @@ import '../../models/production_models.dart';
 import '../../services/crab_service.dart';
 import '../../utils/crab_lot_creation_validator.dart';
 import '../../theme/dashboard_theme.dart';
+import 'crab_auth_image.dart';
 
 Future<FarmingBatchRecord?> showCrabLotImportDialog(
   BuildContext context,
@@ -20,10 +21,65 @@ Future<FarmingBatchRecord?> showCrabLotImportDialog(
   );
 }
 
+class CrabLotEditFormData {
+  const CrabLotEditFormData({
+    required this.name,
+    required this.importDate,
+    required this.quantity,
+    required this.supplierName,
+    required this.totalWeightKg,
+    required this.weightMinGram,
+    required this.weightMaxGram,
+    required this.condition,
+    required this.deadOnArrival,
+    required this.notes,
+    required this.transport,
+    required this.imagePaths,
+  });
+
+  final String name;
+  final DateTime importDate;
+  final int quantity;
+  final String supplierName;
+  final double totalWeightKg;
+  final double? weightMinGram;
+  final double? weightMaxGram;
+  final String condition;
+  final int deadOnArrival;
+  final String notes;
+  final String? transport;
+  final List<String> imagePaths;
+}
+
+Future<FarmingBatchRecord?> showCrabLotEditDialog(
+  BuildContext context, {
+  required CrabService service,
+  required FarmingBatchRecord lot,
+  required Future<FarmingBatchRecord?> Function(CrabLotEditFormData data)
+      onSave,
+}) {
+  return showDialog<FarmingBatchRecord>(
+    context: context,
+    barrierColor: Colors.black54,
+    builder: (_) => _CrabLotImportDialog(
+      service: service,
+      editingLot: lot,
+      onEditSave: onSave,
+    ),
+  );
+}
+
 class _CrabLotImportDialog extends StatefulWidget {
-  const _CrabLotImportDialog({required this.service});
+  const _CrabLotImportDialog({
+    required this.service,
+    this.editingLot,
+    this.onEditSave,
+  });
 
   final CrabService service;
+  final FarmingBatchRecord? editingLot;
+  final Future<FarmingBatchRecord?> Function(CrabLotEditFormData data)?
+      onEditSave;
 
   @override
   State<_CrabLotImportDialog> createState() => _CrabLotImportDialogState();
@@ -80,8 +136,56 @@ class _CrabLotImportDialogState extends State<_CrabLotImportDialog> {
     _boundAreaId = _boundService.farmId;
     _boundScopeGeneration = _boundService.scopeGeneration;
     _loadCurrentArea();
-    _refreshCode();
+    final lot = widget.editingLot;
+    if (lot != null) {
+      _name.text = lot.name ?? '';
+      _supplier.text = lot.supplierName ?? '';
+      _quantity.text = '${lot.initialQuantity}';
+      _totalGrams.text = _number(
+        lot.totalWeightKg == null ? null : lot.totalWeightKg! * 1000,
+      );
+      _minG.text = _number(lot.weightMinGram);
+      _maxG.text = _number(lot.weightMaxGram);
+      _price.text = _number(lot.unitPriceVndPerKg);
+      _shipping.text = _number(lot.shippingCostVnd).isEmpty
+          ? '0'
+          : _number(lot.shippingCostVnd);
+      _other.text =
+          _number(lot.otherCostVnd).isEmpty ? '0' : _number(lot.otherCostVnd);
+      _condition = lot.condition;
+      _transportPick = _transportValue(lot.notes);
+      _transport.text = _transportPick ?? '';
+      _notes.text = _editableNotes(lot.notes);
+      _importDate = DateTime.now();
+      _importTime = TimeOfDay.now();
+    } else {
+      _refreshCode();
+    }
   }
+
+  String _number(num? value) => value == null ? '' : value.toString();
+
+  String? _transportValue(String? notes) {
+    for (final line in (notes ?? '').split(RegExp(r'\r?\n'))) {
+      final match = RegExp(
+        r'^(?:Phương thức|Vận chuyển)\s*:\s*(.*)$',
+        caseSensitive: false,
+      ).firstMatch(line.trim());
+      if (match != null) return match.group(1)?.trim();
+    }
+    return null;
+  }
+
+  String _editableNotes(String? notes) => (notes ?? '')
+      .split(RegExp(r'\r?\n'))
+      .where(
+        (line) => !RegExp(
+          r'^(?:Phương thức|Vận chuyển|Khu vực nhập|Khu nhập|Khu:|Người nhập|Người xác nhận|Lý do|Reason)\s*:',
+          caseSensitive: false,
+        ).hasMatch(line.trim()),
+      )
+      .join('\n')
+      .trim();
 
   @override
   void dispose() {
@@ -310,6 +414,8 @@ class _CrabLotImportDialogState extends State<_CrabLotImportDialog> {
     return value.isFinite ? value : null;
   }
 
+  bool get _canSubmitForm => _canSubmitAreas || widget.editingLot != null;
+
   InputDecoration _dec(
           {required String hint, Widget? suffix, String? prefix}) =>
       InputDecoration(
@@ -370,7 +476,7 @@ class _CrabLotImportDialogState extends State<_CrabLotImportDialog> {
   Future<void> _save() async {
     if (_saving) return;
 
-    if (!_canSubmitAreas) {
+    if (!_canSubmitForm) {
       ScaffoldMessenger.of(context).showSnackBar(
         const SnackBar(
           content: Text(
@@ -402,6 +508,35 @@ class _CrabLotImportDialogState extends State<_CrabLotImportDialog> {
     }
 
     setState(() => _saving = true);
+    final editingLot = widget.editingLot;
+    if (editingLot != null) {
+      final updated = await widget.onEditSave!(CrabLotEditFormData(
+        name: _name.text.trim(),
+        importDate: _effectiveImportDate,
+        quantity: qty,
+        supplierName: _supplier.text.trim(),
+        totalWeightKg: _kg!,
+        weightMinGram: _parseNum(_minG.text),
+        weightMaxGram: _parseNum(_maxG.text),
+        condition: _condition,
+        deadOnArrival: editingLot.deadOnArrival,
+        notes: _notes.text.trim(),
+        transport:
+            _transport.text.trim().isEmpty ? null : _transport.text.trim(),
+        imagePaths: List.unmodifiable(_imagePaths),
+      ));
+      if (!mounted) return;
+      if (updated == null) {
+        setState(() => _saving = false);
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(
+              content: Text(widget.service.error ?? 'Không cập nhật được lô')),
+        );
+        return;
+      }
+      Navigator.pop(context, updated);
+      return;
+    }
     final extra = <String>[
       if (_transport.text.trim().isNotEmpty)
         'Phương thức: ${_transport.text.trim()}',
@@ -459,7 +594,9 @@ class _CrabLotImportDialogState extends State<_CrabLotImportDialog> {
                       crossAxisAlignment: CrossAxisAlignment.start,
                       children: [
                         Text(
-                          'Nhập thông tin lô cua mới',
+                          widget.editingLot == null
+                              ? 'Nhập thông tin lô cua mới'
+                              : 'Chỉnh sửa thông tin lô nhập',
                           style: GoogleFonts.beVietnamPro(
                             color: DashboardColors.textPrimary,
                             fontSize: 22,
@@ -505,7 +642,7 @@ class _CrabLotImportDialogState extends State<_CrabLotImportDialog> {
                                 ),
                         ),
                         child: Text(
-                          _lotCode,
+                          widget.editingLot?.batchCode ?? _lotCode,
                           style: GoogleFonts.beVietnamPro(
                             color: DashboardColors.textPrimary,
                             fontSize: 14,
@@ -751,6 +888,34 @@ class _CrabLotImportDialogState extends State<_CrabLotImportDialog> {
                         ],
                       ),
                       const SizedBox(height: 16),
+                      if (widget.editingLot != null) ...[
+                        _label('Ảnh lô nhập hiện có'),
+                        Wrap(
+                          spacing: 8,
+                          runSpacing: 8,
+                          children: [
+                            for (var i = 0;
+                                i < widget.editingLot!.imageUrls.length;
+                                i++)
+                              ClipRRect(
+                                borderRadius: BorderRadius.circular(10),
+                                child: CrabAuthImage(
+                                  crabId: widget.editingLot!.id,
+                                  index: i,
+                                  token: widget.service.token,
+                                  fallbackUrl: widget.editingLot!.imageUrls[i],
+                                  proxyUrl: CrabAuthImage.lotProxyUrl(
+                                    widget.editingLot!.id,
+                                    i,
+                                  ),
+                                  width: 72,
+                                  height: 72,
+                                ),
+                              ),
+                          ],
+                        ),
+                        const SizedBox(height: 12),
+                      ],
                       _label('Ảnh lô nhập'),
                       _photoPicker(),
                       const SizedBox(height: 16),
@@ -778,7 +943,7 @@ class _CrabLotImportDialogState extends State<_CrabLotImportDialog> {
                   const SizedBox(width: 12),
                   Expanded(
                     child: FilledButton(
-                      onPressed: _saving || !_canSubmitAreas ? null : _save,
+                      onPressed: _saving || !_canSubmitForm ? null : _save,
                       style: FilledButton.styleFrom(
                         backgroundColor: DashboardColors.brand,
                         foregroundColor: Colors.white,
@@ -793,7 +958,9 @@ class _CrabLotImportDialogState extends State<_CrabLotImportDialog> {
                                 color: Colors.white,
                               ),
                             )
-                          : const Text('Lưu lô nhập'),
+                          : Text(widget.editingLot == null
+                              ? 'Lưu lô nhập'
+                              : 'Lưu thay đổi'),
                     ),
                   ),
                 ],
@@ -869,7 +1036,8 @@ class _CrabLotImportDialogState extends State<_CrabLotImportDialog> {
   }
 
   Future<void> _pickImages() async {
-    final remain = 10 - _imagePaths.length;
+    final remain =
+        10 - (widget.editingLot?.imageUrls.length ?? 0) - _imagePaths.length;
     if (remain <= 0) return;
     final result = await FilePicker.platform.pickFiles(
       type: FileType.custom,

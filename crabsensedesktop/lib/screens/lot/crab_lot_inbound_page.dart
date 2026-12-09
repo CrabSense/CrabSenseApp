@@ -37,14 +37,14 @@ class CrabLotInboundPage extends StatefulWidget {
 }
 
 class _CrabLotInboundPageState extends State<CrabLotInboundPage> {
+  final _pageContentKey = GlobalKey();
   final _searchCtrl = TextEditingController();
-  final _qtyFrom = TextEditingController();
-  final _qtyTo = TextEditingController();
+  final _supplierSearchCtrl = TextEditingController();
   final _checked = <String>{};
+  OverlayEntry? _detailPanelEntry;
+  OverlayEntry? _supplierPanelEntry;
+  bool _detailPanelHiddenForDialog = false;
   String? _selectedId;
-  var _advanced = false;
-  String _areaFilter = '';
-  String _rowFilter = '';
 
   CrabLotInboundService get _svc => widget.service;
 
@@ -61,43 +61,261 @@ class _CrabLotInboundPageState extends State<CrabLotInboundPage> {
 
   @override
   void dispose() {
+    _detailPanelEntry?.remove();
+    _detailPanelEntry = null;
+    _supplierPanelEntry?.remove();
+    _supplierPanelEntry = null;
     _svc.removeListener(_onUpdate);
     widget.crabService.removeListener(_onUpdate);
     _searchCtrl.dispose();
-    _qtyFrom.dispose();
-    _qtyTo.dispose();
+    _supplierSearchCtrl.dispose();
     super.dispose();
   }
 
   void _onUpdate() {
     if (!mounted) return;
     if (_searchCtrl.text != _svc.search) _searchCtrl.text = _svc.search;
+    _detailPanelEntry?.markNeedsBuild();
+    _supplierPanelEntry?.markNeedsBuild();
     setState(() {});
   }
 
-  List<FarmingBatchRecord> get _filtered {
-    var list = _svc.filtered;
-    if (_areaFilter.isNotEmpty || _rowFilter.isNotEmpty) {
-      list = list.where((lot) {
-        final crabs = widget.crabService.crabsInLot(
-          lotId: lot.id,
-          lotCode: lot.batchCode,
-        );
-        if (crabs.isEmpty) {
-          return _areaFilter.isEmpty && _rowFilter.isEmpty;
-        }
-        if (_areaFilter.isNotEmpty &&
-            !crabs.any((c) => c.areaName == _areaFilter)) {
-          return false;
-        }
-        if (_rowFilter.isNotEmpty &&
-            !crabs.any((c) => c.rowName == _rowFilter)) {
-          return false;
-        }
-        return true;
-      }).toList();
+  void _openDetailPanel(FarmingBatchRecord lot) {
+    _closeSupplierPanel();
+    _detailPanelEntry?.remove();
+    _detailPanelEntry = null;
+    _detailPanelHiddenForDialog = false;
+    setState(() => _selectedId = lot.id);
+
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (!mounted || _pageContentKey.currentContext == null) return;
+      final overlay = Overlay.of(context, rootOverlay: true);
+      _detailPanelEntry = OverlayEntry(
+        builder: (overlayContext) {
+          final screenSize = MediaQuery.sizeOf(overlayContext);
+          final pageBox = _pageContentKey.currentContext?.findRenderObject();
+          final overlayBox = overlay.context.findRenderObject();
+          var right = 22.0;
+          var panelWidth =
+              (screenSize.width - 342).clamp(0.0, 620.0).toDouble();
+          if (pageBox is RenderBox && overlayBox is RenderBox) {
+            final pageOrigin = pageBox.localToGlobal(
+              Offset.zero,
+              ancestor: overlayBox,
+            );
+            right = overlayBox.size.width -
+                (pageOrigin.dx + pageBox.size.width - 22);
+            final contentWidth = pageBox.size.width - 44;
+            panelWidth = contentWidth < 320
+                ? contentWidth
+                : (contentWidth * 0.48).clamp(320.0, 620.0).toDouble();
+          }
+          final currentLot = _svc.findById(lot.id) ?? lot;
+          return Offstage(
+            offstage: _detailPanelHiddenForDialog,
+            child: Stack(
+              fit: StackFit.expand,
+              children: [
+                Positioned.fill(
+                  child: GestureDetector(
+                    behavior: HitTestBehavior.opaque,
+                    onTap: _closeDetailPanel,
+                    child: ColoredBox(
+                      color: Colors.black.withValues(alpha: 0.12),
+                    ),
+                  ),
+                ),
+                Positioned(
+                  top: 16,
+                  right: right,
+                  bottom: 12,
+                  width: panelWidth,
+                  child: Material(
+                    color: Colors.transparent,
+                    child: _detailPanel(currentLot),
+                  ),
+                ),
+              ],
+            ),
+          );
+        },
+      );
+      overlay.insert(_detailPanelEntry!);
+    });
+  }
+
+  void _closeDetailPanel() {
+    _detailPanelEntry?.remove();
+    _detailPanelEntry = null;
+    _detailPanelHiddenForDialog = false;
+    if (mounted && _selectedId != null) {
+      setState(() => _selectedId = null);
     }
-    return list;
+  }
+
+  void _openSupplierPanel() {
+    _closeDetailPanel();
+    _supplierSearchCtrl.clear();
+    _supplierPanelEntry?.remove();
+    _supplierPanelEntry = null;
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (!mounted || _pageContentKey.currentContext == null) return;
+      final overlay = Overlay.of(context, rootOverlay: true);
+      _supplierPanelEntry = OverlayEntry(
+        builder: (overlayContext) {
+          final screenSize = MediaQuery.sizeOf(overlayContext);
+          final pageBox = _pageContentKey.currentContext?.findRenderObject();
+          final overlayBox = overlay.context.findRenderObject();
+          var right = 22.0;
+          var panelWidth =
+              (screenSize.width - 342).clamp(0.0, 620.0).toDouble();
+          if (pageBox is RenderBox && overlayBox is RenderBox) {
+            final pageOrigin = pageBox.localToGlobal(
+              Offset.zero,
+              ancestor: overlayBox,
+            );
+            right = overlayBox.size.width -
+                (pageOrigin.dx + pageBox.size.width - 22);
+            final contentWidth = pageBox.size.width - 44;
+            panelWidth = contentWidth < 320
+                ? contentWidth
+                : (contentWidth * 0.48).clamp(320.0, 620.0).toDouble();
+          }
+          final query = _supplierSearchCtrl.text.trim().toLowerCase();
+          final suppliers = _svc.supplierOptions
+              .where((name) => name.toLowerCase().contains(query))
+              .toList();
+          return Stack(
+            fit: StackFit.expand,
+            children: [
+              Positioned.fill(
+                child: GestureDetector(
+                  behavior: HitTestBehavior.opaque,
+                  onTap: _closeSupplierPanel,
+                  child:
+                      ColoredBox(color: Colors.black.withValues(alpha: 0.12)),
+                ),
+              ),
+              Positioned(
+                top: 16,
+                right: right,
+                bottom: 12,
+                width: panelWidth,
+                child: Material(
+                  color: Colors.transparent,
+                  child: _supplierPanel(suppliers),
+                ),
+              ),
+            ],
+          );
+        },
+      );
+      overlay.insert(_supplierPanelEntry!);
+    });
+  }
+
+  void _closeSupplierPanel() {
+    _supplierPanelEntry?.remove();
+    _supplierPanelEntry = null;
+  }
+
+  Widget _supplierPanel(List<String> suppliers) {
+    return Container(
+      decoration: mgmtCardDeco(radius: 16),
+      clipBehavior: Clip.antiAlias,
+      child: Column(
+        children: [
+          Padding(
+            padding: const EdgeInsets.fromLTRB(18, 12, 8, 8),
+            child: Row(
+              children: [
+                Text(
+                  'NHÀ CUNG CẤP',
+                  style: bvText(
+                    fontSize: 11.5,
+                    fontWeight: FontWeight.w800,
+                    letterSpacing: 0.5,
+                    color: DashboardColors.textMuted,
+                  ),
+                ),
+                const Spacer(),
+                IconButton(
+                  tooltip: 'Đóng',
+                  onPressed: _closeSupplierPanel,
+                  icon: Icon(Icons.close_rounded,
+                      size: 18, color: DashboardColors.textMuted),
+                  splashRadius: 16,
+                ),
+              ],
+            ),
+          ),
+          const Divider(height: 1, color: DashboardColors.mint),
+          Padding(
+            padding: const EdgeInsets.all(14),
+            child: TextField(
+              controller: _supplierSearchCtrl,
+              onChanged: (_) => _supplierPanelEntry?.markNeedsBuild(),
+              decoration: InputDecoration(
+                hintText: 'Tìm nhà cung cấp...',
+                prefixIcon: const Icon(Icons.search_rounded),
+                isDense: true,
+                border: OutlineInputBorder(
+                  borderRadius: BorderRadius.circular(12),
+                ),
+              ),
+            ),
+          ),
+          Expanded(
+            child: ListView(
+              padding: const EdgeInsets.fromLTRB(12, 0, 12, 12),
+              children: [
+                _supplierTile('Tất cả nhà cung cấp', null),
+                if (suppliers.isEmpty)
+                  Padding(
+                    padding: const EdgeInsets.all(20),
+                    child: Text(
+                      'Không tìm thấy nhà cung cấp.',
+                      textAlign: TextAlign.center,
+                      style: bvText(color: DashboardColors.textMuted),
+                    ),
+                  ),
+                for (final name in suppliers) _supplierTile(name, name),
+              ],
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+
+  Widget _supplierTile(String title, String? supplier) {
+    final isSelected = _svc.supplierFilter == (supplier ?? '');
+    final count = supplier == null
+        ? _svc.lots.length
+        : _svc.lots.where((lot) => lot.supplierName?.trim() == supplier).length;
+    return Material(
+      color: Colors.transparent,
+      child: ListTile(
+        dense: true,
+        selected: isSelected,
+        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(10)),
+        title: Text(title, maxLines: 1, overflow: TextOverflow.ellipsis),
+        trailing: Text('$count lô'),
+        onTap: () {
+          _svc.setSupplierFilter(supplier ?? '');
+          _closeSupplierPanel();
+        },
+      ),
+    );
+  }
+
+  void _setDetailPanelHiddenForDialog(bool hidden) {
+    _detailPanelHiddenForDialog = hidden;
+    _detailPanelEntry?.markNeedsBuild();
+  }
+
+  List<FarmingBatchRecord> get _filtered {
+    return _svc.filtered;
   }
 
   List<FarmingBatchRecord> get _paged {
@@ -180,9 +398,7 @@ class _CrabLotInboundPageState extends State<CrabLotInboundPage> {
     }
 
     if (inboundUpdated) {
-      setState(() {
-        _selectedId = null;
-      });
+      _closeDetailPanel();
 
       if (!_filtered.any((item) => item.id == lot.id)) {
         messages.add(
@@ -240,78 +456,101 @@ class _CrabLotInboundPageState extends State<CrabLotInboundPage> {
     );
   }
 
+  bool _isStructuredLotNote(String line) {
+    final value = line.trim().toLowerCase();
+    return const [
+      'khu vực nhập',
+      'khu nhập',
+      'khu:',
+      'phương thức',
+      'vận chuyển',
+      'người nhập',
+      'người xác nhận',
+      'lý do',
+      'reason',
+    ].any(value.startsWith);
+  }
+
   Future<void> _edit(FarmingBatchRecord lot) async {
-    final current = _svc.findById(lot.id);
+    var current = _svc.findById(lot.id);
     if (current == null || !_svc.canEditLot(current)) return;
     final area = _svc.areaId;
-    final name = TextEditingController(text: lot.name ?? '');
-    final supplier = TextEditingController(text: lot.supplierName ?? '');
-    final notes = TextEditingController(text: lot.notes ?? '');
-    final saved = await showDialog<bool>(
-      context: context,
-      builder: (ctx) => AlertDialog(
-        backgroundColor: Colors.white,
-        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(16)),
-        title: Text(
-          'Chỉnh sửa thông tin',
-          style: bvText(
-            fontSize: 16,
-            fontWeight: FontWeight.w800,
-            color: DashboardColors.textPrimary,
-          ),
+    final details = await _svc.loadInspectionDetails(lot.id, force: true);
+    if (!mounted || _svc.areaId != area) return;
+    current = _svc.findById(lot.id);
+    final state = _svc.inspectionStateFor(lot.id);
+    if (current == null ||
+        !_svc.canEditLot(current) ||
+        details == null ||
+        !state.isVerifiedEmpty) {
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(
+          content:
+              Text('Lô đã được phân công hoặc kiểm tra; không thể chỉnh sửa.'),
         ),
-        content: SizedBox(
-          width: 420,
-          child: Column(
-            mainAxisSize: MainAxisSize.min,
-            children: [
-              TextField(
-                controller: name,
-                decoration: const InputDecoration(labelText: 'Tên lô'),
-              ),
-              const SizedBox(height: 10),
-              TextField(
-                controller: supplier,
-                decoration: const InputDecoration(labelText: 'Nhà cung cấp'),
-              ),
-              const SizedBox(height: 10),
-              TextField(
-                controller: notes,
-                maxLines: 3,
-                decoration: const InputDecoration(labelText: 'Ghi chú'),
-              ),
-            ],
-          ),
-        ),
-        actions: [
-          TextButton(
-            onPressed: () => Navigator.pop(ctx, false),
-            child: const Text('Hủy'),
-          ),
-          FilledButton(
-            onPressed: () => Navigator.pop(ctx, true),
-            style:
-                FilledButton.styleFrom(backgroundColor: DashboardColors.brand),
-            child: const Text('Lưu'),
-          ),
-        ],
-      ),
-    );
-    if (saved != true || !mounted || _svc.areaId != area) {
-      name.dispose();
-      supplier.dispose();
-      notes.dispose();
+      );
       return;
     }
-    await _svc.updateInfo(
-      lot.id,
-      name: name.text.trim(),
-      supplierName: supplier.text.trim(),
-      notes: notes.text.trim(),
+    final editableLot = current;
+
+    final rawNoteLines = (editableLot.notes ?? '').split(RegExp(r'\r?\n'));
+    final preservedMetadata = <String>[];
+    for (final line in rawNoteLines) {
+      if (_isStructuredLotNote(line) &&
+          !line.trim().toLowerCase().startsWith('phương thức') &&
+          !line.trim().toLowerCase().startsWith('vận chuyển')) {
+        preservedMetadata.add(line);
+      }
+    }
+
+    var photoUploadFailed = false;
+    final updatedLot = await showCrabLotEditDialog(
+      context,
+      service: widget.crabService,
+      lot: editableLot,
+      onSave: (data) async {
+        if (_svc.areaId != area) return null;
+        final noteParts = <String>[
+          if (data.notes.isNotEmpty) data.notes,
+          ...preservedMetadata,
+          if (data.transport != null) 'Phương thức: ${data.transport}',
+        ];
+        final updated = await _svc.updateInfo(
+          editableLot.id,
+          name: data.name,
+          supplierName: data.supplierName,
+          notes: noteParts.join('\n'),
+          quantity: data.quantity,
+          importDate: data.importDate,
+          totalWeightKg: data.totalWeightKg,
+          weightMinGram: data.weightMinGram,
+          weightMaxGram: data.weightMaxGram,
+          unitPriceVndPerKg: editableLot.unitPriceVndPerKg,
+          shippingCostVnd: editableLot.shippingCostVnd,
+          otherCostVnd: editableLot.otherCostVnd,
+          condition: data.condition,
+          deadOnArrival: data.deadOnArrival,
+        );
+        if (updated == null || data.imagePaths.isEmpty) return updated;
+        final withPhotos = await _svc.uploadPhotos(updated.id, data.imagePaths);
+        if (withPhotos == null) {
+          photoUploadFailed = true;
+          return updated;
+        }
+        return withPhotos ?? updated;
+      },
     );
-    name.dispose();
-    supplier.dispose();
-    notes.dispose();
+    if (updatedLot != null && mounted) {
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(
+          content: Text(
+            photoUploadFailed
+                ? 'Chỉnh sửa thông tin thành công, nhưng ảnh mới chưa tải lên được.'
+                : 'Chỉnh sửa thành công.',
+          ),
+        ),
+      );
+    }
   }
 
   Future<void> _export(List<FarmingBatchRecord> lots) async {
@@ -412,9 +651,7 @@ class _CrabLotInboundPageState extends State<CrabLotInboundPage> {
   void _onMenu(FarmingBatchRecord lot, CrabLotRowMenu action) {
     switch (action) {
       case CrabLotRowMenu.view:
-        setState(() {
-          _selectedId = lot.id;
-        });
+        _openDetailPanel(lot);
       case CrabLotRowMenu.edit:
         _edit(lot);
       case CrabLotRowMenu.place:
@@ -431,47 +668,112 @@ class _CrabLotInboundPageState extends State<CrabLotInboundPage> {
 
   Future<void> _pickRange() async {
     final now = DateTime.now();
-    final picked = await showDateRangePicker(
+    final initialStart = _svc.from ?? DateTime(now.year, now.month - 1, 1);
+    final initialEnd = _svc.to ?? now;
+    var start = initialStart.isAfter(now) ? now : initialStart;
+    var end = initialEnd.isAfter(now) ? now : initialEnd;
+    if (end.isBefore(start)) end = start;
+    final picked = await showDialog<DateTimeRange>(
       context: context,
-      firstDate: DateTime(2020),
-      lastDate: DateTime(now.year + 1),
-      initialDateRange: _svc.from != null && _svc.to != null
-          ? DateTimeRange(start: _svc.from!, end: _svc.to!)
-          : DateTimeRange(
-              start: DateTime(now.year, now.month - 1, 1),
-              end: now,
+      barrierColor: Colors.black54,
+      builder: (dialogContext) => StatefulBuilder(
+        builder: (context, setDialogState) {
+          final availableWidth = MediaQuery.sizeOf(context).width - 48;
+          final panelWidth = availableWidth.clamp(320.0, 720.0).toDouble();
+          final calendars = [
+            _VietnameseDateCalendar(
+              title: 'Từ ngày',
+              initialDate: start,
+              minDate: DateTime(2020),
+              maxDate: now,
+              rangeStart: start,
+              rangeEnd: end,
+              selectedDate: start,
+              onDateSelected: (value) => setDialogState(() {
+                start = DateTime(value.year, value.month, value.day);
+                if (end.isBefore(start)) end = start;
+              }),
             ),
-      builder: (context, child) {
-        return Theme(
-          data: Theme.of(context).copyWith(
-            colorScheme: ColorScheme.light(
-              primary: DashboardColors.brand,
-              onPrimary: Colors.white,
-              surface: Colors.white,
-              onSurface: DashboardColors.textPrimary,
+            _VietnameseDateCalendar(
+              title: 'Đến ngày',
+              initialDate: end,
+              minDate: start,
+              maxDate: now,
+              rangeStart: start,
+              rangeEnd: end,
+              selectedDate: end,
+              onDateSelected: (value) => setDialogState(() {
+                end = DateTime(value.year, value.month, value.day);
+              }),
             ),
-          ),
-          child: child!,
-        );
-      },
+          ];
+          return AlertDialog(
+            backgroundColor: Colors.white,
+            title: Text('Chọn khoảng thời gian',
+                style: bvText(
+                  fontSize: 17,
+                  fontWeight: FontWeight.w800,
+                  color: DashboardColors.textPrimary,
+                )),
+            content: SizedBox(
+              width: panelWidth,
+              child: SingleChildScrollView(
+                child: panelWidth >= 650
+                    ? Row(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [
+                          Expanded(child: calendars[0]),
+                          const SizedBox(width: 8),
+                          Expanded(child: calendars[1]),
+                        ],
+                      )
+                    : Column(children: calendars),
+              ),
+            ),
+            actions: [
+              TextButton(
+                onPressed: () {
+                  _svc.setDateRange(null, null);
+                  Navigator.pop(dialogContext);
+                },
+                child: const Text('Xóa khoảng ngày'),
+              ),
+              TextButton(
+                onPressed: () => Navigator.pop(dialogContext),
+                child: const Text('Hủy'),
+              ),
+              FilledButton(
+                onPressed: () => Navigator.pop(
+                  dialogContext,
+                  DateTimeRange(start: start, end: end),
+                ),
+                child: const Text('Áp dụng'),
+              ),
+            ],
+          );
+        },
+      ),
     );
     if (picked == null) return;
     _svc.setDateRange(picked.start, picked.end);
   }
 
-  void _applyAdvanced() {
-    final min = int.tryParse(_qtyFrom.text.trim());
-    final max = int.tryParse(_qtyTo.text.trim());
-    _svc.setQtyRange(min, max);
-    setState(() => _advanced = false);
+  void _selectStatus(String value) {
+    if (value == 'all') {
+      _svc.setStatusFilter(null);
+      _svc.setSupplierFilter('');
+      return;
+    }
+    for (final status in CrabLotWorkflowStatus.values) {
+      if (status.isCanonical && status.name == value) {
+        _svc.setStatusFilter(status);
+        return;
+      }
+    }
   }
 
   void _clearFilters() {
     _searchCtrl.clear();
-    _qtyFrom.clear();
-    _qtyTo.clear();
-    _areaFilter = '';
-    _rowFilter = '';
     _svc.clearFilters();
     setState(() {});
   }
@@ -572,11 +874,18 @@ class _CrabLotInboundPageState extends State<CrabLotInboundPage> {
 
   @override
   Widget build(BuildContext context) {
+    if (_selectedId != null && _detailPanelEntry == null) {
+      WidgetsBinding.instance.addPostFrameCallback((_) {
+        if (!mounted || _detailPanelEntry != null) return;
+        final lot = _svc.findById(_selectedId!);
+        if (lot != null) _openDetailPanel(lot);
+      });
+    }
     final lots = _paged;
     final filtered = _filtered;
-    final selected = _selected;
     final k = _svc.kpis;
     return Padding(
+      key: _pageContentKey,
       padding: const EdgeInsets.fromLTRB(22, 6, 22, 12),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
@@ -593,51 +902,24 @@ class _CrabLotInboundPageState extends State<CrabLotInboundPage> {
           ],
           const SizedBox(height: 12),
           _toolbar(),
-          if (_advanced) ...[
-            const SizedBox(height: 10),
-            _advancedPanel(),
-          ],
           const SizedBox(height: 12),
-          Expanded(
-            child: LayoutBuilder(
-              builder: (context, constraints) {
-                final width = constraints.maxWidth;
-                final detailWidth = width < 320
-                    ? width
-                    : (width * 0.48).clamp(320.0, 620.0).toDouble();
-                return Stack(
-                  fit: StackFit.expand,
-                  children: [
-                    _listCard(lots, filtered),
-                    if (selected != null) ...[
-                      Positioned.fill(
-                        child: GestureDetector(
-                          behavior: HitTestBehavior.opaque,
-                          onTap: () => setState(() => _selectedId = null),
-                          child: ColoredBox(
-                            color: Colors.black.withValues(alpha: 0.12),
-                          ),
-                        ),
-                      ),
-                      Align(
-                        alignment: Alignment.centerRight,
-                        child: SizedBox(
-                          width: detailWidth,
-                          child: _detailPanel(selected),
-                        ),
-                      ),
-                    ],
-                  ],
-                );
-              },
-            ),
-          ),
+          Expanded(child: _listCard(lots, filtered)),
         ],
       ),
     );
   }
 
   Widget _detailPanel(FarmingBatchRecord lot) {
+    final inspectionState = _svc.inspectionStateFor(lot.id);
+    final inspectionImageUrls = <List<String>?>[
+      inspectionState.details?.latestReport?.evidenceUrls,
+      inspectionState.confirmedStaffAssignment?.latestReport?.evidenceUrls,
+      inspectionState.confirmedResponse?.evidenceUrls,
+    ].whereType<List<String>>().firstWhere(
+          (urls) => urls.isNotEmpty,
+          orElse: () => const <String>[],
+        );
+
     return CrabLotInboundDetailPanel(
       lot: lot,
       inspectionSection: _svc.canManageLot(lot)
@@ -648,6 +930,8 @@ class _CrabLotInboundPageState extends State<CrabLotInboundPage> {
               service: _svc,
               crabService: widget.crabService,
               lotId: lot.id,
+              onInspectionDialogVisibilityChanged:
+                  _setDetailPanelHiddenForDialog,
             )
           : null,
       crabs: widget.crabService.crabsInLot(
@@ -655,13 +939,13 @@ class _CrabLotInboundPageState extends State<CrabLotInboundPage> {
         lotCode: lot.batchCode,
       ),
       imageUrls: _lotImages(lot),
+      inspectionImageUrls: inspectionImageUrls,
       token: widget.crabService.token,
-      onClose: () => setState(() => _selectedId = null),
+      onClose: _closeDetailPanel,
       onPlace: null,
       onOpenFull: () => widget.onOpenDetail?.call(lot),
       onOpenImage: (url) => _openImage(lot, url),
-      onAddPhotos:
-          _svc.canUploadLotPhotos(lot) ? () => _addLotPhotos(lot) : null,
+      onAddPhotos: _svc.canUploadLotPhotos(lot) ? () => _edit(lot) : null,
     );
   }
 
@@ -777,6 +1061,7 @@ class _CrabLotInboundPageState extends State<CrabLotInboundPage> {
             value: formatInt(k.supplierCount),
             hint: k.supplierCount == 0 ? '—' : '${k.supplierCount} đối tác',
             color: kLotTeal,
+            onTap: _openSupplierPanel,
           ),
         ];
         return Wrap(
@@ -792,217 +1077,80 @@ class _CrabLotInboundPageState extends State<CrabLotInboundPage> {
 
   Widget _toolbar() {
     final rangeLabel = _svc.from == null && _svc.to == null
-        ? 'Tất cả thời gian'
+        ? 'Chọn thời gian'
         : '${_svc.from == null ? '…' : formatDate(_svc.from!)} → ${_svc.to == null ? '…' : formatDate(_svc.to!)}';
     return Container(
       padding: const EdgeInsets.fromLTRB(12, 10, 12, 10),
       decoration: mgmtCardDeco(radius: 14),
-      child: Row(
-        children: [
-          Expanded(
-            child: MgmtSearchField(
-              controller: _searchCtrl,
-              onChanged: _svc.setSearch,
-              hint: 'Tìm kiếm mã lô, tên lô, nhà cung cấp, khu vực...',
-            ),
-          ),
-          const SizedBox(width: 10),
-          MgmtDropdown<CrabLotWorkflowStatus?>(
-            width: 170,
-            valueLabel: _svc.statusFilter?.label ?? 'Tất cả trạng thái',
-            items: [
-              (null, 'Tất cả trạng thái'),
-              for (final s in CrabLotWorkflowStatus.values)
-                if (s.isCanonical) (s, s.label),
-            ],
-            onSelected: _svc.setStatusFilter,
-          ),
-          const SizedBox(width: 10),
-          MgmtDropdown<String>(
-            width: 180,
-            valueLabel: _svc.supplierFilter.isEmpty
-                ? 'Tất cả nhà cung cấp'
-                : _svc.supplierFilter,
-            items: [
-              ('', 'Tất cả nhà cung cấp'),
-              for (final s in _svc.supplierOptions) (s, s),
-            ],
-            onSelected: _svc.setSupplierFilter,
-          ),
-          const SizedBox(width: 10),
-          SizedBox(
-            width: 210,
-            child: InkWell(
-              onTap: _pickRange,
-              borderRadius: BorderRadius.circular(12),
-              child: Container(
-                height: 42,
-                padding: const EdgeInsets.symmetric(horizontal: 12),
-                decoration: BoxDecoration(
-                  color: Colors.white,
+      child: LayoutBuilder(
+        builder: (context, constraints) {
+          final searchWidth = constraints.maxWidth >= 900
+              ? constraints.maxWidth - 420
+              : constraints.maxWidth;
+          return Wrap(
+            spacing: 10,
+            runSpacing: 10,
+            crossAxisAlignment: WrapCrossAlignment.center,
+            children: [
+              SizedBox(
+                width: searchWidth,
+                child: MgmtSearchField(
+                  controller: _searchCtrl,
+                  onChanged: _svc.setSearch,
+                  hint: 'Tìm kiếm mã lô, tên lô, nhà cung cấp, khu vực...',
+                ),
+              ),
+              MgmtDropdown<String>(
+                width: 180,
+                valueLabel: _svc.statusFilter?.label ?? 'Tất cả trạng thái',
+                items: [
+                  ('all', 'Tất cả trạng thái'),
+                  for (final status in CrabLotWorkflowStatus.values)
+                    if (status.isCanonical) (status.name, status.label),
+                ],
+                onSelected: _selectStatus,
+              ),
+              SizedBox(
+                width: 230,
+                child: InkWell(
+                  onTap: _pickRange,
                   borderRadius: BorderRadius.circular(12),
-                  border: Border.all(color: DashboardColors.cardBorder),
-                ),
-                child: Row(
-                  children: [
-                    const Icon(Icons.calendar_today_outlined,
-                        size: 16, color: DashboardColors.brand),
-                    const SizedBox(width: 8),
-                    Expanded(
-                      child: Text(
-                        rangeLabel,
-                        maxLines: 1,
-                        overflow: TextOverflow.ellipsis,
-                        style: bvText(
-                          fontSize: 12.5,
-                          fontWeight: FontWeight.w600,
-                          color: DashboardColors.textPrimary,
+                  child: Container(
+                    height: 42,
+                    padding: const EdgeInsets.symmetric(horizontal: 12),
+                    decoration: BoxDecoration(
+                      color: Colors.white,
+                      borderRadius: BorderRadius.circular(12),
+                      border: Border.all(color: DashboardColors.cardBorder),
+                    ),
+                    child: Row(
+                      children: [
+                        const Icon(Icons.calendar_today_outlined,
+                            size: 16, color: DashboardColors.brand),
+                        const SizedBox(width: 8),
+                        Expanded(
+                          child: Text(
+                            rangeLabel,
+                            maxLines: 1,
+                            overflow: TextOverflow.ellipsis,
+                            style: bvText(
+                              fontSize: 12.5,
+                              fontWeight: FontWeight.w600,
+                              color: DashboardColors.textPrimary,
+                            ),
+                          ),
                         ),
-                      ),
+                        Icon(Icons.keyboard_arrow_down_rounded,
+                            size: 20, color: DashboardColors.textMuted),
+                      ],
                     ),
-                  ],
-                ),
-              ),
-            ),
-          ),
-          const SizedBox(width: 10),
-          MgmtOutlineButton(
-            icon: Icons.tune_rounded,
-            label: 'Bộ lọc nâng cao',
-            onTap: () => setState(() => _advanced = !_advanced),
-            color:
-                _advanced ? DashboardColors.brand : DashboardColors.textMuted,
-            height: 42,
-          ),
-        ],
-      ),
-    );
-  }
-
-  Widget _advancedPanel() {
-    final areas = widget.crabService.crabs
-        .map((c) => c.areaName.trim())
-        .where((s) => s.isNotEmpty)
-        .toSet()
-        .toList()
-      ..sort();
-    final rows = widget.crabService.crabs
-        .where((c) => _areaFilter.isEmpty || c.areaName == _areaFilter)
-        .map((c) => c.rowName.trim())
-        .where((s) => s.isNotEmpty)
-        .toSet()
-        .toList()
-      ..sort();
-    return Container(
-      padding: const EdgeInsets.all(14),
-      decoration: mgmtCardDeco(radius: 14),
-      child: Column(
-        children: [
-          Row(
-            children: [
-              Expanded(
-                child: MgmtDropdown<String>(
-                  valueLabel: _areaFilter.isEmpty ? 'Tất cả khu' : _areaFilter,
-                  items: [
-                    ('', 'Tất cả khu'),
-                    for (final a in areas) (a, a),
-                  ],
-                  onSelected: (v) => setState(() {
-                    _areaFilter = v;
-                    _rowFilter = '';
-                  }),
-                ),
-              ),
-              const SizedBox(width: 10),
-              Expanded(
-                child: MgmtDropdown<String>(
-                  valueLabel: _rowFilter.isEmpty ? 'Tất cả dãy' : _rowFilter,
-                  items: [
-                    ('', 'Tất cả dãy'),
-                    for (final r in rows) (r, r),
-                  ],
-                  onSelected: (v) => setState(() => _rowFilter = v),
-                ),
-              ),
-              const SizedBox(width: 10),
-              Expanded(
-                child: Row(
-                  children: [
-                    Expanded(
-                      child: TextField(
-                        controller: _qtyFrom,
-                        keyboardType: TextInputType.number,
-                        style: bvText(
-                            fontSize: 13, color: DashboardColors.textPrimary),
-                        decoration: _qtyDec('Từ'),
-                      ),
-                    ),
-                    const SizedBox(width: 8),
-                    Expanded(
-                      child: TextField(
-                        controller: _qtyTo,
-                        keyboardType: TextInputType.number,
-                        style: bvText(
-                            fontSize: 13, color: DashboardColors.textPrimary),
-                        decoration: _qtyDec('Đến'),
-                      ),
-                    ),
-                  ],
-                ),
-              ),
-              const SizedBox(width: 10),
-              Expanded(
-                child: MgmtDropdown<CrabLotProgressBand>(
-                  valueLabel: 'Tỷ lệ: ${_svc.progressBand.label}',
-                  items: [
-                    for (final b in CrabLotProgressBand.values) (b, b.label),
-                  ],
-                  onSelected: _svc.setProgressBand,
-                ),
-              ),
-              const SizedBox(width: 10),
-              Expanded(
-                child: MgmtDropdown<String>(
-                  valueLabel: 'Người nhập: Tất cả',
-                  items: const [('all', 'Tất cả')],
-                  onSelected: (_) {},
+                  ),
                 ),
               ),
             ],
-          ),
-          const SizedBox(height: 12),
-          Row(
-            children: [
-              const Spacer(),
-              MgmtOutlineButton(
-                label: 'Xóa bộ lọc',
-                onTap: _clearFilters,
-                color: DashboardColors.textMuted,
-              ),
-              const SizedBox(width: 8),
-              MgmtPrimaryButton(label: 'Áp dụng', onTap: _applyAdvanced),
-            ],
-          ),
-        ],
+          );
+        },
       ),
-    );
-  }
-
-  InputDecoration _qtyDec(String hint) {
-    OutlineInputBorder b(Color c) => OutlineInputBorder(
-          borderRadius: BorderRadius.circular(10),
-          borderSide: BorderSide(color: c),
-        );
-    return InputDecoration(
-      hintText: hint,
-      hintStyle: bvText(fontSize: 12.5, color: DashboardColors.textMuted),
-      isDense: true,
-      filled: true,
-      fillColor: Colors.white,
-      contentPadding: const EdgeInsets.symmetric(horizontal: 12, vertical: 12),
-      border: b(DashboardColors.cardBorder),
-      enabledBorder: b(DashboardColors.cardBorder),
-      focusedBorder: b(DashboardColors.brandGreen),
     );
   }
 
@@ -1127,13 +1275,9 @@ class _CrabLotInboundPageState extends State<CrabLotInboundPage> {
           }
         });
       },
-      onSelectRow: (lot) => setState(() {
-        _selectedId = lot.id;
-      }),
+      onSelectRow: _openDetailPanel,
       onOpenCode: (lot) => widget.onOpenDetail?.call(lot),
-      onView: (lot) => setState(() {
-        _selectedId = lot.id;
-      }),
+      onView: _openDetailPanel,
       onMenu: _onMenu,
       canManageLot: _svc.canEditLot,
     );
@@ -1220,6 +1364,198 @@ class _CrabLotInboundPageState extends State<CrabLotInboundPage> {
   }
 }
 
+class _VietnameseDateCalendar extends StatefulWidget {
+  const _VietnameseDateCalendar({
+    super.key,
+    required this.title,
+    required this.initialDate,
+    required this.minDate,
+    required this.maxDate,
+    required this.rangeStart,
+    required this.rangeEnd,
+    required this.selectedDate,
+    required this.onDateSelected,
+  });
+
+  final String title;
+  final DateTime initialDate;
+  final DateTime minDate;
+  final DateTime maxDate;
+  final DateTime rangeStart;
+  final DateTime rangeEnd;
+  final DateTime selectedDate;
+  final ValueChanged<DateTime> onDateSelected;
+
+  @override
+  State<_VietnameseDateCalendar> createState() =>
+      _VietnameseDateCalendarState();
+}
+
+class _VietnameseDateCalendarState extends State<_VietnameseDateCalendar> {
+  static const _monthNames = [
+    'Tháng Một',
+    'Tháng Hai',
+    'Tháng Ba',
+    'Tháng Tư',
+    'Tháng Năm',
+    'Tháng Sáu',
+    'Tháng Bảy',
+    'Tháng Tám',
+    'Tháng Chín',
+    'Tháng Mười',
+    'Tháng Mười Một',
+    'Tháng Mười Hai',
+  ];
+
+  static const _weekDays = ['T2', 'T3', 'T4', 'T5', 'T6', 'T7', 'CN'];
+  late DateTime _month;
+
+  @override
+  void initState() {
+    super.initState();
+    _month = DateTime(widget.initialDate.year, widget.initialDate.month);
+  }
+
+  @override
+  void didUpdateWidget(covariant _VietnameseDateCalendar oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    if (oldWidget.initialDate.year != widget.initialDate.year ||
+        oldWidget.initialDate.month != widget.initialDate.month) {
+      _month = DateTime(widget.initialDate.year, widget.initialDate.month);
+    }
+  }
+
+  bool _sameDate(DateTime a, DateTime b) =>
+      a.year == b.year && a.month == b.month && a.day == b.day;
+
+  void _moveMonth(int delta) {
+    final next = DateTime(_month.year, _month.month + delta);
+    final nextLast = DateTime(next.year, next.month + 1, 0);
+    if (nextLast.isBefore(widget.minDate) || next.isAfter(widget.maxDate)) {
+      return;
+    }
+    setState(() => _month = next);
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final firstWeekday = DateTime(_month.year, _month.month, 1).weekday - 1;
+    final dayCount = DateTime(_month.year, _month.month + 1, 0).day;
+    final previousMonthEnabled =
+        !DateTime(_month.year, _month.month, 0).isBefore(widget.minDate);
+    final nextMonthEnabled = DateTime(_month.year, _month.month + 1)
+        .isBefore(DateTime(widget.maxDate.year, widget.maxDate.month + 1));
+
+    return Column(
+      mainAxisSize: MainAxisSize.min,
+      children: [
+        Text(
+          widget.title,
+          style: bvText(
+            fontSize: 13,
+            fontWeight: FontWeight.w700,
+            color: DashboardColors.textPrimary,
+          ),
+        ),
+        Row(
+          children: [
+            IconButton(
+              tooltip: 'Tháng trước',
+              onPressed: previousMonthEnabled ? () => _moveMonth(-1) : null,
+              icon: const Icon(Icons.chevron_left_rounded),
+              visualDensity: VisualDensity.compact,
+            ),
+            Expanded(
+              child: Text(
+                '${_monthNames[_month.month - 1]} ${_month.year}',
+                textAlign: TextAlign.center,
+                style: bvText(
+                  fontSize: 13,
+                  fontWeight: FontWeight.w700,
+                  color: DashboardColors.textPrimary,
+                ),
+              ),
+            ),
+            IconButton(
+              tooltip: 'Tháng sau',
+              onPressed: nextMonthEnabled ? () => _moveMonth(1) : null,
+              icon: const Icon(Icons.chevron_right_rounded),
+              visualDensity: VisualDensity.compact,
+            ),
+          ],
+        ),
+        Row(
+          children: [
+            for (final day in _weekDays)
+              Expanded(
+                child: Center(
+                  child: Text(
+                    day,
+                    style: bvText(
+                      fontSize: 10,
+                      fontWeight: FontWeight.w700,
+                      color: DashboardColors.textMuted,
+                    ),
+                  ),
+                ),
+              ),
+          ],
+        ),
+        const SizedBox(height: 4),
+        GridView.builder(
+          shrinkWrap: true,
+          physics: const NeverScrollableScrollPhysics(),
+          itemCount: 42,
+          gridDelegate: const SliverGridDelegateWithFixedCrossAxisCount(
+            crossAxisCount: 7,
+            childAspectRatio: 1.15,
+          ),
+          itemBuilder: (context, index) {
+            final day = index - firstWeekday + 1;
+            if (day < 1 || day > dayCount) return const SizedBox.shrink();
+            final date = DateTime(_month.year, _month.month, day);
+            final enabled =
+                !date.isBefore(widget.minDate) && !date.isAfter(widget.maxDate);
+            final selected = _sameDate(date, widget.selectedDate);
+            final inRange = !date.isBefore(widget.rangeStart) &&
+                !date.isAfter(widget.rangeEnd);
+            return Padding(
+              padding: const EdgeInsets.all(1),
+              child: Material(
+                color: selected
+                    ? DashboardColors.brand
+                    : inRange
+                        ? DashboardColors.mint
+                        : Colors.transparent,
+                shape: const CircleBorder(),
+                child: InkWell(
+                  customBorder: const CircleBorder(),
+                  onTap: enabled ? () => widget.onDateSelected(date) : null,
+                  child: Center(
+                    child: Text(
+                      '$day',
+                      style: bvText(
+                        fontSize: 11.5,
+                        fontWeight:
+                            selected ? FontWeight.w700 : FontWeight.w500,
+                        color: !enabled
+                            ? DashboardColors.textMuted.withValues(alpha: 0.4)
+                            : selected
+                                ? Colors.white
+                                : DashboardColors.textPrimary,
+                      ),
+                    ),
+                  ),
+                ),
+              ),
+            );
+          },
+        ),
+      ],
+    );
+  }
+}
+
 class _Kpi extends StatelessWidget {
   const _Kpi({
     required this.icon,
@@ -1227,6 +1563,7 @@ class _Kpi extends StatelessWidget {
     required this.value,
     required this.hint,
     required this.color,
+    this.onTap,
   });
 
   final IconData icon;
@@ -1234,64 +1571,72 @@ class _Kpi extends StatelessWidget {
   final String value;
   final String hint;
   final Color color;
+  final VoidCallback? onTap;
 
   @override
   Widget build(BuildContext context) {
-    return Container(
-      padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 12),
-      decoration: mgmtCardDeco(radius: 14),
-      child: Row(
-        children: [
-          Container(
-            width: 40,
-            height: 40,
-            decoration: BoxDecoration(
-              color: color.withValues(alpha: 0.12),
-              shape: BoxShape.circle,
-            ),
-            alignment: Alignment.center,
-            child: Icon(icon, size: 20, color: color),
+    return Material(
+      color: Colors.transparent,
+      child: InkWell(
+        onTap: onTap,
+        borderRadius: BorderRadius.circular(14),
+        child: Container(
+          padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 12),
+          decoration: mgmtCardDeco(radius: 14),
+          child: Row(
+            children: [
+              Container(
+                width: 40,
+                height: 40,
+                decoration: BoxDecoration(
+                  color: color.withValues(alpha: 0.12),
+                  shape: BoxShape.circle,
+                ),
+                alignment: Alignment.center,
+                child: Icon(icon, size: 20, color: color),
+              ),
+              const SizedBox(width: 10),
+              Expanded(
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  mainAxisSize: MainAxisSize.min,
+                  children: [
+                    Text(
+                      label,
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                      style: bvText(
+                        fontSize: 10.5,
+                        fontWeight: FontWeight.w700,
+                        letterSpacing: 0.4,
+                        color: DashboardColors.textMuted,
+                      ),
+                    ),
+                    Text(
+                      value,
+                      style: bvText(
+                        fontSize: 22,
+                        fontWeight: FontWeight.w800,
+                        color: DashboardColors.textPrimary,
+                        height: 1.15,
+                      ),
+                    ),
+                    Text(
+                      hint,
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                      style: bvText(
+                        fontSize: 11.5,
+                        fontWeight: FontWeight.w600,
+                        color: color,
+                      ),
+                    ),
+                  ],
+                ),
+              ),
+            ],
           ),
-          const SizedBox(width: 10),
-          Expanded(
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              mainAxisSize: MainAxisSize.min,
-              children: [
-                Text(
-                  label,
-                  maxLines: 1,
-                  overflow: TextOverflow.ellipsis,
-                  style: bvText(
-                    fontSize: 10.5,
-                    fontWeight: FontWeight.w700,
-                    letterSpacing: 0.4,
-                    color: DashboardColors.textMuted,
-                  ),
-                ),
-                Text(
-                  value,
-                  style: bvText(
-                    fontSize: 22,
-                    fontWeight: FontWeight.w800,
-                    color: DashboardColors.textPrimary,
-                    height: 1.15,
-                  ),
-                ),
-                Text(
-                  hint,
-                  maxLines: 1,
-                  overflow: TextOverflow.ellipsis,
-                  style: bvText(
-                    fontSize: 11.5,
-                    fontWeight: FontWeight.w600,
-                    color: color,
-                  ),
-                ),
-              ],
-            ),
-          ),
-        ],
+        ),
       ),
     );
   }

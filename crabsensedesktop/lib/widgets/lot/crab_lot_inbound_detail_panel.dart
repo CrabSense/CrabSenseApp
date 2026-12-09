@@ -38,6 +38,7 @@ class CrabLotInboundDetailPanel extends StatelessWidget {
     required this.lot,
     required this.crabs,
     required this.imageUrls,
+    this.inspectionImageUrls = const [],
     this.token = '',
     this.onClose,
     this.onPlace,
@@ -50,6 +51,7 @@ class CrabLotInboundDetailPanel extends StatelessWidget {
   final FarmingBatchRecord lot;
   final List<CrabIndividual> crabs;
   final List<String> imageUrls;
+  final List<String> inspectionImageUrls;
   final String token;
   final VoidCallback? onClose;
   final VoidCallback? onPlace;
@@ -92,284 +94,385 @@ class CrabLotInboundDetailPanel extends StatelessWidget {
           ),
           const Divider(height: 1, color: DashboardColors.mint),
           Expanded(
-            child: ListView(
-              padding: const EdgeInsets.fromLTRB(16, 14, 16, 20),
-              children: [
-                if (inspectionSection != null) ...[
-                  inspectionSection!,
-                  const SizedBox(height: 14),
-                ],
-                Row(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    Container(
-                      width: 40,
-                      height: 40,
-                      decoration: const BoxDecoration(
-                        color: DashboardColors.mint,
-                        shape: BoxShape.circle,
-                      ),
-                      alignment: Alignment.center,
-                      child: const Icon(Icons.set_meal_rounded,
-                          size: 20, color: DashboardColors.brand),
-                    ),
-                    const SizedBox(width: 10),
-                    Expanded(
-                      child: Column(
-                        crossAxisAlignment: CrossAxisAlignment.start,
-                        children: [
-                          InkWell(
-                            onTap: onOpenFull,
-                            child: Text(
-                              lot.batchCode.isEmpty ? '—' : lot.batchCode,
-                              style: bvText(
-                                fontSize: 15,
-                                fontWeight: FontWeight.w800,
-                                color: DashboardColors.textPrimary,
+            child: DefaultTabController(
+              length: 4,
+              child: Column(
+                children: [
+                  _pinnedSummary(),
+                  TabBar(
+                    labelColor: DashboardColors.brand,
+                    unselectedLabelColor: DashboardColors.textMuted,
+                    indicatorColor: DashboardColors.brand,
+                    labelStyle:
+                        bvText(fontSize: 10.5, fontWeight: FontWeight.w700),
+                    tabs: const [
+                      Tab(
+                          icon: Icon(Icons.summarize_outlined),
+                          text: 'Tổng quan'),
+                      Tab(
+                          icon: Icon(Icons.fact_check_outlined),
+                          text: 'Kiểm tra'),
+                      Tab(
+                          icon: Icon(Icons.photo_library_outlined),
+                          text: 'Hình ảnh'),
+                      Tab(
+                          icon: Icon(Icons.timeline_rounded),
+                          text: 'Tiến trình'),
+                    ],
+                  ),
+                  Expanded(
+                    child: TabBarView(
+                      children: [
+                        ListView(
+                          padding: const EdgeInsets.fromLTRB(16, 14, 16, 20),
+                          children: [
+                            if (status == CrabLotWorkflowStatus.allocating) ...[
+                              _progressBlock(lot),
+                              const SizedBox(height: 12),
+                              if (onPlace != null)
+                                MgmtPrimaryButton(
+                                  label: 'Tiếp tục phân hộp',
+                                  trailing: Icons.arrow_forward_rounded,
+                                  onTap: onPlace,
+                                ),
+                              const SizedBox(height: 16),
+                            ],
+                            if (status == CrabLotWorkflowStatus.pending ||
+                                status == CrabLotWorkflowStatus.inspecting) ...[
+                              Container(
+                                padding: const EdgeInsets.all(12),
+                                decoration: BoxDecoration(
+                                  color: kLotAmber.withValues(alpha: 0.1),
+                                  borderRadius: BorderRadius.circular(12),
+                                  border: Border.all(
+                                      color: kLotAmber.withValues(alpha: 0.35)),
+                                ),
+                                child: Row(
+                                  crossAxisAlignment: CrossAxisAlignment.start,
+                                  children: [
+                                    const Icon(Icons.warning_amber_rounded,
+                                        size: 18, color: kLotAmber),
+                                    const SizedBox(width: 8),
+                                    Expanded(
+                                      child: Text(
+                                        'Lô này đang chờ kiểm tra và phê duyệt chất lượng.',
+                                        style: bvText(
+                                          fontSize: 12.5,
+                                          fontWeight: FontWeight.w600,
+                                          color: DashboardColors.textPrimary,
+                                        ),
+                                      ),
+                                    ),
+                                  ],
+                                ),
                               ),
+                              const SizedBox(height: 8),
+                              _kv('Số cua chờ',
+                                  '${formatInt(lot.remainingCount)} con'),
+                              const SizedBox(height: 10),
+                              if (onPlace != null)
+                                MgmtPrimaryButton(
+                                  label: status == CrabLotWorkflowStatus.pending
+                                      ? 'Bắt đầu xử lý'
+                                      : 'Tiếp tục phân hộp',
+                                  onTap: onPlace,
+                                ),
+                              const SizedBox(height: 16),
+                            ],
+                            if (!lot.isClosed &&
+                                status ==
+                                    CrabLotWorkflowStatus.pendingApproval) ...[
+                              Container(
+                                padding: const EdgeInsets.all(12),
+                                decoration: BoxDecoration(
+                                  color: kLotTeal.withValues(alpha: 0.1),
+                                  borderRadius: BorderRadius.circular(12),
+                                  border: Border.all(
+                                    color: kLotTeal.withValues(alpha: 0.35),
+                                  ),
+                                ),
+                                child: Row(
+                                  crossAxisAlignment: CrossAxisAlignment.start,
+                                  children: [
+                                    const Icon(
+                                      Icons.hourglass_top_rounded,
+                                      size: 18,
+                                      color: kLotTeal,
+                                    ),
+                                    const SizedBox(width: 8),
+                                    Expanded(
+                                      child: Text(
+                                        'Báo cáo phân hộp đã được gửi, đang chờ phê duyệt.',
+                                        style: bvText(
+                                          fontSize: 12.5,
+                                          fontWeight: FontWeight.w600,
+                                          color: DashboardColors.textPrimary,
+                                        ),
+                                      ),
+                                    ),
+                                  ],
+                                ),
+                              ),
+                              const SizedBox(height: 16),
+                            ],
+                            if (status == CrabLotWorkflowStatus.cancelled) ...[
+                              CrabLotStatusBadge(status: status),
+                              const SizedBox(height: 10),
+                              _kvIf(
+                                'Lý do',
+                                noteValue(lot, const ['Lý do', 'Reason']),
+                              ),
+                              _kvIf(
+                                'Người xác nhận',
+                                noteValue(lot,
+                                    const ['Người xác nhận', 'Người nhập']),
+                              ),
+                              const SizedBox(height: 16),
+                            ],
+                            _section('Thông tin lô'),
+                            _kvIf('Mã hộp', lot.boxCode),
+                            _kvIf('Nhà cung cấp', lot.supplierName),
+                            _kv('Số lượng nhập',
+                                '${formatInt(lot.initialQuantity)} con'),
+                            _kvIf(
+                              'Mục tiêu ghi nhận',
+                              lot.registrationTargetQuantity == null
+                                  ? null
+                                  : '${formatInt(lot.registrationTargetQuantity!)} con',
                             ),
-                          ),
-                          const SizedBox(height: 6),
-                          CrabLotStatusBadge(
-                            status: lot.displayWorkflowStatus,
-                            isClosed: lot.isClosed,
-                          ),
-                        ],
-                      ),
-                    ),
-                  ],
-                ),
-                const SizedBox(height: 10),
-                Text(
-                  lot.lotName,
-                  style: bvText(
-                    fontSize: 14,
-                    fontWeight: FontWeight.w700,
-                    color: DashboardColors.textPrimary,
-                  ),
-                ),
-                const SizedBox(height: 4),
-                Text(
-                  'Nhập ngày: ${_importStamp(lot.startDate)}',
-                  style: bvText(fontSize: 12, color: DashboardColors.textMuted),
-                ),
-                const SizedBox(height: 14),
-                if (status == CrabLotWorkflowStatus.allocating) ...[
-                  _progressBlock(lot),
-                  const SizedBox(height: 12),
-                  if (onPlace != null)
-                    MgmtPrimaryButton(
-                      label: 'Tiếp tục phân hộp',
-                      trailing: Icons.arrow_forward_rounded,
-                      onTap: onPlace,
-                    ),
-                  const SizedBox(height: 16),
-                ],
-                if (status == CrabLotWorkflowStatus.pending ||
-                    status == CrabLotWorkflowStatus.inspecting) ...[
-                  Container(
-                    padding: const EdgeInsets.all(12),
-                    decoration: BoxDecoration(
-                      color: kLotAmber.withValues(alpha: 0.1),
-                      borderRadius: BorderRadius.circular(12),
-                      border:
-                          Border.all(color: kLotAmber.withValues(alpha: 0.35)),
-                    ),
-                    child: Row(
-                      crossAxisAlignment: CrossAxisAlignment.start,
-                      children: [
-                        const Icon(Icons.warning_amber_rounded,
-                            size: 18, color: kLotAmber),
-                        const SizedBox(width: 8),
-                        Expanded(
-                          child: Text(
-                            'Lô này đang chờ kiểm tra và phê duyệt chất lượng.',
-                            style: bvText(
-                              fontSize: 12.5,
-                              fontWeight: FontWeight.w600,
-                              color: DashboardColors.textPrimary,
+                            _kvIf(
+                              'Đã ghi nhận',
+                              lot.registeredQuantity == null
+                                  ? null
+                                  : '${formatInt(lot.registeredQuantity!)} con',
                             ),
-                          ),
+                            _kvIf(
+                              'Còn cần ghi nhận',
+                              lot.remainingQuantity == null
+                                  ? null
+                                  : '${formatInt(lot.remainingQuantity!)} con',
+                            ),
+                            _kv('Cua chết khi nhập',
+                                '${formatInt(lot.deadOnArrival)} con'),
+                            _kv('Tình trạng ban đầu',
+                                _conditionLabel(lot.condition)),
+                            _kv(
+                              'Đã phân hộp',
+                              '${formatInt(lot.placedCount)} con (${lot.allocationPercent}%)',
+                            ),
+                            _kv(
+                              'Còn chờ',
+                              lot.remainingCount == 0 &&
+                                      lot.workflowStatus ==
+                                          CrabLotWorkflowStatus.completed
+                                  ? '0 con'
+                                  : lot.workflowStatus ==
+                                          CrabLotWorkflowStatus.cancelled
+                                      ? '—'
+                                      : '${formatInt(lot.remainingCount)} con',
+                            ),
+                            _kv(
+                              'Hủy/Loại',
+                              lot.rejectedCount == 0
+                                  ? '0 con'
+                                  : '${formatInt(lot.rejectedCount)} con',
+                            ),
+                            _kvIf('Khu vực nhập', _areaLabel()),
+                            _kvIf(
+                              'Người nhập',
+                              noteValue(
+                                  lot, const ['Người nhập', 'Người xác nhận']),
+                            ),
+                            _kvIf(
+                              'Phương thức vận chuyển',
+                              noteValue(
+                                  lot, const ['Phương thức', 'Vận chuyển']),
+                            ),
+                            if (lot.totalWeightKg != null ||
+                                lot.weightMinGram != null ||
+                                lot.weightMaxGram != null ||
+                                lot.averageWeightGram != null) ...[
+                              _section('Khối lượng'),
+                              _kvIf(
+                                'Tổng khối lượng',
+                                lot.totalWeightKg == null
+                                    ? null
+                                    : '${_num(lot.totalWeightKg! * 1000)} g',
+                              ),
+                              _kvIf(
+                                'Khoảng trọng lượng',
+                                lot.weightMinGram == null &&
+                                        lot.weightMaxGram == null
+                                    ? null
+                                    : '${lot.weightMinGram == null ? '—' : _num(lot.weightMinGram!)} – '
+                                        '${lot.weightMaxGram == null ? '—' : _num(lot.weightMaxGram!)} g',
+                              ),
+                              _kvIf(
+                                'Khối lượng trung bình',
+                                lot.averageWeightGram == null
+                                    ? null
+                                    : '${lot.averageWeightGram!.toStringAsFixed(0)} g/con',
+                              ),
+                            ],
+                            if (lot.expectedHarvestDate != null ||
+                                lot.actualHarvestDate != null) ...[
+                              _section('Thu hoạch'),
+                              _kvIf(
+                                'Ngày thu hoạch dự kiến',
+                                lot.expectedHarvestDate == null
+                                    ? null
+                                    : formatDate(lot.expectedHarvestDate!),
+                              ),
+                              _kvIf(
+                                'Ngày thu hoạch thực tế',
+                                lot.actualHarvestDate == null
+                                    ? null
+                                    : formatDate(lot.actualHarvestDate!),
+                              ),
+                            ],
+                            if (lot.isClosed) ...[
+                              _kv(
+                                  'Ngày kết thúc',
+                                  lot.closedAt == null
+                                      ? '—'
+                                      : _importStamp(lot.closedAt!)),
+                              _kvIf('Kết quả kết thúc', lot.closeDisposition),
+                            ],
+                            _kvIf('Ghi chú', _plainNotes()),
+                          ],
+                        ),
+                        ListView(
+                          padding: const EdgeInsets.fromLTRB(16, 14, 16, 20),
+                          children: [
+                            if (inspectionSection != null)
+                              inspectionSection!
+                            else
+                              _emptyTab(
+                                  'Chưa có thông tin kiểm tra cho lô này.'),
+                          ],
+                        ),
+                        ListView(
+                          padding: const EdgeInsets.fromLTRB(16, 14, 16, 20),
+                          children: [_gallery()],
+                        ),
+                        ListView(
+                          padding: const EdgeInsets.fromLTRB(16, 14, 16, 20),
+                          children: [_timeline()],
                         ),
                       ],
                     ),
                   ),
-                  const SizedBox(height: 8),
-                  _kv('Số cua chờ', '${formatInt(lot.remainingCount)} con'),
-                  const SizedBox(height: 10),
-                  if (onPlace != null)
-                    MgmtPrimaryButton(
-                      label: status == CrabLotWorkflowStatus.pending
-                          ? 'Bắt đầu xử lý'
-                          : 'Tiếp tục phân hộp',
-                      onTap: onPlace,
-                    ),
-                  const SizedBox(height: 16),
                 ],
-                if (!lot.isClosed &&
-                    status == CrabLotWorkflowStatus.pendingApproval) ...[
-                  Container(
-                    padding: const EdgeInsets.all(12),
-                    decoration: BoxDecoration(
-                      color: kLotTeal.withValues(alpha: 0.1),
-                      borderRadius: BorderRadius.circular(12),
-                      border: Border.all(
-                        color: kLotTeal.withValues(alpha: 0.35),
-                      ),
-                    ),
-                    child: Row(
-                      crossAxisAlignment: CrossAxisAlignment.start,
-                      children: [
-                        const Icon(
-                          Icons.hourglass_top_rounded,
-                          size: 18,
-                          color: kLotTeal,
-                        ),
-                        const SizedBox(width: 8),
-                        Expanded(
-                          child: Text(
-                            'Báo cáo phân hộp đã được gửi, đang chờ phê duyệt.',
-                            style: bvText(
-                              fontSize: 12.5,
-                              fontWeight: FontWeight.w600,
-                              color: DashboardColors.textPrimary,
-                            ),
-                          ),
-                        ),
-                      ],
-                    ),
-                  ),
-                  const SizedBox(height: 16),
-                ],
-                if (status == CrabLotWorkflowStatus.cancelled) ...[
-                  CrabLotStatusBadge(status: status),
-                  const SizedBox(height: 10),
-                  _kv(
-                    'Lý do',
-                    dash(noteValue(lot, const ['Lý do', 'Reason']) ??
-                        (lot.notes?.trim().isNotEmpty == true
-                            ? lot.notes
-                            : null)),
-                  ),
-                  _kv(
-                    'Người xác nhận',
-                    dash(
-                        noteValue(lot, const ['Người xác nhận', 'Người nhập'])),
-                  ),
-                  _kv('Th\u1EDDi gian h\u1EE7y', '\u2014'),
-                  const SizedBox(height: 16),
-                ],
-                _section('Thông tin lô'),
-                _kv('Mã hộp', dash(lot.boxCode)),
-                _kv('Nhà cung cấp', dash(lot.supplierName)),
-                _kv('Số lượng nhập', '${formatInt(lot.initialQuantity)} con'),
-                _kv(
-                  'Mục tiêu ghi nhận',
-                  lot.registrationTargetQuantity == null
-                      ? '—'
-                      : '${formatInt(lot.registrationTargetQuantity!)} con',
-                ),
-                _kv(
-                  'Đã ghi nhận',
-                  lot.registeredQuantity == null
-                      ? '—'
-                      : '${formatInt(lot.registeredQuantity!)} con',
-                ),
-                _kv(
-                  'Còn cần ghi nhận',
-                  lot.remainingQuantity == null
-                      ? '—'
-                      : '${formatInt(lot.remainingQuantity!)} con',
-                ),
-                _kv('Cua chết khi nhập', '${formatInt(lot.deadOnArrival)} con'),
-                _kv('Tình trạng ban đầu', _conditionLabel(lot.condition)),
-                _kv(
-                  'Đã phân hộp',
-                  '${formatInt(lot.placedCount)} con (${lot.allocationPercent}%)',
-                ),
-                _kv(
-                  'Còn chờ',
-                  lot.remainingCount == 0 &&
-                          lot.workflowStatus == CrabLotWorkflowStatus.completed
-                      ? '0 con'
-                      : lot.workflowStatus == CrabLotWorkflowStatus.cancelled
-                          ? '—'
-                          : '${formatInt(lot.remainingCount)} con',
-                ),
-                _kv(
-                  'Hủy/Loại',
-                  lot.rejectedCount == 0
-                      ? '0 con'
-                      : '${formatInt(lot.rejectedCount)} con',
-                ),
-                _kv(
-                  'Khu vực nhập',
-                  dash(_areaLabel()),
-                ),
-                _kv(
-                  'Người nhập',
-                  dash(noteValue(lot, const ['Người nhập', 'Người xác nhận'])),
-                ),
-                _kv(
-                  'Phương thức vận chuyển',
-                  dash(noteValue(lot, const ['Phương thức', 'Vận chuyển'])),
-                ),
-                _kv(
-                  'Tổng khối lượng',
-                  lot.totalWeightKg == null
-                      ? '—'
-                      : '${_num(lot.totalWeightKg! * 1000)} g',
-                ),
-                _kv(
-                  'Khoảng trọng lượng',
-                  lot.weightMinGram == null && lot.weightMaxGram == null
-                      ? '—'
-                      : '${lot.weightMinGram == null ? '—' : _num(lot.weightMinGram!)} – '
-                          '${lot.weightMaxGram == null ? '—' : _num(lot.weightMaxGram!)} g',
-                ),
-                _kv(
-                  'Khối lượng trung bình',
-                  lot.averageWeightGram == null
-                      ? '—'
-                      : '${lot.averageWeightGram!.toStringAsFixed(0)} g/con',
-                ),
-                _kv(
-                  'Ngày thu hoạch dự kiến',
-                  lot.expectedHarvestDate == null
-                      ? '—'
-                      : formatDate(lot.expectedHarvestDate!),
-                ),
-                _kv(
-                  'Ngày thu hoạch thực tế',
-                  lot.actualHarvestDate == null
-                      ? '—'
-                      : formatDate(lot.actualHarvestDate!),
-                ),
-                _kv(
-                  'Đơn giá',
-                  lot.unitPriceVndPerKg == null
-                      ? '—'
-                      : '${formatVndFull(lot.unitPriceVndPerKg!.round())}/kg',
-                ),
-                _kv('Tiền cua', _money(lot.crabCostVnd)),
-                _kv('Phí vận chuyển', _money(lot.shippingCostVnd)),
-                _kv('Chi phí khác', _money(lot.otherCostVnd)),
-                _kv('Tổng chi phí', _money(lot.totalCostVnd)),
-                if (lot.isClosed) ...[
-                  _kv('Ngày kết thúc',
-                      lot.closedAt == null ? '—' : _importStamp(lot.closedAt!)),
-                  _kv('Kết quả kết thúc', dash(lot.closeDisposition)),
-                ],
-                _kv(
-                  'Ghi chú',
-                  dash(_plainNotes()),
-                ),
-                const SizedBox(height: 16),
-                _gallery(),
-                const SizedBox(height: 16),
-                _timeline(),
-              ],
+              ),
             ),
+          ),
+        ],
+      ),
+    );
+  }
+
+  Widget _pinnedSummary() {
+    return Padding(
+      padding: const EdgeInsets.fromLTRB(16, 12, 16, 10),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Row(
+            children: [
+              const Icon(Icons.set_meal_rounded,
+                  size: 20, color: DashboardColors.brand),
+              const SizedBox(width: 8),
+              Expanded(
+                child: InkWell(
+                  onTap: onOpenFull,
+                  child: Text(
+                    lot.batchCode.isEmpty ? '—' : lot.batchCode,
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                    style: bvText(
+                      fontSize: 14,
+                      fontWeight: FontWeight.w800,
+                      color: DashboardColors.textPrimary,
+                    ),
+                  ),
+                ),
+              ),
+              CrabLotStatusBadge(
+                status: lot.displayWorkflowStatus,
+                isClosed: lot.isClosed,
+              ),
+            ],
+          ),
+          const SizedBox(height: 4),
+          Padding(
+            padding: const EdgeInsets.only(left: 28),
+            child: Text(
+              '${lot.lotName} · ${_importStamp(lot.startDate)}',
+              maxLines: 1,
+              overflow: TextOverflow.ellipsis,
+              style: bvText(fontSize: 11.5, color: DashboardColors.textMuted),
+            ),
+          ),
+          const SizedBox(height: 10),
+          Row(
+            children: [
+              _summaryMetric('Nhập', '${formatInt(lot.initialQuantity)} con'),
+              const SizedBox(width: 8),
+              _summaryMetric(
+                  'Đã phân hộp', '${formatInt(lot.placedCount)} con'),
+              const SizedBox(width: 8),
+              _summaryMetric('Còn chờ', '${formatInt(lot.remainingCount)} con'),
+            ],
+          ),
+        ],
+      ),
+    );
+  }
+
+  Widget _summaryMetric(String label, String value) {
+    return Expanded(
+      child: Container(
+        padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 8),
+        decoration: BoxDecoration(
+          color: DashboardColors.lightMint,
+          borderRadius: BorderRadius.circular(10),
+        ),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Text(label,
+                maxLines: 1,
+                overflow: TextOverflow.ellipsis,
+                style: bvText(fontSize: 10, color: DashboardColors.textMuted)),
+            const SizedBox(height: 2),
+            Text(value,
+                maxLines: 1,
+                overflow: TextOverflow.ellipsis,
+                style: bvText(
+                    fontSize: 12,
+                    fontWeight: FontWeight.w800,
+                    color: DashboardColors.textPrimary)),
+          ],
+        ),
+      ),
+    );
+  }
+
+  Widget _emptyTab(String message) {
+    return Container(
+      padding: const EdgeInsets.all(18),
+      decoration: BoxDecoration(
+        color: DashboardColors.lightMint,
+        borderRadius: BorderRadius.circular(12),
+      ),
+      child: Row(
+        children: [
+          Icon(Icons.fact_check_outlined, color: DashboardColors.textMuted),
+          const SizedBox(width: 10),
+          Expanded(
+            child: Text(message,
+                style:
+                    bvText(fontSize: 12.5, color: DashboardColors.textMuted)),
           ),
         ],
       ),
@@ -414,9 +517,6 @@ class CrabLotInboundDetailPanel extends StatelessWidget {
         'Problem' => 'Có vấn đề',
         _ => condition,
       };
-
-  String _money(double? value) =>
-      value == null ? '—' : formatVndFull(value.round());
 
   Widget _progressBlock(FarmingBatchRecord lot) {
     final pct = lot.allocationPercent;
@@ -475,47 +575,72 @@ class CrabLotInboundDetailPanel extends StatelessWidget {
   }
 
   Widget _gallery() {
+    final inspectionUrls = inspectionImageUrls.toSet();
+    final lotUrls = imageUrls
+        .where((url) => url.trim().isNotEmpty && !inspectionUrls.contains(url))
+        .toList();
+
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        _imageGroup(
+          title: 'Hình ảnh lô nhập',
+          urls: lotUrls,
+          onAdd: onAddPhotos,
+          emptyMessage: 'Chưa có ảnh lô nhập.',
+        ),
+        const SizedBox(height: 22),
+        _imageGroup(
+          title: 'Hình ảnh kết quả kiểm tra',
+          urls: inspectionImageUrls,
+          emptyMessage: 'Chưa có ảnh trong báo cáo kiểm tra.',
+        ),
+      ],
+    );
+  }
+
+  Widget _imageGroup({
+    required String title,
+    required List<String> urls,
+    required String emptyMessage,
+    VoidCallback? onAdd,
+  }) {
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
         Row(
           children: [
-            Text(
-              'Hình ảnh lô nhập',
-              style: bvText(
-                fontSize: 13,
-                fontWeight: FontWeight.w800,
-                color: DashboardColors.textPrimary,
-              ),
-            ),
-            const Spacer(),
-            if (onAddPhotos != null)
-              TextButton(
-                onPressed: onAddPhotos,
-                child: Text(
-                  'Thêm ảnh',
-                  style: bvText(
-                    fontSize: 12,
-                    fontWeight: FontWeight.w600,
-                    color: DashboardColors.brand,
-                  ),
+            Expanded(
+              child: Text(
+                title,
+                style: bvText(
+                  fontSize: 13,
+                  fontWeight: FontWeight.w800,
+                  color: DashboardColors.textPrimary,
                 ),
               ),
-            if (imageUrls.isNotEmpty)
+            ),
+            if (urls.isNotEmpty)
               Text(
-                'Xem tất cả (${imageUrls.length})',
+                '${urls.length} ảnh',
                 style: bvText(
                   fontSize: 12,
                   fontWeight: FontWeight.w600,
-                  color: DashboardColors.brand,
+                  color: DashboardColors.textMuted,
                 ),
+              ),
+            if (onAdd != null)
+              TextButton.icon(
+                onPressed: onAdd,
+                icon: const Icon(Icons.edit_outlined, size: 16),
+                label: const Text('Chỉnh sửa thông tin'),
               ),
           ],
         ),
         const SizedBox(height: 10),
-        if (imageUrls.isEmpty)
+        if (urls.isEmpty)
           Container(
-            height: 92,
+            height: 72,
             alignment: Alignment.center,
             decoration: BoxDecoration(
               color: DashboardColors.lightMint,
@@ -523,13 +648,63 @@ class CrabLotInboundDetailPanel extends StatelessWidget {
               border: Border.all(color: DashboardColors.cardBorder),
             ),
             child: Text(
-              'Chưa có ảnh lô nhập',
+              emptyMessage,
               style: bvText(fontSize: 12.5, color: DashboardColors.textMuted),
             ),
           )
         else
-          _thumbs(),
+          LayoutBuilder(
+            builder: (context, constraints) {
+              final tileWidth = (constraints.maxWidth - 10) / 2;
+              return Wrap(
+                spacing: 10,
+                runSpacing: 10,
+                children: [
+                  for (var i = 0; i < urls.length; i++)
+                    _imageTile(urls[i], tileWidth, i),
+                ],
+              );
+            },
+          ),
       ],
+    );
+  }
+
+  Widget _imageTile(String url, double width, int displayIndex) {
+    final originalIndex = lot.imageUrls.indexOf(url);
+    return SizedBox(
+      width: width,
+      child: InkWell(
+        onTap: () => onOpenImage?.call(url),
+        borderRadius: BorderRadius.circular(10),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            ClipRRect(
+              borderRadius: BorderRadius.circular(10),
+              child: SizedBox(
+                height: 116,
+                width: double.infinity,
+                child: originalIndex >= 0
+                    ? _lotThumb(url, originalIndex)
+                    : CrabAuthImage(
+                        crabId: '',
+                        index: displayIndex,
+                        token: token,
+                        fallbackUrl: url,
+                        fit: BoxFit.cover,
+                        error: _imgFallback(),
+                      ),
+              ),
+            ),
+            const SizedBox(height: 4),
+            Text(
+              'Ảnh ${displayIndex + 1}',
+              style: bvText(fontSize: 11.5, color: DashboardColors.textMuted),
+            ),
+          ],
+        ),
+      ),
     );
   }
 
@@ -842,6 +1017,14 @@ class CrabLotInboundDetailPanel extends StatelessWidget {
         ],
       ),
     );
+  }
+
+  Widget _kvIf(String k, String? value) {
+    final text = value?.trim();
+    if (text == null || text.isEmpty || text == '—') {
+      return const SizedBox.shrink();
+    }
+    return _kv(k, text);
   }
 
   String _importStamp(DateTime d) {

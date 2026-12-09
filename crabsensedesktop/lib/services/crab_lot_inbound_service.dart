@@ -220,11 +220,23 @@ class CrabLotInboundService extends ChangeNotifier {
 
   /// Metadata editing does not perform a workflow transition.
   /// Backend validation remains responsible for protected fields.
-  bool canEditLot(FarmingBatchRecord lot) => canManageLot(lot) && !lot.isClosed;
+  bool canEditLot(FarmingBatchRecord lot) {
+    if (!canManageLot(lot) ||
+        lot.isClosed ||
+        lot.stockedAt != null ||
+        lot.workflowStatus != CrabLotWorkflowStatus.pending) {
+      return false;
+    }
+    final state = _inspectionStates[lot.id];
+    if (state == null ||
+        state.status == CrabLotInspectionLoadStatus.notLoaded) {
+      return true;
+    }
+    return state.isVerifiedEmpty;
+  }
 
   /// Generic lot photos are separate from inspection evidence.
-  bool canUploadLotPhotos(FarmingBatchRecord lot) =>
-      canManageLot(lot) && !lot.isClosed;
+  bool canUploadLotPhotos(FarmingBatchRecord lot) => canEditLot(lot);
 
   /// Preliminary UI eligibility only.
   /// The DTO cannot prove canonical workflow provenance or
@@ -2183,6 +2195,14 @@ class CrabLotInboundService extends ChangeNotifier {
     String? notes,
     int? quantity,
     DateTime? importDate,
+    double? totalWeightKg,
+    double? weightMinGram,
+    double? weightMaxGram,
+    double? unitPriceVndPerKg,
+    double? shippingCostVnd,
+    double? otherCostVnd,
+    String? condition,
+    int? deadOnArrival,
   }) async {
     final current = findById(id);
     if (current == null || !canEditLot(current)) {
@@ -2201,6 +2221,14 @@ class CrabLotInboundService extends ChangeNotifier {
         notes: notes,
         quantity: quantity,
         importDate: importDate,
+        totalWeightKg: totalWeightKg,
+        weightMinGram: weightMinGram ?? 0,
+        weightMaxGram: weightMaxGram ?? 0,
+        unitPriceVndPerKg: unitPriceVndPerKg,
+        shippingCostVnd: shippingCostVnd,
+        otherCostVnd: otherCostVnd,
+        condition: condition,
+        deadOnArrival: deadOnArrival,
       );
       if (generation != _generation) return null;
       _lots = [lot, ..._lots.where((l) => l.id != id)];

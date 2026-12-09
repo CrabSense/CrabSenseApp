@@ -34,7 +34,7 @@ abstract final class CrabLotInspectionValidator {
     final value = parseQuantity(input);
 
     if (value == null || value < 1) {
-      return 'Số lượng thực tế phải là số nguyên dương hợp lệ.';
+      return 'Vui lòng nhập số lượng cua sống thực tế.';
     }
 
     return null;
@@ -47,7 +47,7 @@ abstract final class CrabLotInspectionValidator {
     final value = parseQuantity(input);
 
     if (value == null) {
-      return 'Vui lòng nhập số cua chết thực tế hợp lệ.';
+      return 'Vui lòng nhập số lượng cua chết thực tế.';
     }
 
     if (actualQuantity == null ||
@@ -183,7 +183,6 @@ abstract final class CrabLotInspectionValidator {
         );
   }
 
-
   static const int maxAssignmentNotesLength = 1000;
 
   /// Input shape only. Staff eligibility remains backend-authoritative.
@@ -228,7 +227,9 @@ abstract final class CrabLotInspectionValidator {
 
   /// Zero is a valid initial report concurrency version.
   static String? validateExpectedReportVersion(int? version) {
-    if (version == null || version < 0 || version >= maxSafeConcurrencyVersion) {
+    if (version == null ||
+        version < 0 ||
+        version >= maxSafeConcurrencyVersion) {
       return 'Phiên bản báo cáo kiểm tra không hợp lệ.';
     }
 

@@ -20,7 +20,8 @@ extension ProductionCloudApi on CloudApiClient {
     return 'LOT-${DateTime.now().millisecondsSinceEpoch % 10000}';
   }
 
-  Future<({String code, String qrCode})> fetchNextCrabIdentity(String token) async {
+  Future<({String code, String qrCode})> fetchNextCrabIdentity(
+      String token) async {
     final uri = Uri.parse('${AppEnv.cloudApiUrl}/api/crabs/next-code');
     final res = await _client.get(uri, headers: authHeaders(token));
     final body = _decode(res);
@@ -113,9 +114,11 @@ extension ProductionCloudApi on CloudApiClient {
       body: jsonEncode({
         'name': areaName,
         if (description != null) 'description': description,
-        'status': status.toLowerCase() == 'disabled' || status.toLowerCase() == 'closed'
+        'status': status.toLowerCase() == 'disabled' ||
+                status.toLowerCase() == 'closed'
             ? 'Closed'
-            : status.toLowerCase() == 'suspended' || status.toLowerCase() == 'maintenance'
+            : status.toLowerCase() == 'suspended' ||
+                    status.toLowerCase() == 'maintenance'
                 ? 'Suspended'
                 : 'Active',
         if (location != null) 'location': location,
@@ -151,14 +154,16 @@ extension ProductionCloudApi on CloudApiClient {
         'description': description,
         'status': status == null
             ? 'Active'
-            : (status.toLowerCase() == 'disabled' || status.toLowerCase() == 'closed')
+            : (status.toLowerCase() == 'disabled' ||
+                    status.toLowerCase() == 'closed')
                 ? 'Closed'
                 : (status.toLowerCase() == 'suspended' ||
                         status.toLowerCase() == 'maintenance')
                     ? 'Suspended'
                     : 'Active',
         'isActive': status == null ||
-            (status.toLowerCase() != 'disabled' && status.toLowerCase() != 'closed'),
+            (status.toLowerCase() != 'disabled' &&
+                status.toLowerCase() != 'closed'),
         if (location != null) 'location': location,
         if (address != null) 'address': address,
         if (establishedAt != null)
@@ -171,7 +176,8 @@ extension ProductionCloudApi on CloudApiClient {
   }
 
   /// Xoá khu. [cascade] = true xoá luôn dãy, hộp và cua bên trong.
-  Future<void> deleteArea(String token, String areaId, {bool cascade = false}) async {
+  Future<void> deleteArea(String token, String areaId,
+      {bool cascade = false}) async {
     final uri = Uri.parse('${AppEnv.cloudApiUrl}/api/farming-areas/$areaId')
         .replace(queryParameters: cascade ? const {'cascade': 'true'} : null);
     final res = await _client.delete(uri, headers: authHeaders(token));
@@ -179,16 +185,16 @@ extension ProductionCloudApi on CloudApiClient {
   }
 
   Future<List<RowRecord>> fetchRows(String token, String areaId) async {
-    final uri = Uri.parse('${AppEnv.cloudApiUrl}/api/farming-areas/$areaId/rows');
+    final uri =
+        Uri.parse('${AppEnv.cloudApiUrl}/api/farming-areas/$areaId/rows');
     final res = await _client.get(uri, headers: authHeaders(token));
     return _parseList(res, 'rows', RowRecord.fromJson);
   }
 
   Future<List<RowRecord>> fetchAllRows(String token, {String? areaId}) async {
     final uri = Uri.parse('${AppEnv.cloudApiUrl}/api/farming-rows').replace(
-      queryParameters: areaId == null || areaId.isEmpty
-          ? null
-          : {'farmingAreaId': areaId},
+      queryParameters:
+          areaId == null || areaId.isEmpty ? null : {'farmingAreaId': areaId},
     );
     final res = await _client.get(uri, headers: authHeaders(token));
     return _parseList(res, 'rows', RowRecord.fromJson);
@@ -228,7 +234,8 @@ extension ProductionCloudApi on CloudApiClient {
     FarmStatus status = FarmStatus.active,
     int sortOrder = 1,
   }) async {
-    final uri = Uri.parse('${AppEnv.cloudApiUrl}/api/farming-areas/$areaId/rows');
+    final uri =
+        Uri.parse('${AppEnv.cloudApiUrl}/api/farming-areas/$areaId/rows');
     final res = await _client.post(
       uri,
       headers: {...authHeaders(token), 'Content-Type': 'application/json'},
@@ -237,7 +244,8 @@ extension ProductionCloudApi on CloudApiClient {
         'name': rowName,
         if (location != null && location.isNotEmpty) 'location': location,
         'capacity': capacity,
-        if (description != null && description.isNotEmpty) 'description': description,
+        if (description != null && description.isNotEmpty)
+          'description': description,
         'status': status.apiValue,
         'sortOrder': sortOrder,
       }),
@@ -278,7 +286,8 @@ extension ProductionCloudApi on CloudApiClient {
   }
 
   Future<List<BoxRecord>> fetchBoxes(String token, String rowId) async {
-    final uri = Uri.parse('${AppEnv.cloudApiUrl}/api/farming-rows/$rowId/boxes');
+    final uri =
+        Uri.parse('${AppEnv.cloudApiUrl}/api/farming-rows/$rowId/boxes');
     final res = await _client.get(uri, headers: authHeaders(token));
     return _parseList(res, 'boxes', BoxRecord.fromJson);
   }
@@ -306,7 +315,8 @@ extension ProductionCloudApi on CloudApiClient {
     double? volume,
     String status = 'empty',
   }) async {
-    final uri = Uri.parse('${AppEnv.cloudApiUrl}/api/farming-rows/$rowId/boxes');
+    final uri =
+        Uri.parse('${AppEnv.cloudApiUrl}/api/farming-rows/$rowId/boxes');
     final res = await _client.post(
       uri,
       headers: {...authHeaders(token), 'Content-Type': 'application/json'},
@@ -347,7 +357,8 @@ extension ProductionCloudApi on CloudApiClient {
     int quantity,
   ) async {
     if (quantity <= 0) return const [];
-    final uri = Uri.parse('${AppEnv.cloudApiUrl}/api/farming-rows/$rowId/boxes/bulk');
+    final uri =
+        Uri.parse('${AppEnv.cloudApiUrl}/api/farming-rows/$rowId/boxes/bulk');
     final res = await _client.post(
       uri,
       headers: {...authHeaders(token), 'Content-Type': 'application/json'},
@@ -429,9 +440,8 @@ extension ProductionCloudApi on CloudApiClient {
       })
       ..body = jsonEncode(request.toJson());
 
-    final response = await _client
-        .send(httpRequest)
-        .then(http.Response.fromStream);
+    final response =
+        await _client.send(httpRequest).then(http.Response.fromStream);
 
     final data = _parseWf01InspectionData(response);
     final result = CrabLotDirectInspectionResponse.fromJson(data);
@@ -454,10 +464,9 @@ extension ProductionCloudApi on CloudApiClient {
     }
 
     // Verify the server-reported transition without deriving local state.
-    final expectedStatus =
-        request.result == CrabLotInspectionResult.good
-            ? 'Allocating'
-            : 'Cancelled';
+    final expectedStatus = request.result == CrabLotInspectionResult.good
+        ? 'Allocating'
+        : 'Cancelled';
 
     if (result.crabLotStatus != expectedStatus) {
       throw const FormatException(
@@ -487,9 +496,8 @@ extension ProductionCloudApi on CloudApiClient {
       ..followRedirects = false
       ..headers.addAll(authHeaders(token));
 
-    final response = await _client
-        .send(httpRequest)
-        .then(http.Response.fromStream);
+    final response =
+        await _client.send(httpRequest).then(http.Response.fromStream);
 
     final data = _parseWf01InspectionData(response);
     final details = CrabLotInspectionDetails.fromJson(data);
@@ -582,8 +590,7 @@ extension ProductionCloudApi on CloudApiClient {
         !report.isAccepted ||
         report.reviewedByUserId != assignment.responsibleManagerId ||
         report.reviewedAt == null ||
-        report.concurrencyVersion !=
-            request.expectedReportVersion + 1) {
+        report.concurrencyVersion != request.expectedReportVersion + 1) {
       throw const FormatException(
         'Unverified Staff inspection review response.',
       );
@@ -604,10 +611,9 @@ extension ProductionCloudApi on CloudApiClient {
       );
     }
 
-    final expectedStatus =
-        report.result == CrabLotInspectionResult.good
-            ? 'Allocating'
-            : 'Cancelled';
+    final expectedStatus = report.result == CrabLotInspectionResult.good
+        ? 'Allocating'
+        : 'Cancelled';
 
     if (details.crabLotStatus != expectedStatus) {
       throw const FormatException(
@@ -640,9 +646,8 @@ extension ProductionCloudApi on CloudApiClient {
       })
       ..body = jsonEncode(payload);
 
-    final response = await _client
-        .send(httpRequest)
-        .then(http.Response.fromStream);
+    final response =
+        await _client.send(httpRequest).then(http.Response.fromStream);
 
     final details = CrabLotInspectionDetails.fromJson(
       _parseWf01InspectionData(response),
@@ -674,8 +679,7 @@ extension ProductionCloudApi on CloudApiClient {
   ) {
     final body = _decode(response);
 
-    if (response.statusCode != 200 ||
-        _isApiFailure(response, body)) {
+    if (response.statusCode != 200 || _isApiFailure(response, body)) {
       throw CloudApiException(
         _errorMessage(body) ??
             'Inspection request failed (${response.statusCode}).',
@@ -704,6 +708,14 @@ extension ProductionCloudApi on CloudApiClient {
     int? quantity,
     String? supplierName,
     String? notes,
+    double? totalWeightKg,
+    double? weightMinGram,
+    double? weightMaxGram,
+    double? unitPriceVndPerKg,
+    double? shippingCostVnd,
+    double? otherCostVnd,
+    String? condition,
+    int? deadOnArrival,
     String? status,
   }) async {
     // Workflow transitions belong to dedicated WF-01 operations.
@@ -720,10 +732,19 @@ extension ProductionCloudApi on CloudApiClient {
       headers: {...authHeaders(token), 'Content-Type': 'application/json'},
       body: jsonEncode({
         if (name != null) 'name': name,
-        if (importDate != null) 'importDate': importDate.toUtc().toIso8601String(),
+        if (importDate != null)
+          'importDate': importDate.toUtc().toIso8601String(),
         if (quantity != null) 'quantity': quantity,
         if (supplierName != null) 'supplierName': supplierName,
         if (notes != null) 'notes': notes,
+        if (totalWeightKg != null) 'totalWeightKg': totalWeightKg,
+        if (weightMinGram != null) 'weightMinGram': weightMinGram,
+        if (weightMaxGram != null) 'weightMaxGram': weightMaxGram,
+        if (unitPriceVndPerKg != null) 'unitPriceVndPerKg': unitPriceVndPerKg,
+        if (shippingCostVnd != null) 'shippingCostVnd': shippingCostVnd,
+        if (otherCostVnd != null) 'otherCostVnd': otherCostVnd,
+        if (condition != null) 'condition': condition,
+        if (deadOnArrival != null) 'deadOnArrival': deadOnArrival,
       }),
     );
     return _parseSingle(res, 'batch', FarmingBatchRecord.fromJson);
@@ -761,8 +782,8 @@ extension ProductionCloudApi on CloudApiClient {
   }
 
   Future<String> fetchNextLotCode(String token, {DateTime? importDate}) async {
-    final uri = Uri.parse('${AppEnv.cloudApiUrl}/api/crab-lots/next-code')
-        .replace(
+    final uri =
+        Uri.parse('${AppEnv.cloudApiUrl}/api/crab-lots/next-code').replace(
       queryParameters: importDate == null
           ? null
           : {'importDate': importDate.toUtc().toIso8601String()},
@@ -818,8 +839,7 @@ extension ProductionCloudApi on CloudApiClient {
     }
 
     bool invalidAreaId(String id) =>
-        id.isEmpty ||
-        id == '00000000-0000-0000-0000-000000000000';
+        id.isEmpty || id == '00000000-0000-0000-0000-000000000000';
 
     final singleAreaId = farmingAreaId?.trim();
 
@@ -827,13 +847,11 @@ extension ProductionCloudApi on CloudApiClient {
       throw ArgumentError('Invalid farmingAreaId.');
     }
 
-    final normalizedAreaIds = farmingAreaIds
-        ?.map((id) => id.trim())
-        .toList(growable: false);
+    final normalizedAreaIds =
+        farmingAreaIds?.map((id) => id.trim()).toList(growable: false);
 
     if (normalizedAreaIds != null &&
-        (normalizedAreaIds.isEmpty ||
-            normalizedAreaIds.any(invalidAreaId))) {
+        (normalizedAreaIds.isEmpty || normalizedAreaIds.any(invalidAreaId))) {
       throw ArgumentError('Invalid farmingAreaIds.');
     }
 
@@ -925,13 +943,16 @@ extension ProductionCloudApi on CloudApiClient {
     return _parseSingle(res, 'batch', FarmingBatchRecord.fromJson);
   }
 
-  Future<FarmingBatchRecord> closeCrabLot(String token, String lotId, {
+  Future<FarmingBatchRecord> closeCrabLot(
+    String token,
+    String lotId, {
     required String disposition,
   }) async {
     final uri = Uri.parse('${AppEnv.cloudApiUrl}/api/crab-lots/$lotId/close');
-    final res = await _client.post(uri, headers: {...authHeaders(token),'Content-Type':'application/json'},
-      body: jsonEncode({'disposition':disposition}));
-    return _parseSingle(res,'batch',FarmingBatchRecord.fromJson);
+    final res = await _client.post(uri,
+        headers: {...authHeaders(token), 'Content-Type': 'application/json'},
+        body: jsonEncode({'disposition': disposition}));
+    return _parseSingle(res, 'batch', FarmingBatchRecord.fromJson);
   }
 
   Future<void> deleteBatch(String token, String batchId) async {
@@ -940,7 +961,8 @@ extension ProductionCloudApi on CloudApiClient {
     _ensureOk(res);
   }
 
-  Future<List<BatchCrabRecord>> fetchBatchCrabs(String token, String batchId) async {
+  Future<List<BatchCrabRecord>> fetchBatchCrabs(
+      String token, String batchId) async {
     final all = await _fetchAllCrabs(token);
     return all
         .where((c) => c.batchId == batchId)
@@ -1002,8 +1024,11 @@ extension ProductionCloudApi on CloudApiClient {
     );
   }
 
-  Future<void> recoverMissingCrab(String token, String crabId, {
-    required String boxId, required String reason,
+  Future<void> recoverMissingCrab(
+    String token,
+    String crabId, {
+    required String boxId,
+    required String reason,
   }) async {
     final uri = Uri.parse('${AppEnv.cloudApiUrl}/api/crabs/$crabId/recover');
     final res = await _client.post(
@@ -1103,7 +1128,8 @@ extension ProductionCloudApi on CloudApiClient {
         'quantity': input.servedGram,
         'unit': 'g',
         if (input.eatenGram != null) 'eatenQuantity': input.eatenGram,
-        if (input.activityBefore != null) 'activityBefore': input.activityBefore,
+        if (input.activityBefore != null)
+          'activityBefore': input.activityBefore,
         if (input.activityAfter != null) 'activityAfter': input.activityAfter,
         if (input.cameraId != null && input.cameraId!.isNotEmpty)
           'cameraId': input.cameraId,
@@ -1157,8 +1183,11 @@ extension ProductionCloudApi on CloudApiClient {
     return _parseList(res, 'items', CrabManagementListItem.fromJson);
   }
 
-  Future<({CrabManagementSummaryDto summary, List<CrabManagementListItem> crabs})>
-      fetchFarmCrabs(String token, String farmId) async {
+  Future<
+      ({
+        CrabManagementSummaryDto summary,
+        List<CrabManagementListItem> crabs
+      })> fetchFarmCrabs(String token, String farmId) async {
     var crabs = await _fetchAllCrabs(token, farmId: farmId);
     final rows = await fetchAllRows(
       token,
@@ -1247,7 +1276,8 @@ extension ProductionCloudApi on CloudApiClient {
     return CrabProfile.fromJson(_asMap(_dataOf(body) ?? body));
   }
 
-  Future<Map<String, dynamic>> fetchCrabDetail(String token, String crabId) async {
+  Future<Map<String, dynamic>> fetchCrabDetail(
+      String token, String crabId) async {
     final uri = Uri.parse('${AppEnv.cloudApiUrl}/api/crabs/$crabId');
     final res = await _client.get(uri, headers: authHeaders(token));
     _ensureOk(res);
@@ -1264,19 +1294,16 @@ extension ProductionCloudApi on CloudApiClient {
     } catch (_) {}
     return {
       ...data,
-      'moltLogs': molts
-          .whereType<Map>()
-          .map((m) {
-            final map = Map<String, dynamic>.from(m);
-            return {
-              'id': map['id'] ?? map['Id'],
-              'moltDate': map['moltTime'] ?? map['MoltTime'],
-              'condition': map['result'] ?? map['Result'] ?? 'normal',
-              'note': map['notes'] ?? map['Notes'],
-              'photoUrls': map['photoUrls'] ?? map['PhotoUrls'] ?? const [],
-            };
-          })
-          .toList(),
+      'moltLogs': molts.whereType<Map>().map((m) {
+        final map = Map<String, dynamic>.from(m);
+        return {
+          'id': map['id'] ?? map['Id'],
+          'moltDate': map['moltTime'] ?? map['MoltTime'],
+          'condition': map['result'] ?? map['Result'] ?? 'normal',
+          'note': map['notes'] ?? map['Notes'],
+          'photoUrls': map['photoUrls'] ?? map['PhotoUrls'] ?? const [],
+        };
+      }).toList(),
     };
   }
 
@@ -1312,7 +1339,8 @@ extension ProductionCloudApi on CloudApiClient {
     DateTime? from,
     DateTime? to,
   }) async {
-    final uri = Uri.parse('${AppEnv.cloudApiUrl}/api/crabs/$crabId/growth-molt').replace(
+    final uri = Uri.parse('${AppEnv.cloudApiUrl}/api/crabs/$crabId/growth-molt')
+        .replace(
       queryParameters: {
         if (from != null) 'from': from.toUtc().toIso8601String(),
         if (to != null) 'to': to.toUtc().toIso8601String(),
@@ -1335,7 +1363,9 @@ extension ProductionCloudApi on CloudApiClient {
     int skip = 0,
     int take = 20,
   }) async {
-    final uri = Uri.parse('${AppEnv.cloudApiUrl}/api/crabs/$crabId/lifecycle-events').replace(
+    final uri =
+        Uri.parse('${AppEnv.cloudApiUrl}/api/crabs/$crabId/lifecycle-events')
+            .replace(
       queryParameters: {
         if (from != null) 'from': from.toUtc().toIso8601String(),
         if (to != null) 'to': to.toUtc().toIso8601String(),
@@ -1373,7 +1403,8 @@ extension ProductionCloudApi on CloudApiClient {
         if (shellWidthMm != null) 'carapaceWidthMm': shellWidthMm,
         if (shellLengthMm != null) 'carapaceLengthMm': shellLengthMm,
         if (notes != null) 'notes': notes,
-        if (recordedByName != null && recordedByName.isNotEmpty) 'recordedByName': recordedByName,
+        if (recordedByName != null && recordedByName.isNotEmpty)
+          'recordedByName': recordedByName,
         if (photoUrls.isNotEmpty) 'photoUrls': photoUrls,
         'source': 'manual',
       }),
@@ -1389,7 +1420,8 @@ extension ProductionCloudApi on CloudApiClient {
     String weightId,
     String note,
   ) async {
-    final uri = Uri.parse('${AppEnv.cloudApiUrl}/api/crabs/$crabId/weights/$weightId');
+    final uri =
+        Uri.parse('${AppEnv.cloudApiUrl}/api/crabs/$crabId/weights/$weightId');
     final res = await _client.put(
       uri,
       headers: {...authHeaders(token), 'Content-Type': 'application/json'},
@@ -1432,13 +1464,17 @@ extension ProductionCloudApi on CloudApiClient {
         'source': 'desktop',
         if (note != null) 'notes': note,
         if (startedAt != null) 'startedAt': startedAt.toUtc().toIso8601String(),
-        if (completedAt != null) 'completedAt': completedAt.toUtc().toIso8601String(),
+        if (completedAt != null)
+          'completedAt': completedAt.toUtc().toIso8601String(),
         if (weightBeforeGram != null) 'weightBeforeGram': weightBeforeGram,
         if (weightAfterGram != null) 'weightAfterGram': weightAfterGram,
-        if (shellWidthBeforeMm != null) 'shellWidthBeforeMm': shellWidthBeforeMm,
-        if (shellLengthBeforeMm != null) 'shellLengthBeforeMm': shellLengthBeforeMm,
+        if (shellWidthBeforeMm != null)
+          'shellWidthBeforeMm': shellWidthBeforeMm,
+        if (shellLengthBeforeMm != null)
+          'shellLengthBeforeMm': shellLengthBeforeMm,
         if (shellWidthAfterMm != null) 'shellWidthAfterMm': shellWidthAfterMm,
-        if (shellLengthAfterMm != null) 'shellLengthAfterMm': shellLengthAfterMm,
+        if (shellLengthAfterMm != null)
+          'shellLengthAfterMm': shellLengthAfterMm,
         if (cameraId != null && cameraId.isNotEmpty) 'cameraId': cameraId,
       }),
     );
@@ -1627,7 +1663,8 @@ extension ProductionCloudApi on CloudApiClient {
     List<String> filePaths,
   ) async {
     if (filePaths.isEmpty) return const [];
-    final uri = Uri.parse('${AppEnv.cloudApiUrl}/api/moltings/$moltingId/images');
+    final uri =
+        Uri.parse('${AppEnv.cloudApiUrl}/api/moltings/$moltingId/images');
     return _uploadImageFiles(token, uri, filePaths);
   }
 
@@ -1647,7 +1684,9 @@ extension ProductionCloudApi on CloudApiClient {
     if (res.statusCode == 401) {
       throw CloudApiException('Phiên đăng nhập hết hạn', statusCode: 401);
     }
-    if (res.statusCode < 200 || res.statusCode >= 300 || _isApiFailure(res, body)) {
+    if (res.statusCode < 200 ||
+        res.statusCode >= 300 ||
+        _isApiFailure(res, body)) {
       throw CloudApiException(
         _errorMessage(body) ?? 'Không tải được ảnh (${res.statusCode})',
         statusCode: res.statusCode,
@@ -1655,12 +1694,14 @@ extension ProductionCloudApi on CloudApiClient {
     }
     final urls = <String>[];
     for (final item in _itemsOf(body).whereType<Map>()) {
-      final url = (item['url'] ?? item['Url'] ?? item['shareLink'] ?? item['ShareLink'])
-          ?.toString();
+      final url =
+          (item['url'] ?? item['Url'] ?? item['shareLink'] ?? item['ShareLink'])
+              ?.toString();
       if (url != null && url.isNotEmpty) urls.add(url);
     }
     if (urls.isEmpty && filePaths.isNotEmpty) {
-      throw CloudApiException('Upload ảnh thành công nhưng không nhận được URL');
+      throw CloudApiException(
+          'Upload ảnh thành công nhưng không nhận được URL');
     }
     return urls;
   }
@@ -1682,7 +1723,9 @@ extension ProductionCloudApi on CloudApiClient {
     if (res.statusCode == 401) {
       throw CloudApiException('Phiên đăng nhập hết hạn', statusCode: 401);
     }
-    if (res.statusCode < 200 || res.statusCode >= 300 || _isApiFailure(res, body)) {
+    if (res.statusCode < 200 ||
+        res.statusCode >= 300 ||
+        _isApiFailure(res, body)) {
       throw CloudApiException(
         _errorMessage(body) ?? 'Lỗi API (${res.statusCode})',
         statusCode: res.statusCode,
@@ -1712,7 +1755,9 @@ extension ProductionCloudApi on CloudApiClient {
     if (res.statusCode == 401) {
       throw CloudApiException('Phiên đăng nhập hết hạn', statusCode: 401);
     }
-    if (res.statusCode < 200 || res.statusCode >= 300 || _isApiFailure(res, body)) {
+    if (res.statusCode < 200 ||
+        res.statusCode >= 300 ||
+        _isApiFailure(res, body)) {
       throw CloudApiException(
         _errorMessage(body) ?? 'Thao tác thất bại (${res.statusCode})',
         statusCode: res.statusCode,
@@ -1790,7 +1835,8 @@ extension ProductionCloudApi on CloudApiClient {
     }
     final uri = Uri.parse('${AppEnv.cloudApiUrl}/api/dashboard/overview')
         .replace(queryParameters: {'farmingAreaId': farmId});
-    final res = await _client.get(uri, headers: authHeaders(token, farmId: farmId));
+    final res =
+        await _client.get(uri, headers: authHeaders(token, farmId: farmId));
     _ensureOk(res);
     final body = _decode(res);
     final overview = _asMap(_dataOf(body));
@@ -1866,14 +1912,15 @@ extension ProductionCloudApi on CloudApiClient {
     }
     if (res.statusCode == 204) return;
     final body = _decode(res);
-    if (res.statusCode < 200 || res.statusCode >= 300 || _isApiFailure(res, body)) {
+    if (res.statusCode < 200 ||
+        res.statusCode >= 300 ||
+        _isApiFailure(res, body)) {
       throw CloudApiException(
         _errorMessage(body) ?? 'Xóa thất bại (${res.statusCode})',
         statusCode: res.statusCode,
       );
     }
   }
-
 }
 
 bool _hasGuid(String? id) {
@@ -1898,12 +1945,10 @@ CrabManagementListItem _withRowFromBox(
     boxId: c.boxId,
     boxCode: c.boxCode.isNotEmpty ? c.boxCode : (box?.boxCode ?? ''),
     rowId: _hasGuid(c.rowId) ? c.rowId : (row?.id ?? box?.rowId ?? ''),
-    rowCode: c.rowCode.isNotEmpty
-        ? c.rowCode
-        : (row?.rowCode ?? box?.rowCode ?? ''),
-    rowName: c.rowName.isNotEmpty
-        ? c.rowName
-        : (row?.rowName ?? box?.rowName ?? ''),
+    rowCode:
+        c.rowCode.isNotEmpty ? c.rowCode : (row?.rowCode ?? box?.rowCode ?? ''),
+    rowName:
+        c.rowName.isNotEmpty ? c.rowName : (row?.rowName ?? box?.rowName ?? ''),
     areaId: _hasGuid(c.areaId) ? c.areaId : (row?.areaId ?? box?.areaId ?? ''),
     areaCode: c.areaCode.isNotEmpty ? c.areaCode : (box?.areaCode ?? ''),
     areaName: c.areaName.isNotEmpty
@@ -1931,7 +1976,8 @@ CrabManagementListItem _withRowFromBox(
 /// establish absence. The service owns current scope and eligibility.
 extension Wf01StockingCloudApi on CloudApiClient {
   Future<StockingReviewResult> reviewStockingSummary(
-    String token, StockingReviewRequest request,
+    String token,
+    StockingReviewRequest request,
   ) async {
     final r = request.review;
     final id = r.currentSummaryMetadata!.summaryId;
@@ -1946,7 +1992,8 @@ extension Wf01StockingCloudApi on CloudApiClient {
 
   // WF-01 STEP 08: read-only Manager summary monitoring.
   Future<CrabLotStockingSummaryReviewDto> fetchStockingSummaryReview(
-    String token, String lotId,
+    String token,
+    String lotId,
   ) async {
     _requireStockingGuid(lotId);
     final data = await _sendStockingRequest(token, 'GET',
@@ -1955,7 +2002,8 @@ extension Wf01StockingCloudApi on CloudApiClient {
   }
 
   Future<CrabLotStockingSummaryHistoryDto> fetchStockingSummaryHistory(
-    String token, String lotId,
+    String token,
+    String lotId,
   ) async {
     _requireStockingGuid(lotId);
     final data = await _sendStockingRequest(token, 'GET',
