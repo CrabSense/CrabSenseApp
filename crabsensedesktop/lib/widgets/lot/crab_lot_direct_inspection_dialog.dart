@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
+import 'package:file_picker/file_picker.dart';
 
 import '../../models/crab_lot_inspection_models.dart';
 import '../../models/production_models.dart';
@@ -15,6 +16,8 @@ Future<CreateDirectCrabLotInspectionRequest?> showCrabLotDirectInspectionDialog(
   BuildContext context, {
   required FarmingBatchRecord lot,
   required String token,
+  required Future<FarmingBatchRecord?> Function(List<String> paths)
+      onAddEvidence,
 }) {
   return showDialog<CreateDirectCrabLotInspectionRequest>(
     context: context,
@@ -23,6 +26,7 @@ Future<CreateDirectCrabLotInspectionRequest?> showCrabLotDirectInspectionDialog(
     builder: (_) => _CrabLotDirectInspectionDialog(
       lot: lot,
       token: token,
+      onAddEvidence: onAddEvidence,
     ),
   );
 }
@@ -31,10 +35,12 @@ class _CrabLotDirectInspectionDialog extends StatefulWidget {
   const _CrabLotDirectInspectionDialog({
     required this.lot,
     required this.token,
+    required this.onAddEvidence,
   });
 
   final FarmingBatchRecord lot;
   final String token;
+  final Future<FarmingBatchRecord?> Function(List<String> paths) onAddEvidence;
 
   @override
   State<_CrabLotDirectInspectionDialog> createState() =>
@@ -48,13 +54,23 @@ class _CrabLotDirectInspectionDialogState
   final _actualQuantity = TextEditingController();
   final _actualDoa = TextEditingController();
   final _conditionNotes = TextEditingController();
-  final _rejectionReason = TextEditingController();
 
   final Set<String> _selectedEvidence = {};
+  final List<String> _inspectionEvidenceUrls = [];
+  late List<String> _registeredEvidenceUrls;
 
   CrabLotInspectionResult? _result;
   String? _formError;
+  String? _resultError;
+  String? _evidenceError;
   bool _returning = false;
+  bool _uploadingEvidence = false;
+
+  @override
+  void initState() {
+    super.initState();
+    _registeredEvidenceUrls = List.of(widget.lot.imageUrls);
+  }
 
   int? get _quantity => CrabLotInspectionValidator.parseQuantity(
         _actualQuantity.text,
@@ -80,7 +96,6 @@ class _CrabLotDirectInspectionDialogState
     _actualQuantity.dispose();
     _actualDoa.dispose();
     _conditionNotes.dispose();
-    _rejectionReason.dispose();
     super.dispose();
   }
 
@@ -92,10 +107,7 @@ class _CrabLotDirectInspectionDialogState
     setState(() {
       _result = result;
       _formError = null;
-
-      if (result == CrabLotInspectionResult.good) {
-        _rejectionReason.clear();
-      }
+      _resultError = null;
     });
   }
 
@@ -118,6 +130,90 @@ class _CrabLotDirectInspectionDialogState
     });
   }
 
+  Future<void> _pickAndUploadEvidence() async {
+    if (_uploadingEvidence) return;
+
+    final remaining =
+        CrabLotInspectionValidator.maxEvidenceCount - _selectedEvidence.length;
+    if (remaining <= 0) {
+      setState(() => _evidenceError = 'Đã chọn đủ 10 ảnh minh chứng.');
+      return;
+    }
+
+    final picked = await FilePicker.platform.pickFiles(
+      allowMultiple: true,
+      type: FileType.custom,
+      allowedExtensions: const [
+        'jpg',
+        'jpeg',
+        'png',
+        'webp',
+        'gif',
+        'heic',
+        'heif',
+      ],
+    );
+    if (picked == null || !mounted) return;
+
+    final paths = picked.files
+        .take(remaining)
+        .map((file) => file.path)
+        .whereType<String>()
+        .where((path) => path.isNotEmpty)
+        .toList();
+    if (paths.isEmpty) {
+      setState(() => _evidenceError = 'Không đọc được tệp ảnh đã chọn.');
+      return;
+    }
+
+    setState(() {
+      _uploadingEvidence = true;
+      _evidenceError = null;
+      _formError = null;
+    });
+
+    try {
+      final updatedLot = await widget.onAddEvidence(paths);
+      if (!mounted) return;
+      if (updatedLot == null) {
+        setState(() => _evidenceError = 'Không tải được ảnh lên lô cua.');
+        return;
+      }
+
+      final previousUrls = _registeredEvidenceUrls.toSet();
+      final updatedUrls = List<String>.of(updatedLot.imageUrls);
+      final newUrls = updatedUrls
+          .where(
+            (url) =>
+                !previousUrls.contains(url) &&
+                CrabLotInspectionValidator.isValidEvidenceUrl(url),
+          )
+          .toList();
+      setState(() {
+        _registeredEvidenceUrls = updatedUrls;
+        if (newUrls.isEmpty) {
+          _evidenceError = 'Không nhận được ảnh minh chứng sau khi tải lên.';
+        }
+        for (final url in newUrls) {
+          if (_selectedEvidence.length >=
+              CrabLotInspectionValidator.maxEvidenceCount) {
+            break;
+          }
+          if (!_inspectionEvidenceUrls.contains(url)) {
+            _inspectionEvidenceUrls.add(url);
+          }
+          _selectedEvidence.add(url);
+        }
+      });
+    } catch (_) {
+      if (mounted) {
+        setState(() => _evidenceError = 'Không tải được ảnh lên lô cua.');
+      }
+    } finally {
+      if (mounted) setState(() => _uploadingEvidence = false);
+    }
+  }
+
   void _confirm() {
     if (_returning) return;
 
@@ -136,7 +232,14 @@ class _CrabLotDirectInspectionDialogState
 
     if (result == null) {
       setState(() {
-        _formError = 'Vui lòng chọn kết quả kiểm tra.';
+        _resultError = 'Vui lòng chọn kết quả kiểm tra.';
+      });
+      return;
+    }
+
+    if (_selectedEvidence.isEmpty) {
+      setState(() {
+        _evidenceError = 'Vui lòng thêm ít nhất một ảnh minh chứng.';
       });
       return;
     }
@@ -146,8 +249,7 @@ class _CrabLotDirectInspectionDialogState
       actualDeadOnArrival: doa,
       result: result,
       conditionNotes: _conditionNotes.text,
-      rejectionReason:
-          result == CrabLotInspectionResult.bad ? _rejectionReason.text : null,
+      rejectionReason: null,
       evidenceUrls: CrabLotInspectionValidator.distinctEvidenceUrls(
         _selectedEvidence,
       ),
@@ -155,7 +257,7 @@ class _CrabLotDirectInspectionDialogState
 
     final error = CrabLotInspectionValidator.validateRequest(
       request,
-      registeredLotImageUrls: widget.lot.imageUrls,
+      registeredLotImageUrls: _registeredEvidenceUrls,
     );
 
     if (error != null) {
@@ -242,14 +344,6 @@ class _CrabLotDirectInspectionDialogState
                 ),
               ],
             ),
-            const SizedBox(height: 10),
-            Text(
-              'Thông tin khai báo chỉ đọc.',
-              style: TextStyle(
-                fontSize: 12,
-                color: DashboardColors.textMuted,
-              ),
-            ),
           ],
         ),
       ),
@@ -280,6 +374,8 @@ class _CrabLotDirectInspectionDialogState
   }
 
   Widget _actualInformation() {
+    final liveQuantity = _liveQuantity;
+
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
@@ -291,7 +387,7 @@ class _CrabLotDirectInspectionDialogState
             Expanded(
               child: _quantityField(
                 controller: _actualQuantity,
-                label: 'Số lượng thực tế *',
+                label: 'Số lượng cua sống thực tế *',
                 validator: (value) =>
                     CrabLotInspectionValidator.validateActualQuantity(
                   value ?? '',
@@ -302,7 +398,7 @@ class _CrabLotDirectInspectionDialogState
             Expanded(
               child: _quantityField(
                 controller: _actualDoa,
-                label: 'Số cua chết thực tế *',
+                label: 'Số lượng cua chết thực tế *',
                 validator: (value) =>
                     CrabLotInspectionValidator.validateActualDeadOnArrival(
                   value ?? '',
@@ -312,38 +408,38 @@ class _CrabLotDirectInspectionDialogState
             ),
           ],
         ),
-        const SizedBox(height: 12),
-        Container(
-          width: double.infinity,
-          padding: const EdgeInsets.all(14),
-          decoration: BoxDecoration(
-            color: DashboardColors.healthy.withValues(alpha: 0.06),
-            borderRadius: BorderRadius.circular(10),
-            border: Border.all(
-              color: DashboardColors.healthy.withValues(alpha: 0.2),
+        if (liveQuantity != null) ...[
+          const SizedBox(height: 12),
+          Container(
+            width: double.infinity,
+            padding: const EdgeInsets.all(14),
+            decoration: BoxDecoration(
+              color: DashboardColors.healthy.withValues(alpha: 0.06),
+              borderRadius: BorderRadius.circular(10),
+              border: Border.all(
+                color: DashboardColors.healthy.withValues(alpha: 0.2),
+              ),
             ),
-          ),
-          child: Row(
-            children: [
-              const Expanded(
-                child: Text(
-                  'Số cua sống thực tế',
-                  style: TextStyle(
-                    fontWeight: FontWeight.w600,
+            child: Row(
+              children: [
+                const Expanded(
+                  child: Text(
+                    'Số lượng cua sống thực tế',
+                    style: TextStyle(fontWeight: FontWeight.w600),
                   ),
                 ),
-              ),
-              Text(
-                _liveQuantity == null ? '—' : '$_liveQuantity con',
-                style: const TextStyle(
-                  fontSize: 21,
-                  fontWeight: FontWeight.w700,
-                  color: DashboardColors.healthy,
+                Text(
+                  '$liveQuantity con',
+                  style: const TextStyle(
+                    fontSize: 21,
+                    fontWeight: FontWeight.w700,
+                    color: DashboardColors.healthy,
+                  ),
                 ),
-              ),
-            ],
+              ],
+            ),
           ),
-        ),
+        ],
       ],
     );
   }
@@ -351,7 +447,6 @@ class _CrabLotDirectInspectionDialogState
   Widget _resultOption({
     required CrabLotInspectionResult value,
     required String title,
-    required String description,
     required Color color,
   }) {
     final selected = _result == value;
@@ -393,11 +488,6 @@ class _CrabLotDirectInspectionDialogState
                         color: color,
                       ),
                     ),
-                    const SizedBox(height: 4),
-                    Text(
-                      description,
-                      style: const TextStyle(fontSize: 12),
-                    ),
                   ],
                 ),
               ),
@@ -412,55 +502,42 @@ class _CrabLotDirectInspectionDialogState
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
-        _sectionTitle('Kết quả kiểm tra *'),
-        const SizedBox(height: 10),
         _resultOption(
           value: CrabLotInspectionResult.good,
-          title: 'Đạt — Good',
-          description: 'Lô đủ điều kiện chuyển sang quy trình thả cua.',
+          title: 'Đạt',
           color: DashboardColors.healthy,
         ),
         const SizedBox(height: 8),
         _resultOption(
           value: CrabLotInspectionResult.bad,
-          title: 'Không đạt — Bad',
-          description: 'Lô sẽ bị hủy nếu kết quả được hệ thống chấp nhận.',
+          title: 'Không đạt',
           color: DashboardColors.risk,
         ),
+        if (_resultError != null) ...[
+          const SizedBox(height: 6),
+          Text(
+            _resultError!,
+            style: const TextStyle(
+              color: DashboardColors.risk,
+              fontWeight: FontWeight.w500,
+            ),
+          ),
+        ],
         const SizedBox(height: 16),
         TextFormField(
           controller: _conditionNotes,
           minLines: 2,
-          maxLines: 4,
+          maxLines: null,
           maxLength: CrabLotInspectionValidator.maxNotesLength,
           decoration: const InputDecoration(
-            labelText: 'Ghi chú tình trạng',
+            labelText: 'Ghi chú kiểm tra (không bắt buộc)',
+            hintText: 'Mô tả tình trạng lô cua hoặc nội dung cần lưu ý.',
             border: OutlineInputBorder(),
             alignLabelWithHint: true,
           ),
           onChanged: _onInputChanged,
           validator: CrabLotInspectionValidator.validateConditionNotes,
         ),
-        if (_result == CrabLotInspectionResult.bad) ...[
-          const SizedBox(height: 8),
-          TextFormField(
-            controller: _rejectionReason,
-            minLines: 2,
-            maxLines: 4,
-            maxLength: CrabLotInspectionValidator.maxNotesLength,
-            decoration: const InputDecoration(
-              labelText: 'Lý do không đạt (không bắt buộc)',
-              border: OutlineInputBorder(),
-              alignLabelWithHint: true,
-            ),
-            onChanged: _onInputChanged,
-            validator: (value) =>
-                CrabLotInspectionValidator.validateRejectionReason(
-              value,
-              result: _result,
-            ),
-          ),
-        ],
       ],
     );
   }
@@ -544,10 +621,11 @@ class _CrabLotDirectInspectionDialogState
     final seen = <String>{};
     final cards = <Widget>[];
 
-    // Keep the original lot image index for the authenticated proxy.
-    // Never use filtered-list indices or individual crab fallback images.
-    for (var i = 0; i < widget.lot.imageUrls.length; i++) {
-      final url = widget.lot.imageUrls[i];
+    // Only show evidence added during this inspection. Use the canonical lot
+    // index for the authenticated proxy without showing its existing photos.
+    for (final url in _inspectionEvidenceUrls) {
+      final i = _registeredEvidenceUrls.indexOf(url);
+      if (i < 0) continue;
 
       if (!CrabLotInspectionValidator.isValidEvidenceUrl(url) ||
           !seen.add(url)) {
@@ -563,7 +641,7 @@ class _CrabLotDirectInspectionDialogState
         Row(
           children: [
             Expanded(
-              child: _sectionTitle('Ảnh minh chứng'),
+              child: _sectionTitle('Ảnh minh chứng *'),
             ),
             Text(
               '${_selectedEvidence.length}/10 ảnh',
@@ -573,72 +651,40 @@ class _CrabLotDirectInspectionDialogState
             ),
           ],
         ),
-        const SizedBox(height: 6),
-        Text(
-          'Chỉ chọn ảnh đã đăng ký với lô cua hiện tại.',
-          style: TextStyle(
-            fontSize: 12,
-            color: DashboardColors.textMuted,
-          ),
-        ),
         const SizedBox(height: 12),
-        if (cards.isEmpty)
-          Container(
-            width: double.infinity,
-            padding: const EdgeInsets.all(14),
-            decoration: BoxDecoration(
-              border: Border.all(
-                color: Theme.of(context).dividerColor,
-              ),
-              borderRadius: BorderRadius.circular(8),
-            ),
-            child: const Text(
-              'Chưa có ảnh minh chứng hợp lệ. '
-              'Bạn vẫn có thể thực hiện kiểm tra.',
-            ),
-          )
-        else
+        if (cards.isNotEmpty)
           Wrap(
             spacing: 10,
             runSpacing: 10,
             children: cards,
           ),
-      ],
-    );
-  }
-
-  Widget _workflowNotice() {
-    final result = _result;
-
-    if (result == null) {
-      return const SizedBox.shrink();
-    }
-
-    final good = result == CrabLotInspectionResult.good;
-
-    return Container(
-      width: double.infinity,
-      padding: const EdgeInsets.all(12),
-      decoration: BoxDecoration(
-        color: Theme.of(context).colorScheme.surfaceContainerLow,
-        borderRadius: BorderRadius.circular(8),
-      ),
-      child: Row(
-        children: [
-          const Icon(Icons.info_outline, size: 20),
-          const SizedBox(width: 10),
-          Expanded(
-            child: Text(
-              good
-                  ? 'Nếu Backend chấp nhận, lô sẽ chuyển '
-                      'sang trạng thái Allocating.'
-                  : 'Nếu Backend chấp nhận, lô sẽ chuyển '
-                      'sang trạng thái Cancelled.',
-              style: const TextStyle(fontSize: 12),
+        if (cards.isNotEmpty) const SizedBox(height: 10),
+        SizedBox(
+          width: double.infinity,
+          child: OutlinedButton.icon(
+            onPressed: _uploadingEvidence ? null : _pickAndUploadEvidence,
+            icon: _uploadingEvidence
+                ? const SizedBox(
+                    width: 18,
+                    height: 18,
+                    child: CircularProgressIndicator(strokeWidth: 2),
+                  )
+                : const Icon(Icons.add_photo_alternate_outlined),
+            label: Text(
+              _uploadingEvidence
+                  ? 'Đang tải ảnh lên...'
+                  : 'Chọn ảnh minh chứng',
             ),
           ),
+        ),
+        if (_evidenceError != null) ...[
+          const SizedBox(height: 6),
+          Text(
+            _evidenceError!,
+            style: const TextStyle(color: DashboardColors.risk, fontSize: 12),
+          ),
         ],
-      ),
+      ],
     );
   }
 
@@ -683,33 +729,34 @@ class _CrabLotDirectInspectionDialogState
       ),
       content: SizedBox(
         width: 680,
-        child: SingleChildScrollView(
-          child: Form(
-            key: _formKey,
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              mainAxisSize: MainAxisSize.min,
-              children: [
-                _declaredInformation(),
-                const SizedBox(height: 22),
-                _actualInformation(),
-                const SizedBox(height: 22),
-                _resultInformation(),
-                const SizedBox(height: 16),
-                _evidenceInformation(),
-                const SizedBox(height: 16),
-                _workflowNotice(),
-                if (_formError != null) ...[
-                  const SizedBox(height: 10),
-                  Text(
-                    _formError!,
-                    style: const TextStyle(
-                      color: DashboardColors.risk,
-                      fontWeight: FontWeight.w500,
+        child: ScrollConfiguration(
+          behavior: ScrollConfiguration.of(context).copyWith(scrollbars: false),
+          child: SingleChildScrollView(
+            child: Form(
+              key: _formKey,
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  _declaredInformation(),
+                  const SizedBox(height: 22),
+                  _actualInformation(),
+                  const SizedBox(height: 22),
+                  _evidenceInformation(),
+                  const SizedBox(height: 22),
+                  _resultInformation(),
+                  if (_formError != null) ...[
+                    const SizedBox(height: 10),
+                    Text(
+                      _formError!,
+                      style: const TextStyle(
+                        color: DashboardColors.risk,
+                        fontWeight: FontWeight.w500,
+                      ),
                     ),
-                  ),
+                  ],
                 ],
-              ],
+              ),
             ),
           ),
         ),

@@ -23,12 +23,14 @@ class CrabLotInspectionSection extends StatefulWidget {
     required this.crabService,
     required this.lotId,
     this.enabled = true,
+    this.onInspectionDialogVisibilityChanged,
   });
 
   final CrabLotInboundService service;
   final CrabService crabService;
   final String lotId;
   final bool enabled;
+  final ValueChanged<bool>? onInspectionDialogVisibilityChanged;
 
   @override
   State<CrabLotInspectionSection> createState() =>
@@ -378,11 +380,19 @@ class _CrabLotInspectionSectionState extends State<CrabLotInspectionSection> {
     setState(() => _dialogOpen = true);
 
     try {
-      final request = await showCrabLotDirectInspectionDialog(
-        context,
-        lot: lot,
-        token: service.token,
-      );
+      CreateDirectCrabLotInspectionRequest? request;
+      widget.onInspectionDialogVisibilityChanged?.call(true);
+      try {
+        await WidgetsBinding.instance.endOfFrame;
+        request = await showCrabLotDirectInspectionDialog(
+          context,
+          lot: lot,
+          token: service.token,
+          onAddEvidence: (paths) => service.uploadPhotos(lotId, paths),
+        );
+      } finally {
+        widget.onInspectionDialogVisibilityChanged?.call(false);
+      }
 
       if (!_isCurrent(service, lotId, generation)) return;
 
@@ -940,7 +950,7 @@ class _CrabLotInspectionSectionState extends State<CrabLotInspectionSection> {
     }
 
     if (_hasAcceptedInspection(state)) {
-      return 'Kết quả kiểm tra đã được chấp nhận.';
+      return '';
     }
 
     switch (state.status) {
@@ -955,7 +965,7 @@ class _CrabLotInspectionSectionState extends State<CrabLotInspectionSection> {
         return 'Chưa xác minh được kết quả gửi kiểm tra.';
 
       case CrabLotInspectionLoadStatus.accepted:
-        return 'Kết quả kiểm tra đã được chấp nhận.';
+        return '';
 
       case CrabLotInspectionLoadStatus.submitting:
         return 'Đang gửi kết quả kiểm tra...';
@@ -1294,9 +1304,6 @@ class _CrabLotInspectionSectionState extends State<CrabLotInspectionSection> {
     // Do not combine optional fields from different revisions.
     final result = report != null ? report.result : confirmed!.result;
 
-    final revision =
-        report != null ? report.revisionNumber : confirmed!.revisionNumber;
-
     final declaredQuantity =
         report != null ? report.declaredQuantity : confirmed!.declaredQuantity;
 
@@ -1317,9 +1324,6 @@ class _CrabLotInspectionSectionState extends State<CrabLotInspectionSection> {
 
     final conditionNotes =
         report != null ? report.conditionNotes : confirmed!.conditionNotes;
-
-    final rejectionReason =
-        report != null ? report.rejectionReason : confirmed!.rejectionReason;
 
     final inspector =
         report != null ? report.inspectorUserId : confirmed!.inspectorUserId;
@@ -1372,7 +1376,7 @@ class _CrabLotInspectionSectionState extends State<CrabLotInspectionSection> {
         ),
         const SizedBox(height: 4),
         Text(
-          '${_reportStatusLabel(reportStatus)} · Phiên bản $revision',
+          _reportStatusLabel(reportStatus),
           style: TextStyle(
             color: DashboardColors.textMuted,
             fontSize: 11,
@@ -1388,7 +1392,6 @@ class _CrabLotInspectionSectionState extends State<CrabLotInspectionSection> {
         ),
         _reportHeading('Tình trạng lô cua'),
         _reportValue('Ghi chú tình trạng', conditionNotes),
-        if (!good) _reportValue('Lý do không đạt', rejectionReason),
         _reportHeading('Ảnh minh chứng'),
         _reportEvidence(lot, evidenceUrls),
         _reportHeading('Thông tin kiểm tra và phê duyệt'),
@@ -1434,8 +1437,7 @@ class _CrabLotInspectionSectionState extends State<CrabLotInspectionSection> {
             const SizedBox(width: 6),
             Expanded(
               child: Text(
-                'Báo cáo đã được chấp nhận và '
-                'không thể chỉnh sửa.',
+                'Báo cáo đã được phê duyệt và không thể chỉnh sửa.',
                 style: TextStyle(
                   color: DashboardColors.textMuted,
                   fontSize: 11,
@@ -1528,15 +1530,16 @@ class _CrabLotInspectionSectionState extends State<CrabLotInspectionSection> {
             ],
           ),
           const SizedBox(height: 8),
-          Text(
-            _statusMessage(state, eligible),
-            style: TextStyle(
-              color: accepted
-                  ? DashboardColors.healthy
-                  : DashboardColors.textMuted,
-              fontSize: 12,
+          if (!_hasAcceptedInspection(state))
+            Text(
+              _statusMessage(state, eligible),
+              style: TextStyle(
+                color: accepted
+                    ? DashboardColors.healthy
+                    : DashboardColors.textMuted,
+                fontSize: 12,
+              ),
             ),
-          ),
           if (staffAssignment != null) _staffAssignmentSummary(state),
           _staffReviewAction(state, canReview),
           if (accepted) _acceptedReport(lot, state),
