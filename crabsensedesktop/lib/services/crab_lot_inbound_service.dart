@@ -30,9 +30,12 @@ class CrabLotInboundKpis {
   final int lotsThisMonth;
   final int crabsThisMonth;
 
-  int get placedPct => totalCrabs <= 0 ? 0 : ((placedCrabs / totalCrabs) * 100).round();
-  int get pendingPct => totalCrabs <= 0 ? 0 : ((pendingCrabs / totalCrabs) * 100).round();
-  int get rejectedPct => totalCrabs <= 0 ? 0 : ((rejectedCrabs / totalCrabs) * 100).round();
+  int get placedPct =>
+      totalCrabs <= 0 ? 0 : ((placedCrabs / totalCrabs) * 100).round();
+  int get pendingPct =>
+      totalCrabs <= 0 ? 0 : ((pendingCrabs / totalCrabs) * 100).round();
+  int get rejectedPct =>
+      totalCrabs <= 0 ? 0 : ((rejectedCrabs / totalCrabs) * 100).round();
 }
 
 /// Loading and execution state for one canonical lot inspection.
@@ -62,11 +65,9 @@ class CrabLotInspectionState {
   final CrabLotInspectionDetails? confirmedStaffAssignment;
   final String? error;
 
-  bool get isLoading =>
-      status == CrabLotInspectionLoadStatus.loading;
+  bool get isLoading => status == CrabLotInspectionLoadStatus.loading;
 
-  bool get isSubmitting =>
-      status == CrabLotInspectionLoadStatus.submitting;
+  bool get isSubmitting => status == CrabLotInspectionLoadStatus.submitting;
 
   bool get isVerifiedEmpty =>
       status == CrabLotInspectionLoadStatus.loaded &&
@@ -106,11 +107,9 @@ class CrabLotDirectInspectionExecutionResult {
   final String? message;
   final bool refreshComplete;
 
-  bool get isConfirmed =>
-      outcome == CrabLotDirectInspectionOutcome.confirmed;
+  bool get isConfirmed => outcome == CrabLotDirectInspectionOutcome.confirmed;
 
-  bool get requiresRefresh =>
-      isConfirmed && !refreshComplete;
+  bool get requiresRefresh => isConfirmed && !refreshComplete;
 }
 
 enum CrabLotStaffAssignmentOutcome {
@@ -139,8 +138,7 @@ class CrabLotStaffAssignmentExecutionResult {
   final String? message;
   final bool refreshComplete;
 
-  bool get isConfirmed =>
-      outcome == CrabLotStaffAssignmentOutcome.confirmed;
+  bool get isConfirmed => outcome == CrabLotStaffAssignmentOutcome.confirmed;
 
   bool get requiresRefresh => isConfirmed && !refreshComplete;
 }
@@ -170,8 +168,7 @@ class CrabLotStaffReviewExecutionResult {
   final String? message;
   final bool refreshComplete;
 
-  bool get isConfirmed =>
-      outcome == CrabLotStaffReviewOutcome.confirmed;
+  bool get isConfirmed => outcome == CrabLotStaffReviewOutcome.confirmed;
 
   bool get requiresRefresh => isConfirmed && !refreshComplete;
 }
@@ -201,27 +198,29 @@ class CrabLotInboundService extends ChangeNotifier {
   int get inspectionScopeGeneration => _inspectionScopeGeneration;
 
   bool isInspectionScopeCurrent(int generation) =>
-      !_inspectionDisposed &&
-      generation == _inspectionScopeGeneration;
+      !_inspectionDisposed && generation == _inspectionScopeGeneration;
 
   CrabLotInspectionState inspectionStateFor(String lotId) {
     final lot = findById(lotId);
 
-    if (_inspectionDisposed ||
-        lot == null ||
-        !canManageLot(lot)) {
+    if (_inspectionDisposed || lot == null || !canManageLot(lot)) {
       return const CrabLotInspectionState();
     }
 
-    return _inspectionStates[lotId] ??
-        const CrabLotInspectionState();
+    return _inspectionStates[lotId] ?? const CrabLotInspectionState();
   }
+
   String get areaId => _session.selectedFarm.id;
-  bool canManageLot(FarmingBatchRecord lot) => _session.user.role == UserRoles.farmManager && areaId.isNotEmpty && !lot.isPartialScope && lot.farmingAreaIds.contains(areaId) && lot.farmingAreaIds.every((id) => _session.farms.any((f) => f.id == id));
+  bool canManageLot(FarmingBatchRecord lot) =>
+      _session.user.role == UserRoles.farmManager &&
+      areaId.isNotEmpty &&
+      !lot.isPartialScope &&
+      lot.farmingAreaIds.contains(areaId) &&
+      lot.farmingAreaIds.every((id) => _session.farms.any((f) => f.id == id));
+
   /// Metadata editing does not perform a workflow transition.
   /// Backend validation remains responsible for protected fields.
-  bool canEditLot(FarmingBatchRecord lot) =>
-      canManageLot(lot) && !lot.isClosed;
+  bool canEditLot(FarmingBatchRecord lot) => canManageLot(lot) && !lot.isClosed;
 
   /// Generic lot photos are separate from inspection evidence.
   bool canUploadLotPhotos(FarmingBatchRecord lot) =>
@@ -299,6 +298,13 @@ class CrabLotInboundService extends ChangeNotifier {
   List<FarmingBatchRecord> get lots => List.unmodifiable(_lots);
 
   String get token => _session.token;
+  String get currentUserId => _session.user.id;
+  String get currentUserDisplayName {
+    final name = _session.user.displayName.trim();
+    if (name.isNotEmpty) return name;
+    final username = _session.user.username?.trim();
+    return username == null || username.isEmpty ? 'Quản lý' : username;
+  }
 
   bool get hasActiveFilters =>
       _search.trim().isNotEmpty ||
@@ -373,7 +379,8 @@ class CrabLotInboundService extends ChangeNotifier {
   List<FarmingBatchRecord> get filtered {
     final q = _search.trim().toLowerCase();
     final list = _lots.where((lot) {
-      if (_statusFilter != null && (lot.isClosed || lot.displayWorkflowStatus != _statusFilter)) {
+      if (_statusFilter != null &&
+          (lot.isClosed || lot.displayWorkflowStatus != _statusFilter)) {
         return false;
       }
       if (_supplierFilter.isNotEmpty &&
@@ -381,12 +388,14 @@ class CrabLotInboundService extends ChangeNotifier {
         return false;
       }
       if (_from != null) {
-        final d = DateTime(lot.startDate.year, lot.startDate.month, lot.startDate.day);
+        final d = DateTime(
+            lot.startDate.year, lot.startDate.month, lot.startDate.day);
         final f = DateTime(_from!.year, _from!.month, _from!.day);
         if (d.isBefore(f)) return false;
       }
       if (_to != null) {
-        final d = DateTime(lot.startDate.year, lot.startDate.month, lot.startDate.day);
+        final d = DateTime(
+            lot.startDate.year, lot.startDate.month, lot.startDate.day);
         final t = DateTime(_to!.year, _to!.month, _to!.day);
         if (d.isAfter(t)) return false;
       }
@@ -542,10 +551,10 @@ class CrabLotInboundService extends ChangeNotifier {
   bool canAssignStaffInspection(FarmingBatchRecord lot) =>
       canDirectInspectLot(lot);
 
-  /// Load Staff candidates from every authorized area of the lot.
+  /// Load active Staff names from every authorized area of the lot.
   ///
-  /// Candidates are advisory. The backend remains responsible
-  /// for final assignment eligibility and ownership checks.
+  /// Results are display data and advisory candidates. The backend remains
+  /// responsible for final assignment eligibility and ownership checks.
   Future<List<HarvestAssignmentStaff>> loadInspectionStaffCandidates(
     String lotId, {
     required int expectedScopeGeneration,
@@ -556,8 +565,8 @@ class CrabLotInboundService extends ChangeNotifier {
 
     final lot = findById(lotId);
 
-    if (lot == null || !canAssignStaffInspection(lot)) {
-      throw StateError('The lot is not eligible for Staff assignment.');
+    if (lot == null || !canManageLot(lot)) {
+      throw StateError('The lot is outside the current manager scope.');
     }
 
     final executionToken = token;
@@ -573,7 +582,7 @@ class CrabLotInboundService extends ChangeNotifier {
       if (!isInspectionScopeCurrent(expectedScopeGeneration) ||
           token != executionToken ||
           current == null ||
-          !canAssignStaffInspection(current) ||
+          !canManageLot(current) ||
           current.farmingAreaIds.toSet().length != areaIds.length ||
           !current.farmingAreaIds.toSet().containsAll(areaIds)) {
         throw StateError('Inspection assignment scope changed.');
@@ -593,8 +602,7 @@ class CrabLotInboundService extends ChangeNotifier {
       requireCurrentScope();
 
       for (final item in staff) {
-        if (CrabLotInspectionValidator.validateStaffUserId(item.id) !=
-            null) {
+        if (CrabLotInspectionValidator.validateStaffUserId(item.id) != null) {
           continue;
         }
 
@@ -610,12 +618,10 @@ class CrabLotInboundService extends ChangeNotifier {
     final result = candidates.values.toList()
       ..sort((first, second) {
         final comparison = first.fullName.toLowerCase().compareTo(
-          second.fullName.toLowerCase(),
-        );
+              second.fullName.toLowerCase(),
+            );
 
-        return comparison != 0
-            ? comparison
-            : first.id.compareTo(second.id);
+        return comparison != 0 ? comparison : first.id.compareTo(second.id);
       });
 
     return List<HarvestAssignmentStaff>.unmodifiable(result);
@@ -711,7 +717,8 @@ class CrabLotInboundService extends ChangeNotifier {
         report.reviewedByUserId != null ||
         report.revisionNumber < 1 ||
         report.concurrencyVersion < 0 ||
-        report.concurrencyVersion >= CrabLotInspectionValidator.maxSafeConcurrencyVersion ||
+        report.concurrencyVersion >=
+            CrabLotInspectionValidator.maxSafeConcurrencyVersion ||
         report.declaredQuantity != details.declaredQuantity ||
         report.declaredDeadOnArrival != details.declaredDeadOnArrival) {
       return false;
@@ -736,9 +743,11 @@ class CrabLotInboundService extends ChangeNotifier {
       return false;
     }
 
-    final matchingReports = details.reports.where(
-      (item) => sameId(item.id, report.id),
-    ).toList();
+    final matchingReports = details.reports
+        .where(
+          (item) => sameId(item.id, report.id),
+        )
+        .toList();
 
     if (matchingReports.length != 1) {
       return false;
@@ -810,8 +819,7 @@ class CrabLotInboundService extends ChangeNotifier {
     String lotId, {
     bool force = false,
   }) async {
-    if (!_canReadInspection(lotId) ||
-        _inspectionExecutionIds.contains(lotId)) {
+    if (!_canReadInspection(lotId) || _inspectionExecutionIds.contains(lotId)) {
       return null;
     }
 
@@ -822,8 +830,7 @@ class CrabLotInboundService extends ChangeNotifier {
       return null;
     }
 
-    if (!force &&
-        previous.status == CrabLotInspectionLoadStatus.loaded) {
+    if (!force && previous.status == CrabLotInspectionLoadStatus.loaded) {
       return previous.details;
     }
 
@@ -895,11 +902,10 @@ class CrabLotInboundService extends ChangeNotifier {
       if (confirmed != null &&
           (details.assignment?.id != confirmed.inspectionAssignmentId ||
               !details.reports.any(
-                (report) =>
-                    report.id == confirmed.id && report.isAccepted,
-              ) &&
-              !(details.latestReport?.id == confirmed.id &&
-                  details.latestReport?.isAccepted == true))) {
+                    (report) => report.id == confirmed.id && report.isAccepted,
+                  ) &&
+                  !(details.latestReport?.id == confirmed.id &&
+                      details.latestReport?.isAccepted == true))) {
         throw const FormatException(
           'Confirmed inspection is not yet reconciled.',
         );
@@ -923,8 +929,8 @@ class CrabLotInboundService extends ChangeNotifier {
 
       _inspectionStates[lotId] = CrabLotInspectionState(
         status: confirmed != null ||
-                previous.confirmedStaffAssignment
-                        ?.latestReport?.isAccepted == true
+                previous.confirmedStaffAssignment?.latestReport?.isAccepted ==
+                    true
             ? CrabLotInspectionLoadStatus.accepted
             : previous.status == CrabLotInspectionLoadStatus.uncertain
                 ? CrabLotInspectionLoadStatus.uncertain
@@ -1006,8 +1012,7 @@ class CrabLotInboundService extends ChangeNotifier {
   ///
   /// Validation and preflight reads occur under a per-lot lock.
   /// Backend acceptance is retained independently of refresh success.
-  Future<CrabLotDirectInspectionExecutionResult>
-      executeDirectInspection(
+  Future<CrabLotDirectInspectionExecutionResult> executeDirectInspection(
     String lotId,
     CreateDirectCrabLotInspectionRequest request, {
     required int expectedScopeGeneration,
@@ -1037,8 +1042,7 @@ class CrabLotInboundService extends ChangeNotifier {
       );
     }
 
-    final initialError =
-        CrabLotInspectionValidator.validateRequest(request);
+    final initialError = CrabLotInspectionValidator.validateRequest(request);
 
     if (initialError != null) {
       return CrabLotDirectInspectionExecutionResult(
@@ -1053,8 +1057,7 @@ class CrabLotInboundService extends ChangeNotifier {
     // Acquire synchronously before the first await or notification.
     _inspectionExecutionIds.add(lotId);
 
-    _inspectionReadVersions[lotId] =
-        (_inspectionReadVersions[lotId] ?? 0) + 1;
+    _inspectionReadVersions[lotId] = (_inspectionReadVersions[lotId] ?? 0) + 1;
 
     _inspectionStates[lotId] = const CrabLotInspectionState(
       status: CrabLotInspectionLoadStatus.submitting,
@@ -1106,8 +1109,7 @@ class CrabLotInboundService extends ChangeNotifier {
         );
       }
 
-      final validationError =
-          CrabLotInspectionValidator.validateRequest(
+      final validationError = CrabLotInspectionValidator.validateRequest(
         request,
         registeredLotImageUrls: freshLot.imageUrls,
       );
@@ -1362,8 +1364,7 @@ class CrabLotInboundService extends ChangeNotifier {
 
     // Acquire synchronously before any await or notification.
     _inspectionExecutionIds.add(lotId);
-    _inspectionReadVersions[lotId] =
-        (_inspectionReadVersions[lotId] ?? 0) + 1;
+    _inspectionReadVersions[lotId] = (_inspectionReadVersions[lotId] ?? 0) + 1;
 
     _inspectionStates[lotId] = const CrabLotInspectionState(
       status: CrabLotInspectionLoadStatus.submitting,
@@ -1427,8 +1428,7 @@ class CrabLotInboundService extends ChangeNotifier {
       for (final farmingAreaId in areas) {
         if (!scopeCurrent()) return scopeChanged;
 
-        if (!_canReadInspection(lotId) ||
-            !canManageLot(freshLot)) {
+        if (!_canReadInspection(lotId) || !canManageLot(freshLot)) {
           throw StateError('Inspection authorization changed.');
         }
 
@@ -1577,8 +1577,7 @@ class CrabLotInboundService extends ChangeNotifier {
         response: confirmed,
         details: refreshedDetails,
         lot: refreshedLot,
-        refreshComplete:
-            refreshedDetails != null && refreshedLot != null,
+        refreshComplete: refreshedDetails != null && refreshedLot != null,
         message: failure,
       );
     } catch (error) {
@@ -1708,9 +1707,11 @@ class CrabLotInboundService extends ChangeNotifier {
       return false;
     }
 
-    final matches = accepted.reports.where(
-      (item) => item.id == report.id,
-    ).toList();
+    final matches = accepted.reports
+        .where(
+          (item) => item.id == report.id,
+        )
+        .toList();
 
     return matches.length == 1 &&
         matches.single.isAccepted &&
@@ -1750,8 +1751,7 @@ class CrabLotInboundService extends ChangeNotifier {
             knownAssignment.responsibleManagerId ||
         assignment.inspectorUserId != knownAssignment.inspectorUserId ||
         assignment.farmingAreaId != knownAssignment.farmingAreaId ||
-        assignment.concurrencyVersion <
-            knownAssignment.concurrencyVersion ||
+        assignment.concurrencyVersion < knownAssignment.concurrencyVersion ||
         !report.isAccepted ||
         report.concurrencyVersion < knownReport.concurrencyVersion ||
         report.reviewedByUserId != knownReport.reviewedByUserId ||
@@ -1763,9 +1763,11 @@ class CrabLotInboundService extends ChangeNotifier {
       return false;
     }
 
-    final matches = incoming.reports.where(
-      (item) => item.id == report.id,
-    ).toList();
+    final matches = incoming.reports
+        .where(
+          (item) => item.id == report.id,
+        )
+        .toList();
 
     if (matches.length != 1 ||
         !matches.single.isAccepted ||
@@ -1840,8 +1842,7 @@ class CrabLotInboundService extends ChangeNotifier {
     final originalAssignment = original.assignment!;
 
     if (originalReport.id.toLowerCase() != reportId.toLowerCase() ||
-        originalReport.concurrencyVersion !=
-            request.expectedReportVersion) {
+        originalReport.concurrencyVersion != request.expectedReportVersion) {
       return const CrabLotStaffReviewExecutionResult(
         outcome: CrabLotStaffReviewOutcome.rejected,
         message: 'The report has changed. Reload before reviewing.',
@@ -1853,8 +1854,7 @@ class CrabLotInboundService extends ChangeNotifier {
     final managerId = _session.user.id;
 
     _inspectionExecutionIds.add(lotId);
-    _inspectionReadVersions[lotId] =
-        (_inspectionReadVersions[lotId] ?? 0) + 1;
+    _inspectionReadVersions[lotId] = (_inspectionReadVersions[lotId] ?? 0) + 1;
 
     _inspectionStates[lotId] = CrabLotInspectionState(
       status: CrabLotInspectionLoadStatus.submitting,
@@ -1915,13 +1915,11 @@ class CrabLotInboundService extends ChangeNotifier {
               originalAssignment.inspectorUserId ||
           freshAssignment.responsibleManagerId !=
               originalAssignment.responsibleManagerId ||
-          freshAssignment.farmingAreaId !=
-              originalAssignment.farmingAreaId ||
+          freshAssignment.farmingAreaId != originalAssignment.farmingAreaId ||
           freshAssignment.concurrencyVersion !=
               originalAssignment.concurrencyVersion ||
           freshReport.id.toLowerCase() != reportId.toLowerCase() ||
-          freshReport.concurrencyVersion !=
-              request.expectedReportVersion ||
+          freshReport.concurrencyVersion != request.expectedReportVersion ||
           !_sameStaffReviewReport(originalReport, freshReport) ||
           freshDetails.declaredQuantity != original.declaredQuantity ||
           freshDetails.declaredDeadOnArrival !=
@@ -1941,8 +1939,7 @@ class CrabLotInboundService extends ChangeNotifier {
           ) ||
           originalAreas.length != freshAreas.length ||
           !originalAreas.containsAll(freshAreas) ||
-          currentLot.farmingAreaIds.toSet().length !=
-              freshAreas.length ||
+          currentLot.farmingAreaIds.toSet().length != freshAreas.length ||
           !currentLot.farmingAreaIds.toSet().containsAll(freshAreas)) {
         throw StateError('Inspection review scope changed.');
       }
@@ -2020,10 +2017,9 @@ class CrabLotInboundService extends ChangeNotifier {
 
         // Compare the fresh lot's typed workflow state with the
         // immediate acceptance transition expected by this operation.
-        final expectedWorkflow =
-            report.result == CrabLotInspectionResult.good
-                ? CrabLotWorkflowStatus.allocating
-                : CrabLotWorkflowStatus.cancelled;
+        final expectedWorkflow = report.result == CrabLotInspectionResult.good
+            ? CrabLotWorkflowStatus.allocating
+            : CrabLotWorkflowStatus.cancelled;
 
         if (lot.workflowStatus != expectedWorkflow ||
             details.crabLotStatus != response.crabLotStatus) {
@@ -2063,8 +2059,7 @@ class CrabLotInboundService extends ChangeNotifier {
         response: confirmed,
         details: refreshedDetails,
         lot: refreshedLot,
-        refreshComplete:
-            refreshedDetails != null && refreshedLot != null,
+        refreshComplete: refreshedDetails != null && refreshedLot != null,
         message: failure,
       );
     } catch (error) {
@@ -2149,7 +2144,10 @@ class CrabLotInboundService extends ChangeNotifier {
       if (generation != _generation) return;
       _error = '$e';
     } finally {
-      if (generation == _generation) { _loading = false; notifyListeners(); }
+      if (generation == _generation) {
+        _loading = false;
+        notifyListeners();
+      }
     }
   }
 
@@ -2159,7 +2157,8 @@ class CrabLotInboundService extends ChangeNotifier {
     final area = areaId;
     try {
       final lot = await _api.fetchCrabLot(token, id);
-      if (generation != _generation || !lot.farmingAreaIds.contains(area)) return null;
+      if (generation != _generation || !lot.farmingAreaIds.contains(area))
+        return null;
       _lots = [lot, ..._lots.where((l) => l.id != id)];
       notifyListeners();
       return lot;
@@ -2187,7 +2186,8 @@ class CrabLotInboundService extends ChangeNotifier {
   }) async {
     final current = findById(id);
     if (current == null || !canEditLot(current)) {
-      _error = 'L\u00F4 kh\u00F4ng \u0111\u1EE7 \u0111i\u1EC1u ki\u1EC7n ch\u1EC9nh s\u1EEDa.';
+      _error =
+          'L\u00F4 kh\u00F4ng \u0111\u1EE7 \u0111i\u1EC1u ki\u1EC7n ch\u1EC9nh s\u1EEDa.';
       notifyListeners();
       return null;
     }
@@ -2214,10 +2214,12 @@ class CrabLotInboundService extends ChangeNotifier {
     }
   }
 
-  Future<FarmingBatchRecord?> uploadPhotos(String lotId, List<String> paths) async {
+  Future<FarmingBatchRecord?> uploadPhotos(
+      String lotId, List<String> paths) async {
     final current = findById(lotId);
     if (current == null || !canUploadLotPhotos(current)) {
-      _error = 'L\u00F4 kh\u00F4ng \u0111\u1EE7 \u0111i\u1EC1u ki\u1EC7n th\u00EAm \u1EA3nh.';
+      _error =
+          'L\u00F4 kh\u00F4ng \u0111\u1EE7 \u0111i\u1EC1u ki\u1EC7n th\u00EAm \u1EA3nh.';
       notifyListeners();
       return null;
     }
@@ -2240,7 +2242,8 @@ class CrabLotInboundService extends ChangeNotifier {
 
     // Generic status changes are not authorized in WF-01.
     // Cancellation must use the applicable workflow operation.
-    _error = 'Kh\u00F4ng th\u1EC3 h\u1EE7y l\u00F4 b\u1EB1ng c\u1EADp nh\u1EADt tr\u1EA1ng th\u00E1i tr\u1EF1c ti\u1EBFp.';
+    _error =
+        'Kh\u00F4ng th\u1EC3 h\u1EE7y l\u00F4 b\u1EB1ng c\u1EADp nh\u1EADt tr\u1EA1ng th\u00E1i tr\u1EF1c ti\u1EBFp.';
     notifyListeners();
     return null;
   }
@@ -2249,16 +2252,23 @@ class CrabLotInboundService extends ChangeNotifier {
     final lot = findById(id);
     if (lot == null || !canCloseLot(lot) || disposition.trim().isEmpty) {
       _error = 'Lô không thể kết thúc hoặc thiếu phương án xử lý.';
-      notifyListeners(); return null;
+      notifyListeners();
+      return null;
     }
     final generation = _generation;
     try {
-      final next = await _api.closeCrabLot(token,id,disposition:disposition.trim());
+      final next =
+          await _api.closeCrabLot(token, id, disposition: disposition.trim());
       if (generation != _generation) return null;
-      _lots = [next,..._lots.where((l)=>l.id != id)];
-      _error = null; notifyListeners(); return next;
+      _lots = [next, ..._lots.where((l) => l.id != id)];
+      _error = null;
+      notifyListeners();
+      return next;
     } catch (e) {
-      if (generation == _generation) { _error = '$e'; notifyListeners(); }
+      if (generation == _generation) {
+        _error = '$e';
+        notifyListeners();
+      }
       return null;
     }
   }
@@ -2267,19 +2277,26 @@ class CrabLotInboundService extends ChangeNotifier {
     final lot = findById(id);
     if (lot == null || !canDeleteLot(lot)) {
       _error = 'Chỉ xóa lô chưa kết thúc và không có cua tham chiếu.';
-      notifyListeners(); return false;
+      notifyListeners();
+      return false;
     }
     final generation = _generation;
     try {
-      await _api.deleteBatch(token,id);
+      await _api.deleteBatch(token, id);
       if (generation != _generation) return false;
-      _lots = _lots.where((l)=>l.id != id).toList();
-      _error = null; notifyListeners(); return true;
+      _lots = _lots.where((l) => l.id != id).toList();
+      _error = null;
+      notifyListeners();
+      return true;
     } catch (e) {
-      if (generation == _generation) { _error = '$e'; notifyListeners(); }
+      if (generation == _generation) {
+        _error = '$e';
+        notifyListeners();
+      }
       return false;
     }
   }
+
   @override
   void dispose() {
     _inspectionDisposed = true;

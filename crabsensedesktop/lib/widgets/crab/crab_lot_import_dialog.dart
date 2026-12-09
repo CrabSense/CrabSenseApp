@@ -9,7 +9,6 @@ import '../../services/crab_service.dart';
 import '../../utils/crab_lot_creation_validator.dart';
 import '../../theme/dashboard_theme.dart';
 
-
 Future<FarmingBatchRecord?> showCrabLotImportDialog(
   BuildContext context,
   CrabService service,
@@ -35,13 +34,12 @@ class _CrabLotImportDialogState extends State<_CrabLotImportDialog> {
   final _name = TextEditingController();
   final _supplier = TextEditingController();
   final _quantity = TextEditingController();
-  final _totalKg = TextEditingController();
-  final _minG = TextEditingController(text: '100');
-  final _maxG = TextEditingController(text: '150');
+  final _totalGrams = TextEditingController();
+  final _minG = TextEditingController();
+  final _maxG = TextEditingController();
   final _price = TextEditingController();
   final _shipping = TextEditingController(text: '0');
   final _other = TextEditingController(text: '0');
-  final _dead = TextEditingController(text: '0');
   final _notes = TextEditingController();
   // 2026-12-01 13:52 (+07): khu nhập chọn trong danh sách khu được phân công.
   late final String _boundAreaId;
@@ -53,12 +51,14 @@ class _CrabLotImportDialogState extends State<_CrabLotImportDialog> {
   String? _areaLoadError;
   int _areaLoadRequest = 0;
   final _transport = TextEditingController();
-  // 2026-12-03 16:20 (+07): nhà cung cấp chọn từ các lô đã nhập (hoặc "Khác" để gõ mới);
-  // phương thức vận chuyển chọn từ danh sách cố định.
-  static const _otherSupplier = '__other__';
-  static const _transports = ['Xe lạnh', 'Xe thường', 'Xe bồn nước', 'Thuyền', 'Khác'];
-  late final List<String> _suppliers;
-  String? _supplierPick;
+  // 2026-12-03 16:20 (+07): phương thức vận chuyển chọn từ danh sách cố định.
+  static const _transports = [
+    'Xe lạnh',
+    'Xe thường',
+    'Xe bồn nước',
+    'Thuyền',
+    'Khác'
+  ];
   String? _transportPick;
 
   DateTime _importDate = DateTime.now();
@@ -73,14 +73,9 @@ class _CrabLotImportDialogState extends State<_CrabLotImportDialog> {
   @override
   void initState() {
     super.initState();
-    for (final c in [_quantity, _totalKg, _price, _shipping, _other]) {
+    for (final c in [_quantity, _totalGrams, _price, _shipping, _other]) {
       c.addListener(() => setState(() {}));
     }
-    _suppliers = {
-      for (final l in widget.service.lots)
-        if ((l.supplierName ?? '').trim().isNotEmpty) l.supplierName!.trim(),
-    }.toList()
-      ..sort();
     _boundService = widget.service;
     _boundAreaId = _boundService.farmId;
     _boundScopeGeneration = _boundService.scopeGeneration;
@@ -93,13 +88,12 @@ class _CrabLotImportDialogState extends State<_CrabLotImportDialog> {
     _name.dispose();
     _supplier.dispose();
     _quantity.dispose();
-    _totalKg.dispose();
+    _totalGrams.dispose();
     _minG.dispose();
     _maxG.dispose();
     _price.dispose();
     _shipping.dispose();
     _other.dispose();
-    _dead.dispose();
     _notes.dispose();
     _transport.dispose();
     super.dispose();
@@ -116,8 +110,7 @@ class _CrabLotImportDialogState extends State<_CrabLotImportDialog> {
       _areaScopeCurrent &&
       _boundAreaId.trim().isNotEmpty &&
       _currentArea != null &&
-      _currentArea!.id.toLowerCase() ==
-          _boundAreaId.toLowerCase() &&
+      _currentArea!.id.toLowerCase() == _boundAreaId.toLowerCase() &&
       _currentArea!.isEligibleForLotCreation;
 
   Future<void> _loadCurrentArea() async {
@@ -132,8 +125,7 @@ class _CrabLotImportDialogState extends State<_CrabLotImportDialog> {
     });
 
     try {
-      if (!_areaScopeCurrent ||
-          _boundAreaId.trim().isEmpty) {
+      if (!_areaScopeCurrent || _boundAreaId.trim().isEmpty) {
         throw StateError('Dashboard area scope changed.');
       }
 
@@ -148,8 +140,7 @@ class _CrabLotImportDialogState extends State<_CrabLotImportDialog> {
       AreaRecord? current;
 
       for (final area in areas) {
-        if (area.id.toLowerCase() ==
-            _boundAreaId.toLowerCase()) {
+        if (area.id.toLowerCase() == _boundAreaId.toLowerCase()) {
           current = area;
           break;
         }
@@ -179,8 +170,7 @@ class _CrabLotImportDialogState extends State<_CrabLotImportDialog> {
   Widget _buildCurrentAreaField() {
     final scopeChanged = !_areaScopeCurrent;
 
-    final areaName = _currentArea?.areaName ??
-        '\u0110ang x\u00E1c minh...';
+    final areaName = _currentArea?.areaName ?? '\u0110ang x\u00E1c minh...';
 
     final error = scopeChanged
         ? 'Khu nu\u00F4i \u0111\u00E3 thay \u0111\u1ED5i. Vui l\u00F2ng m\u1EDF l\u1EA1i h\u1ED9p tho\u1EA1i.'
@@ -227,19 +217,15 @@ class _CrabLotImportDialogState extends State<_CrabLotImportDialog> {
           ),
         ),
         const SizedBox(height: 6),
-        Text(
-          error ??
-              'Theo khu nu\u00F4i \u0111ang l\u00E0m vi\u1EC7c.',
-          style: GoogleFonts.beVietnamPro(
-            fontSize: 12,
-            color: error == null
-                ? DashboardColors.textMuted
-                : DashboardColors.risk,
+        if (error != null)
+          Text(
+            error,
+            style: GoogleFonts.beVietnamPro(
+              fontSize: 12,
+              color: DashboardColors.risk,
+            ),
           ),
-        ),
-        if (!_loadingAreas &&
-            error != null &&
-            !scopeChanged)
+        if (!_loadingAreas && error != null && !scopeChanged)
           TextButton(
             onPressed: _saving ? null : _loadCurrentArea,
             child: const Text('Th\u1EED l\u1EA1i'),
@@ -303,14 +289,16 @@ class _CrabLotImportDialogState extends State<_CrabLotImportDialog> {
 
   String _dateLabel(DateTime d) => '${_two(d.day)}/${_two(d.month)}/${d.year}';
 
-  double? _parseNum(String raw) =>
-      CrabLotCreationValidator.parseDecimal(raw);
+  double? _parseNum(String raw) => CrabLotCreationValidator.parseDecimal(raw);
 
-  int? _parseInt(String raw) =>
-      CrabLotCreationValidator.parseInteger(raw);
+  int? _parseInt(String raw) => CrabLotCreationValidator.parseInteger(raw);
 
   int get _qty => _parseInt(_quantity.text) ?? 0;
-  double? get _kg => _parseNum(_totalKg.text);
+  double? get _kg {
+    final grams = _parseNum(_totalGrams.text);
+    return grams == null ? null : grams / 1000;
+  }
+
   double? get _unitPrice => _parseNum(_price.text);
   double get _ship => _parseNum(_shipping.text) ?? 0;
   double get _otherCost => _parseNum(_other.text) ?? 0;
@@ -322,7 +310,8 @@ class _CrabLotImportDialogState extends State<_CrabLotImportDialog> {
     return value.isFinite ? value : null;
   }
 
-  InputDecoration _dec({required String hint, Widget? suffix, String? prefix}) =>
+  InputDecoration _dec(
+          {required String hint, Widget? suffix, String? prefix}) =>
       InputDecoration(
         hintText: hint,
         prefixText: prefix,
@@ -333,7 +322,8 @@ class _CrabLotImportDialogState extends State<_CrabLotImportDialog> {
         filled: true,
         fillColor: DashboardColors.lightMint,
         suffixIcon: suffix,
-        contentPadding: const EdgeInsets.symmetric(horizontal: 14, vertical: 14),
+        contentPadding:
+            const EdgeInsets.symmetric(horizontal: 14, vertical: 14),
         border: OutlineInputBorder(
           borderRadius: BorderRadius.circular(12),
           borderSide: BorderSide(color: DashboardColors.cardBorder),
@@ -344,7 +334,8 @@ class _CrabLotImportDialogState extends State<_CrabLotImportDialog> {
         ),
         focusedBorder: OutlineInputBorder(
           borderRadius: BorderRadius.circular(12),
-          borderSide: const BorderSide(color: DashboardColors.brand, width: 1.2),
+          borderSide:
+              const BorderSide(color: DashboardColors.brand, width: 1.2),
         ),
         errorBorder: OutlineInputBorder(
           borderRadius: BorderRadius.circular(12),
@@ -376,45 +367,6 @@ class _CrabLotImportDialogState extends State<_CrabLotImportDialog> {
     );
   }
 
-  Future<void> _pickDate() async {
-    final picked = await showDatePicker(
-      context: context,
-      initialDate: _importDate,
-      firstDate: DateTime(2020),
-      lastDate: DateTime.now().add(const Duration(days: 1)),
-    );
-    if (!mounted || picked == null || _saving) return;
-    setState(() {
-      _importDate = DateTime(
-        picked.year,
-        picked.month,
-        picked.day,
-        _importTime.hour,
-        _importTime.minute,
-      );
-    });
-    await _refreshCode();
-  }
-
-  Future<void> _pickTime() async {
-    final picked = await showTimePicker(
-      context: context,
-      initialTime: _importTime,
-    );
-    if (!mounted || picked == null || _saving) return;
-    setState(() {
-      _importTime = picked;
-      _importDate = DateTime(
-        _importDate.year,
-        _importDate.month,
-        _importDate.day,
-        picked.hour,
-        picked.minute,
-      );
-    });
-    _refreshCode();
-  }
-
   Future<void> _save() async {
     if (_saving) return;
 
@@ -432,8 +384,6 @@ class _CrabLotImportDialogState extends State<_CrabLotImportDialog> {
     if (!(_formKey.currentState?.validate() ?? false)) return;
 
     final qty = _qty;
-    final dead = _parseInt(_dead.text) ?? 0;
-
     final weightError = CrabLotCreationValidator.validateWeightRange(
       _minG.text,
       _maxG.text,
@@ -472,7 +422,7 @@ class _CrabLotImportDialogState extends State<_CrabLotImportDialog> {
       shippingCostVnd: _parseNum(_shipping.text),
       otherCostVnd: _parseNum(_other.text),
       condition: _condition,
-      deadOnArrival: dead,
+      deadOnArrival: 0,
       notes: noteParts.isEmpty ? null : noteParts.join('\n'),
       imagePaths: _imagePaths,
       farmingAreaId: _boundAreaId,
@@ -509,20 +459,11 @@ class _CrabLotImportDialogState extends State<_CrabLotImportDialog> {
                       crossAxisAlignment: CrossAxisAlignment.start,
                       children: [
                         Text(
-                          'Nhập lô cua mới',
+                          'Nhập thông tin lô cua mới',
                           style: GoogleFonts.beVietnamPro(
                             color: DashboardColors.textPrimary,
                             fontSize: 22,
                             fontWeight: FontWeight.bold,
-                          ),
-                        ),
-                        const SizedBox(height: 6),
-                        Text(
-                          'Khai báo thông tin nhập lô. Lô cua sẽ chờ kiểm tra chất lượng sau khi lưu.',
-                          style: GoogleFonts.beVietnamPro(
-                            color: DashboardColors.textMuted,
-                            fontSize: 13,
-                            height: 1.4,
                           ),
                         ),
                       ],
@@ -553,12 +494,14 @@ class _CrabLotImportDialogState extends State<_CrabLotImportDialog> {
                                   child: SizedBox(
                                     width: 16,
                                     height: 16,
-                                    child: CircularProgressIndicator(strokeWidth: 2),
+                                    child: CircularProgressIndicator(
+                                        strokeWidth: 2),
                                   ),
                                 )
                               : Icon(
                                   Icons.lock_outline,
-                                  color: DashboardColors.textMuted.withValues(alpha: 0.6),
+                                  color: DashboardColors.textMuted
+                                      .withValues(alpha: 0.6),
                                 ),
                         ),
                         child: Text(
@@ -571,18 +514,11 @@ class _CrabLotImportDialogState extends State<_CrabLotImportDialog> {
                         ),
                       ),
                       const SizedBox(height: 6),
-                      Text(
-                        'M\u00E3 ch\u00EDnh th\u1EE9c s\u1EBD \u0111\u01B0\u1EE3c c\u1EA5p khi l\u01B0u l\u00F4.',
-                        style: GoogleFonts.beVietnamPro(
-                          color: DashboardColors.textMuted,
-                          fontSize: 12,
-                        ),
-                      ),
                       const SizedBox(height: 16),
                       _label('Tên lô', required: true),
                       TextFormField(
                         controller: _name,
-                        decoration: _dec(hint: 'Lô cua tháng 9'),
+                        decoration: _dec(hint: ''),
                         validator: CrabLotCreationValidator.validateName,
                       ),
                       const SizedBox(height: 16),
@@ -593,25 +529,19 @@ class _CrabLotImportDialogState extends State<_CrabLotImportDialog> {
                             crossAxisAlignment: CrossAxisAlignment.stretch,
                             children: [
                               _label('Ngày nhập', required: true),
-                              InkWell(
-                                onTap: _saving ? null : _pickDate,
-                                borderRadius: BorderRadius.circular(12),
-                                child: InputDecorator(
-                                  decoration: _dec(
-                                    hint: _dateLabel(_importDate),
-                                    suffix: Icon(
-                                      Icons.calendar_today_outlined,
-                                      color: DashboardColors.textMuted.withValues(alpha: 0.7),
-                                      size: 18,
-                                    ),
-                                  ),
-                                  child: Text(
-                                    _dateLabel(_importDate),
-                                    style: GoogleFonts.beVietnamPro(
+                              InputDecorator(
+                                decoration: _dec(
+                                  hint: _dateLabel(_importDate),
+                                  suffix: Icon(Icons.lock_outline,
+                                      color: DashboardColors.textMuted
+                                          .withValues(alpha: 0.7),
+                                      size: 18),
+                                ),
+                                child: Text(
+                                  _dateLabel(_importDate),
+                                  style: GoogleFonts.beVietnamPro(
                                       color: DashboardColors.textPrimary,
-                                      fontSize: 14,
-                                    ),
-                                  ),
+                                      fontSize: 14),
                                 ),
                               ),
                             ],
@@ -619,32 +549,24 @@ class _CrabLotImportDialogState extends State<_CrabLotImportDialog> {
                           final supplier = Column(
                             crossAxisAlignment: CrossAxisAlignment.stretch,
                             children: [
-                              _label('Nhà cung cấp'),
-                              DropdownButtonFormField<String>(
-                                initialValue: _supplierPick,
-                                isExpanded: true,
-                                decoration: _dec(hint: 'Chọn nhà cung cấp'),
-                                items: [
-                                  for (final n in _suppliers) DropdownMenuItem(value: n, child: Text(n, overflow: TextOverflow.ellipsis)),
-                                  const DropdownMenuItem(value: _otherSupplier, child: Text('Khác (nhập mới)…')),
-                                ],
-                                onChanged: (v) => setState(() {
-                                  _supplierPick = v;
-                                  _supplier.text = v == _otherSupplier ? '' : (v ?? '');
-                                }),
+                              _label('Nhà cung cấp', required: true),
+                              TextFormField(
+                                controller: _supplier,
+                                decoration: _dec(hint: ''),
+                                validator: (value) =>
+                                    value == null || value.trim().isEmpty
+                                        ? 'Vui lòng nhập nhà cung cấp.'
+                                        : null,
                               ),
-                              if (_supplierPick == _otherSupplier) ...[
-                                const SizedBox(height: 8),
-                                TextFormField(
-                                  controller: _supplier,
-                                  decoration: _dec(hint: 'Tên nhà cung cấp mới'),
-                                ),
-                              ],
                             ],
                           );
                           if (!two) {
                             return Column(
-                              children: [date, const SizedBox(height: 16), supplier],
+                              children: [
+                                date,
+                                const SizedBox(height: 16),
+                                supplier
+                              ],
                             );
                           }
                           return Row(
@@ -664,25 +586,19 @@ class _CrabLotImportDialogState extends State<_CrabLotImportDialog> {
                             crossAxisAlignment: CrossAxisAlignment.stretch,
                             children: [
                               _label('Giờ nhập'),
-                              InkWell(
-                                onTap: _saving ? null : _pickTime,
-                                borderRadius: BorderRadius.circular(12),
-                                child: InputDecorator(
-                                  decoration: _dec(
-                                    hint: _importTime.format(context),
-                                    suffix: Icon(
-                                      Icons.schedule_outlined,
-                                      color: DashboardColors.textMuted.withValues(alpha: 0.7),
-                                      size: 18,
-                                    ),
-                                  ),
-                                  child: Text(
-                                    _importTime.format(context),
-                                    style: GoogleFonts.beVietnamPro(
+                              InputDecorator(
+                                decoration: _dec(
+                                  hint: _importTime.format(context),
+                                  suffix: Icon(Icons.lock_outline,
+                                      color: DashboardColors.textMuted
+                                          .withValues(alpha: 0.7),
+                                      size: 18),
+                                ),
+                                child: Text(
+                                  _importTime.format(context),
+                                  style: GoogleFonts.beVietnamPro(
                                       color: DashboardColors.textPrimary,
-                                      fontSize: 14,
-                                    ),
-                                  ),
+                                      fontSize: 14),
                                 ),
                               ),
                             ],
@@ -695,7 +611,11 @@ class _CrabLotImportDialogState extends State<_CrabLotImportDialog> {
                             ],
                           );
                           if (c.maxWidth <= 420) {
-                            return Column(children: [time, const SizedBox(height: 16), area]);
+                            return Column(children: [
+                              time,
+                              const SizedBox(height: 16),
+                              area
+                            ]);
                           }
                           return Row(
                             crossAxisAlignment: CrossAxisAlignment.start,
@@ -713,7 +633,10 @@ class _CrabLotImportDialogState extends State<_CrabLotImportDialog> {
                         initialValue: _transportPick,
                         isExpanded: true,
                         decoration: _dec(hint: 'Chọn phương thức'),
-                        items: [for (final t in _transports) DropdownMenuItem(value: t, child: Text(t))],
+                        items: [
+                          for (final t in _transports)
+                            DropdownMenuItem(value: t, child: Text(t))
+                        ],
                         onChanged: (v) => setState(() {
                           _transportPick = v;
                           _transport.text = v ?? '';
@@ -729,7 +652,8 @@ class _CrabLotImportDialogState extends State<_CrabLotImportDialog> {
                               TextFormField(
                                 controller: _quantity,
                                 keyboardType: TextInputType.number,
-                                decoration: _dec(hint: '100', suffix: _unit('con')),
+                                decoration:
+                                    _dec(hint: '0', suffix: _unit('con')),
                                 validator:
                                     CrabLotCreationValidator.validateQuantity,
                               ),
@@ -738,18 +662,29 @@ class _CrabLotImportDialogState extends State<_CrabLotImportDialog> {
                           final kg = Column(
                             crossAxisAlignment: CrossAxisAlignment.stretch,
                             children: [
-                              _label('Tổng trọng lượng'),
+                              _label('Tổng trọng lượng', required: true),
                               TextFormField(
-                                controller: _totalKg,
-                                keyboardType: const TextInputType.numberWithOptions(decimal: true),
-                                decoration: _dec(hint: '12.5', suffix: _unit('kg')),
-                                validator:
-                                    CrabLotCreationValidator.validateTotalWeight,
+                                controller: _totalGrams,
+                                keyboardType:
+                                    const TextInputType.numberWithOptions(
+                                        decimal: true),
+                                decoration: _dec(hint: '0', suffix: _unit('g')),
+                                validator: (value) {
+                                  if (value == null || value.trim().isEmpty) {
+                                    return 'Vui lòng nhập tổng trọng lượng.';
+                                  }
+                                  return CrabLotCreationValidator
+                                      .validateTotalWeight(value);
+                                },
                               ),
                             ],
                           );
                           if (c.maxWidth <= 420) {
-                            return Column(children: [qty, const SizedBox(height: 16), kg]);
+                            return Column(children: [
+                              qty,
+                              const SizedBox(height: 16),
+                              kg
+                            ]);
                           }
                           return Row(
                             children: [
@@ -778,10 +713,12 @@ class _CrabLotImportDialogState extends State<_CrabLotImportDialog> {
                           Expanded(
                             child: TextFormField(
                               controller: _minG,
-                              keyboardType: const TextInputType.numberWithOptions(decimal: true),
-                              decoration: _dec(hint: '100', suffix: _unit('g')),
-                              validator: (v) =>
-                                  CrabLotCreationValidator.validateIndividualWeight(
+                              keyboardType:
+                                  const TextInputType.numberWithOptions(
+                                      decimal: true),
+                              decoration: _dec(hint: '0', suffix: _unit('g')),
+                              validator: (v) => CrabLotCreationValidator
+                                  .validateIndividualWeight(
                                 v,
                                 fieldLabel: 'Trọng lượng tối thiểu',
                               ),
@@ -800,8 +737,10 @@ class _CrabLotImportDialogState extends State<_CrabLotImportDialog> {
                           Expanded(
                             child: TextFormField(
                               controller: _maxG,
-                              keyboardType: const TextInputType.numberWithOptions(decimal: true),
-                              decoration: _dec(hint: '150', suffix: _unit('g')),
+                              keyboardType:
+                                  const TextInputType.numberWithOptions(
+                                      decimal: true),
+                              decoration: _dec(hint: '0', suffix: _unit('g')),
                               validator: (v) =>
                                   CrabLotCreationValidator.validateWeightRange(
                                 _minG.text,
@@ -812,18 +751,6 @@ class _CrabLotImportDialogState extends State<_CrabLotImportDialog> {
                         ],
                       ),
                       const SizedBox(height: 16),
-                      _label('Số cua chết khi nhập'),
-                      TextFormField(
-                        controller: _dead,
-                        keyboardType: TextInputType.number,
-                         validator: (v) =>
-                             CrabLotCreationValidator.validateDeadOnArrival(
-                           v,
-                           _qty,
-                         ),
-                        decoration: _dec(hint: '0', suffix: _unit('con')),
-                      ),
-                      const SizedBox(height: 16),
                       _label('Ảnh lô nhập'),
                       _photoPicker(),
                       const SizedBox(height: 16),
@@ -831,7 +758,7 @@ class _CrabLotImportDialogState extends State<_CrabLotImportDialog> {
                       TextFormField(
                         controller: _notes,
                         maxLines: 3,
-                        decoration: _dec(hint: 'Một số cua bị yếu sau vận chuyển.'),
+                        decoration: _dec(hint: ''),
                       ),
                     ],
                   ),
@@ -851,8 +778,7 @@ class _CrabLotImportDialogState extends State<_CrabLotImportDialog> {
                   const SizedBox(width: 12),
                   Expanded(
                     child: FilledButton(
-                      onPressed:
-                          _saving || !_canSubmitAreas ? null : _save,
+                      onPressed: _saving || !_canSubmitAreas ? null : _save,
                       style: FilledButton.styleFrom(
                         backgroundColor: DashboardColors.brand,
                         foregroundColor: Colors.white,
@@ -913,7 +839,8 @@ class _CrabLotImportDialogState extends State<_CrabLotImportDialog> {
                           shape: BoxShape.circle,
                         ),
                         padding: const EdgeInsets.all(2),
-                        child: const Icon(Icons.close, size: 14, color: Colors.white),
+                        child: const Icon(Icons.close,
+                            size: 14, color: Colors.white),
                       ),
                     ),
                   ),
@@ -930,19 +857,13 @@ class _CrabLotImportDialogState extends State<_CrabLotImportDialog> {
                   borderRadius: BorderRadius.circular(10),
                   border: Border.all(color: DashboardColors.cardBorder),
                 ),
-                child: const Icon(Icons.add_a_photo_outlined, color: DashboardColors.brand),
+                child: const Icon(Icons.add_a_photo_outlined,
+                    color: DashboardColors.brand),
               ),
             ),
           ],
         ),
         const SizedBox(height: 6),
-        Text(
-          'Ảnh lưu Google Drive: CrabSense / CrabLots / mã đợt.',
-          style: GoogleFonts.beVietnamPro(
-            color: DashboardColors.textMuted,
-            fontSize: 12,
-          ),
-        ),
       ],
     );
   }
@@ -952,7 +873,15 @@ class _CrabLotImportDialogState extends State<_CrabLotImportDialog> {
     if (remain <= 0) return;
     final result = await FilePicker.platform.pickFiles(
       type: FileType.custom,
-      allowedExtensions: const ['jpg', 'jpeg', 'png', 'webp', 'gif', 'heic', 'heif'],
+      allowedExtensions: const [
+        'jpg',
+        'jpeg',
+        'png',
+        'webp',
+        'gif',
+        'heic',
+        'heif'
+      ],
       allowMultiple: true,
     );
     if (result == null) return;

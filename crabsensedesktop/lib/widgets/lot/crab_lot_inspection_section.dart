@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:flutter/material.dart';
 
 import '../../models/crab_lot_status.dart';
@@ -38,6 +40,8 @@ class _CrabLotInspectionSectionState extends State<CrabLotInspectionSection> {
   bool _executing = false;
   bool _synchronizing = false;
   bool _synchronizationRequired = false;
+  Map<String, String> _staffNames = const {};
+  String? _staffNamesRequestKey;
 
   CrabLotInboundService get _service => widget.service;
 
@@ -66,6 +70,8 @@ class _CrabLotInspectionSectionState extends State<CrabLotInspectionSection> {
       _executing = false;
       _synchronizing = false;
       _synchronizationRequired = false;
+      _staffNames = const {};
+      _staffNamesRequestKey = null;
       _scheduleInitialLoad();
     }
   }
@@ -94,12 +100,74 @@ class _CrabLotInspectionSectionState extends State<CrabLotInspectionSection> {
 
       if (lot == null || !service.canManageLot(lot)) return;
 
+      final nameRequestKey = '$lotId:$generation';
+      if (_staffNamesRequestKey != nameRequestKey) {
+        _staffNamesRequestKey = nameRequestKey;
+        unawaited(_loadStaffNames(service, lotId, generation));
+      }
+
       final state = service.inspectionStateFor(lotId);
 
       if (state.status == CrabLotInspectionLoadStatus.notLoaded) {
-        service.loadInspectionDetails(lotId);
+        unawaited(_loadInspectionAutomatically(service, lotId, generation));
       }
     });
+  }
+
+  Future<void> _loadInspectionAutomatically(
+    CrabLotInboundService service,
+    String lotId,
+    int generation,
+  ) async {
+    await service.loadInspectionDetails(lotId);
+    if (!_isCurrent(service, lotId, generation)) return;
+
+    final state = service.inspectionStateFor(lotId);
+    if (state.status != CrabLotInspectionLoadStatus.unavailable &&
+        state.status != CrabLotInspectionLoadStatus.uncertain) {
+      return;
+    }
+
+    await Future<void>.delayed(const Duration(seconds: 2));
+    if (!_isCurrent(service, lotId, generation)) return;
+
+    final latest = service.inspectionStateFor(lotId);
+    if (latest.status == CrabLotInspectionLoadStatus.unavailable ||
+        latest.status == CrabLotInspectionLoadStatus.uncertain) {
+      await service.loadInspectionDetails(lotId, force: true);
+    }
+  }
+
+  Future<void> _loadStaffNames(
+    CrabLotInboundService service,
+    String lotId,
+    int generation,
+  ) async {
+    try {
+      final staff = await service.loadInspectionStaffCandidates(
+        lotId,
+        expectedScopeGeneration: generation,
+      );
+      if (!_isCurrent(service, lotId, generation)) return;
+      setState(() {
+        _staffNames = {
+          for (final person in staff)
+            if (person.fullName.trim().isNotEmpty)
+              person.id.toLowerCase(): person.fullName.trim(),
+        };
+      });
+    } catch (_) {
+      // The inspection report remains useful if names cannot be resolved.
+    }
+  }
+
+  String _personName(String? userId, {required String fallback}) {
+    final id = userId?.trim();
+    if (id == null || id.isEmpty) return '—';
+    if (id.toLowerCase() == _service.currentUserId.toLowerCase()) {
+      return _service.currentUserDisplayName;
+    }
+    return _staffNames[id.toLowerCase()] ?? fallback;
   }
 
   bool _isCurrent(
@@ -140,16 +208,12 @@ class _CrabLotInspectionSectionState extends State<CrabLotInspectionSection> {
     String expectedStatus,
   ) {
     return switch (expectedStatus) {
-      'Allocating' =>
-        lot.workflowStatus == CrabLotWorkflowStatus.allocating,
-      'Cancelled' =>
-        lot.workflowStatus == CrabLotWorkflowStatus.cancelled,
-      'Pending' =>
-        lot.workflowStatus == CrabLotWorkflowStatus.pending,
+      'Allocating' => lot.workflowStatus == CrabLotWorkflowStatus.allocating,
+      'Cancelled' => lot.workflowStatus == CrabLotWorkflowStatus.cancelled,
+      'Pending' => lot.workflowStatus == CrabLotWorkflowStatus.pending,
       'PendingApproval' =>
         lot.workflowStatus == CrabLotWorkflowStatus.pendingApproval,
-      'Completed' =>
-        lot.workflowStatus == CrabLotWorkflowStatus.completed,
+      'Completed' => lot.workflowStatus == CrabLotWorkflowStatus.completed,
       _ => false,
     };
   }
@@ -180,8 +244,7 @@ class _CrabLotInspectionSectionState extends State<CrabLotInspectionSection> {
           report.inspectionAssignmentId == assignment.id &&
           report.inspectorUserId == assignment.inspectorUserId &&
           report.reviewedAt != null &&
-          report.reviewedByUserId ==
-              assignment.responsibleManagerId) {
+          report.reviewedByUserId == assignment.responsibleManagerId) {
         return true;
       }
     }
@@ -301,7 +364,11 @@ class _CrabLotInspectionSectionState extends State<CrabLotInspectionSection> {
         _executing ||
         _synchronizing ||
         !_sameCacheScope(
-          service, crabs, lotId, generation, crabGeneration,
+          service,
+          crabs,
+          lotId,
+          generation,
+          crabGeneration,
         ) ||
         lot == null ||
         !service.canDirectInspectLot(lot)) {
@@ -321,7 +388,11 @@ class _CrabLotInspectionSectionState extends State<CrabLotInspectionSection> {
 
       if (request == null ||
           !_sameCacheScope(
-            service, crabs, lotId, generation, crabGeneration,
+            service,
+            crabs,
+            lotId,
+            generation,
+            crabGeneration,
           )) {
         return;
       }
@@ -359,7 +430,11 @@ class _CrabLotInspectionSectionState extends State<CrabLotInspectionSection> {
           );
 
           if (!_sameCacheScope(
-            service, crabs, lotId, generation, crabGeneration,
+            service,
+            crabs,
+            lotId,
+            generation,
+            crabGeneration,
           )) {
             return;
           }
@@ -449,8 +524,7 @@ class _CrabLotInspectionSectionState extends State<CrabLotInspectionSection> {
 
       final currentLot = service.findById(lotId);
 
-      if (currentLot == null ||
-          !service.canAssignStaffInspection(currentLot)) {
+      if (currentLot == null || !service.canAssignStaffInspection(currentLot)) {
         _message('Lô cua không còn đủ điều kiện phân công.');
         return;
       }
@@ -474,8 +548,7 @@ class _CrabLotInspectionSectionState extends State<CrabLotInspectionSection> {
 
       final latestLot = service.findById(lotId);
 
-      if (latestLot == null ||
-          !service.canAssignStaffInspection(latestLot)) {
+      if (latestLot == null || !service.canAssignStaffInspection(latestLot)) {
         _message('Lô cua không còn đủ điều kiện phân công.');
         return;
       }
@@ -599,16 +672,12 @@ class _CrabLotInspectionSectionState extends State<CrabLotInspectionSection> {
         details: details,
       );
 
-      if (!mounted ||
-          !scopeCurrent() ||
-          !widget.enabled ||
-          request == null) {
+      if (!mounted || !scopeCurrent() || !widget.enabled || request == null) {
         return;
       }
 
       final latestLot = service.findById(lotId);
-      final latestDetails =
-          service.inspectionStateFor(lotId).details;
+      final latestDetails = service.inspectionStateFor(lotId).details;
       final latestReport = latestDetails?.latestReport;
       final latestAssignment = latestDetails?.assignment;
 
@@ -671,8 +740,7 @@ class _CrabLotInspectionSectionState extends State<CrabLotInspectionSection> {
             setState(() => _synchronizationRequired = true);
           }
 
-          final message = acceptedReport?.result ==
-                  CrabLotInspectionResult.good
+          final message = acceptedReport?.result == CrabLotInspectionResult.good
               ? 'Đã chấp nhận báo cáo. Lô cua chuyển sang phân bổ.'
               : acceptedReport?.result == CrabLotInspectionResult.bad
                   ? 'Đã chấp nhận báo cáo kiểm tra. Lô cua đã bị hủy.'
@@ -731,8 +799,7 @@ class _CrabLotInspectionSectionState extends State<CrabLotInspectionSection> {
     CrabLotInspectionState state,
     bool canReview,
   ) {
-    final details =
-        state.details ?? state.confirmedStaffAssignment;
+    final details = state.details ?? state.confirmedStaffAssignment;
     final assignment = details?.assignment;
     final report = details?.latestReport;
 
@@ -768,8 +835,8 @@ class _CrabLotInspectionSectionState extends State<CrabLotInspectionSection> {
         const SizedBox(height: 6),
         Text(
           report.result == CrabLotInspectionResult.good
-              ? 'Kết quả: Good - Đạt'
-              : 'Kết quả: Bad - Không đạt',
+              ? 'Kết quả: Đạt'
+              : 'Kết quả: Không đạt',
         ),
         const SizedBox(height: 12),
         SizedBox(
@@ -784,76 +851,13 @@ class _CrabLotInspectionSectionState extends State<CrabLotInspectionSection> {
     );
   }
 
-  Future<void> _reloadInspection() async {
-    final service = _service;
-    final crabs = widget.crabService;
-    final lotId = widget.lotId;
-    final generation = service.inspectionScopeGeneration;
-    final crabGeneration = crabs.scopeGeneration;
-
-    bool scopeCurrent() => _sameCacheScope(
-          service,
-          crabs,
-          lotId,
-          generation,
-          crabGeneration,
-        );
-
-    if (!scopeCurrent() ||
-        _synchronizing ||
-        _executing ||
-        _dialogOpen) {
-      return;
-    }
-
-    final state = service.inspectionStateFor(lotId);
-
-    if (_hasAcceptedInspection(state)) {
-      final synchronized = await _synchronizeCaches(
-        inbound: service,
-        crabs: crabs,
-        lotId: lotId,
-        inboundGeneration: generation,
-        crabGeneration: crabGeneration,
-      );
-
-      if (!scopeCurrent()) return;
-
-      _message(
-        synchronized
-            ? 'Đã đồng bộ dữ liệu lô cua.'
-            : 'Chưa đồng bộ đầy đủ dữ liệu lô cua.',
-      );
-      return;
-    }
-
-    await service.loadInspectionDetails(lotId, force: true);
-
-    if (!scopeCurrent()) return;
-
-    final refreshed = service.inspectionStateFor(lotId);
-
-    if (_hasAcceptedInspection(refreshed)) {
-      await _synchronizeCaches(
-        inbound: service,
-        crabs: crabs,
-        lotId: lotId,
-        inboundGeneration: generation,
-        crabGeneration: crabGeneration,
-      );
-    }
-  }
-
   CrabLotInspectionAssignment? _staffAssignment(
     CrabLotInspectionState state,
   ) {
     final assignment =
-        state.details?.assignment ??
-        state.confirmedStaffAssignment?.assignment;
+        state.details?.assignment ?? state.confirmedStaffAssignment?.assignment;
 
-    return assignment?.inspectionMode == 'StaffInspection'
-        ? assignment
-        : null;
+    return assignment?.inspectionMode == 'StaffInspection' ? assignment : null;
   }
 
   Widget _staffAssignmentSummary(CrabLotInspectionState state) {
@@ -898,7 +902,7 @@ class _CrabLotInspectionSectionState extends State<CrabLotInspectionSection> {
           ),
           const SizedBox(height: 6),
           SelectableText(
-            'Mã nhân viên: ${assignment.inspectorUserId}',
+            'Tên nhân viên: ${_personName(assignment.inspectorUserId, fallback: 'Nhân viên kiểm tra')}',
             style: TextStyle(
               fontSize: 11,
               color: DashboardColors.textMuted,
@@ -914,7 +918,7 @@ class _CrabLotInspectionSectionState extends State<CrabLotInspectionSection> {
           if (state.error != null) ...[
             const SizedBox(height: 6),
             const Text(
-              'Cần tải lại để xác minh thông tin mới nhất.',
+              'Chưa tải được thông tin kiểm tra mới nhất.',
               style: TextStyle(fontSize: 12),
             ),
           ],
@@ -973,12 +977,26 @@ class _CrabLotInspectionSectionState extends State<CrabLotInspectionSection> {
 
     final local = value.toLocal();
 
-    String two(int number) =>
-        number.toString().padLeft(2, '0');
+    String two(int number) => number.toString().padLeft(2, '0');
 
     return '${two(local.day)}/${two(local.month)}/${local.year} '
         '${two(local.hour)}:${two(local.minute)}';
   }
+
+  String _inspectionModeLabel(String? mode) => switch (mode) {
+        'SelfInspection' => 'Quản lý kiểm tra trực tiếp',
+        'StaffInspection' => 'Nhân viên kiểm tra',
+        null || '' => '—',
+        _ => 'Hình thức khác',
+      };
+
+  String _reportStatusLabel(String status) => switch (status) {
+        'Submitted' => 'Đã gửi',
+        'Accepted' => 'Đã phê duyệt',
+        'ChangesRequested' => 'Yêu cầu chỉnh sửa',
+        'Rejected' => 'Không được chấp nhận',
+        _ => 'Đang xử lý',
+      };
 
   Widget _reportHeading(String label) {
     return Padding(
@@ -1011,9 +1029,7 @@ class _CrabLotInspectionSectionState extends State<CrabLotInspectionSection> {
           ),
           const SizedBox(height: 3),
           SelectableText(
-            display == null || display.isEmpty
-                ? '—'
-                : display,
+            display == null || display.isEmpty ? '—' : display,
             style: TextStyle(
               color: DashboardColors.textPrimary,
               fontSize: 12,
@@ -1262,8 +1278,7 @@ class _CrabLotInspectionSectionState extends State<CrabLotInspectionSection> {
 
     if (report == null && confirmed != null) {
       for (final item
-          in state.details?.reports ??
-              const <CrabLotInspectionReport>[]) {
+          in state.details?.reports ?? const <CrabLotInspectionReport>[]) {
         if (item.id == confirmed.id && item.isAccepted) {
           report = item;
           break;
@@ -1271,32 +1286,26 @@ class _CrabLotInspectionSectionState extends State<CrabLotInspectionSection> {
       }
     }
 
-    if (report == null &&
-        (confirmed == null || !confirmed.isAccepted)) {
+    if (report == null && (confirmed == null || !confirmed.isAccepted)) {
       return const SizedBox.shrink();
     }
 
     // Choose one canonical report source for all snapshot fields.
     // Do not combine optional fields from different revisions.
-    final result = report != null
-        ? report.result
-        : confirmed!.result;
+    final result = report != null ? report.result : confirmed!.result;
 
-    final revision = report != null
-        ? report.revisionNumber
-        : confirmed!.revisionNumber;
+    final revision =
+        report != null ? report.revisionNumber : confirmed!.revisionNumber;
 
-    final declaredQuantity = report != null
-        ? report.declaredQuantity
-        : confirmed!.declaredQuantity;
+    final declaredQuantity =
+        report != null ? report.declaredQuantity : confirmed!.declaredQuantity;
 
     final declaredDoa = report != null
         ? report.declaredDeadOnArrival
         : confirmed!.declaredDeadOnArrival;
 
-    final actualQuantity = report != null
-        ? report.actualQuantity
-        : confirmed!.actualQuantity;
+    final actualQuantity =
+        report != null ? report.actualQuantity : confirmed!.actualQuantity;
 
     final actualDoa = report != null
         ? report.actualDeadOnArrival
@@ -1306,63 +1315,47 @@ class _CrabLotInspectionSectionState extends State<CrabLotInspectionSection> {
         ? report.actualLiveQuantity
         : confirmed!.actualLiveQuantity;
 
-    final conditionNotes = report != null
-        ? report.conditionNotes
-        : confirmed!.conditionNotes;
+    final conditionNotes =
+        report != null ? report.conditionNotes : confirmed!.conditionNotes;
 
-    final rejectionReason = report != null
-        ? report.rejectionReason
-        : confirmed!.rejectionReason;
+    final rejectionReason =
+        report != null ? report.rejectionReason : confirmed!.rejectionReason;
 
-    final inspector = report != null
-        ? report.inspectorUserId
-        : confirmed!.inspectorUserId;
+    final inspector =
+        report != null ? report.inspectorUserId : confirmed!.inspectorUserId;
 
-    final reviewer = report != null
-        ? report.reviewedByUserId
-        : confirmed!.reviewedByUserId;
+    final reviewer =
+        report != null ? report.reviewedByUserId : confirmed!.reviewedByUserId;
 
     final assignmentMatchesReport =
-        report != null &&
-        assignment?.id == report.inspectionAssignmentId;
+        report != null && assignment?.id == report.inspectionAssignmentId;
 
     final mode = report != null
-        ? (assignmentMatchesReport
-            ? assignment?.inspectionMode
-            : null)
+        ? (assignmentMatchesReport ? assignment?.inspectionMode : null)
         : confirmed!.inspectionMode;
 
     final manager = report != null
-        ? (assignmentMatchesReport
-            ? assignment?.responsibleManagerId
-            : null)
+        ? (assignmentMatchesReport ? assignment?.responsibleManagerId : null)
         : confirmed!.responsibleManagerId;
 
-    final inspectedAt = report != null
-        ? report.inspectedAt
-        : confirmed!.inspectedAt;
+    final inspectedAt =
+        report != null ? report.inspectedAt : confirmed!.inspectedAt;
 
-    final submittedAt = report != null
-        ? report.submittedAt
-        : confirmed!.submittedAt;
+    final submittedAt =
+        report != null ? report.submittedAt : confirmed!.submittedAt;
 
-    final reviewedAt = report != null
-        ? report.reviewedAt
-        : confirmed!.reviewedAt;
+    final reviewedAt =
+        report != null ? report.reviewedAt : confirmed!.reviewedAt;
 
-    final evidenceUrls = report != null
-        ? report.evidenceUrls
-        : confirmed!.evidenceUrls;
+    final evidenceUrls =
+        report != null ? report.evidenceUrls : confirmed!.evidenceUrls;
 
-    final reportStatus = report != null
-        ? report.status
-        : confirmed!.reportStatus;
+    final reportStatus =
+        report != null ? report.status : confirmed!.reportStatus;
 
     final good = result == CrabLotInspectionResult.good;
 
-    final resultColor = good
-        ? DashboardColors.healthy
-        : DashboardColors.risk;
+    final resultColor = good ? DashboardColors.healthy : DashboardColors.risk;
 
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
@@ -1370,7 +1363,7 @@ class _CrabLotInspectionSectionState extends State<CrabLotInspectionSection> {
         const SizedBox(height: 12),
         const Divider(),
         Text(
-          good ? 'Đạt — Good' : 'Không đạt — Bad',
+          good ? 'Đạt' : 'Không đạt',
           style: TextStyle(
             color: resultColor,
             fontWeight: FontWeight.w700,
@@ -1379,7 +1372,7 @@ class _CrabLotInspectionSectionState extends State<CrabLotInspectionSection> {
         ),
         const SizedBox(height: 4),
         Text(
-          '$reportStatus · Revision $revision',
+          '${_reportStatusLabel(reportStatus)} · Phiên bản $revision',
           style: TextStyle(
             color: DashboardColors.textMuted,
             fontSize: 11,
@@ -1395,20 +1388,23 @@ class _CrabLotInspectionSectionState extends State<CrabLotInspectionSection> {
         ),
         _reportHeading('Tình trạng lô cua'),
         _reportValue('Ghi chú tình trạng', conditionNotes),
-        if (!good)
-          _reportValue('Lý do không đạt', rejectionReason),
+        if (!good) _reportValue('Lý do không đạt', rejectionReason),
         _reportHeading('Ảnh minh chứng'),
         _reportEvidence(lot, evidenceUrls),
         _reportHeading('Thông tin kiểm tra và phê duyệt'),
+        _reportValue('Hình thức kiểm tra', _inspectionModeLabel(mode)),
         _reportValue(
-          'Hình thức kiểm tra',
-          mode == 'SelfInspection'
-              ? 'Kiểm tra trực tiếp'
-              : mode,
+          'Người kiểm tra',
+          _personName(inspector, fallback: 'Nhân viên kiểm tra'),
         ),
-        _reportValue('ID người kiểm tra', inspector),
-        _reportValue('ID quản lý phụ trách', manager),
-        _reportValue('ID người phê duyệt', reviewer),
+        _reportValue(
+          'Quản lý phụ trách',
+          _personName(manager, fallback: 'Quản lý phụ trách'),
+        ),
+        _reportValue(
+          'Người phê duyệt',
+          _personName(reviewer, fallback: 'Người phê duyệt'),
+        ),
         _reportValue(
           'Thời điểm kiểm tra',
           _reportTimestamp(inspectedAt),
@@ -1487,13 +1483,6 @@ class _CrabLotInspectionSectionState extends State<CrabLotInspectionSection> {
         !_synchronizing &&
         _service.canReviewStaffInspection(lot);
 
-    final canReload = !busy &&
-        (staffAssignment != null ||
-            state.status == CrabLotInspectionLoadStatus.unavailable ||
-            state.status == CrabLotInspectionLoadStatus.uncertain ||
-            state.status == CrabLotInspectionLoadStatus.notLoaded ||
-            (accepted && (state.error != null || _synchronizationRequired)));
-
     return Container(
       width: double.infinity,
       padding: const EdgeInsets.all(14),
@@ -1548,11 +1537,11 @@ class _CrabLotInspectionSectionState extends State<CrabLotInspectionSection> {
               fontSize: 12,
             ),
           ),
-          if (staffAssignment != null)
-            _staffAssignmentSummary(state),
-            _staffReviewAction(state, canReview),
+          if (staffAssignment != null) _staffAssignmentSummary(state),
+          _staffReviewAction(state, canReview),
           if (accepted) _acceptedReport(lot, state),
-          if (accepted && (state.error != null || _synchronizationRequired)) ...[
+          if (accepted &&
+              (state.error != null || _synchronizationRequired)) ...[
             const SizedBox(height: 6),
             const Text(
               'Kết quả đã được ghi nhận nhưng '
@@ -1590,14 +1579,6 @@ class _CrabLotInspectionSectionState extends State<CrabLotInspectionSection> {
                 ),
                 label: const Text('Phân công nhân viên'),
               ),
-            ),
-          ],
-          if (canReload) ...[
-            const SizedBox(height: 8),
-            TextButton.icon(
-              onPressed: _reloadInspection,
-              icon: const Icon(Icons.refresh, size: 18),
-              label: const Text('Tải lại kết quả kiểm tra'),
             ),
           ],
         ],

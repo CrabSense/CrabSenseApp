@@ -42,7 +42,6 @@ class _CrabLotInboundPageState extends State<CrabLotInboundPage> {
   final _qtyTo = TextEditingController();
   final _checked = <String>{};
   String? _selectedId;
-  var _hidePanel = false;
   var _advanced = false;
   String _areaFilter = '';
   String _rowFilter = '';
@@ -112,15 +111,12 @@ class _CrabLotInboundPageState extends State<CrabLotInboundPage> {
   }
 
   FarmingBatchRecord? get _selected {
-    if (_hidePanel) return null;
     final id = _selectedId;
-    if (id != null) {
-      for (final l in _svc.lots) {
-        if (l.id == id) return l;
-      }
+    if (id == null) return null;
+    for (final lot in _svc.lots) {
+      if (lot.id == id) return lot;
     }
-    final page = _paged;
-    return page.isEmpty ? null : page.first;
+    return null;
   }
 
   Future<void> _import() async {
@@ -154,8 +150,7 @@ class _CrabLotInboundPageState extends State<CrabLotInboundPage> {
       if (warning != null && warning.isNotEmpty) warning,
     ];
 
-    final belongsToCurrentArea =
-        lot.farmingAreaIds.contains(area);
+    final belongsToCurrentArea = lot.farmingAreaIds.contains(area);
 
     if (!belongsToCurrentArea) {
       messages.add(
@@ -186,8 +181,7 @@ class _CrabLotInboundPageState extends State<CrabLotInboundPage> {
 
     if (inboundUpdated) {
       setState(() {
-        _selectedId = lot.id;
-        _hidePanel = false;
+        _selectedId = null;
       });
 
       if (!_filtered.any((item) => item.id == lot.id)) {
@@ -211,8 +205,7 @@ class _CrabLotInboundPageState extends State<CrabLotInboundPage> {
 
     if (!currentScope()) return;
 
-    if (!refreshed ||
-        !crabService.lots.any((item) => item.id == lot.id)) {
+    if (!refreshed || !crabService.lots.any((item) => item.id == lot.id)) {
       messages.add(
         'Ch\u01B0a \u0111\u1ED3ng b\u1ED9 \u0111\u01B0\u1EE3c danh s\u00E1ch cua. L\u00F4 v\u1EABn \u0111\u00E3 \u0111\u01B0\u1EE3c t\u1EA1o.',
       );
@@ -297,13 +290,19 @@ class _CrabLotInboundPageState extends State<CrabLotInboundPage> {
           ),
           FilledButton(
             onPressed: () => Navigator.pop(ctx, true),
-            style: FilledButton.styleFrom(backgroundColor: DashboardColors.brand),
+            style:
+                FilledButton.styleFrom(backgroundColor: DashboardColors.brand),
             child: const Text('Lưu'),
           ),
         ],
       ),
     );
-    if (saved != true || !mounted || _svc.areaId != area) { name.dispose(); supplier.dispose(); notes.dispose(); return; }
+    if (saved != true || !mounted || _svc.areaId != area) {
+      name.dispose();
+      supplier.dispose();
+      notes.dispose();
+      return;
+    }
     await _svc.updateInfo(
       lot.id,
       name: name.text.trim(),
@@ -318,7 +317,8 @@ class _CrabLotInboundPageState extends State<CrabLotInboundPage> {
   Future<void> _export(List<FarmingBatchRecord> lots) async {
     if (lots.isEmpty) return;
     final sb = StringBuffer()
-      ..writeln('Ma lo,Ten lo,Ngay nhap,Nha cung cap,So luong,Da phan hop,Ty le,Trang thai');
+      ..writeln(
+          'Ma lo,Ten lo,Ngay nhap,Nha cung cap,So luong,Da phan hop,Ty le,Trang thai');
     String csv(String v) =>
         v.contains(',') || v.contains('"') || v.contains('\n')
             ? '"${v.replaceAll('"', '""')}"'
@@ -366,7 +366,9 @@ class _CrabLotInboundPageState extends State<CrabLotInboundPage> {
         backgroundColor: Colors.white,
         shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(16)),
         title: Text(
-          lots.length == 1 ? 'Phiếu nhập ${lots.first.batchCode}' : 'In ${lots.length} phiếu nhập',
+          lots.length == 1
+              ? 'Phiếu nhập ${lots.first.batchCode}'
+              : 'In ${lots.length} phiếu nhập',
           style: bvText(
             fontSize: 16,
             fontWeight: FontWeight.w800,
@@ -384,13 +386,15 @@ class _CrabLotInboundPageState extends State<CrabLotInboundPage> {
                   padding: const EdgeInsets.only(bottom: 8),
                   child: Text(
                     '${l.batchCode} · ${l.lotName} · ${formatInt(l.initialQuantity)} con · ${dash(l.supplierName)}',
-                    style: bvText(fontSize: 13, color: DashboardColors.textPrimary),
+                    style: bvText(
+                        fontSize: 13, color: DashboardColors.textPrimary),
                   ),
                 ),
               if (lots.length > 8)
                 Text(
                   '… và ${lots.length - 8} lô khác',
-                  style: bvText(fontSize: 12.5, color: DashboardColors.textMuted),
+                  style:
+                      bvText(fontSize: 12.5, color: DashboardColors.textMuted),
                 ),
             ],
           ),
@@ -410,7 +414,6 @@ class _CrabLotInboundPageState extends State<CrabLotInboundPage> {
       case CrabLotRowMenu.view:
         setState(() {
           _selectedId = lot.id;
-          _hidePanel = false;
         });
       case CrabLotRowMenu.edit:
         _edit(lot);
@@ -542,7 +545,15 @@ class _CrabLotInboundPageState extends State<CrabLotInboundPage> {
     final picked = await FilePicker.platform.pickFiles(
       allowMultiple: true,
       type: FileType.custom,
-      allowedExtensions: const ['jpg', 'jpeg', 'png', 'webp', 'gif', 'heic', 'heif'],
+      allowedExtensions: const [
+        'jpg',
+        'jpeg',
+        'png',
+        'webp',
+        'gif',
+        'heic',
+        'heif'
+      ],
     );
     if (picked == null) return;
     final paths = [
@@ -565,8 +576,6 @@ class _CrabLotInboundPageState extends State<CrabLotInboundPage> {
     final filtered = _filtered;
     final selected = _selected;
     final k = _svc.kpis;
-    final wide = MediaQuery.sizeOf(context).width >= 1280;
-
     return Padding(
       padding: const EdgeInsets.fromLTRB(22, 6, 22, 12),
       child: Column(
@@ -590,51 +599,69 @@ class _CrabLotInboundPageState extends State<CrabLotInboundPage> {
           ],
           const SizedBox(height: 12),
           Expanded(
-            child: wide
-                ? Row(
-                    crossAxisAlignment: CrossAxisAlignment.stretch,
-                    children: [
-                      Expanded(flex: 68, child: _listCard(lots, filtered)),
-                      const SizedBox(width: 14),
-                      Expanded(
-                        flex: 32,
-                        child: selected == null
-                            ? _emptyDetail()
-                            : CrabLotInboundDetailPanel(
-                                lot: selected,
-                                inspectionSection:
-                                    _svc.canManageLot(selected)
-                                        ? CrabLotInspectionSection(
-                                            key: ValueKey(
-                                              '${_svc.inspectionScopeGeneration}:${selected.id}',
-                                            ),
-                                            service: _svc,
-                                            crabService: widget.crabService,
-                                            lotId: selected.id,
-                                          )
-                                        : null,
-                                crabs: widget.crabService.crabsInLot(
-                                  lotId: selected.id,
-                                  lotCode: selected.batchCode,
-                                ),
-                                imageUrls: _lotImages(selected),
-                                token: widget.crabService.token,
-                                onClose: () => setState(() {
-                                  _hidePanel = true;
-                                  _selectedId = null;
-                                }),
-                                onPlace: null,
-                                onOpenFull: () => widget.onOpenDetail?.call(selected),
-                                onOpenImage: (url) => _openImage(selected, url),
-                                onAddPhotos: _svc.canUploadLotPhotos(selected) ? () => _addLotPhotos(selected) : null,
-                              ),
+            child: LayoutBuilder(
+              builder: (context, constraints) {
+                final width = constraints.maxWidth;
+                final detailWidth = width < 320
+                    ? width
+                    : (width * 0.48).clamp(320.0, 620.0).toDouble();
+                return Stack(
+                  fit: StackFit.expand,
+                  children: [
+                    _listCard(lots, filtered),
+                    if (selected != null) ...[
+                      Positioned.fill(
+                        child: GestureDetector(
+                          behavior: HitTestBehavior.opaque,
+                          onTap: () => setState(() => _selectedId = null),
+                          child: ColoredBox(
+                            color: Colors.black.withValues(alpha: 0.12),
+                          ),
+                        ),
+                      ),
+                      Align(
+                        alignment: Alignment.centerRight,
+                        child: SizedBox(
+                          width: detailWidth,
+                          child: _detailPanel(selected),
+                        ),
                       ),
                     ],
-                  )
-                : _listCard(lots, filtered),
+                  ],
+                );
+              },
+            ),
           ),
         ],
       ),
+    );
+  }
+
+  Widget _detailPanel(FarmingBatchRecord lot) {
+    return CrabLotInboundDetailPanel(
+      lot: lot,
+      inspectionSection: _svc.canManageLot(lot)
+          ? CrabLotInspectionSection(
+              key: ValueKey(
+                '${_svc.inspectionScopeGeneration}:${lot.id}',
+              ),
+              service: _svc,
+              crabService: widget.crabService,
+              lotId: lot.id,
+            )
+          : null,
+      crabs: widget.crabService.crabsInLot(
+        lotId: lot.id,
+        lotCode: lot.batchCode,
+      ),
+      imageUrls: _lotImages(lot),
+      token: widget.crabService.token,
+      onClose: () => setState(() => _selectedId = null),
+      onPlace: null,
+      onOpenFull: () => widget.onOpenDetail?.call(lot),
+      onOpenImage: (url) => _openImage(lot, url),
+      onAddPhotos:
+          _svc.canUploadLotPhotos(lot) ? () => _addLotPhotos(lot) : null,
     );
   }
 
@@ -653,12 +680,14 @@ class _CrabLotInboundPageState extends State<CrabLotInboundPage> {
                     onTap: () => widget.onNavigate?.call(AppRoute.dashboard),
                     child: Text(
                       'Dashboard',
-                      style: bvText(fontSize: 12.5, color: DashboardColors.brand),
+                      style:
+                          bvText(fontSize: 12.5, color: DashboardColors.brand),
                     ),
                   ),
                   Text(
                     '  >  ',
-                    style: bvText(fontSize: 12.5, color: DashboardColors.textMuted),
+                    style: bvText(
+                        fontSize: 12.5, color: DashboardColors.textMuted),
                   ),
                   Text(
                     'Quản lý nhập hàng',
@@ -679,11 +708,6 @@ class _CrabLotInboundPageState extends State<CrabLotInboundPage> {
                   color: DashboardColors.textPrimary,
                   height: 1.1,
                 ),
-              ),
-              const SizedBox(height: 4),
-              Text(
-                'Theo dõi lô cua nhập kho, tiến độ phân hộp và lịch sử nhà cung cấp.',
-                style: bvText(fontSize: 13, color: DashboardColors.textMuted),
               ),
             ],
           ),
@@ -712,14 +736,18 @@ class _CrabLotInboundPageState extends State<CrabLotInboundPage> {
             icon: Icons.local_shipping_outlined,
             label: 'TỔNG LÔ NHẬP',
             value: formatInt(k.totalLots),
-            hint: k.lotsThisMonth == 0 ? 'Tháng này —' : '+${k.lotsThisMonth} tháng này',
+            hint: k.lotsThisMonth == 0
+                ? 'Tháng này —'
+                : '+${k.lotsThisMonth} tháng này',
             color: DashboardColors.brand,
           ),
           _Kpi(
             icon: Icons.set_meal_outlined,
             label: 'TỔNG CUA NHẬP',
             value: formatInt(k.totalCrabs),
-            hint: k.crabsThisMonth == 0 ? 'Tháng này —' : '+${formatInt(k.crabsThisMonth)} tháng này',
+            hint: k.crabsThisMonth == 0
+                ? 'Tháng này —'
+                : '+${formatInt(k.crabsThisMonth)} tháng này',
             color: kLotCoral,
           ),
           _Kpi(
@@ -817,7 +845,8 @@ class _CrabLotInboundPageState extends State<CrabLotInboundPage> {
                 ),
                 child: Row(
                   children: [
-                    const Icon(Icons.calendar_today_outlined, size: 16, color: DashboardColors.brand),
+                    const Icon(Icons.calendar_today_outlined,
+                        size: 16, color: DashboardColors.brand),
                     const SizedBox(width: 8),
                     Expanded(
                       child: Text(
@@ -841,7 +870,8 @@ class _CrabLotInboundPageState extends State<CrabLotInboundPage> {
             icon: Icons.tune_rounded,
             label: 'Bộ lọc nâng cao',
             onTap: () => setState(() => _advanced = !_advanced),
-            color: _advanced ? DashboardColors.brand : DashboardColors.textMuted,
+            color:
+                _advanced ? DashboardColors.brand : DashboardColors.textMuted,
             height: 42,
           ),
         ],
@@ -902,7 +932,8 @@ class _CrabLotInboundPageState extends State<CrabLotInboundPage> {
                       child: TextField(
                         controller: _qtyFrom,
                         keyboardType: TextInputType.number,
-                        style: bvText(fontSize: 13, color: DashboardColors.textPrimary),
+                        style: bvText(
+                            fontSize: 13, color: DashboardColors.textPrimary),
                         decoration: _qtyDec('Từ'),
                       ),
                     ),
@@ -911,7 +942,8 @@ class _CrabLotInboundPageState extends State<CrabLotInboundPage> {
                       child: TextField(
                         controller: _qtyTo,
                         keyboardType: TextInputType.number,
-                        style: bvText(fontSize: 13, color: DashboardColors.textPrimary),
+                        style: bvText(
+                            fontSize: 13, color: DashboardColors.textPrimary),
                         decoration: _qtyDec('Đến'),
                       ),
                     ),
@@ -974,39 +1006,57 @@ class _CrabLotInboundPageState extends State<CrabLotInboundPage> {
     );
   }
 
-  Widget _listCard(List<FarmingBatchRecord> lots, List<FarmingBatchRecord> filtered) {
+  Widget _listCard(
+      List<FarmingBatchRecord> lots, List<FarmingBatchRecord> filtered) {
     return Container(
       decoration: mgmtCardDeco(radius: 16),
       child: Column(
         children: [
           Padding(
             padding: const EdgeInsets.fromLTRB(16, 12, 12, 8),
-            child: Row(
-              children: [
-                Text(
+            child: LayoutBuilder(
+              builder: (context, constraints) {
+                final title = Text(
                   'Danh sách lô nhập (${filtered.length})',
                   style: bvText(
                     fontSize: 15,
                     fontWeight: FontWeight.w800,
                     color: DashboardColors.textPrimary,
                   ),
-                ),
-                const Spacer(),
-                MgmtInlineSort<CrabLotSort>(
+                );
+                final sort = MgmtInlineSort<CrabLotSort>(
                   value: _svc.sort,
                   items: [
                     for (final s in CrabLotSort.values) (s, s.label),
                   ],
                   onChanged: _svc.setSort,
-                ),
-                IconButton(
+                );
+                final reload = IconButton(
                   tooltip: 'Tải lại',
                   onPressed: _svc.loading ? null : _svc.load,
                   iconSize: 18,
                   splashRadius: 16,
-                  icon: Icon(Icons.refresh_rounded, color: DashboardColors.textMuted),
-                ),
-              ],
+                  icon: Icon(Icons.refresh_rounded,
+                      color: DashboardColors.textMuted),
+                );
+                if (constraints.maxWidth < 560) {
+                  return Column(
+                    crossAxisAlignment: CrossAxisAlignment.stretch,
+                    children: [
+                      Row(children: [Expanded(child: title), reload]),
+                      Align(alignment: Alignment.centerRight, child: sort),
+                    ],
+                  );
+                }
+                return Row(
+                  children: [
+                    title,
+                    const Spacer(),
+                    sort,
+                    reload,
+                  ],
+                );
+              },
             ),
           ),
           const Divider(height: 1, color: DashboardColors.mint),
@@ -1017,7 +1067,8 @@ class _CrabLotInboundPageState extends State<CrabLotInboundPage> {
     );
   }
 
-  Widget _body(List<FarmingBatchRecord> lots, List<FarmingBatchRecord> filtered) {
+  Widget _body(
+      List<FarmingBatchRecord> lots, List<FarmingBatchRecord> filtered) {
     if (_svc.loading && _svc.lots.isEmpty) {
       return const Center(
         child: SizedBox(
@@ -1078,20 +1129,19 @@ class _CrabLotInboundPageState extends State<CrabLotInboundPage> {
       },
       onSelectRow: (lot) => setState(() {
         _selectedId = lot.id;
-        _hidePanel = false;
       }),
       onOpenCode: (lot) => widget.onOpenDetail?.call(lot),
       onView: (lot) => setState(() {
         _selectedId = lot.id;
-        _hidePanel = false;
       }),
       onMenu: _onMenu,
-       canManageLot: _svc.canEditLot,
+      canManageLot: _svc.canEditLot,
     );
   }
 
   Widget _bottomBar(List<FarmingBatchRecord> filtered) {
-    final selectedLots = _svc.lots.where((l) => _checked.contains(l.id)).toList();
+    final selectedLots =
+        _svc.lots.where((l) => _checked.contains(l.id)).toList();
     final n = selectedLots.length;
     final pages = filtered.isEmpty
         ? 1
@@ -1150,7 +1200,8 @@ class _CrabLotInboundPageState extends State<CrabLotInboundPage> {
                 : null,
           ),
           const SizedBox(width: 16),
-          Text('Hiển thị', style: bvText(fontSize: 12, color: DashboardColors.textMuted)),
+          Text('Hiển thị',
+              style: bvText(fontSize: 12, color: DashboardColors.textMuted)),
           const SizedBox(width: 8),
           MgmtDropdown<int>(
             width: 110,
@@ -1164,18 +1215,6 @@ class _CrabLotInboundPageState extends State<CrabLotInboundPage> {
             onSelected: _svc.setPageSize,
           ),
         ],
-      ),
-    );
-  }
-
-  Widget _emptyDetail() {
-    return Container(
-      decoration: mgmtCardDeco(radius: 16),
-      alignment: Alignment.center,
-      padding: const EdgeInsets.all(24),
-      child: Text(
-        'Chọn một lô để xem chi tiết',
-        style: bvText(fontSize: 13, color: DashboardColors.textMuted),
       ),
     );
   }
