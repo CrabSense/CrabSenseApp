@@ -82,7 +82,8 @@ class CrabLotInboundDetailPanel extends StatelessWidget {
                 IconButton(
                   tooltip: 'Đóng',
                   onPressed: onClose,
-                  icon: Icon(Icons.close_rounded, size: 18, color: DashboardColors.textMuted),
+                  icon: Icon(Icons.close_rounded,
+                      size: 18, color: DashboardColors.textMuted),
                   splashRadius: 16,
                   visualDensity: VisualDensity.compact,
                 ),
@@ -109,7 +110,8 @@ class CrabLotInboundDetailPanel extends StatelessWidget {
                         shape: BoxShape.circle,
                       ),
                       alignment: Alignment.center,
-                      child: const Icon(Icons.set_meal_rounded, size: 20, color: DashboardColors.brand),
+                      child: const Icon(Icons.set_meal_rounded,
+                          size: 20, color: DashboardColors.brand),
                     ),
                     const SizedBox(width: 10),
                     Expanded(
@@ -170,12 +172,14 @@ class CrabLotInboundDetailPanel extends StatelessWidget {
                     decoration: BoxDecoration(
                       color: kLotAmber.withValues(alpha: 0.1),
                       borderRadius: BorderRadius.circular(12),
-                      border: Border.all(color: kLotAmber.withValues(alpha: 0.35)),
+                      border:
+                          Border.all(color: kLotAmber.withValues(alpha: 0.35)),
                     ),
                     child: Row(
                       crossAxisAlignment: CrossAxisAlignment.start,
                       children: [
-                        const Icon(Icons.warning_amber_rounded, size: 18, color: kLotAmber),
+                        const Icon(Icons.warning_amber_rounded,
+                            size: 18, color: kLotAmber),
                         const SizedBox(width: 8),
                         Expanded(
                           child: Text(
@@ -224,7 +228,7 @@ class CrabLotInboundDetailPanel extends StatelessWidget {
                         const SizedBox(width: 8),
                         Expanded(
                           child: Text(
-                            'Báo cáo stocking đã được gửi, đang chờ phê duyệt.',
+                            'Báo cáo phân hộp đã được gửi, đang chờ phê duyệt.',
                             style: bvText(
                               fontSize: 12.5,
                               fontWeight: FontWeight.w600,
@@ -243,25 +247,50 @@ class CrabLotInboundDetailPanel extends StatelessWidget {
                   _kv(
                     'Lý do',
                     dash(noteValue(lot, const ['Lý do', 'Reason']) ??
-                        (lot.notes?.trim().isNotEmpty == true ? lot.notes : null)),
+                        (lot.notes?.trim().isNotEmpty == true
+                            ? lot.notes
+                            : null)),
                   ),
                   _kv(
                     'Người xác nhận',
-                    dash(noteValue(lot, const ['Người xác nhận', 'Người nhập'])),
+                    dash(
+                        noteValue(lot, const ['Người xác nhận', 'Người nhập'])),
                   ),
                   _kv('Th\u1EDDi gian h\u1EE7y', '\u2014'),
                   const SizedBox(height: 16),
                 ],
                 _section('Thông tin lô'),
+                _kv('Mã hộp', dash(lot.boxCode)),
                 _kv('Nhà cung cấp', dash(lot.supplierName)),
                 _kv('Số lượng nhập', '${formatInt(lot.initialQuantity)} con'),
+                _kv(
+                  'Mục tiêu ghi nhận',
+                  lot.registrationTargetQuantity == null
+                      ? '—'
+                      : '${formatInt(lot.registrationTargetQuantity!)} con',
+                ),
+                _kv(
+                  'Đã ghi nhận',
+                  lot.registeredQuantity == null
+                      ? '—'
+                      : '${formatInt(lot.registeredQuantity!)} con',
+                ),
+                _kv(
+                  'Còn cần ghi nhận',
+                  lot.remainingQuantity == null
+                      ? '—'
+                      : '${formatInt(lot.remainingQuantity!)} con',
+                ),
+                _kv('Cua chết khi nhập', '${formatInt(lot.deadOnArrival)} con'),
+                _kv('Tình trạng ban đầu', _conditionLabel(lot.condition)),
                 _kv(
                   'Đã phân hộp',
                   '${formatInt(lot.placedCount)} con (${lot.allocationPercent}%)',
                 ),
                 _kv(
                   'Còn chờ',
-                  lot.remainingCount == 0 && lot.workflowStatus == CrabLotWorkflowStatus.completed
+                  lot.remainingCount == 0 &&
+                          lot.workflowStatus == CrabLotWorkflowStatus.completed
                       ? '0 con'
                       : lot.workflowStatus == CrabLotWorkflowStatus.cancelled
                           ? '—'
@@ -269,7 +298,9 @@ class CrabLotInboundDetailPanel extends StatelessWidget {
                 ),
                 _kv(
                   'Hủy/Loại',
-                  lot.rejectedCount == 0 ? '0 con' : '${formatInt(lot.rejectedCount)} con',
+                  lot.rejectedCount == 0
+                      ? '0 con'
+                      : '${formatInt(lot.rejectedCount)} con',
                 ),
                 _kv(
                   'Khu vực nhập',
@@ -280,14 +311,21 @@ class CrabLotInboundDetailPanel extends StatelessWidget {
                   dash(noteValue(lot, const ['Người nhập', 'Người xác nhận'])),
                 ),
                 _kv(
-                  'Phương thức',
+                  'Phương thức vận chuyển',
                   dash(noteValue(lot, const ['Phương thức', 'Vận chuyển'])),
                 ),
                 _kv(
-                  'Khối lượng',
+                  'Tổng khối lượng',
                   lot.totalWeightKg == null
                       ? '—'
-                      : '${_num(lot.totalWeightKg!)} kg',
+                      : '${_num(lot.totalWeightKg! * 1000)} g',
+                ),
+                _kv(
+                  'Khoảng trọng lượng',
+                  lot.weightMinGram == null && lot.weightMaxGram == null
+                      ? '—'
+                      : '${lot.weightMinGram == null ? '—' : _num(lot.weightMinGram!)} – '
+                          '${lot.weightMaxGram == null ? '—' : _num(lot.weightMaxGram!)} g',
                 ),
                 _kv(
                   'Khối lượng trung bình',
@@ -295,6 +333,33 @@ class CrabLotInboundDetailPanel extends StatelessWidget {
                       ? '—'
                       : '${lot.averageWeightGram!.toStringAsFixed(0)} g/con',
                 ),
+                _kv(
+                  'Ngày thu hoạch dự kiến',
+                  lot.expectedHarvestDate == null
+                      ? '—'
+                      : formatDate(lot.expectedHarvestDate!),
+                ),
+                _kv(
+                  'Ngày thu hoạch thực tế',
+                  lot.actualHarvestDate == null
+                      ? '—'
+                      : formatDate(lot.actualHarvestDate!),
+                ),
+                _kv(
+                  'Đơn giá',
+                  lot.unitPriceVndPerKg == null
+                      ? '—'
+                      : '${formatVndFull(lot.unitPriceVndPerKg!.round())}/kg',
+                ),
+                _kv('Tiền cua', _money(lot.crabCostVnd)),
+                _kv('Phí vận chuyển', _money(lot.shippingCostVnd)),
+                _kv('Chi phí khác', _money(lot.otherCostVnd)),
+                _kv('Tổng chi phí', _money(lot.totalCostVnd)),
+                if (lot.isClosed) ...[
+                  _kv('Ngày kết thúc',
+                      lot.closedAt == null ? '—' : _importStamp(lot.closedAt!)),
+                  _kv('Kết quả kết thúc', dash(lot.closeDisposition)),
+                ],
                 _kv(
                   'Ghi chú',
                   dash(_plainNotes()),
@@ -315,7 +380,8 @@ class CrabLotInboundDetailPanel extends StatelessWidget {
     final fromNote = noteValue(lot, const ['Khu vực nhập', 'Khu nhập', 'Khu']);
     if (fromNote != null) return fromNote;
     if (crabs.isEmpty) return '';
-    final names = crabs.map((c) => c.areaName.trim()).where((s) => s.isNotEmpty).toSet();
+    final names =
+        crabs.map((c) => c.areaName.trim()).where((s) => s.isNotEmpty).toSet();
     if (names.isEmpty) return '';
     return names.join(', ');
   }
@@ -341,6 +407,16 @@ class CrabLotInboundDetailPanel extends StatelessWidget {
     if (lines.isEmpty) return null;
     return lines.join('\n');
   }
+
+  String _conditionLabel(String condition) => switch (condition) {
+        'Good' => 'Tốt',
+        'Average' => 'Trung bình',
+        'Problem' => 'Có vấn đề',
+        _ => condition,
+      };
+
+  String _money(double? value) =>
+      value == null ? '—' : formatVndFull(value.round());
 
   Widget _progressBlock(FarmingBatchRecord lot) {
     final pct = lot.allocationPercent;
@@ -375,7 +451,8 @@ class CrabLotInboundDetailPanel extends StatelessWidget {
           const SizedBox(height: 2),
           Text(
             '$pct%',
-            style: bvText(fontSize: 13, fontWeight: FontWeight.w700, color: color),
+            style:
+                bvText(fontSize: 13, fontWeight: FontWeight.w700, color: color),
           ),
           const SizedBox(height: 8),
           ClipRRect(
@@ -467,7 +544,7 @@ class CrabLotInboundDetailPanel extends StatelessWidget {
           onTap: () => onOpenImage?.call(main),
           child: ClipRRect(
             borderRadius: BorderRadius.circular(12),
-              child: AspectRatio(
+            child: AspectRatio(
               aspectRatio: 16 / 9,
               child: _lotThumb(main, 0),
             ),
@@ -502,7 +579,8 @@ class CrabLotInboundDetailPanel extends StatelessWidget {
                       child: AspectRatio(
                         aspectRatio: 1,
                         child: ColoredBox(
-                          color: const Color(0xFF12332D).withValues(alpha: 0.55),
+                          color:
+                              const Color(0xFF12332D).withValues(alpha: 0.55),
                           child: Center(
                             child: Text(
                               '+$extra',
@@ -584,7 +662,8 @@ class CrabLotInboundDetailPanel extends StatelessWidget {
     if (lot.isPartialScope) {
       list.add((
         time: unavailable,
-        title: 'Trạng thái trong phạm vi được xem: ${lot.displayWorkflowStatus.label}',
+        title:
+            'Trạng thái trong phạm vi được xem: ${lot.displayWorkflowStatus.label}',
         done: false,
       ));
     } else {
@@ -600,13 +679,13 @@ class CrabLotInboundDetailPanel extends StatelessWidget {
         case CrabLotWorkflowStatus.allocating:
           list.add((
             time: unavailable,
-            title: 'Đang trong giai đoạn stocking',
+            title: 'Đang trong giai đoạn phân hộp',
             done: false,
           ));
           if (lot.stockedAt != null) {
             list.add((
               time: _importStamp(lot.stockedAt!),
-              title: 'Đã bắt đầu stocking',
+              title: 'Đã bắt đầu phân hộp',
               done: true,
             ));
           }
@@ -615,7 +694,7 @@ class CrabLotInboundDetailPanel extends StatelessWidget {
         case CrabLotWorkflowStatus.pendingApproval:
           list.add((
             time: unavailable,
-            title: 'Đã gửi báo cáo stocking',
+            title: 'Đã gửi báo cáo phân hộp',
             done: true,
           ));
           list.add((
@@ -628,7 +707,7 @@ class CrabLotInboundDetailPanel extends StatelessWidget {
         case CrabLotWorkflowStatus.completed:
           list.add((
             time: unavailable,
-            title: 'Hoàn tất stocking',
+            title: 'Hoàn tất phân hộp',
             done: true,
           ));
           break;
@@ -655,9 +734,7 @@ class CrabLotInboundDetailPanel extends StatelessWidget {
     // Farming lifecycle is independent of stocking completion.
     if (lot.isClosed) {
       list.add((
-        time: lot.closedAt == null
-            ? unavailable
-            : _importStamp(lot.closedAt!),
+        time: lot.closedAt == null ? unavailable : _importStamp(lot.closedAt!),
         title: 'Đã kết thúc vòng đời nuôi',
         done: true,
       ));
@@ -666,7 +743,8 @@ class CrabLotInboundDetailPanel extends StatelessWidget {
     return list;
   }
 
-  Widget _tlRow(({String time, String title, bool done}) e, {required bool last}) {
+  Widget _tlRow(({String time, String title, bool done}) e,
+      {required bool last}) {
     final color = e.done ? DashboardColors.brandGreen : kLotSlate;
     return Row(
       crossAxisAlignment: CrossAxisAlignment.start,
@@ -706,7 +784,8 @@ class CrabLotInboundDetailPanel extends StatelessWidget {
               children: [
                 Text(
                   e.time,
-                  style: bvText(fontSize: 11.5, color: DashboardColors.textMuted),
+                  style:
+                      bvText(fontSize: 11.5, color: DashboardColors.textMuted),
                 ),
                 Text(
                   e.title,
@@ -746,7 +825,9 @@ class CrabLotInboundDetailPanel extends StatelessWidget {
         children: [
           SizedBox(
             width: 128,
-            child: Text(k, style: bvText(fontSize: 12.5, color: DashboardColors.textMuted)),
+            child: Text(k,
+                style:
+                    bvText(fontSize: 12.5, color: DashboardColors.textMuted)),
           ),
           Expanded(
             child: Text(
@@ -769,5 +850,6 @@ class CrabLotInboundDetailPanel extends StatelessWidget {
     return fmtDateTimeVn(local);
   }
 
-  String _num(double v) => v % 1 == 0 ? v.toStringAsFixed(0) : v.toStringAsFixed(1);
+  String _num(double v) =>
+      v % 1 == 0 ? v.toStringAsFixed(0) : v.toStringAsFixed(1);
 }
