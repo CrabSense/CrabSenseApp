@@ -317,11 +317,6 @@ class HarvestRemoteDataSourceImpl implements HarvestRemoteDataSource {
     );
     final crabId = (model.crabId ?? '').trim();
     final farmId = model.farmId.trim();
-    final grade = switch (model.qualityGrade) {
-      QualityGrade.gradeA => 'A',
-      QualityGrade.gradeB => 'B',
-      QualityGrade.gradeC => 'C',
-    };
     final notes = model.notes?.trim();
     // Chỉ gửi URL thật. Path local được upload SAU khi phiếu có id (xem recordHarvest),
     // nếu gửi path lên BE sẽ bị lưu thành photoUrls rác.
@@ -341,8 +336,9 @@ class HarvestRemoteDataSourceImpl implements HarvestRemoteDataSource {
         {
           if (guid.hasMatch(crabId)) 'crabId': crabId,
           'weightGram': model.totalWeight * 1000,
-          'grade': grade,
-          'isSoftshell': model.qualityGrade == QualityGrade.gradeC,
+          // Xác nhận lột độc lập với cỡ. Giữ tín hiệu từ bản ghi ngoại tuyến cũ.
+          'isSoftshell':
+              model.moltConfirmed || model.qualityGrade == QualityGrade.gradeC,
           'carapaceLengthMm': model.carapaceLengthMm,
           'carapaceWidthMm': model.carapaceWidthMm,
           'moltConfirmed': model.moltConfirmed,

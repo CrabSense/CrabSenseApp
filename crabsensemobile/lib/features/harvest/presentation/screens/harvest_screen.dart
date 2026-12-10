@@ -18,10 +18,10 @@ import '../../../authentication/presentation/bloc/auth_bloc.dart';
 import '../../../authentication/presentation/bloc/auth_state.dart';
 import '../../../home/presentation/widgets/crab_hologram_painter.dart';
 import '../../../home/presentation/widgets/home_palette.dart';
-import '../../domain/entities/harvest.dart';
 import '../bloc/harvest_bloc.dart';
 import '../bloc/harvest_event.dart';
 import '../bloc/harvest_state.dart';
+import '../utils/harvest_size.dart';
 import '../widgets/harvest_assignments_screen.dart';
 
 /// Screen for recording harvest data in CrabSense.
@@ -349,10 +349,15 @@ class _HarvestView extends StatelessWidget {
                     _buildMetricsInputs(context, state),
                     const SizedBox(height: 20),
 
-                    _buildSectionHeader('ĐÁNH GIÁ CHẤT LƯỢNG'),
-                    const SizedBox(height: 8),
-                    _buildQualityGradeSelector(context, state),
-                    const SizedBox(height: 20),
+                    if (!state.keepRaising) ...[
+                      InputDecorator(
+                        decoration: const InputDecoration(labelText: 'Cỡ'),
+                        child: Text(
+                          harvestSizeCode(state.parsedTotalWeight) ?? '—',
+                        ),
+                      ),
+                      const SizedBox(height: 20),
+                    ],
 
                     _buildSectionHeader('NGÀY & GIỜ THU HOẠCH'),
                     const SizedBox(height: 8),
@@ -659,97 +664,6 @@ class _HarvestView extends StatelessWidget {
         ],
       ),
     );
-  }
-
-  Widget _buildQualityGradeSelector(
-    BuildContext context,
-    HarvestFormState state,
-  ) {
-    return Column(
-      crossAxisAlignment: CrossAxisAlignment.start,
-      children: [
-        Row(
-          children: QualityGrade.values.map((grade) {
-            final isSelected = state.qualityGrade == grade;
-            return Expanded(
-              child: Padding(
-                padding: const EdgeInsets.symmetric(horizontal: 4.0),
-                child: InkWell(
-                  onTap: () => context.read<HarvestBloc>().add(
-                    HarvestQualityGradeChanged(qualityGrade: grade),
-                  ),
-                  borderRadius: BorderRadius.circular(12),
-                  child: Container(
-                    padding: const EdgeInsets.symmetric(vertical: 12),
-                    decoration: BoxDecoration(
-                      color: isSelected
-                          ? null
-                          : kHomeBg.withValues(alpha: 0.75),
-                      gradient: isSelected
-                          ? CrabSenseColors.brandGradient
-                          : null,
-                      borderRadius: BorderRadius.circular(12),
-                      border: Border.all(
-                        color: isSelected
-                            ? const Color(0xFF147E75)
-                            : kHomeBorderBlue.withValues(alpha: 0.4),
-                        width: isSelected ? 1.5 : 1,
-                      ),
-                      boxShadow: isSelected
-                          ? [
-                              BoxShadow(
-                                color: const Color(
-                                  0xFF147E75,
-                                ).withValues(alpha: 0.32),
-                                blurRadius: 12,
-                                offset: const Offset(0, 4),
-                              ),
-                            ]
-                          : null,
-                    ),
-                    child: Column(
-                      children: [
-                        Text(
-                          grade.displayName,
-                          style: TextStyle(
-                            color: isSelected
-                                ? Colors.white
-                                : CrabSenseColors.textPrimary,
-                            fontWeight: FontWeight.bold,
-                            fontSize: 14,
-                          ),
-                        ),
-                        const SizedBox(height: 2),
-                        Text(
-                          _getGradeDescription(grade),
-                          style: TextStyle(
-                            color: isSelected
-                                ? Colors.white.withValues(alpha: 0.9)
-                                : CrabSenseColors.textSecondary,
-                            fontSize: 10,
-                          ),
-                        ),
-                      ],
-                    ),
-                  ),
-                ),
-              ),
-            );
-          }).toList(),
-        ),
-      ],
-    );
-  }
-
-  String _getGradeDescription(QualityGrade grade) {
-    switch (grade) {
-      case QualityGrade.gradeA:
-        return 'Cao cấp';
-      case QualityGrade.gradeB:
-        return 'Tiêu chuẩn';
-      case QualityGrade.gradeC:
-        return 'Thấp / Mềm';
-    }
   }
 
   Widget _buildDatePickerButton(BuildContext context, HarvestFormState state) {
