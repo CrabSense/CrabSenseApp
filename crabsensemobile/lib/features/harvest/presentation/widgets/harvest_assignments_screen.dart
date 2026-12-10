@@ -11,6 +11,7 @@ import '../../../../shared/models/crab_condition.dart';
 import '../../../authentication/domain/entities/user.dart';
 import '../../../authentication/presentation/bloc/auth_bloc.dart';
 import '../../../authentication/presentation/bloc/auth_state.dart';
+import '../utils/harvest_size.dart';
 import '../utils/harvest_time.dart';
 
 /// Màn hình dành riêng cho Staff xử lý Assignment thu hoạch trực tuyến.
@@ -1241,19 +1242,6 @@ class _LineEditorState extends State<_LineEditor> {
     _moltingStages,
   );
   late bool _soft = widget.line['pendingIsSoftshell'] == true;
-  late String _grade =
-      [
-        'A',
-        'B',
-        'C',
-        'S',
-        'M',
-        'L',
-        'XL',
-        'XXL',
-      ].contains(widget.line['pendingGrade'])
-      ? widget.line['pendingGrade'].toString()
-      : 'A';
   late final _weight = TextEditingController(
     text: widget.line['pendingWeightGram']?.toString() ?? '',
   );
@@ -1376,7 +1364,6 @@ class _LineEditorState extends State<_LineEditor> {
           'weightGram': _number(_weight.text),
           'carapaceLengthMm': _number(_length.text),
           'carapaceWidthMm': _number(_width.text),
-          'grade': _grade,
           'isSoftshell': true,
           'harvestedAt': _at.toUtc().toIso8601String(),
           'notes': _notes.text,
@@ -1396,6 +1383,57 @@ class _LineEditorState extends State<_LineEditor> {
     );
   }
 
+  static const _outcomeOptions = {
+    'Harvested': 'Thu hoạch',
+    'ContinueRaising': 'Tiếp tục nuôi',
+    'Died': 'Đã chết',
+  };
+
+  Future<void> _selectOutcome() async {
+    FocusScope.of(context).unfocus();
+    final selected = await showModalBottomSheet<String>(
+      context: context,
+      useSafeArea: true,
+      isScrollControlled: true,
+      showDragHandle: true,
+      builder: (sheetContext) => SafeArea(
+        top: false,
+        child: SingleChildScrollView(
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              Padding(
+                padding: const EdgeInsets.fromLTRB(16, 0, 16, 8),
+                child: Text(
+                  'Chọn kết quả',
+                  style: Theme.of(sheetContext).textTheme.titleLarge,
+                ),
+              ),
+              for (final option in _outcomeOptions.entries)
+                ListTile(
+                  title: Text(option.value),
+                  selected: _outcome == option.key,
+                  trailing: _outcome == option.key
+                      ? const Icon(Icons.check)
+                      : null,
+                  onTap: () => Navigator.pop(sheetContext, option.key),
+                ),
+            ],
+          ),
+        ),
+      ),
+    );
+
+    // Chỉ đặt lại xác nhận lột khi nhân viên đổi kết quả.
+    if (!mounted || selected == null || selected == _outcome) return;
+    setState(() {
+      _outcome = selected;
+      _molt = false;
+      _diedMoltObserved = false;
+    });
+  }
+
   @override
   Widget build(BuildContext context) => AlertDialog(
     title: Text('Xử lý ${widget.line['crabCode']}'),
@@ -1406,36 +1444,27 @@ class _LineEditorState extends State<_LineEditor> {
           key: _form,
           child: Column(
             mainAxisSize: MainAxisSize.min,
+            spacing: 8,
             children: [
-              Align(
-                alignment: Alignment.centerLeft,
-                child: Text(
-                  'Kết quả',
-                  style: Theme.of(context).textTheme.titleSmall,
-                ),
-              ),
-              Wrap(
-                spacing: 8,
-                runSpacing: 4,
-                children: [
-                  for (final option in const [
-                    ('Harvested', 'Thu hoạch'),
-                    ('ContinueRaising', 'Tiếp tục nuôi'),
-                    ('Died', 'Đã chết'),
-                  ])
-                    ChoiceChip(
-                      label: Text(option.$2),
-                      selected: _outcome == option.$1,
-                      onSelected: (_) {
-                        if (_outcome == option.$1) return;
-                        setState(() {
-                          _outcome = option.$1;
-                          _molt = false;
-                          _diedMoltObserved = false;
-                        });
-                      },
+              OutlinedButton(
+                onPressed: _selectOutcome,
+                child: Row(
+                  children: [
+                    Expanded(
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [
+                          Text(
+                            'Kết quả',
+                            style: Theme.of(context).textTheme.labelMedium,
+                          ),
+                          Text(_outcomeOptions[_outcome] ?? 'Chọn kết quả'),
+                        ],
+                      ),
                     ),
-                ],
+                    const Icon(Icons.keyboard_arrow_down),
+                  ],
+                ),
               ),
               if (_continueRaising)
                 CheckboxListTile(
@@ -1459,9 +1488,10 @@ class _LineEditorState extends State<_LineEditor> {
                 ),
               if (_continueRaising) ...[
                 DropdownButtonFormField<String?>(
+                  isExpanded: true,
                   initialValue: _currentCondition,
                   decoration: const InputDecoration(
-                    labelText: 'Condition hiện tại (tùy chọn)',
+                    labelText: 'Tình trạng hiện tại',
                   ),
                   items: [
                     const DropdownMenuItem<String?>(
@@ -1481,9 +1511,10 @@ class _LineEditorState extends State<_LineEditor> {
                       : null,
                 ),
                 DropdownButtonFormField<String?>(
+                  isExpanded: true,
                   initialValue: _currentMoltingStage,
                   decoration: const InputDecoration(
-                    labelText: 'Giai đoạn lột hiện tại (tùy chọn)',
+                    labelText: 'Giai đoạn lột hiện tại',
                   ),
                   items: [
                     const DropdownMenuItem<String?>(
@@ -1505,13 +1536,17 @@ class _LineEditorState extends State<_LineEditor> {
                 _numeric('Cân nặng (g)', _weight),
                 _numeric('Chiều dài mai (mm)', _length, max: 1000),
                 _numeric('Chiều rộng mai (mm)', _width, max: 1000),
-                DropdownButtonFormField<String>(
-                  value: _grade,
-                  items: const ['A', 'B', 'C', 'S', 'M', 'L', 'XL', 'XXL']
-                      .map((g) => DropdownMenuItem(value: g, child: Text(g)))
-                      .toList(),
-                  onChanged: (v) => setState(() => _grade = v ?? 'A'),
-                  decoration: const InputDecoration(labelText: 'Phân loại'),
+                ValueListenableBuilder<TextEditingValue>(
+                  valueListenable: _weight,
+                  builder: (context, value, child) => InputDecorator(
+                    decoration: const InputDecoration(),
+                    child: Row(
+                      children: [
+                        const Expanded(child: Text('Cỡ')),
+                        Text(harvestSizeCode(_number(value.text)) ?? ''),
+                      ],
+                    ),
+                  ),
                 ),
                 CheckboxListTile(
                   title: const Text('Cua đã lột'),
