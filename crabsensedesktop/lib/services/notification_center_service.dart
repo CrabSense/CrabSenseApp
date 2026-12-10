@@ -18,6 +18,8 @@ class AppNotification {
     this.createdAt,
     this.evidenceImageUrl,
     this.reviewDetectionId,
+    this.inspectionLotId,
+    this.inspectionAreaId,
   });
 
   final String id;
@@ -29,26 +31,44 @@ class AppNotification {
   final DateTime? createdAt;
   final String? evidenceImageUrl;
   final String? reviewDetectionId;
+  final String? inspectionLotId;
+  final String? inspectionAreaId;
   bool get isUncertainAi => reviewDetectionId != null;
+  bool get isStaffInspectionReport =>
+      typeCode == 'crab_lot_inspection_report_submitted';
+
+  static String? _idFromBody(String body, String key) =>
+      RegExp('$key\\s*:\\s*([0-9a-fA-F-]{36})').firstMatch(body)?.group(1);
 
   /// BE trả về cả camelCase và PascalCase tuỳ serializer — đọc cả hai.
   factory AppNotification.fromDto(Map<String, dynamic> m) {
     DateTime? parse(Object? raw) =>
         raw == null ? null : DateTime.tryParse('$raw');
     String str(Object? raw) => raw?.toString() ?? '';
+    final typeCode = str(m['typeCode'] ?? m['TypeCode']);
+    final body = str(m['body'] ?? m['Body']);
+    final inspectionReport = typeCode == 'crab_lot_inspection_report_submitted';
+    final lotCode = inspectionReport
+        ? RegExp(r'Mã lô:\s*([^;]+)').firstMatch(body)?.group(1)?.trim()
+        : null;
     return AppNotification(
       id: str(m['id'] ?? m['Id']),
-      title: str(m['title'] ?? m['Title']),
-      body: str(m['body'] ?? m['Body']),
+      title: inspectionReport
+          ? 'Báo cáo kiểm tra cần duyệt'
+          : str(m['title'] ?? m['Title']),
+      body: inspectionReport
+          ? lotCode == null || lotCode.isEmpty
+              ? 'Nhân viên đã gửi báo cáo kiểm tra. Nhấn để xem và đánh giá.'
+              : 'Nhân viên đã gửi báo cáo kiểm tra lô $lotCode. Nhấn để xem và đánh giá.'
+          : body,
+      inspectionLotId: inspectionReport ? _idFromBody(body, 'LotId') : null,
+      inspectionAreaId: inspectionReport ? _idFromBody(body, 'AreaId') : null,
       isRead: (m['isRead'] ?? m['IsRead']) == true,
       alertId: () {
         final v = str(m['alertId'] ?? m['AlertId']);
         return v.isEmpty ? null : v;
       }(),
-      typeCode: () {
-        final v = str(m['typeCode'] ?? m['TypeCode']);
-        return v.isEmpty ? null : v;
-      }(),
+      typeCode: typeCode.isEmpty ? null : typeCode,
       createdAt: parse(m['createdAt'] ?? m['CreatedAt']),
       evidenceImageUrl: () {
         final value = str(m['evidenceImageUrl'] ?? m['EvidenceImageUrl']);
@@ -188,6 +208,8 @@ class NotificationCenterService extends ChangeNotifier {
                 typeCode: e.typeCode,
                 createdAt: e.createdAt,
                 evidenceImageUrl: e.evidenceImageUrl,
+                inspectionLotId: e.inspectionLotId,
+                inspectionAreaId: e.inspectionAreaId,
               )
             : e)
         .toList();

@@ -108,7 +108,7 @@ class _HomeScreenState extends ConsumerState<HomeScreen> {
                             ref.read(homeStateProvider.notifier).switchFarm(farmId);
                           },
                           onNotificationPressed: () async {
-                            await context.push(RoutePaths.alerts);
+                            await context.push(RoutePaths.notificationHistory);
                             if (context.mounted) {
                               ref.invalidate(unreadNotificationsCountProvider);
                               await ref.read(homeStateProvider.notifier).refresh();

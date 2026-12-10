@@ -89,7 +89,7 @@ class CrabLotInspectionRepository {
     return details;
   }
 
-  /// Submits the initial report using an authoritative detail snapshot.
+  /// Submits an initial or corrected report using an authoritative snapshot.
   ///
   /// A successful submission leaves the lot Pending and report Submitted.
   /// The caller must refresh the details and task list after confirmation.
@@ -109,6 +109,8 @@ class CrabLotInspectionRepository {
     _requireGuid(currentDetails.crabLotId, 'lotId');
 
     final currentAssignment = currentDetails.assignment;
+    final previousReport = currentDetails.latestReport;
+    final isCorrection = currentDetails.canSubmitCorrection;
 
     if (currentAssignment == null) {
       throw StateError('Inspection assignment is required.');
@@ -121,7 +123,9 @@ class CrabLotInspectionRepository {
       assignmentId: currentAssignment.id,
     );
 
-    if (!currentDetails.canSubmitInitialReport ||
+    if (!currentDetails.canSubmitReport ||
+        (isCorrection && request.previousReportId != previousReport?.id) ||
+        (!isCorrection && request.previousReportId != null) ||
         request.expectedAssignmentVersion !=
             currentAssignment.concurrencyVersion) {
       throw StateError('Inspection submission snapshot is not eligible.');
@@ -173,7 +177,8 @@ class CrabLotInspectionRepository {
         details.declaredDeadOnArrival != currentDetails.declaredDeadOnArrival ||
         report == null ||
         !report.isSubmitted ||
-        report.revisionNumber != 1 ||
+        report.revisionNumber !=
+            (isCorrection ? previousReport!.revisionNumber + 1 : 1) ||
         report.concurrencyVersion != 0 ||
         report.declaredQuantity != currentDetails.declaredQuantity ||
         report.declaredDeadOnArrival != currentDetails.declaredDeadOnArrival ||
@@ -184,7 +189,7 @@ class CrabLotInspectionRepository {
         report.reviewedByUserId != null ||
         report.reviewedAt != null ||
         report.evidenceUrls.isNotEmpty ||
-        details.reports.length != 1) {
+        details.reports.where((item) => item.id == report.id).length != 1) {
       throw const FormatException(
         'Unverified Staff inspection submission response.',
       );

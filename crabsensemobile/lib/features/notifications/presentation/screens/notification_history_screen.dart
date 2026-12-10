@@ -1,10 +1,12 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
+import 'package:go_router/go_router.dart';
 
 import '../../../../../app/theme.dart';
 import '../../../../../core/di/injection.dart';
 import '../../../../../shared/widgets/errors/error_state_widget.dart';
 import '../../../../../shared/widgets/loading/skeleton_loader.dart';
+import '../../domain/entities/notification_history_item.dart';
 import '../../domain/repositories/notification_history_repository.dart';
 import '../../domain/usecases/clear_notification_history_usecase.dart';
 import '../../domain/usecases/get_notification_history_usecase.dart';
@@ -14,12 +16,7 @@ import '../bloc/notification_history_state.dart';
 import '../widgets/notification_date_group_header.dart';
 import '../widgets/notification_history_item_widget.dart';
 
-/// Notification history screen — the in-app notification centre.
-///
-/// Shows all received notifications grouped by date with a "Clear all"
-/// action. Provides pull-to-refresh for manual reload.
-///
-/// Requirements: 14.6
+/// Notification center for notifications delivered to the signed-in user.
 class NotificationHistoryScreen extends StatelessWidget {
   const NotificationHistoryScreen({super.key});
 
@@ -34,8 +31,6 @@ class NotificationHistoryScreen extends StatelessWidget {
   );
 }
 
-// ── Internal view ─────────────────────────────────────────────────────────────
-
 class _NotificationHistoryView extends StatelessWidget {
   const _NotificationHistoryView();
 
@@ -43,28 +38,42 @@ class _NotificationHistoryView extends StatelessWidget {
   Widget build(BuildContext context) =>
       BlocBuilder<NotificationHistoryBloc, NotificationHistoryState>(
         builder: (context, state) {
-          final hasItems = state is NotificationHistoryLoaded && !state.isEmpty;
+          final loaded = state is NotificationHistoryLoaded ? state : null;
+          final unreadCount = loaded?.items
+              .where((item) => !item.isRead)
+              .length;
 
           return Scaffold(
-            backgroundColor: const Color(0xFFF5F7FA),
+            backgroundColor: const Color(0xFFF3F7F6),
             appBar: AppBar(
-              title: const Text('Thông báo'),
-              backgroundColor: const Color(0xFFFFFFFF),
+              toolbarHeight: 72,
+              titleSpacing: 8,
+              title: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  const Text('Thông báo'),
+                  if (unreadCount != null)
+                    Text(
+                      unreadCount == 0
+                          ? 'Bạn đã xem hết thông báo mới'
+                          : '$unreadCount thông báo chưa đọc',
+                      style: Theme.of(context).textTheme.bodySmall?.copyWith(
+                        color: CrabSenseColors.textSecondary,
+                      ),
+                    ),
+                ],
+              ),
+              backgroundColor: Colors.white,
               foregroundColor: CrabSenseColors.textPrimary,
               actions: [
-                if (hasItems)
-                  TextButton(
+                if (loaded != null && loaded.items.any((item) => !item.isRead))
+                  TextButton.icon(
                     onPressed: () => context
                         .read<NotificationHistoryBloc>()
                         .add(const NotificationHistoryClearRequested()),
-                    child: const Text(
-                      'Đọc tất cả',
-                      style: TextStyle(
-                        color: CrabSenseColors.primary,
-                        fontFamily: 'Inter',
-                        fontWeight: FontWeight.w500,
-                      ),
-                    ),
+                    icon: const Icon(Icons.done_all_rounded, size: 18),
+                    label: const Text('Đọc tất cả'),
                   ),
               ],
             ),
@@ -82,7 +91,7 @@ class _NotificationHistoryView extends StatelessWidget {
     if (state is NotificationHistoryError) {
       return ErrorStateWidget(
         icon: Icons.error_outline,
-        title: 'Something went wrong',
+        title: 'Không tải được thông báo',
         message: state.message,
         onRetry: () => context.read<NotificationHistoryBloc>().add(
           const NotificationHistoryLoadRequested(),
@@ -91,9 +100,7 @@ class _NotificationHistoryView extends StatelessWidget {
     }
 
     if (state is NotificationHistoryLoaded) {
-      if (state.isEmpty) {
-        return const _EmptyState();
-      }
+      if (state.isEmpty) return const _EmptyState();
       return _NotificationList(state: state);
     }
 
@@ -101,11 +108,6 @@ class _NotificationHistoryView extends StatelessWidget {
   }
 }
 
-// ── Notification list ─────────────────────────────────────────────────────────
-
-/// Scrollable list of notifications grouped by date.
-///
-/// Requirements: 14.6
 class _NotificationList extends StatelessWidget {
   const _NotificationList({required this.state});
 
@@ -114,14 +116,15 @@ class _NotificationList extends StatelessWidget {
   @override
   Widget build(BuildContext context) => RefreshIndicator(
     color: CrabSenseColors.primary,
-    backgroundColor: const Color(0xFFFFFFFF),
+    backgroundColor: Colors.white,
     onRefresh: () async {
       context.read<NotificationHistoryBloc>().add(
         const NotificationHistoryLoadRequested(),
       );
-      // Wait for a non-loading state.
       await context.read<NotificationHistoryBloc>().stream.firstWhere(
-        (s) => s is NotificationHistoryLoaded || s is NotificationHistoryError,
+        (state) =>
+            state is NotificationHistoryLoaded ||
+            state is NotificationHistoryError,
       );
     },
     child: CustomScrollView(
@@ -131,11 +134,12 @@ class _NotificationList extends StatelessWidget {
   );
 
   List<Widget> _buildSlivers(BuildContext context) {
-    final slivers = <Widget>[];
+    final slivers = <Widget>[
+      const SliverToBoxAdapter(child: SizedBox(height: 8)),
+    ];
     final grouped = state.groupedByDate;
 
     for (final entry in grouped.entries) {
-      // Date group header
       slivers.add(
         SliverToBoxAdapter(
           child: Padding(
@@ -144,8 +148,6 @@ class _NotificationList extends StatelessWidget {
           ),
         ),
       );
-
-      // Items in the group
       slivers.add(
         SliverPadding(
           padding: const EdgeInsets.symmetric(horizontal: 16),
@@ -153,7 +155,7 @@ class _NotificationList extends StatelessWidget {
             delegate: SliverChildBuilderDelegate((ctx, index) {
               final item = entry.value[index];
               return Padding(
-                padding: const EdgeInsets.only(bottom: 8),
+                padding: const EdgeInsets.only(bottom: 10),
                 child: NotificationHistoryItemWidget(
                   item: item,
                   onTap: () async {
@@ -162,10 +164,14 @@ class _NotificationList extends StatelessWidget {
                         item.id,
                       );
                     }
-                    if (ctx.mounted) {
-                      context.read<NotificationHistoryBloc>().add(
-                        const NotificationHistoryLoadRequested(),
-                      );
+                    if (!ctx.mounted) return;
+
+                    context.read<NotificationHistoryBloc>().add(
+                      const NotificationHistoryLoadRequested(),
+                    );
+                    final destination = _destinationFor(item);
+                    if (destination != null && context.mounted) {
+                      await context.push(destination);
                     }
                   },
                 ),
@@ -176,64 +182,75 @@ class _NotificationList extends StatelessWidget {
       );
     }
 
-    // Bottom padding
     slivers.add(const SliverToBoxAdapter(child: SizedBox(height: 24)));
-
     return slivers;
   }
-}
 
-// ── Empty state ───────────────────────────────────────────────────────────────
+  String? _destinationFor(NotificationHistoryItem item) {
+    if (item.deepLink != null && item.deepLink!.isNotEmpty) {
+      return item.deepLink;
+    }
+    if (item.typeCode == 'assignment_assigned' ||
+        item.typeCode == 'assignment_changed') {
+      return '/operations/scheduled-tasks';
+    }
+    return null;
+  }
+}
 
 class _EmptyState extends StatelessWidget {
   const _EmptyState();
 
   @override
-  Widget build(BuildContext context) {
-    final theme = Theme.of(context);
-    return Center(
-      child: Padding(
-        padding: const EdgeInsets.all(32),
-        child: Column(
-          mainAxisSize: MainAxisSize.min,
-          children: [
-            const Icon(
+  Widget build(BuildContext context) => Center(
+    child: Padding(
+      padding: const EdgeInsets.all(32),
+      child: Column(
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          Container(
+            width: 76,
+            height: 76,
+            decoration: BoxDecoration(
+              color: CrabSenseColors.primary.withValues(alpha: 0.1),
+              shape: BoxShape.circle,
+            ),
+            child: const Icon(
               Icons.notifications_none_rounded,
-              size: 64,
-              color: CrabSenseColors.textDisabled,
+              size: 38,
+              color: CrabSenseColors.primary,
             ),
-            const SizedBox(height: 16),
-            Text(
-              'No notifications',
-              style: theme.textTheme.titleMedium?.copyWith(
-                color: CrabSenseColors.textPrimary,
-              ),
+          ),
+          const SizedBox(height: 18),
+          Text(
+            'Chưa có thông báo',
+            style: Theme.of(context).textTheme.titleMedium?.copyWith(
+              color: CrabSenseColors.textPrimary,
+              fontWeight: FontWeight.w700,
             ),
-            const SizedBox(height: 8),
-            Text(
-              'Your notification history will appear here.',
-              textAlign: TextAlign.center,
-              style: theme.textTheme.bodyMedium?.copyWith(
-                color: CrabSenseColors.textSecondary,
-              ),
+          ),
+          const SizedBox(height: 6),
+          Text(
+            'Thông báo mới sẽ xuất hiện tại đây.',
+            textAlign: TextAlign.center,
+            style: Theme.of(context).textTheme.bodyMedium?.copyWith(
+              color: CrabSenseColors.textSecondary,
             ),
-          ],
-        ),
+          ),
+        ],
       ),
-    );
-  }
+    ),
+  );
 }
-
-// ── Skeleton loading ──────────────────────────────────────────────────────────
 
 class _SkeletonList extends StatelessWidget {
   const _SkeletonList();
 
   @override
   Widget build(BuildContext context) => ListView.separated(
-    padding: const EdgeInsets.fromLTRB(16, 12, 16, 32),
-    itemCount: 6,
-    separatorBuilder: (_, _) => const SizedBox(height: 8),
-    itemBuilder: (_, _) => const SkeletonLoader(height: 80, borderRadius: 16),
+    padding: const EdgeInsets.fromLTRB(16, 16, 16, 32),
+    itemCount: 5,
+    separatorBuilder: (_, _) => const SizedBox(height: 10),
+    itemBuilder: (_, _) => const SkeletonLoader(height: 86, borderRadius: 16),
   );
 }

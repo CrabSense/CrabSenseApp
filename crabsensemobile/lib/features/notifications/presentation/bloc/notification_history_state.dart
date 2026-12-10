@@ -62,11 +62,11 @@ class NotificationHistoryLoaded extends NotificationHistoryState {
 
       final String label;
       if (itemDate == today) {
-        label = 'Today';
+        label = 'Hôm nay';
       } else if (itemDate == yesterday) {
-        label = 'Yesterday';
+        label = 'Hôm qua';
       } else {
-        label = DateFormat('MMM d').format(item.receivedAt);
+        label = DateFormat('dd/MM/yyyy').format(item.receivedAt);
       }
 
       result.putIfAbsent(label, () => []).add(item);
