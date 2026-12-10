@@ -4,6 +4,7 @@ import '../../models/crab_lot_inspection_models.dart';
 import '../../models/harvest_assignment.dart';
 import '../../models/production_models.dart';
 import '../../theme/dashboard_theme.dart';
+import '../../utils/app_formatters.dart';
 import '../../utils/crab_lot_inspection_validator.dart';
 
 /// Collect a validated Staff assignment request without mutating the API.
@@ -121,6 +122,40 @@ class _CrabLotStaffAssignmentDialogState
 
   Widget _lotSummary() {
     final lot = widget.lot;
+    final rows = <Widget>[
+      _summaryRow('Mã lô', lot.batchCode),
+      _summaryRow('Tên lô', lot.lotName),
+      _summaryRow('Ngày nhập', formatDate(lot.startDate)),
+      _summaryRow('Nhà cung cấp', _displayValue(lot.supplierName)),
+      _summaryRow('Số cua khai báo', formatInt(lot.initialQuantity)),
+      _summaryRow('Cua chết khi nhập', formatInt(lot.deadOnArrival)),
+      _summaryRow(
+        'Cua sống dự kiến',
+        formatInt(
+          (lot.initialQuantity - lot.deadOnArrival)
+              .clamp(0, lot.initialQuantity)
+              .toInt(),
+        ),
+      ),
+      if (lot.totalWeightKg != null)
+        _summaryRow(
+          'Tổng khối lượng',
+          '${formatInt((lot.totalWeightKg! * 1000).round())} g',
+        ),
+      if (lot.weightMinGram != null && lot.weightMaxGram != null)
+        _summaryRow(
+          'Khoảng trọng lượng',
+          '${formatInt(lot.weightMinGram!.round())} – '
+              '${formatInt(lot.weightMaxGram!.round())} g',
+        ),
+      if (lot.averageWeightGram != null)
+        _summaryRow(
+          'Khối lượng trung bình',
+          '${formatInt(lot.averageWeightGram!.round())} g/con',
+        ),
+      _summaryRow('Tình trạng ban đầu', _conditionLabel(lot.condition)),
+      _summaryRow('Ghi chú', _displayValue(lot.notes)),
+    ];
 
     return Container(
       width: double.infinity,
@@ -141,24 +176,26 @@ class _CrabLotStaffAssignmentDialogState
             ),
           ),
           const SizedBox(height: 12),
-          _summaryRow(
-            'Số lượng khai báo',
-            lot.initialQuantity.toString(),
-          ),
-          const SizedBox(height: 8),
-          _summaryRow(
-            'Số cua chết khai báo',
-            lot.deadOnArrival.toString(),
-          ),
-          const SizedBox(height: 8),
-          _summaryRow(
-            'Số cua sống khai báo',
-            (lot.initialQuantity - lot.deadOnArrival).toString(),
-          ),
+          for (var i = 0; i < rows.length; i++) ...[
+            if (i > 0) const SizedBox(height: 8),
+            rows[i],
+          ],
         ],
       ),
     );
   }
+
+  String _displayValue(String? value) {
+    final normalized = value?.trim();
+    return normalized == null || normalized.isEmpty ? '—' : normalized;
+  }
+
+  String _conditionLabel(String condition) => switch (condition) {
+        'Good' => 'Tốt',
+        'Average' => 'Trung bình',
+        'Problem' => 'Có vấn đề',
+        _ => condition,
+      };
 
   Widget _summaryRow(String label, String value) {
     return Row(
@@ -166,6 +203,8 @@ class _CrabLotStaffAssignmentDialogState
         Expanded(
           child: Text(
             label,
+            maxLines: 2,
+            overflow: TextOverflow.ellipsis,
             style: TextStyle(
               fontSize: 13,
               color: DashboardColors.textMuted,
@@ -173,12 +212,17 @@ class _CrabLotStaffAssignmentDialogState
           ),
         ),
         const SizedBox(width: 12),
-        Text(
-          value,
-          style: TextStyle(
-            fontSize: 14,
-            fontWeight: FontWeight.w600,
-            color: DashboardColors.textPrimary,
+        Flexible(
+          child: Text(
+            value,
+            maxLines: 2,
+            overflow: TextOverflow.ellipsis,
+            textAlign: TextAlign.right,
+            style: TextStyle(
+              fontSize: 14,
+              fontWeight: FontWeight.w600,
+              color: DashboardColors.textPrimary,
+            ),
           ),
         ),
       ],
@@ -246,20 +290,6 @@ class _CrabLotStaffAssignmentDialogState
         },
       );
 
-  Widget _workflowNotice() => const Row(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          Icon(Icons.info_outline, size: 20),
-          SizedBox(width: 10),
-          Expanded(
-            child: Text(
-              'Sau khi phân công thành công, lô cua vẫn chờ kiểm tra. '
-              'Nhân viên sẽ thực hiện kiểm tra và gửi báo cáo trên Mobile.',
-            ),
-          ),
-        ],
-      );
-
   @override
   Widget build(BuildContext context) {
     return AlertDialog(
@@ -294,18 +324,8 @@ class _CrabLotStaffAssignmentDialogState
                 _lotSummary(),
                 const SizedBox(height: 20),
                 _staffField(),
-                const SizedBox(height: 8),
-                Text(
-                  'Chọn nhân viên thuộc các khu vực của lô cua.',
-                  style: TextStyle(
-                    fontSize: 12,
-                    color: DashboardColors.textMuted,
-                  ),
-                ),
                 const SizedBox(height: 20),
                 _notesField(),
-                const SizedBox(height: 12),
-                _workflowNotice(),
                 if (_formError != null) ...[
                   const SizedBox(height: 12),
                   Text(

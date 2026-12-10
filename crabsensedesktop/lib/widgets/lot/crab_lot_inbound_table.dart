@@ -73,7 +73,8 @@ class CrabLotInboundTable extends StatelessWidget {
                 dataRowMaxHeight: 58,
                 columnSpacing: 14,
                 horizontalMargin: 12,
-                headingRowColor: const WidgetStatePropertyAll(DashboardColors.lightMint),
+                headingRowColor:
+                    const WidgetStatePropertyAll(DashboardColors.lightMint),
                 headingTextStyle: bvText(
                   color: DashboardColors.textMuted,
                   fontSize: 11,
@@ -104,8 +105,6 @@ class CrabLotInboundTable extends StatelessWidget {
                   const DataColumn(label: Text('NGÀY NHẬP')),
                   const DataColumn(label: Text('NHÀ CUNG CẤP')),
                   const DataColumn(label: Text('SỐ LƯỢNG'), numeric: true),
-                  const DataColumn(label: Text('ĐÃ PHÂN HỘP'), numeric: true),
-                  const DataColumn(label: Text('TỶ LỆ')),
                   const DataColumn(label: Text('TRẠNG THÁI')),
                   const DataColumn(label: Text('THAO TÁC')),
                 ],
@@ -121,8 +120,6 @@ class CrabLotInboundTable extends StatelessWidget {
   DataRow _row(FarmingBatchRecord lot) {
     final selected = lot.id == selectedId;
     final checked = checkedIds.contains(lot.id);
-    final pct = lot.allocationPercent;
-    final color = lotProgressColor(lot);
     return DataRow(
       selected: selected,
       color: WidgetStateProperty.resolveWith((states) {
@@ -178,52 +175,17 @@ class CrabLotInboundTable extends StatelessWidget {
             color: DashboardColors.textPrimary,
           ),
         )),
-        DataCell(Text(
-          formatInt(lot.placedCount),
-          style: bvText(
-            fontSize: 13,
-            fontWeight: FontWeight.w600,
-            color: DashboardColors.textPrimary,
-          ),
-        )),
-        DataCell(
-          SizedBox(
-            width: 88,
-            child: Column(
-              mainAxisAlignment: MainAxisAlignment.center,
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                Text(
-                  '$pct%',
-                  style: bvText(
-                    fontSize: 12.5,
-                    fontWeight: FontWeight.w700,
-                    color: color,
-                  ),
-                ),
-                const SizedBox(height: 4),
-                ClipRRect(
-                  borderRadius: BorderRadius.circular(99),
-                  child: LinearProgressIndicator(
-                    value: pct / 100,
-                    minHeight: 3,
-                    backgroundColor: DashboardColors.cardBorder,
-                    valueColor: AlwaysStoppedAnimation(color),
-                  ),
-                ),
-              ],
-            ),
-          ),
-        ),
-        DataCell(CrabLotStatusBadge(status: lot.displayWorkflowStatus, isClosed: lot.isClosed)),
+        DataCell(CrabLotStatusBadge(
+            status: lot.displayWorkflowStatus, isClosed: lot.isClosed)),
         DataCell(
           Row(
             mainAxisSize: MainAxisSize.min,
             children: [
               IconButton(
-                tooltip: 'Xem chi tiết',
+                tooltip: 'Xem nhanh lô nhập',
                 onPressed: () => onView(lot),
-                icon: Icon(Icons.visibility_outlined, size: 18, color: DashboardColors.textMuted),
+                icon: Icon(Icons.visibility_outlined,
+                    size: 18, color: DashboardColors.textMuted),
                 visualDensity: VisualDensity.compact,
                 splashRadius: 18,
               ),
@@ -231,18 +193,20 @@ class CrabLotInboundTable extends StatelessWidget {
                 tooltip: 'Thao tác',
                 padding: EdgeInsets.zero,
                 offset: const Offset(0, 28),
-                shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
+                shape: RoundedRectangleBorder(
+                    borderRadius: BorderRadius.circular(12)),
                 color: Colors.white,
                 onSelected: (a) => onMenu(lot, a),
                 itemBuilder: (_) => [
-                  _item(CrabLotRowMenu.view, 'Xem chi tiết'),
-                  if (!lot.isClosed && canManageLot?.call(lot) == true) _item(CrabLotRowMenu.edit, 'Chỉnh sửa thông tin'),
-
+                  _item(CrabLotRowMenu.view, 'Xem nhanh lô nhập'),
+                  if (!lot.isClosed && canManageLot?.call(lot) == true)
+                    _item(CrabLotRowMenu.edit, 'Chỉnh sửa thông tin'),
                   _item(CrabLotRowMenu.crabs, 'Xem danh sách cua'),
                   _item(CrabLotRowMenu.boxes, 'Xem hộp đã phân'),
                   _item(CrabLotRowMenu.printSlip, 'In phiếu nhập'),
                 ],
-                child: Icon(Icons.more_horiz_rounded, size: 20, color: DashboardColors.textMuted),
+                child: Icon(Icons.more_horiz_rounded,
+                    size: 20, color: DashboardColors.textMuted),
               ),
             ],
           ),

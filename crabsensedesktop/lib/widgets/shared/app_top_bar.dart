@@ -18,6 +18,7 @@ class AppTopBar extends StatelessWidget {
     this.alertCount = 5,
     this.leading,
     this.centerTitle,
+    this.titleIcon,
     this.onSettingsTap,
     this.connectivity,
     this.onOpenDeviceSetup,
@@ -37,6 +38,7 @@ class AppTopBar extends StatelessWidget {
   final int alertCount;
   final Widget? leading;
   final Widget? centerTitle;
+  final IconData? titleIcon;
   final VoidCallback? onSettingsTap;
   final ConnectivityLinkService? connectivity;
   final VoidCallback? onOpenDeviceSetup;
@@ -109,8 +111,8 @@ class AppTopBar extends StatelessWidget {
                 children: [
                   Row(
                     children: [
-                      const Icon(
-                        Icons.ssid_chart_rounded,
+                      Icon(
+                        titleIcon ?? Icons.ssid_chart_rounded,
                         size: 22,
                         color: Color(0xFF147E75),
                       ),
