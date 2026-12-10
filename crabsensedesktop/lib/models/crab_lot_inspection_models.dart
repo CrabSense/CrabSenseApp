@@ -527,7 +527,6 @@ void _verifyActualQuantities(
   }
 }
 
-
 /// Exact payload for POST /api/crab-lots/{id}/inspections/assign.
 ///
 /// Manager identity and farming area are resolved by the backend.
@@ -551,9 +550,9 @@ class AssignCrabLotInspectionRequest {
   }
 }
 
-/// Only the approved Manager Happy Path action is exposed in STEP 05.
 enum CrabLotInspectionReviewAction {
-  accept('Accept');
+  accept('Accept'),
+  requestChanges('RequestChanges');
 
   const CrabLotInspectionReviewAction(this.wireValue);
 

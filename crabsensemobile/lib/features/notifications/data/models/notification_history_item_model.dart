@@ -1,12 +1,6 @@
 import '../../domain/entities/notification_history_item.dart';
 
 /// Data Transfer Object for [NotificationHistoryItem].
-///
-/// Handles serialization to/from a Hive-compatible [Map<String, dynamic>].
-/// Manual serialization is used intentionally to avoid build_runner
-/// for a simple, stable model.
-///
-/// Requirements: 14.6
 class NotificationHistoryItemModel extends NotificationHistoryItem {
   const NotificationHistoryItemModel({
     required super.id,
@@ -15,12 +9,10 @@ class NotificationHistoryItemModel extends NotificationHistoryItem {
     required super.category,
     required super.receivedAt,
     super.deepLink,
+    super.typeCode,
     super.isRead,
   });
 
-  // ── Factory constructors ──────────────────────────────────────────────────
-
-  /// Creates a model from a raw JSON [Map].
   factory NotificationHistoryItemModel.fromJson(Map<String, dynamic> json) =>
       NotificationHistoryItemModel(
         id: json['id'] as String,
@@ -31,10 +23,10 @@ class NotificationHistoryItemModel extends NotificationHistoryItem {
           json['receivedAt'] as int,
         ),
         deepLink: json['deepLink'] as String?,
+        typeCode: json['typeCode'] as String?,
         isRead: (json['isRead'] as bool?) ?? false,
       );
 
-  /// Creates a model from a domain [NotificationHistoryItem] entity.
   factory NotificationHistoryItemModel.fromEntity(
     NotificationHistoryItem entity,
   ) => NotificationHistoryItemModel(
@@ -44,30 +36,54 @@ class NotificationHistoryItemModel extends NotificationHistoryItem {
     category: entity.category,
     receivedAt: entity.receivedAt,
     deepLink: entity.deepLink,
+    typeCode: entity.typeCode,
     isRead: entity.isRead,
   );
 
-  /// Creates a model from a CrabSenseBE `NotificationDto`
-  /// (`GET /api/notifications/me`). Field names may arrive camelCase or
-  /// PascalCase depending on the serializer.
+  /// Maps the API DTO to the in-app model and derives a safe work destination
+  /// for staff inspection assignments.
   factory NotificationHistoryItemModel.fromApi(Map<String, dynamic> json) {
     String str(Object? raw) => raw?.toString() ?? '';
+
     final created = DateTime.tryParse(
       str(json['createdAt'] ?? json['CreatedAt']),
     )?.toLocal();
+    final title = str(json['title'] ?? json['Title']);
+    final message = str(json['body'] ?? json['Body']);
+    final typeCode = str(json['typeCode'] ?? json['TypeCode']);
+    final serverDeepLink = str(json['deepLink'] ?? json['DeepLink']);
+
     return NotificationHistoryItemModel(
       id: str(json['id'] ?? json['Id']),
-      title: str(json['title'] ?? json['Title']),
-      message: str(json['body'] ?? json['Body']),
+      title: title,
+      message: message,
       category: str(json['channel'] ?? json['Channel'] ?? 'in_app'),
       receivedAt: created ?? DateTime.now(),
+      deepLink: serverDeepLink.isNotEmpty
+          ? serverDeepLink
+          : _workDestination(typeCode, message),
+      typeCode: typeCode.isEmpty ? null : typeCode,
       isRead: (json['isRead'] ?? json['IsRead']) == true,
     );
   }
 
-  // ── Serialization ─────────────────────────────────────────────────────────
+  static String? _workDestination(String typeCode, String message) {
+    if (typeCode != 'assignment_assigned' && typeCode != 'assignment_changed') {
+      return null;
+    }
 
-  /// Converts this model to a [Map] suitable for Hive storage.
+    final lotCode = RegExp(
+      r'(?:Mã lô|Lot code):\s*([A-Za-z0-9_-]+)',
+      caseSensitive: false,
+    ).firstMatch(message)?.group(1);
+    if (lotCode == null) return '/operations/scheduled-tasks';
+
+    return Uri(
+      path: '/operations/scheduled-tasks',
+      queryParameters: {'lotCode': lotCode},
+    ).toString();
+  }
+
   Map<String, dynamic> toJson() => {
     'id': id,
     'title': title,
@@ -75,10 +91,10 @@ class NotificationHistoryItemModel extends NotificationHistoryItem {
     'category': category,
     'receivedAt': receivedAt.millisecondsSinceEpoch,
     'deepLink': deepLink,
+    'typeCode': typeCode,
     'isRead': isRead,
   };
 
-  /// Converts this model to a domain entity.
   NotificationHistoryItem toEntity() => NotificationHistoryItem(
     id: id,
     title: title,
@@ -86,6 +102,7 @@ class NotificationHistoryItemModel extends NotificationHistoryItem {
     category: category,
     receivedAt: receivedAt,
     deepLink: deepLink,
+    typeCode: typeCode,
     isRead: isRead,
   );
 }

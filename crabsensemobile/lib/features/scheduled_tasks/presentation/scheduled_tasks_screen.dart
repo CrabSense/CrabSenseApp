@@ -445,7 +445,9 @@ class _StableTaskDialogState extends State<_StableTaskDialog> {
 
 
 class ScheduledTasksScreen extends StatefulWidget {
-  const ScheduledTasksScreen({super.key});
+  const ScheduledTasksScreen({super.key, this.initialInspectionLotCode});
+
+  final String? initialInspectionLotCode;
 
   @override
   State<ScheduledTasksScreen> createState() => _ScheduledTasksScreenState();
@@ -481,8 +483,37 @@ class _ScheduledTasksScreenState extends State<ScheduledTasksScreen> {
     _stockingProvider = CrabLotStockingProvider.fromServices();
 
     _load();
-    unawaited(_inspectionProvider.loadTasks());
+    final targetLotCode = widget.initialInspectionLotCode?.trim();
+    if (targetLotCode != null && targetLotCode.isNotEmpty) {
+      unawaited(_loadNotificationInspection(targetLotCode));
+    } else {
+      unawaited(_inspectionProvider.loadTasks());
+    }
     unawaited(_stockingProvider.loadTasks());
+  }
+
+  Future<void> _loadNotificationInspection(String lotCode) async {
+    await _inspectionProvider.loadTasks();
+    if (!mounted) return;
+
+    CrabLotInspectionTask? target;
+    for (final task in _inspectionProvider.tasks) {
+      if (task.lotCode.toLowerCase() == lotCode.toLowerCase()) {
+        target = task;
+        break;
+      }
+    }
+
+    if (target == null) {
+      ScaffoldMessenger.maybeOf(context)?.showSnackBar(
+        SnackBar(
+          content: Text('Không tìm thấy công việc kiểm tra cho lô $lotCode.'),
+        ),
+      );
+      return;
+    }
+
+    await _openAssignedInspection(target);
   }
 
   @override

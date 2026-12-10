@@ -76,7 +76,7 @@ class CrabLotInspectionDetailScreen extends StatelessWidget {
         'Accepted' => 'Báo cáo đã được chấp nhận',
         'ChangesRequested' => 'Báo cáo cần chỉnh sửa',
         _ =>
-          details.canSubmitInitialReport
+          details.canSubmitReport
               ? 'Chờ thực hiện kiểm tra'
               : 'Xem thông tin kiểm tra',
       };
@@ -304,17 +304,41 @@ class CrabLotInspectionDetailScreen extends StatelessWidget {
   Widget _buildReport(BuildContext context, CrabLotInspectionDetails details) {
     final report = details.latestReport;
 
-    if (report == null && details.canSubmitInitialReport) {
-      return _InspectionSubmissionForm(
-        key: ValueKey(
-          '$expectedScopeGeneration:${details.assignment!.id}:'
-          '${details.assignment!.concurrencyVersion}:'
-          '${details.crabLotConcurrencyVersion}',
-        ),
-        provider: provider,
-        task: task,
-        snapshot: details,
-        expectedScopeGeneration: expectedScopeGeneration,
+    if (details.canSubmitReport) {
+      return Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          if (report != null) ...[
+            _InspectionDetailPanel(
+              title: 'Yêu cầu chỉnh sửa báo cáo',
+              icon: Icons.edit_note_outlined,
+              children: [
+                const Text('Quản lý yêu cầu cập nhật nội dung kiểm tra.'),
+                if (report.reviewNotes?.trim().isNotEmpty == true) ...[
+                  const Text(
+                    'Ghi chú của quản lý',
+                    style: TextStyle(fontWeight: FontWeight.w600),
+                  ),
+                  Text(report.reviewNotes!),
+                ],
+              ],
+            ),
+            const SizedBox(height: 14),
+          ],
+          _InspectionSubmissionForm(
+            key: ValueKey(
+              '$expectedScopeGeneration:${details.assignment!.id}:'
+              '${details.assignment!.concurrencyVersion}:'
+              '${details.latestReport?.id ?? 'initial'}:'
+              '${details.latestReport?.concurrencyVersion ?? 0}:'
+              '${details.crabLotConcurrencyVersion}',
+            ),
+            provider: provider,
+            task: task,
+            snapshot: details,
+            expectedScopeGeneration: expectedScopeGeneration,
+          ),
+        ],
       );
     }
 
@@ -325,7 +349,7 @@ class CrabLotInspectionDetailScreen extends StatelessWidget {
         children: [
           const Text('Chưa có báo cáo kiểm tra.'),
           Text(
-            details.canSubmitInitialReport
+            details.canSubmitReport
                 ? 'Nhiệm vụ đang chờ thực hiện kiểm tra.'
                 : 'Vui lòng tải lại để xác minh trạng thái nhiệm vụ.',
             style: Theme.of(context).textTheme.bodySmall?.copyWith(
@@ -490,7 +514,6 @@ class _InspectionSubmissionFormState extends State<_InspectionSubmissionForm> {
   final _quantity = TextEditingController();
   final _deadOnArrival = TextEditingController();
   final _conditionNotes = TextEditingController();
-  final _rejectionReason = TextEditingController();
 
   CrabLotInspectionResult? _result;
   bool _sending = false;
@@ -540,10 +563,6 @@ class _InspectionSubmissionFormState extends State<_InspectionSubmissionForm> {
     setState(() {
       _result = result;
       _message = null;
-
-      if (result == CrabLotInspectionResult.good) {
-        _rejectionReason.clear();
-      }
     });
   }
 
@@ -583,10 +602,8 @@ class _InspectionSubmissionFormState extends State<_InspectionSubmissionForm> {
       actualDeadOnArrival: doa,
       result: result,
       expectedAssignmentVersion: assignment.concurrencyVersion,
+      previousReportId: widget.snapshot.latestReport?.id,
       conditionNotes: _conditionNotes.text,
-      rejectionReason: result == CrabLotInspectionResult.bad
-          ? _rejectionReason.text
-          : null,
     );
 
     final validationError =
@@ -742,6 +759,53 @@ class _InspectionSubmissionFormState extends State<_InspectionSubmissionForm> {
     onChanged: _onInputChanged,
   );
 
+  Widget _resultOption({
+    required CrabLotInspectionResult result,
+    required String label,
+    required bool enabled,
+  }) {
+    final selected = _result == result;
+    final color = result == CrabLotInspectionResult.good
+        ? CrabSenseColors.primary
+        : Colors.red;
+
+    return InkWell(
+      onTap: enabled ? () => _selectResult(result) : null,
+      borderRadius: BorderRadius.circular(12),
+      child: Container(
+        width: double.infinity,
+        padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
+        decoration: BoxDecoration(
+          color: selected ? color.withOpacity(0.08) : null,
+          border: Border.all(
+            color: selected ? color : CrabSenseColors.border,
+            width: selected ? 1.5 : 1,
+          ),
+          borderRadius: BorderRadius.circular(12),
+        ),
+        child: Row(
+          children: [
+            Radio<CrabLotInspectionResult>(
+              value: result,
+              groupValue: _result,
+              activeColor: color,
+              onChanged: enabled
+                  ? (value) {
+                      if (value != null) _selectResult(value);
+                    }
+                  : null,
+            ),
+            const SizedBox(width: 4),
+            Text(
+              label,
+              style: TextStyle(color: color, fontWeight: FontWeight.w700),
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+
   @override
   Widget build(BuildContext context) {
     final enabled = !_busy && _scopeCurrent;
@@ -750,8 +814,9 @@ class _InspectionSubmissionFormState extends State<_InspectionSubmissionForm> {
     return PopScope(
       canPop: !_busy,
       child: _InspectionDetailPanel(
-        title: 'Báo cáo kiểm tra thực tế',
+        title: 'Kiểm tra trực tiếp lô cua',
         icon: Icons.fact_check_outlined,
+        subtitle: widget.snapshot.lotCode,
         children: [
           Form(
             key: _formKey,
@@ -760,14 +825,14 @@ class _InspectionSubmissionFormState extends State<_InspectionSubmissionForm> {
               children: [
                 _quantityField(
                   controller: _quantity,
-                  label: 'Tổng số cua thực tế *',
+                  label: 'Số lượng cua sống thực tế *',
                   validator: CrabLotInspectionValidator.validateActualQuantity,
                   enabled: enabled,
                 ),
                 const SizedBox(height: 14),
                 _quantityField(
                   controller: _deadOnArrival,
-                  label: 'Số cua chết thực tế *',
+                  label: 'Số lượng cua chết thực tế *',
                   validator: (value) =>
                       CrabLotInspectionValidator.validateActualDeadOnArrival(
                         value,
@@ -805,31 +870,22 @@ class _InspectionSubmissionFormState extends State<_InspectionSubmissionForm> {
                   style: TextStyle(fontWeight: FontWeight.w700),
                 ),
                 const SizedBox(height: 8),
-                Wrap(
-                  spacing: 10,
-                  runSpacing: 8,
-                  children: [
-                    ChoiceChip(
-                      label: const Text('Good - Đạt'),
-                      selected: _result == CrabLotInspectionResult.good,
-                      onSelected: enabled
-                          ? (_) => _selectResult(CrabLotInspectionResult.good)
-                          : null,
-                    ),
-                    ChoiceChip(
-                      label: const Text('Bad - Không đạt'),
-                      selected: _result == CrabLotInspectionResult.bad,
-                      onSelected: enabled
-                          ? (_) => _selectResult(CrabLotInspectionResult.bad)
-                          : null,
-                    ),
-                  ],
+                _resultOption(
+                  result: CrabLotInspectionResult.good,
+                  label: 'Đạt',
+                  enabled: enabled,
+                ),
+                const SizedBox(height: 8),
+                _resultOption(
+                  result: CrabLotInspectionResult.bad,
+                  label: 'Không đạt',
+                  enabled: enabled,
                 ),
                 if (_result == CrabLotInspectionResult.good &&
                     liveQuantity == 0) ...[
                   const SizedBox(height: 8),
                   Text(
-                    'Kết quả Good yêu cầu ít nhất một cua sống.',
+                    'Kết quả Đạt yêu cầu ít nhất một cua sống.',
                     style: TextStyle(
                       color: Theme.of(context).colorScheme.error,
                     ),
@@ -838,23 +894,10 @@ class _InspectionSubmissionFormState extends State<_InspectionSubmissionForm> {
                 const SizedBox(height: 16),
                 _notesField(
                   controller: _conditionNotes,
-                  label: 'Ghi chú tình trạng',
+                  label: 'Ghi chú kiểm tra (không bắt buộc)',
                   validator: CrabLotInspectionValidator.validateConditionNotes,
                   enabled: enabled,
                 ),
-                if (_result == CrabLotInspectionResult.bad) ...[
-                  const SizedBox(height: 10),
-                  _notesField(
-                    controller: _rejectionReason,
-                    label: 'Lý do không đạt',
-                    validator: (value) =>
-                        CrabLotInspectionValidator.validateRejectionReason(
-                          value,
-                          _result,
-                        ),
-                    enabled: enabled,
-                  ),
-                ],
                 const SizedBox(height: 12),
                 const Text(
                   'Báo cáo sau khi gửi sẽ chờ quản lý phê duyệt. '
@@ -902,7 +945,6 @@ class _InspectionSubmissionFormState extends State<_InspectionSubmissionForm> {
     _quantity.dispose();
     _deadOnArrival.dispose();
     _conditionNotes.dispose();
-    _rejectionReason.dispose();
 
     super.dispose();
   }
@@ -913,11 +955,13 @@ class _InspectionDetailPanel extends StatelessWidget {
     required this.title,
     required this.icon,
     required this.children,
+    this.subtitle,
   });
 
   final String title;
   final IconData icon;
   final List<Widget> children;
+  final String? subtitle;
 
   @override
   Widget build(BuildContext context) => Container(
@@ -936,12 +980,26 @@ class _InspectionDetailPanel extends StatelessWidget {
             Icon(icon, color: CrabSenseColors.primary),
             const SizedBox(width: 10),
             Expanded(
-              child: Text(
-                title,
-                style: Theme.of(context).textTheme.titleMedium?.copyWith(
-                  color: CrabSenseColors.textPrimary,
-                  fontWeight: FontWeight.w700,
-                ),
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Text(
+                    title,
+                    style: Theme.of(context).textTheme.titleMedium?.copyWith(
+                      color: CrabSenseColors.textPrimary,
+                      fontWeight: FontWeight.w700,
+                    ),
+                  ),
+                  if (subtitle != null) ...[
+                    const SizedBox(height: 2),
+                    Text(
+                      subtitle!,
+                      style: Theme.of(context).textTheme.bodySmall?.copyWith(
+                        color: CrabSenseColors.textSecondary,
+                      ),
+                    ),
+                  ],
+                ],
               ),
             ),
           ],

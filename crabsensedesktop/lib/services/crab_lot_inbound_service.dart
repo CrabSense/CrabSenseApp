@@ -853,6 +853,7 @@ class CrabLotInboundService extends ChangeNotifier {
 
     _inspectionStates[lotId] = CrabLotInspectionState(
       status: CrabLotInspectionLoadStatus.loading,
+      details: previous.details,
       confirmedResponse: previous.confirmedResponse,
       confirmedStaffAssignment: previous.confirmedStaffAssignment,
     );
@@ -894,7 +895,8 @@ class CrabLotInboundService extends ChangeNotifier {
 
       // A confirmed Staff review must never be replaced by an
       // older Submitted report or an empty assignment snapshot.
-      if (confirmedStaff?.latestReport?.isAccepted == true &&
+      if ((confirmedStaff?.latestReport?.isAccepted == true ||
+              confirmedStaff?.latestReport?.status == 'ChangesRequested') &&
           !_preservesConfirmedStaffReview(confirmedStaff!, details)) {
         throw const FormatException(
           'Confirmed Staff review is not yet reconciled.',
@@ -949,9 +951,7 @@ class CrabLotInboundService extends ChangeNotifier {
                 : CrabLotInspectionLoadStatus.unavailable,
         confirmedResponse: confirmed,
         confirmedStaffAssignment: previous.confirmedStaffAssignment,
-        details: previous.confirmedStaffAssignment == null
-            ? null
-            : previous.details ?? previous.confirmedStaffAssignment,
+        details: previous.details ?? previous.confirmedStaffAssignment,
         error: e is CloudApiException ? e.message : '$e',
       );
 
@@ -1676,14 +1676,16 @@ class CrabLotInboundService extends ChangeNotifier {
   /// Validate confirmation without synthesizing any workflow transition.
   bool _isConfirmedStaffReview(
     CrabLotInspectionDetails submitted,
-    CrabLotInspectionDetails accepted,
+    CrabLotInspectionDetails reviewed,
     String managerId,
     int expectedReportVersion,
+    CrabLotInspectionReviewAction action,
   ) {
     final previousAssignment = submitted.assignment;
-    final assignment = accepted.assignment;
+    final assignment = reviewed.assignment;
     final previousReport = submitted.latestReport;
-    final report = accepted.latestReport;
+    final report = reviewed.latestReport;
+    final accepted = action == CrabLotInspectionReviewAction.accept;
 
     if (previousAssignment == null ||
         assignment == null ||
@@ -1692,26 +1694,27 @@ class CrabLotInboundService extends ChangeNotifier {
       return false;
     }
 
-    final expectedLotStatus =
-        previousReport.result == CrabLotInspectionResult.good
+    final expectedLotStatus = !accepted
+        ? 'Pending'
+        : previousReport.result == CrabLotInspectionResult.good
             ? 'Allocating'
             : 'Cancelled';
 
-    if (accepted.crabLotId != submitted.crabLotId ||
-        accepted.crabLotStatus != expectedLotStatus ||
-        accepted.declaredQuantity != submitted.declaredQuantity ||
-        accepted.declaredDeadOnArrival != submitted.declaredDeadOnArrival ||
+    if (reviewed.crabLotId != submitted.crabLotId ||
+        reviewed.crabLotStatus != expectedLotStatus ||
+        reviewed.declaredQuantity != submitted.declaredQuantity ||
+        reviewed.declaredDeadOnArrival != submitted.declaredDeadOnArrival ||
         assignment.id != previousAssignment.id ||
         assignment.crabLotId != submitted.crabLotId ||
         assignment.inspectionMode != 'StaffInspection' ||
-        assignment.status != 'Completed' ||
+        assignment.status != (accepted ? 'Completed' : 'Assigned') ||
         assignment.responsibleManagerId.toLowerCase() !=
             managerId.toLowerCase() ||
         assignment.inspectorUserId != previousAssignment.inspectorUserId ||
         assignment.farmingAreaId != previousAssignment.farmingAreaId ||
         assignment.concurrencyVersion <=
             previousAssignment.concurrencyVersion ||
-        !report.isAccepted ||
+        report.status != (accepted ? 'Accepted' : 'ChangesRequested') ||
         report.reviewedByUserId?.toLowerCase() != managerId.toLowerCase() ||
         report.reviewedAt == null ||
         report.concurrencyVersion != expectedReportVersion + 1 ||
@@ -1719,14 +1722,14 @@ class CrabLotInboundService extends ChangeNotifier {
       return false;
     }
 
-    final matches = accepted.reports
+    final matches = reviewed.reports
         .where(
           (item) => item.id == report.id,
         )
         .toList();
 
     return matches.length == 1 &&
-        matches.single.isAccepted &&
+        matches.single.status == report.status &&
         matches.single.concurrencyVersion == report.concurrencyVersion &&
         _sameStaffReviewReport(report, matches.single);
   }
@@ -1744,13 +1747,19 @@ class CrabLotInboundService extends ChangeNotifier {
     final knownReport = confirmed.latestReport;
     final report = incoming.latestReport;
 
+    final accepted = knownReport?.isAccepted == true;
+    final changesRequested = knownReport?.status == 'ChangesRequested';
+
     if (knownAssignment == null ||
         assignment == null ||
         knownReport == null ||
         report == null ||
-        !knownReport.isAccepted) {
+        (!accepted && !changesRequested)) {
       return false;
     }
+
+    final expectedStatus = accepted ? 'Accepted' : 'ChangesRequested';
+    final expectedAssignmentStatus = accepted ? 'Completed' : 'Assigned';
 
     if (incoming.crabLotId != confirmed.crabLotId ||
         incoming.declaredQuantity != confirmed.declaredQuantity ||
@@ -1758,13 +1767,13 @@ class CrabLotInboundService extends ChangeNotifier {
         assignment.id != knownAssignment.id ||
         assignment.crabLotId != confirmed.crabLotId ||
         assignment.inspectionMode != 'StaffInspection' ||
-        assignment.status != 'Completed' ||
+        assignment.status != expectedAssignmentStatus ||
         assignment.responsibleManagerId !=
             knownAssignment.responsibleManagerId ||
         assignment.inspectorUserId != knownAssignment.inspectorUserId ||
         assignment.farmingAreaId != knownAssignment.farmingAreaId ||
         assignment.concurrencyVersion < knownAssignment.concurrencyVersion ||
-        !report.isAccepted ||
+        report.status != expectedStatus ||
         report.concurrencyVersion < knownReport.concurrencyVersion ||
         report.reviewedByUserId != knownReport.reviewedByUserId ||
         report.reviewedAt == null ||
@@ -1782,10 +1791,14 @@ class CrabLotInboundService extends ChangeNotifier {
         .toList();
 
     if (matches.length != 1 ||
-        !matches.single.isAccepted ||
+        matches.single.status != expectedStatus ||
         matches.single.concurrencyVersion != report.concurrencyVersion ||
         !_sameStaffReviewReport(report, matches.single)) {
       return false;
+    }
+
+    if (changesRequested) {
+      return incoming.crabLotStatus == 'Pending';
     }
 
     if (knownReport.result == CrabLotInspectionResult.bad) {
@@ -1840,7 +1853,6 @@ class CrabLotInboundService extends ChangeNotifier {
         CrabLotInspectionValidator.validateReviewRequest(request);
 
     if (validationError != null ||
-        request.action != CrabLotInspectionReviewAction.accept ||
         CrabLotInspectionValidator.validateStaffUserId(reportId) != null) {
       return CrabLotStaffReviewExecutionResult(
         outcome: CrabLotStaffReviewOutcome.rejected,
@@ -1975,6 +1987,7 @@ class CrabLotInboundService extends ChangeNotifier {
         response,
         managerId,
         request.expectedReportVersion,
+        request.action,
       )) {
         throw const FormatException(
           'Staff review response could not be verified.',
@@ -1987,7 +2000,9 @@ class CrabLotInboundService extends ChangeNotifier {
       // The existing confirmation slot stores the most recent
       // confirmed Staff inspection mutation, including review.
       _inspectionStates[lotId] = CrabLotInspectionState(
-        status: CrabLotInspectionLoadStatus.accepted,
+        status: request.action == CrabLotInspectionReviewAction.accept
+            ? CrabLotInspectionLoadStatus.accepted
+            : CrabLotInspectionLoadStatus.loaded,
         details: response,
         confirmedStaffAssignment: response,
       );
@@ -2029,9 +2044,12 @@ class CrabLotInboundService extends ChangeNotifier {
 
         // Compare the fresh lot's typed workflow state with the
         // immediate acceptance transition expected by this operation.
-        final expectedWorkflow = report.result == CrabLotInspectionResult.good
-            ? CrabLotWorkflowStatus.allocating
-            : CrabLotWorkflowStatus.cancelled;
+        final expectedWorkflow =
+            request.action == CrabLotInspectionReviewAction.requestChanges
+                ? CrabLotWorkflowStatus.pending
+                : report.result == CrabLotInspectionResult.good
+                    ? CrabLotWorkflowStatus.allocating
+                    : CrabLotWorkflowStatus.cancelled;
 
         if (lot.workflowStatus != expectedWorkflow ||
             details.crabLotStatus != response.crabLotStatus) {
@@ -2058,9 +2076,10 @@ class CrabLotInboundService extends ChangeNotifier {
       if (!scopeCurrent()) return scopeChanged;
 
       _inspectionStates[lotId] = CrabLotInspectionState(
-        status: refreshedDetails == null
-            ? CrabLotInspectionLoadStatus.accepted
-            : CrabLotInspectionLoadStatus.loaded,
+        status: refreshedDetails != null ||
+                request.action == CrabLotInspectionReviewAction.requestChanges
+            ? CrabLotInspectionLoadStatus.loaded
+            : CrabLotInspectionLoadStatus.accepted,
         details: refreshedDetails ?? confirmed,
         confirmedStaffAssignment: refreshedDetails ?? confirmed,
         error: failure,
@@ -2081,7 +2100,9 @@ class CrabLotInboundService extends ChangeNotifier {
 
       if (confirmed != null) {
         _inspectionStates[lotId] = CrabLotInspectionState(
-          status: CrabLotInspectionLoadStatus.accepted,
+          status: request.action == CrabLotInspectionReviewAction.accept
+              ? CrabLotInspectionLoadStatus.accepted
+              : CrabLotInspectionLoadStatus.loaded,
           details: confirmed,
           confirmedStaffAssignment: confirmed,
           error: failure,
@@ -2117,7 +2138,9 @@ class CrabLotInboundService extends ChangeNotifier {
         if (state?.isSubmitting == true) {
           _inspectionStates[lotId] = CrabLotInspectionState(
             status: confirmed != null
-                ? CrabLotInspectionLoadStatus.accepted
+                ? request.action == CrabLotInspectionReviewAction.accept
+                    ? CrabLotInspectionLoadStatus.accepted
+                    : CrabLotInspectionLoadStatus.loaded
                 : postStarted
                     ? CrabLotInspectionLoadStatus.uncertain
                     : CrabLotInspectionLoadStatus.unavailable,

@@ -39,6 +39,7 @@ class CrabLotInboundDetailPanel extends StatelessWidget {
     required this.lot,
     required this.crabs,
     required this.imageUrls,
+    this.initialTabIndex = 0,
     this.inspectionDetails,
     this.inspectionImageUrls = const [],
     this.token = '',
@@ -53,6 +54,7 @@ class CrabLotInboundDetailPanel extends StatelessWidget {
   final FarmingBatchRecord lot;
   final List<CrabIndividual> crabs;
   final List<String> imageUrls;
+  final int initialTabIndex;
   final CrabLotInspectionDetails? inspectionDetails;
   final List<String> inspectionImageUrls;
   final String token;
@@ -99,6 +101,7 @@ class CrabLotInboundDetailPanel extends StatelessWidget {
           Expanded(
             child: DefaultTabController(
               length: 4,
+              initialIndex: initialTabIndex.clamp(0, 3).toInt(),
               child: Column(
                 children: [
                   _pinnedSummary(),

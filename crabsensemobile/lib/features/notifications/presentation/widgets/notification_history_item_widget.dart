@@ -44,7 +44,7 @@ class NotificationHistoryItemWidget extends StatelessWidget {
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
               // ── Category icon ─────────────────────────────────────
-              _CategoryIcon(category: item.category),
+              _CategoryIcon(category: item.typeCode ?? item.category),
               const SizedBox(width: 12),
 
               // ── Text content ──────────────────────────────────────
@@ -54,7 +54,7 @@ class NotificationHistoryItemWidget extends StatelessWidget {
                   children: [
                     // Title
                     Text(
-                      item.title,
+                      _localizedTitle,
                       style: theme.textTheme.titleSmall?.copyWith(
                         color: CrabSenseColors.textPrimary,
                         fontWeight: item.isRead
@@ -106,6 +106,13 @@ class NotificationHistoryItemWidget extends StatelessWidget {
     );
   }
 
+  String get _localizedTitle => switch (item.typeCode) {
+    'assignment_assigned' => 'Yêu cầu kiểm tra lô cua',
+    'assignment_changed' => 'Phân công kiểm tra đã cập nhật',
+    'assignment_completed' => 'Đã hoàn thành kiểm tra',
+    _ => item.title,
+  };
+
   /// Formats [receivedAt] as a relative or absolute string.
   ///
   /// - < 1 min ago  → "Just now"
@@ -116,9 +123,9 @@ class NotificationHistoryItemWidget extends StatelessWidget {
     final now = DateTime.now();
     final diff = now.difference(receivedAt);
 
-    if (diff.inMinutes < 1) return 'Just now';
-    if (diff.inMinutes < 60) return '${diff.inMinutes} min ago';
-    if (diff.inHours < 24) return '${diff.inHours} hr ago';
+    if (diff.inMinutes < 1) return 'Vừa xong';
+    if (diff.inMinutes < 60) return '${diff.inMinutes} phút trước';
+    if (diff.inHours < 24) return '${diff.inHours} giờ trước';
 
     // Older: show time only (date is shown in the group header)
     final h = receivedAt.hour.toString().padLeft(2, '0');
@@ -157,6 +164,9 @@ class _CategoryIcon extends StatelessWidget {
         return (Icons.warning_rounded, CrabSenseColors.error);
       case NotificationCategory.warning:
         return (Icons.info_rounded, CrabSenseColors.warning);
+      case 'assignment_assigned':
+      case 'assignment_changed':
+        return (Icons.assignment_turned_in_rounded, CrabSenseColors.primary);
       case NotificationCategory.taskReminder:
         return (Icons.task_rounded, CrabSenseColors.primary);
       case NotificationCategory.systemUpdate:

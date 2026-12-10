@@ -194,6 +194,15 @@ class CrabLotInspectionTask {
       assignmentStatus == 'Assigned' &&
       crabLotStatus == 'Pending' &&
       latestReportId == null;
+
+  bool get canSubmitCorrection =>
+      isStaffInspection &&
+      assignmentStatus == 'Assigned' &&
+      crabLotStatus == 'Pending' &&
+      latestReportId != null &&
+      latestReportStatus == 'ChangesRequested';
+
+  bool get canSubmitReport => canSubmitInitialReport || canSubmitCorrection;
 }
 
 class CrabLotInspectionAssignment {
@@ -399,15 +408,23 @@ class CrabLotInspectionDetails {
       crabLotStatus == 'Pending' &&
       latestReport == null &&
       reports.isEmpty;
+
+  bool get canSubmitCorrection =>
+      assignment?.isStaffInspection == true &&
+      assignment?.isAssigned == true &&
+      crabLotStatus == 'Pending' &&
+      latestReport?.isChangesRequested == true;
+
+  bool get canSubmitReport => canSubmitInitialReport || canSubmitCorrection;
 }
 
-/// Initial submission only. Corrections and evidence upload are deferred.
 class SubmitCrabLotInspectionReportRequest {
   const SubmitCrabLotInspectionReportRequest({
     required this.actualQuantity,
     required this.actualDeadOnArrival,
     required this.result,
     required this.expectedAssignmentVersion,
+    this.previousReportId,
     this.conditionNotes,
     this.rejectionReason,
   });
@@ -416,6 +433,7 @@ class SubmitCrabLotInspectionReportRequest {
   final int actualDeadOnArrival;
   final CrabLotInspectionResult result;
   final int expectedAssignmentVersion;
+  final String? previousReportId;
   final String? conditionNotes;
   final String? rejectionReason;
 
@@ -430,6 +448,7 @@ class SubmitCrabLotInspectionReportRequest {
       'actualDeadOnArrival': actualDeadOnArrival,
       'result': result.wireValue,
       'expectedAssignmentVersion': expectedAssignmentVersion,
+      if (previousReportId != null) 'previousReportId': previousReportId,
       if (notes != null && notes.isNotEmpty) 'conditionNotes': notes,
       if (reason != null && reason.isNotEmpty) 'rejectionReason': reason,
       'evidenceUrls': const <String>[],

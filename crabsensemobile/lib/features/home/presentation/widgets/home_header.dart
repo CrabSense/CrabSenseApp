@@ -7,6 +7,7 @@ import '../../../../core/providers/selected_farm_provider.dart';
 import '../../../../core/theme/app_colors.dart';
 import '../../../../shared/widgets/backgrounds/fe_wave_background.dart';
 import '../../domain/models/home_models.dart';
+import '../../../notifications/presentation/providers/unread_notifications_provider.dart';
 
 // Light theme palette — xanh lá tuoi, n?n tr?ng/xám nh?t
 const Color _kPrimary = Color(0xFF6DC22E);
@@ -193,7 +194,9 @@ class HomeHeader extends ConsumerWidget {
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     final farmName = data.selectedFarmName;
-    final unread = data.unreadNotificationsCount;
+    final unread =
+        ref.watch(unreadNotificationsCountProvider).valueOrNull ??
+        data.unreadNotificationsCount;
 
     return SizedBox(
       height: 270,
@@ -375,7 +378,9 @@ class HomeHeader extends ConsumerWidget {
         const SizedBox(width: 8),
         _HeaderActionButton(
           icon: Icons.notifications_outlined,
-          badge: unreadCount == null ? '?' : unreadCount > 0
+          badge: unreadCount == null
+              ? '?'
+              : unreadCount > 0
               ? '${unreadCount > 99 ? '99+' : unreadCount}'
               : null,
           onPressed: onNotificationPressed,

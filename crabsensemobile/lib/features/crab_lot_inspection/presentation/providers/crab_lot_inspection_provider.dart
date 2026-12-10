@@ -159,6 +159,11 @@ class CrabLotInspectionProvider extends ChangeNotifier {
   bool _sameId(String first, String second) =>
       first.toLowerCase() == second.toLowerCase();
 
+  bool _sameOptionalReportId(String? first, String? second) =>
+      first == null || second == null
+      ? first == second
+      : _sameId(first, second);
+
   bool _operationCurrent(int generation, int revision) =>
       !_disposed && _generation == generation && _session.revision == revision;
 
@@ -256,9 +261,17 @@ class CrabLotInspectionProvider extends ChangeNotifier {
       // Do not publish a list that contradicts a known server report.
       // Task status remains authoritative; no local status is fabricated.
       for (final task in response) {
+        final taskKey = _submissionKey(userId, task.inspectionAssignmentId);
         final known = _knownReport(task);
         final report = known?.latestReport;
         final assignment = known?.assignment;
+
+        if (task.latestReportStatus == 'ChangesRequested') {
+          // The server has explicitly reopened this assignment for a
+          // corrected report, so the earlier confirmed-send guard expires.
+          _confirmedSubmissions.remove(taskKey);
+          _unresolvedSubmissions.remove(taskKey);
+        }
 
         if (known == null || report == null || assignment == null) {
           continue;
@@ -404,8 +417,13 @@ class CrabLotInspectionProvider extends ChangeNotifier {
       }
 
       if (report != null) {
-        _unresolvedSubmissions.remove(key);
-        _confirmedSubmissions.add(key);
+        if (report.isChangesRequested) {
+          _unresolvedSubmissions.remove(key);
+          _confirmedSubmissions.remove(key);
+        } else {
+          _unresolvedSubmissions.remove(key);
+          _confirmedSubmissions.add(key);
+        }
         _confirmedDetails[key] = response;
       } else if (_confirmedSubmissions.contains(key)) {
         throw StateError('Confirmed inspection report is unavailable.');
@@ -583,7 +601,7 @@ class CrabLotInspectionProvider extends ChangeNotifier {
         snapshot == null ||
         !canOpenTask(task) ||
         !_matchesSubmissionDetails(snapshot, task, staffId) ||
-        !snapshot.canSubmitInitialReport) {
+        !snapshot.canSubmitReport) {
       return false;
     }
 
@@ -593,7 +611,7 @@ class CrabLotInspectionProvider extends ChangeNotifier {
         !_confirmedSubmissions.contains(key);
   }
 
-  /// Submit one initial report under the verified Staff credential.
+  /// Submit an initial or corrected report under the verified Staff credential.
   ///
   /// Never replace the caller's expected version with a newer version.
   /// Never interpret a failed POST response as proof of rollback.
@@ -715,7 +733,12 @@ class CrabLotInspectionProvider extends ChangeNotifier {
 
       // Do not silently adopt new quantities, assignment metadata,
       // or versions while submitting the Staff's existing form.
-      if (!fresh.canSubmitInitialReport ||
+      final freshReport = fresh.latestReport;
+      final originalReport = original.latestReport;
+
+      if (!fresh.canSubmitReport ||
+          !_sameOptionalReportId(freshReport?.id, originalReport?.id) ||
+          freshReport?.status != originalReport?.status ||
           freshAssignment.concurrencyVersion !=
               request.expectedAssignmentVersion ||
           fresh.crabLotConcurrencyVersion !=
@@ -752,7 +775,8 @@ class CrabLotInspectionProvider extends ChangeNotifier {
 
       if (!identity.matches(verified) ||
           !identical(_details, original) ||
-          !canOpenTask(task)) {
+          !canOpenTask(task) ||
+          request.previousReportId != originalReport?.id) {
         return const CrabLotInspectionSubmissionResult(
           outcome: CrabLotInspectionSubmissionOutcome.rejected,
           message: 'Thông tin phiên hoặc nhiệm vụ đã thay đổi.',

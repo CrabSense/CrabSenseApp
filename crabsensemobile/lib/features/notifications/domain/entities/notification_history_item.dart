@@ -4,8 +4,6 @@ import '../../../../shared/services/notification_service.dart'
     show NotificationCategory;
 
 /// Domain entity representing a single notification in the history center.
-///
-/// Requirements: 14.6
 class NotificationHistoryItem extends Equatable {
   const NotificationHistoryItem({
     required this.id,
@@ -14,31 +12,19 @@ class NotificationHistoryItem extends Equatable {
     required this.category,
     required this.receivedAt,
     this.deepLink,
+    this.typeCode,
     this.isRead = false,
   });
 
-  /// Unique identifier (FCM messageId or local UUID).
   final String id;
-
-  /// Short notification title.
   final String title;
-
-  /// Full notification body text.
   final String message;
-
-  /// Notification category — one of the [NotificationCategory] constants.
   final String category;
-
-  /// When the notification was received by the device.
   final DateTime receivedAt;
-
-  /// Optional deep-link path for navigation on tap.
   final String? deepLink;
-
-  /// Whether the user has tapped / viewed this notification.
+  final String? typeCode;
   final bool isRead;
 
-  /// Returns a copy of this item with the given fields replaced.
   NotificationHistoryItem copyWith({
     String? id,
     String? title,
@@ -46,6 +32,7 @@ class NotificationHistoryItem extends Equatable {
     String? category,
     DateTime? receivedAt,
     String? Function()? deepLink,
+    String? typeCode,
     bool? isRead,
   }) => NotificationHistoryItem(
     id: id ?? this.id,
@@ -54,6 +41,7 @@ class NotificationHistoryItem extends Equatable {
     category: category ?? this.category,
     receivedAt: receivedAt ?? this.receivedAt,
     deepLink: deepLink != null ? deepLink() : this.deepLink,
+    typeCode: typeCode ?? this.typeCode,
     isRead: isRead ?? this.isRead,
   );
 
@@ -65,6 +53,7 @@ class NotificationHistoryItem extends Equatable {
     category,
     receivedAt,
     deepLink,
+    typeCode,
     isRead,
   ];
 }

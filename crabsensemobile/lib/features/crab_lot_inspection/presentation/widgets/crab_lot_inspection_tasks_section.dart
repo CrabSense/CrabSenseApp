@@ -144,7 +144,7 @@ class _InspectionTaskCard extends StatelessWidget {
     'Submitted' => 'Chờ duyệt',
     'Accepted' => 'Đã duyệt',
     'ChangesRequested' => 'Cần chỉnh sửa',
-    _ => task.canSubmitInitialReport ? 'Chờ kiểm tra' : 'Xem trạng thái',
+    _ => task.canSubmitReport ? 'Chờ kiểm tra' : 'Xem trạng thái',
   };
 
   String get _statusDescription => switch (task.latestReportStatus) {
@@ -152,7 +152,7 @@ class _InspectionTaskCard extends StatelessWidget {
     'Accepted' => 'Quản lý đã chấp nhận báo cáo.',
     'ChangesRequested' => 'Báo cáo cần được chỉnh sửa.',
     _ =>
-      task.canSubmitInitialReport
+      task.canSubmitReport
           ? 'Chưa gửi báo cáo kiểm tra.'
           : 'Mở chi tiết để xem thông tin kiểm tra.',
   };
@@ -232,7 +232,7 @@ class _InspectionTaskCard extends StatelessWidget {
             ),
           ),
           const SizedBox(height: 12),
-          if (task.canSubmitInitialReport)
+          if (task.canSubmitReport)
             FilledButton.icon(
               onPressed: onOpen,
               style: FilledButton.styleFrom(
@@ -244,7 +244,11 @@ class _InspectionTaskCard extends StatelessWidget {
                 ),
               ),
               icon: const Icon(Icons.fact_check_outlined, size: 18),
-              label: const Text('Thực hiện kiểm tra'),
+              label: Text(
+                task.canSubmitCorrection
+                    ? 'Chỉnh sửa và gửi lại'
+                    : 'Thực hiện kiểm tra',
+              ),
             )
           else
             OutlinedButton.icon(

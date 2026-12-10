@@ -565,8 +565,7 @@ extension ProductionCloudApi on CloudApiClient {
         !_isWf01StaffInspectionGuid(reportId) ||
         request.expectedReportVersion < 0 ||
         request.expectedReportVersion >= 9007199254740991 ||
-        (request.reviewNotes?.length ?? 0) > 2000 ||
-        request.action != CrabLotInspectionReviewAction.accept) {
+        (request.reviewNotes?.length ?? 0) > 2000) {
       throw ArgumentError('Invalid inspection review request.');
     }
 
@@ -579,15 +578,16 @@ extension ProductionCloudApi on CloudApiClient {
 
     final assignment = details.assignment;
     final report = details.latestReport;
+    final accepted = request.action == CrabLotInspectionReviewAction.accept;
 
     if (assignment == null ||
         report == null ||
         assignment.inspectionMode != 'StaffInspection' ||
-        assignment.status != 'Completed' ||
+        assignment.status != (accepted ? 'Completed' : 'Assigned') ||
         report.id.toLowerCase() != reportId.toLowerCase() ||
         report.inspectionAssignmentId != assignment.id ||
         report.inspectorUserId != assignment.inspectorUserId ||
-        !report.isAccepted ||
+        report.status != (accepted ? 'Accepted' : 'ChangesRequested') ||
         report.reviewedByUserId != assignment.responsibleManagerId ||
         report.reviewedAt == null ||
         report.concurrencyVersion != request.expectedReportVersion + 1) {
@@ -601,7 +601,7 @@ extension ProductionCloudApi on CloudApiClient {
         .toList(growable: false);
 
     if (matchingReports.length != 1 ||
-        !matchingReports.single.isAccepted ||
+        matchingReports.single.status != report.status ||
         matchingReports.single.concurrencyVersion !=
             report.concurrencyVersion ||
         matchingReports.single.result != report.result ||
@@ -611,9 +611,11 @@ extension ProductionCloudApi on CloudApiClient {
       );
     }
 
-    final expectedStatus = report.result == CrabLotInspectionResult.good
-        ? 'Allocating'
-        : 'Cancelled';
+    final expectedStatus = !accepted
+        ? 'Pending'
+        : report.result == CrabLotInspectionResult.good
+            ? 'Allocating'
+            : 'Cancelled';
 
     if (details.crabLotStatus != expectedStatus) {
       throw const FormatException(

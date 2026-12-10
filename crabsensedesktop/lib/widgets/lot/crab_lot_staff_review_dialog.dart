@@ -7,10 +7,10 @@ import '../../utils/crab_lot_inspection_validator.dart';
 ///
 /// The caller owns session authorization, report identity checks,
 /// duplicate execution protection and the actual review mutation.
-Future<ReviewCrabLotInspectionReportRequest?>
-    showCrabLotStaffReviewDialog(
+Future<ReviewCrabLotInspectionReportRequest?> showCrabLotStaffReviewDialog(
   BuildContext context, {
   required CrabLotInspectionDetails details,
+  required String staffName,
 }) {
   final assignment = details.assignment;
   final report = details.latestReport;
@@ -25,7 +25,8 @@ Future<ReviewCrabLotInspectionReportRequest?>
       report.inspectorUserId != assignment.inspectorUserId ||
       assignment.crabLotId != details.crabLotId ||
       report.concurrencyVersion < 0 ||
-      report.concurrencyVersion >= CrabLotInspectionValidator.maxSafeConcurrencyVersion ||
+      report.concurrencyVersion >=
+          CrabLotInspectionValidator.maxSafeConcurrencyVersion ||
       report.revisionNumber < 1) {
     return Future<ReviewCrabLotInspectionReportRequest?>.value();
   }
@@ -37,6 +38,7 @@ Future<ReviewCrabLotInspectionReportRequest?>
     builder: (_) => _CrabLotStaffReviewDialog(
       details: details,
       report: report,
+      staffName: staffName,
     ),
   );
 }
@@ -45,18 +47,19 @@ class _CrabLotStaffReviewDialog extends StatefulWidget {
   const _CrabLotStaffReviewDialog({
     required this.details,
     required this.report,
+    required this.staffName,
   });
 
   final CrabLotInspectionDetails details;
   final CrabLotInspectionReport report;
+  final String staffName;
 
   @override
   State<_CrabLotStaffReviewDialog> createState() =>
       _CrabLotStaffReviewDialogState();
 }
 
-class _CrabLotStaffReviewDialogState
-    extends State<_CrabLotStaffReviewDialog> {
+class _CrabLotStaffReviewDialogState extends State<_CrabLotStaffReviewDialog> {
   final _formKey = GlobalKey<FormState>();
   final _reviewNotes = TextEditingController();
 
@@ -65,14 +68,12 @@ class _CrabLotStaffReviewDialogState
 
   CrabLotInspectionReport get _report => widget.report;
 
-  bool get _isGood =>
-      _report.result == CrabLotInspectionResult.good;
+  bool get _isGood => _report.result == CrabLotInspectionResult.good;
 
   String _formatDate(DateTime value) {
     final local = value.toLocal();
 
-    String twoDigits(int number) =>
-        number.toString().padLeft(2, '0');
+    String twoDigits(int number) => number.toString().padLeft(2, '0');
 
     return '${twoDigits(local.day)}/${twoDigits(local.month)}/'
         '${local.year} - ${twoDigits(local.hour)}:'
@@ -88,8 +89,16 @@ class _CrabLotStaffReviewDialogState
     Navigator.of(context).pop();
   }
 
-  void _confirm() {
+  void _confirm(CrabLotInspectionReviewAction action) {
     if (_returning || !mounted) {
+      return;
+    }
+
+    if (action == CrabLotInspectionReviewAction.requestChanges &&
+        _reviewNotes.text.trim().isEmpty) {
+      setState(() {
+        _formError = 'Vui lòng ghi rõ nội dung cần kiểm tra lại cho nhân viên.';
+      });
       return;
     }
 
@@ -98,13 +107,12 @@ class _CrabLotStaffReviewDialogState
     }
 
     final request = ReviewCrabLotInspectionReportRequest(
-      action: CrabLotInspectionReviewAction.accept,
+      action: action,
       expectedReportVersion: _report.concurrencyVersion,
       reviewNotes: _reviewNotes.text,
     );
 
-    final error =
-        CrabLotInspectionValidator.validateReviewRequest(request);
+    final error = CrabLotInspectionValidator.validateReviewRequest(request);
 
     if (error != null) {
       setState(() => _formError = error);
@@ -197,8 +205,7 @@ class _CrabLotStaffReviewDialogState
         1: FlexColumnWidth(),
         2: FlexColumnWidth(),
       },
-      defaultVerticalAlignment:
-          TableCellVerticalAlignment.middle,
+      defaultVerticalAlignment: TableCellVerticalAlignment.middle,
       border: TableBorder(
         horizontalInside: BorderSide(
           color: theme.dividerColor,
@@ -238,8 +245,7 @@ class _CrabLotStaffReviewDialogState
         _quantityRow(
           context,
           'Số cua sống',
-          details.declaredQuantity -
-              details.declaredDeadOnArrival,
+          details.declaredQuantity - details.declaredDeadOnArrival,
           _report.actualLiveQuantity,
         ),
       ],
@@ -281,9 +287,7 @@ class _CrabLotStaffReviewDialogState
   Widget _reportContent(BuildContext context) {
     final theme = Theme.of(context);
 
-    final color = _isGood
-        ? theme.colorScheme.primary
-        : theme.colorScheme.error;
+    final color = _isGood ? theme.colorScheme.primary : theme.colorScheme.error;
 
     final conditionNotes = _report.conditionNotes?.trim();
     final rejectionReason = _report.rejectionReason?.trim();
@@ -295,7 +299,7 @@ class _CrabLotStaffReviewDialogState
         _valueRow(
           context,
           'Kết quả',
-          _isGood ? 'Good - Đạt' : 'Bad - Không đạt',
+          _isGood ? 'Đạt' : 'Không đạt',
           color: color,
         ),
         const Divider(),
@@ -323,81 +327,6 @@ class _CrabLotStaffReviewDialogState
           ),
         ],
       ],
-    );
-  }
-
-  Widget _reviewConsequences(BuildContext context) {
-    final theme = Theme.of(context);
-
-    final color = _isGood
-        ? theme.colorScheme.primary
-        : theme.colorScheme.error;
-
-    return Container(
-      padding: const EdgeInsets.all(14),
-      decoration: BoxDecoration(
-        color: color.withValues(alpha: 0.08),
-        borderRadius: BorderRadius.circular(12),
-        border: Border.all(
-          color: color.withValues(alpha: 0.35),
-        ),
-      ),
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.stretch,
-        children: [
-          Row(
-            children: [
-              Icon(
-                _isGood
-                    ? Icons.info_outline
-                    : Icons.warning_amber_rounded,
-                color: color,
-                size: 20,
-              ),
-              const SizedBox(width: 8),
-              Expanded(
-                child: Text(
-                  _isGood
-                      ? 'Lô cua sẽ chuyển sang phân bổ.'
-                      : 'Lô cua sẽ bị hủy.',
-                  style: TextStyle(
-                    color: color,
-                    fontSize: theme.textTheme.titleSmall?.fontSize,
-                    fontWeight: FontWeight.w700,
-                  ),
-                ),
-              ),
-            ],
-          ),
-          const SizedBox(height: 10),
-          const Text(
-            'Chấp nhận báo cáo là xác nhận nội dung kiểm tra '
-            'của nhân viên, không phải thay đổi kết quả Good/Bad.',
-          ),
-          const SizedBox(height: 10),
-          _valueRow(
-            context,
-            'Báo cáo',
-            'Accepted',
-          ),
-          _valueRow(
-            context,
-            'Phân công',
-            'Completed',
-          ),
-          _valueRow(
-            context,
-            'Lô cua',
-            _isGood ? 'Allocating' : 'Cancelled',
-            color: color,
-          ),
-          const SizedBox(height: 4),
-          const Text(
-            'Trạng thái chỉ được cập nhật sau khi Backend '
-            'xác nhận thành công.',
-          ),
-        ],
-      ),
     );
   }
 
@@ -434,8 +363,8 @@ class _CrabLotStaffReviewDialogState
                 const SizedBox(height: 8),
                 _valueRow(
                   context,
-                  'Nhân viên kiểm tra (ID)',
-                  _report.inspectorUserId,
+                  'Nhân viên kiểm tra',
+                  widget.staffName,
                 ),
                 _valueRow(
                   context,
@@ -450,7 +379,7 @@ class _CrabLotStaffReviewDialogState
                 _valueRow(
                   context,
                   'Trạng thái',
-                  'Submitted - Chờ duyệt',
+                  'Đã gửi - Chờ duyệt',
                 ),
                 const SizedBox(height: 14),
                 _section(
@@ -471,12 +400,11 @@ class _CrabLotStaffReviewDialogState
                   maxLength: 2000,
                   decoration: const InputDecoration(
                     labelText:
-                        'Ghi chú phê duyệt (không bắt buộc)',
+                        'Ghi chú cho nhân viên (bắt buộc khi yêu cầu kiểm tra lại)',
                     alignLabelWithHint: true,
                     border: OutlineInputBorder(),
                   ),
-                  validator:
-                      CrabLotInspectionValidator.validateReviewNotes,
+                  validator: CrabLotInspectionValidator.validateReviewNotes,
                   onChanged: (_) {
                     if (_formError != null) {
                       setState(() => _formError = null);
@@ -484,7 +412,6 @@ class _CrabLotStaffReviewDialogState
                   },
                 ),
                 const SizedBox(height: 12),
-                _reviewConsequences(context),
                 if (_formError != null) ...[
                   const SizedBox(height: 12),
                   Text(
@@ -504,8 +431,17 @@ class _CrabLotStaffReviewDialogState
           onPressed: _returning ? null : _cancel,
           child: const Text('Hủy'),
         ),
+        OutlinedButton.icon(
+          onPressed: _returning
+              ? null
+              : () => _confirm(CrabLotInspectionReviewAction.requestChanges),
+          icon: const Icon(Icons.undo_rounded),
+          label: const Text('Yêu cầu kiểm tra lại'),
+        ),
         FilledButton.icon(
-          onPressed: _returning ? null : _confirm,
+          onPressed: _returning
+              ? null
+              : () => _confirm(CrabLotInspectionReviewAction.accept),
           icon: const Icon(Icons.check_circle_outline),
           label: const Text('Chấp nhận báo cáo'),
         ),

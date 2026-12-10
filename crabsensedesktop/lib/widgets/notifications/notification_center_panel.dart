@@ -10,6 +10,7 @@ Future<void> showNotificationCenter(
   NotificationCenterService service, {
   VoidCallback? onOpenAlerts,
   void Function(String boxCode)? onOpenDeathBox,
+  void Function(AppNotification notification)? onOpenInspectionReport,
 }) {
   service.load();
   return showGeneralDialog<void>(
@@ -24,6 +25,7 @@ Future<void> showNotificationCenter(
         service: service,
         onOpenAlerts: onOpenAlerts,
         onOpenDeathBox: onOpenDeathBox,
+        onOpenInspectionReport: onOpenInspectionReport,
       ),
     ),
     transitionBuilder: (_, anim, __, child) => SlideTransition(
@@ -41,11 +43,13 @@ class _NotificationCenterPanel extends StatelessWidget {
     required this.service,
     this.onOpenAlerts,
     this.onOpenDeathBox,
+    this.onOpenInspectionReport,
   });
 
   final NotificationCenterService service;
   final VoidCallback? onOpenAlerts;
   final void Function(String boxCode)? onOpenDeathBox;
+  final void Function(AppNotification notification)? onOpenInspectionReport;
 
   @override
   Widget build(BuildContext context) {
@@ -228,6 +232,13 @@ class _NotificationCenterPanel extends StatelessWidget {
     return InkWell(
       onTap: () {
         service.markRead(n);
+        if (n.isStaffInspectionReport &&
+            n.inspectionLotId != null &&
+            onOpenInspectionReport != null) {
+          Navigator.of(context).pop();
+          onOpenInspectionReport!(n);
+          return;
+        }
         if (deathBox != null && onOpenDeathBox != null) {
           Navigator.of(context).pop();
           onOpenDeathBox!(deathBox);

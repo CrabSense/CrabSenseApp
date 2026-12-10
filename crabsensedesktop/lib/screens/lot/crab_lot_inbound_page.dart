@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'dart:io';
 
 import 'package:file_picker/file_picker.dart';
@@ -25,12 +26,18 @@ class CrabLotInboundPage extends StatefulWidget {
     required this.crabService,
     this.onNavigate,
     this.onOpenDetail,
+    this.inspectionReviewLotId,
+    this.inspectionReviewRequestId = 0,
+    this.onInspectionReviewOpened,
   });
 
   final CrabLotInboundService service;
   final CrabService crabService;
   final void Function(AppRoute route)? onNavigate;
   final void Function(FarmingBatchRecord lot)? onOpenDetail;
+  final String? inspectionReviewLotId;
+  final int inspectionReviewRequestId;
+  final ValueChanged<int>? onInspectionReviewOpened;
 
   @override
   State<CrabLotInboundPage> createState() => _CrabLotInboundPageState();
@@ -42,12 +49,17 @@ class _CrabLotInboundPageState extends State<CrabLotInboundPage> {
   final _supplierSearchCtrl = TextEditingController();
   final _checked = <String>{};
   final _inspectionKpiRequestedLotIds = <String>{};
+  final _staffInspectionLotIds = <String>{};
   OverlayEntry? _detailPanelEntry;
   OverlayEntry? _supplierPanelEntry;
+  Timer? _staffInspectionPollTimer;
   bool _detailPanelHiddenForDialog = false;
   bool _inspectionKpiReadsRunning = false;
+  bool _staffInspectionPollRunning = false;
   int _inspectionKpiScopeGeneration = -1;
   String? _selectedId;
+  bool _openingInspectionNotification = false;
+  int _handledInspectionReviewRequestId = 0;
 
   CrabLotInboundService get _svc => widget.service;
 
@@ -57,9 +69,25 @@ class _CrabLotInboundPageState extends State<CrabLotInboundPage> {
     _svc.addListener(_onUpdate);
     widget.crabService.addListener(_onUpdate);
     _searchCtrl.text = _svc.search;
+    _staffInspectionPollTimer = Timer.periodic(
+      const Duration(seconds: 15),
+      (_) => _refreshStaffInspectionUpdates(),
+    );
     WidgetsBinding.instance.addPostFrameCallback((_) {
       if (_svc.lots.isEmpty && !_svc.loading) _svc.load();
+      _tryOpenInspectionReviewNotification();
     });
+  }
+
+  @override
+  void didUpdateWidget(covariant CrabLotInboundPage oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    if (oldWidget.inspectionReviewRequestId !=
+        widget.inspectionReviewRequestId) {
+      WidgetsBinding.instance.addPostFrameCallback((_) {
+        _tryOpenInspectionReviewNotification();
+      });
+    }
   }
 
   @override
@@ -68,6 +96,8 @@ class _CrabLotInboundPageState extends State<CrabLotInboundPage> {
     _detailPanelEntry = null;
     _supplierPanelEntry?.remove();
     _supplierPanelEntry = null;
+    _staffInspectionPollTimer?.cancel();
+    _staffInspectionPollTimer = null;
     _svc.removeListener(_onUpdate);
     widget.crabService.removeListener(_onUpdate);
     _searchCtrl.dispose();
@@ -79,9 +109,110 @@ class _CrabLotInboundPageState extends State<CrabLotInboundPage> {
     if (!mounted) return;
     if (_searchCtrl.text != _svc.search) _searchCtrl.text = _svc.search;
     _queueInspectionKpiReads();
+    _trackStaffInspectionLots();
     _detailPanelEntry?.markNeedsBuild();
     _supplierPanelEntry?.markNeedsBuild();
     setState(() {});
+    _tryOpenInspectionReviewNotification();
+  }
+
+  Future<void> _tryOpenInspectionReviewNotification() async {
+    final requestId = widget.inspectionReviewRequestId;
+    final lotId = widget.inspectionReviewLotId;
+    if (lotId == null ||
+        lotId.isEmpty ||
+        requestId == 0 ||
+        requestId == _handledInspectionReviewRequestId ||
+        _openingInspectionNotification ||
+        _svc.loading) {
+      return;
+    }
+
+    _openingInspectionNotification = true;
+    try {
+      var lot = _svc.findById(lotId);
+      lot ??= await _svc.refreshOne(lotId);
+      if (!mounted) return;
+      if (lot == null) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          const SnackBar(
+            content: Text(
+              'Không thể mở lô từ thông báo. Hãy chọn đúng khu nuôi rồi thử lại.',
+            ),
+          ),
+        );
+        _handledInspectionReviewRequestId = requestId;
+        widget.onInspectionReviewOpened?.call(requestId);
+        return;
+      }
+
+      await _svc.loadInspectionDetails(lot.id, force: true);
+      if (!mounted) return;
+      _handledInspectionReviewRequestId = requestId;
+      _openDetailPanel(lot, initialTabIndex: 1);
+      widget.onInspectionReviewOpened?.call(requestId);
+    } finally {
+      _openingInspectionNotification = false;
+    }
+  }
+
+  void _trackStaffInspectionLots() {
+    for (final lot in _svc.lots) {
+      if (!_svc.canManageLot(lot) ||
+          lot.workflowStatus != CrabLotWorkflowStatus.pending) {
+        continue;
+      }
+
+      final state = _svc.inspectionStateFor(lot.id);
+      final assignment = state.details?.assignment ??
+          state.confirmedStaffAssignment?.assignment;
+
+      if (assignment?.inspectionMode == 'StaffInspection' &&
+          assignment?.status == 'Assigned') {
+        _staffInspectionLotIds.add(lot.id);
+      }
+    }
+  }
+
+  Future<void> _refreshStaffInspectionUpdates() async {
+    if (!mounted || _staffInspectionPollRunning || _svc.loading) return;
+
+    _trackStaffInspectionLots();
+    _staffInspectionLotIds.removeWhere((lotId) {
+      final lot = _svc.findById(lotId);
+      return lot == null ||
+          !_svc.canManageLot(lot) ||
+          lot.workflowStatus != CrabLotWorkflowStatus.pending;
+    });
+
+    if (_staffInspectionLotIds.isEmpty) return;
+
+    _staffInspectionPollRunning = true;
+    final generation = _svc.inspectionScopeGeneration;
+    final lotIds = _staffInspectionLotIds.toList(growable: false);
+
+    try {
+      for (var offset = 0; offset < lotIds.length; offset += 4) {
+        if (!mounted || !_svc.isInspectionScopeCurrent(generation)) break;
+
+        final end = (offset + 4).clamp(0, lotIds.length).toInt();
+        final group = lotIds.sublist(offset, end);
+        final details = await Future.wait(
+          group.map((lotId) => _svc.loadInspectionDetails(lotId, force: true)),
+        );
+
+        if (!mounted || !_svc.isInspectionScopeCurrent(generation)) break;
+
+        for (var index = 0; index < group.length; index++) {
+          if (details[index]?.latestReport?.isAccepted == true) {
+            await _svc.refreshOne(group[index]);
+            _staffInspectionLotIds.remove(group[index]);
+          }
+        }
+      }
+    } finally {
+      _staffInspectionPollRunning = false;
+    }
   }
 
   void _queueInspectionKpiReads() {
@@ -134,7 +265,10 @@ class _CrabLotInboundPageState extends State<CrabLotInboundPage> {
       state.confirmedStaffAssignment?.latestReport?.actualLiveQuantity ??
       state.confirmedResponse?.actualLiveQuantity;
 
-  void _openDetailPanel(FarmingBatchRecord lot) {
+  void _openDetailPanel(
+    FarmingBatchRecord lot, {
+    int initialTabIndex = 0,
+  }) {
     _closeSupplierPanel();
     _detailPanelEntry?.remove();
     _detailPanelEntry = null;
@@ -186,7 +320,10 @@ class _CrabLotInboundPageState extends State<CrabLotInboundPage> {
                   width: panelWidth,
                   child: Material(
                     color: Colors.transparent,
-                    child: _detailPanel(currentLot),
+                    child: _detailPanel(
+                      currentLot,
+                      initialTabIndex: initialTabIndex,
+                    ),
                   ),
                 ),
               ],
@@ -364,8 +501,15 @@ class _CrabLotInboundPageState extends State<CrabLotInboundPage> {
   }
 
   void _setDetailPanelHiddenForDialog(bool hidden) {
-    _detailPanelHiddenForDialog = hidden;
-    _detailPanelEntry?.markNeedsBuild();
+    if (hidden) {
+      _detailPanelHiddenForDialog = true;
+      _detailPanelEntry?.markNeedsBuild();
+      return;
+    }
+
+    // Inspection dialog has finished: close the detail panel instead of
+    // restoring it over the lot list.
+    _closeDetailPanel();
   }
 
   Future<T?> _showDialogWithDetailPanelHidden<T>(
@@ -1003,7 +1147,10 @@ class _CrabLotInboundPageState extends State<CrabLotInboundPage> {
     );
   }
 
-  Widget _detailPanel(FarmingBatchRecord lot) {
+  Widget _detailPanel(
+    FarmingBatchRecord lot, {
+    int initialTabIndex = 0,
+  }) {
     final inspectionState = _svc.inspectionStateFor(lot.id);
     final inspectionImageUrls = <List<String>?>[
       inspectionState.details?.latestReport?.evidenceUrls,
@@ -1016,6 +1163,7 @@ class _CrabLotInboundPageState extends State<CrabLotInboundPage> {
 
     return CrabLotInboundDetailPanel(
       lot: lot,
+      initialTabIndex: initialTabIndex,
       inspectionDetails:
           inspectionState.details ?? inspectionState.confirmedStaffAssignment,
       inspectionSection: _svc.canManageLot(lot)

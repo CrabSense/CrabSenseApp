@@ -526,7 +526,9 @@ GoRouter createRouter(AuthBloc authBloc) {
       GoRoute(
         path: RoutePaths.scheduledTasks,
         name: 'scheduledTasks',
-        builder: (context, state) => const ScheduledTasksScreen(),
+        builder: (context, state) => ScheduledTasksScreen(
+          initialInspectionLotCode: state.uri.queryParameters['lotCode'],
+        ),
       ),
 
       // ── /operations ──────────────────────────────────────────────────

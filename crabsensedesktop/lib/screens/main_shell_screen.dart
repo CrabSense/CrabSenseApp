@@ -131,6 +131,8 @@ class _MainShellScreenState extends State<MainShellScreen> {
   CrabDetailTab _crabDetailInitialTab = CrabDetailTab.overview;
   bool _crabDetailFromBox = false;
   String? _selectedLotId;
+  String? _pendingInspectionReviewLotId;
+  int _inspectionReviewRequestId = 0;
   String? _selectedAreaId;
   BoxListItem? _selectedBoxItem;
   AppRoute _boxDetailBack = AppRoute.boxManagement;
@@ -380,6 +382,7 @@ class _MainShellScreenState extends State<MainShellScreen> {
         _notificationCenter,
         onOpenAlerts: () => _navigate(AppRoute.alerts),
         onOpenDeathBox: _openBoxByCode,
+        onOpenInspectionReport: _openStaffInspectionReportNotification,
       ),
       leading: leading,
       centerTitle: centerTitle,
@@ -397,11 +400,41 @@ class _MainShellScreenState extends State<MainShellScreen> {
     );
   }
 
+  void _openStaffInspectionReportNotification(AppNotification notification) {
+    final lotId = notification.inspectionLotId;
+    if (lotId == null || lotId.isEmpty) {
+      _snack('Không tìm thấy mã lô trong thông báo.');
+      return;
+    }
+
+    _pendingInspectionReviewLotId = lotId;
+    _inspectionReviewRequestId++;
+    final areaId = notification.inspectionAreaId;
+    if (areaId != null && areaId.isNotEmpty) {
+      final targetFarm = _session.farms.where((farm) => farm.id == areaId);
+      if (targetFarm.isNotEmpty &&
+          targetFarm.first.id != _session.selectedFarm.id) {
+        _onFarmChanged(targetFarm.first);
+      }
+    }
+    _navigate(AppRoute.inboundLots);
+  }
+
+  void _clearPendingInspectionReview(int requestId) {
+    if (requestId != _inspectionReviewRequestId ||
+        _pendingInspectionReviewLotId == null) {
+      return;
+    }
+    setState(() => _pendingInspectionReviewLotId = null);
+  }
+
   void _navigate(AppRoute route) {
     if (route == AppRoute.cameraAi) route = AppRoute.farmAreas;
     if (route == AppRoute.feed) route = AppRoute.productionCrabManagement;
-    if (route == AppRoute.farmingBatchManagement || route == AppRoute.farmingBatchDetail ||
-        route == AppRoute.batches || route == AppRoute.batchDetail) route = AppRoute.inboundLots;
+    if (route == AppRoute.farmingBatchManagement ||
+        route == AppRoute.farmingBatchDetail ||
+        route == AppRoute.batches ||
+        route == AppRoute.batchDetail) route = AppRoute.inboundLots;
     if (route == AppRoute.deviceSetup || route == AppRoute.sensorUpgrade) {
       route = AppRoute.controllers;
     }
@@ -946,8 +979,11 @@ class _MainShellScreenState extends State<MainShellScreen> {
       case AppRoute.batchDetail:
         final batch = _selectedBatch;
         if (batch == null) {
-          return CrabLotInboundPage(service: _inboundLotService, crabService: _crabService,
-            onNavigate: _navigate, onOpenDetail: _openInboundLotDetail);
+          return CrabLotInboundPage(
+              service: _inboundLotService,
+              crabService: _crabService,
+              onNavigate: _navigate,
+              onOpenDetail: _openInboundLotDetail);
         }
         return BatchDetailPage(
           batch: batch,
@@ -1108,10 +1144,14 @@ class _MainShellScreenState extends State<MainShellScreen> {
         return const SizedBox.shrink();
       case AppRoute.inboundLots:
         return CrabLotInboundPage(
+          key: ValueKey('inbound-$_inspectionReviewRequestId'),
           service: _inboundLotService,
           crabService: _crabService,
           onNavigate: _navigate,
           onOpenDetail: _openInboundLotDetail,
+          inspectionReviewLotId: _pendingInspectionReviewLotId,
+          inspectionReviewRequestId: _inspectionReviewRequestId,
+          onInspectionReviewOpened: _clearPendingInspectionReview,
         );
       case AppRoute.inboundLotDetail:
         final lotId = _selectedLotId ??
@@ -1169,7 +1209,8 @@ class _MainShellScreenState extends State<MainShellScreen> {
           );
         }
         return CrabManagementDetailPage(
-          key: ValueKey('crab-detail-${_session.selectedFarm.id}-$crabId-${_crabDetailInitialTab.name}'),
+          key: ValueKey(
+              'crab-detail-${_session.selectedFarm.id}-$crabId-${_crabDetailInitialTab.name}'),
           crabId: crabId,
           service: _crabService,
           cameraService: _cameraDeviceService,
@@ -1203,7 +1244,8 @@ class _MainShellScreenState extends State<MainShellScreen> {
       case AppRoute.individualDetail:
         final id = _selectedCrabId;
         if (id == null || id.trim().isEmpty) {
-          return Center(child: OutlinedButton(
+          return Center(
+              child: OutlinedButton(
             onPressed: _backToCrabList,
             child: const Text('Chọn cua từ danh sách'),
           ));
@@ -1224,7 +1266,10 @@ class _MainShellScreenState extends State<MainShellScreen> {
           onOpenHistory: hasSelection ? _backToCrabDetail : null,
         );
       case AppRoute.reports:
-        return ManagerReportsPage(key: ValueKey(_session.selectedFarm.id), session: _session, api: _cloudApi);
+        return ManagerReportsPage(
+            key: ValueKey(_session.selectedFarm.id),
+            session: _session,
+            api: _cloudApi);
       case AppRoute.cameraAi:
       case AppRoute.feed:
       case AppRoute.sensorUpgrade:
@@ -1245,7 +1290,8 @@ class _MainShellScreenState extends State<MainShellScreen> {
         );
       case AppRoute.waterAnalysis:
         return WaterBenchMonitorPage(
-          key: ValueKey('water-bench:${_session.user.id}:${_session.selectedFarm.id}'),
+          key: ValueKey(
+              'water-bench:${_session.user.id}:${_session.selectedFarm.id}'),
           session: _session,
         );
       case AppRoute.devices:

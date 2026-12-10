@@ -685,6 +685,26 @@ class _CrabLotInspectionSectionState extends State<CrabLotInspectionSection> {
     try {
       if (!mounted || !scopeCurrent()) return;
 
+      var staffName = 'Không tìm thấy tên nhân viên';
+      try {
+        final candidates = await service.loadInspectionStaffCandidates(
+          lotId,
+          expectedScopeGeneration: generation,
+        );
+        for (final candidate in candidates) {
+          if (candidate.id.toLowerCase() ==
+              assignment.inspectorUserId.toLowerCase()) {
+            final name = candidate.fullName.trim();
+            if (name.isNotEmpty) staffName = name;
+            break;
+          }
+        }
+      } catch (_) {
+        // The review remains available if the staff directory is unavailable.
+      }
+
+      if (!mounted || !scopeCurrent()) return;
+
       ReviewCrabLotInspectionReportRequest? request;
       widget.onInspectionDialogVisibilityChanged?.call(true);
       try {
@@ -693,6 +713,7 @@ class _CrabLotInspectionSectionState extends State<CrabLotInspectionSection> {
         request = await showCrabLotStaffReviewDialog(
           context,
           details: details,
+          staffName: staffName,
         );
       } finally {
         widget.onInspectionDialogVisibilityChanged?.call(false);
@@ -715,8 +736,7 @@ class _CrabLotInspectionSectionState extends State<CrabLotInspectionSection> {
           latestReport.concurrencyVersion != reportVersion ||
           latestAssignment.id != assignmentId ||
           latestAssignment.concurrencyVersion != assignmentVersion ||
-          request.expectedReportVersion != reportVersion ||
-          request.action != CrabLotInspectionReviewAction.accept) {
+          request.expectedReportVersion != reportVersion) {
         _message(
           'Báo cáo kiểm tra đã thay đổi. '
           'Vui lòng tải lại trước khi duyệt.',
@@ -741,23 +761,29 @@ class _CrabLotInspectionSectionState extends State<CrabLotInspectionSection> {
       switch (result.outcome) {
         case CrabLotStaffReviewOutcome.confirmed:
           final acceptedReport = result.response?.latestReport;
+          final accepted =
+              request.action == CrabLotInspectionReviewAction.accept;
 
           // A confirmed review is never retried because of GET failure.
           // Both existing caches must be independently reconciled.
           var synchronized = false;
 
-          try {
-            synchronized = await _synchronizeCaches(
-              inbound: service,
-              crabs: crabs,
-              lotId: lotId,
-              inboundGeneration: generation,
-              crabGeneration: crabGeneration,
-            );
-          } catch (_) {
-            // The validated POST response remains authoritative.
-            // Synchronization is retried through read-only reload.
-            synchronized = false;
+          if (accepted) {
+            try {
+              synchronized = await _synchronizeCaches(
+                inbound: service,
+                crabs: crabs,
+                lotId: lotId,
+                inboundGeneration: generation,
+                crabGeneration: crabGeneration,
+              );
+            } catch (_) {
+              // The validated POST response remains authoritative.
+              // Synchronization is retried through read-only reload.
+              synchronized = false;
+            }
+          } else {
+            synchronized = result.refreshComplete;
           }
 
           if (!scopeCurrent()) return;
@@ -766,11 +792,13 @@ class _CrabLotInspectionSectionState extends State<CrabLotInspectionSection> {
             setState(() => _synchronizationRequired = true);
           }
 
-          final message = acceptedReport?.result == CrabLotInspectionResult.good
-              ? 'Đã chấp nhận báo cáo. Lô cua chuyển sang phân bổ.'
-              : acceptedReport?.result == CrabLotInspectionResult.bad
-                  ? 'Đã chấp nhận báo cáo kiểm tra. Lô cua đã bị hủy.'
-                  : 'Đã chấp nhận báo cáo kiểm tra.';
+          final message = !accepted
+              ? 'Đã yêu cầu kiểm tra lại và gửi ghi chú cho nhân viên.'
+              : acceptedReport?.result == CrabLotInspectionResult.good
+                  ? 'Đã chấp nhận báo cáo. Lô cua chuyển sang phân bổ.'
+                  : acceptedReport?.result == CrabLotInspectionResult.bad
+                      ? 'Đã chấp nhận báo cáo kiểm tra. Lô cua đã bị hủy.'
+                      : 'Đã chấp nhận báo cáo kiểm tra.';
 
           _message(
             synchronized
