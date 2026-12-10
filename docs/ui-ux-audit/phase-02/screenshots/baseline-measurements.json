@@ -1,0 +1,41 @@
+[
+  {
+    "Screen": "Quản lý nhập hàng",
+    "TargetClientWidth": 1366,
+    "TargetClientHeight": 768,
+    "ActualWindowWidth": 1381,
+    "ActualWindowHeight": 806,
+    "ActualClientWidth": 1366,
+    "ActualClientHeight": 768,
+    "Dpi": 120,
+    "Timestamp": "2026-12-10T15:16:24.1692956+07:00",
+    "Screenshot": "D:\\Crab\\CrabSenseApp\\docs\\ui-ux-audit\\phase-02\\screenshots\\inbound-client-1366x768.png",
+    "InsidePhysicalDisplay": true
+  },
+  {
+    "Screen": "Quản lý nhập hàng",
+    "TargetClientWidth": 1280,
+    "TargetClientHeight": 720,
+    "ActualWindowWidth": 1295,
+    "ActualWindowHeight": 758,
+    "ActualClientWidth": 1280,
+    "ActualClientHeight": 720,
+    "Dpi": 120,
+    "Timestamp": "2026-12-10T15:16:25.5232156+07:00",
+    "Screenshot": "D:\\Crab\\CrabSenseApp\\docs\\ui-ux-audit\\phase-02\\screenshots\\inbound-client-1280x720.png",
+    "InsidePhysicalDisplay": true
+  },
+  {
+    "Screen": "Quản lý nhập hàng",
+    "TargetClientWidth": 1024,
+    "TargetClientHeight": 768,
+    "ActualWindowWidth": 1039,
+    "ActualWindowHeight": 806,
+    "ActualClientWidth": 1024,
+    "ActualClientHeight": 768,
+    "Dpi": 120,
+    "Timestamp": "2026-12-10T15:16:26.8529116+07:00",
+    "Screenshot": "D:\\Crab\\CrabSenseApp\\docs\\ui-ux-audit\\phase-02\\screenshots\\inbound-client-1024x768.png",
+    "InsidePhysicalDisplay": true
+  }
+]

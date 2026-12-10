@@ -365,6 +365,7 @@ class _MainShellScreenState extends State<MainShellScreen> {
     ValueChanged<String>? onSearchChanged,
     Widget? leading,
     Widget? centerTitle,
+    IconData? titleIcon,
     bool hideSearch = false,
   }) {
     return AppTopBar(
@@ -382,6 +383,7 @@ class _MainShellScreenState extends State<MainShellScreen> {
       ),
       leading: leading,
       centerTitle: centerTitle,
+      titleIcon: titleIcon,
       hideSearch: hideSearch,
       onLogout: _logout,
       connectivity: _connectivityLinkService,
@@ -791,6 +793,8 @@ class _MainShellScreenState extends State<MainShellScreen> {
 
     if (_route == AppRoute.inboundLots) {
       return _shellTopBar(
+        title: 'Quản lý nhập hàng',
+        titleIcon: Icons.local_shipping_outlined,
         hideSearch: true,
         centerTitle: const SizedBox.shrink(),
       );

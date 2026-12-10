@@ -546,11 +546,19 @@ class _CrabLotInspectionSectionState extends State<CrabLotInspectionSection> {
 
       if (!mounted) return;
 
-      final request = await showCrabLotStaffAssignmentDialog(
-        context,
-        lot: currentLot,
-        candidates: candidates,
-      );
+      AssignCrabLotInspectionRequest? request;
+      widget.onInspectionDialogVisibilityChanged?.call(true);
+      try {
+        await WidgetsBinding.instance.endOfFrame;
+        if (!mounted) return;
+        request = await showCrabLotStaffAssignmentDialog(
+          context,
+          lot: currentLot,
+          candidates: candidates,
+        );
+      } finally {
+        widget.onInspectionDialogVisibilityChanged?.call(false);
+      }
 
       if (!scopeCurrent() || !widget.enabled || request == null) {
         return;
@@ -677,10 +685,18 @@ class _CrabLotInspectionSectionState extends State<CrabLotInspectionSection> {
     try {
       if (!mounted || !scopeCurrent()) return;
 
-      final request = await showCrabLotStaffReviewDialog(
-        context,
-        details: details,
-      );
+      ReviewCrabLotInspectionReportRequest? request;
+      widget.onInspectionDialogVisibilityChanged?.call(true);
+      try {
+        await WidgetsBinding.instance.endOfFrame;
+        if (!mounted) return;
+        request = await showCrabLotStaffReviewDialog(
+          context,
+          details: details,
+        );
+      } finally {
+        widget.onInspectionDialogVisibilityChanged?.call(false);
+      }
 
       if (!mounted || !scopeCurrent() || !widget.enabled || request == null) {
         return;

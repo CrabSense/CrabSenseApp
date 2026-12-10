@@ -1,0 +1,42 @@
+[
+  {
+    "ScreenName": "Quản lý nhập hàng",
+    "TargetClientArea": "Baseline visible/current",
+    "WindowSize": "1400×820",
+    "ClientArea": "1385×782",
+    "DPI": 120,
+    "Timestamp": "2026-12-10T15:18:19.5252982+07:00",
+    "Screenshot": "D:\\Crab\\CrabSenseApp\\docs\\ui-ux-audit\\phase-02\\screenshots\\inbound-baseline-client-1385x782.png",
+    "PrintWindow": true
+  },
+  {
+    "ScreenName": "Quản lý nhập hàng",
+    "TargetClientArea": "1366×768",
+    "WindowSize": "1381×806",
+    "ClientArea": "1366×768",
+    "DPI": 120,
+    "Timestamp": "2026-12-10T15:18:20.6602138+07:00",
+    "Screenshot": "D:\\Crab\\CrabSenseApp\\docs\\ui-ux-audit\\phase-02\\screenshots\\inbound-baseline-client-1366x768.png",
+    "PrintWindow": true
+  },
+  {
+    "ScreenName": "Quản lý nhập hàng",
+    "TargetClientArea": "1280×720",
+    "WindowSize": "1295×758",
+    "ClientArea": "1280×720",
+    "DPI": 120,
+    "Timestamp": "2026-12-10T15:18:21.7775881+07:00",
+    "Screenshot": "D:\\Crab\\CrabSenseApp\\docs\\ui-ux-audit\\phase-02\\screenshots\\inbound-baseline-client-1280x720.png",
+    "PrintWindow": true
+  },
+  {
+    "ScreenName": "Quản lý nhập hàng",
+    "TargetClientArea": "1024×768",
+    "WindowSize": "1039×806",
+    "ClientArea": "1024×768",
+    "DPI": 120,
+    "Timestamp": "2026-12-10T15:18:22.9216489+07:00",
+    "Screenshot": "D:\\Crab\\CrabSenseApp\\docs\\ui-ux-audit\\phase-02\\screenshots\\inbound-baseline-client-1024x768.png",
+    "PrintWindow": true
+  }
+]

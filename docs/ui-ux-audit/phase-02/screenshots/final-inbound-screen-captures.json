@@ -1,0 +1,22 @@
+[
+  {
+    "Screen": "Quản lý nhập hàng",
+    "Window": "1536×864",
+    "Client": "1518×817",
+    "Dpi": 120,
+    "Timestamp": "2026-12-10T15:31:18.2835806+07:00",
+    "WithinPhysicalDisplay": true,
+    "Screenshot": "D:\\Crab\\CrabSenseApp\\docs\\ui-ux-audit\\phase-02\\screenshots\\inbound-client-at-outer-1536x864.png",
+    "PrintWindow": true
+  },
+  {
+    "Screen": "Quản lý nhập hàng",
+    "Window": "1400×820",
+    "Client": "1382×773",
+    "Dpi": 120,
+    "Timestamp": "2026-12-10T15:31:19.2915605+07:00",
+    "WithinPhysicalDisplay": true,
+    "Screenshot": "D:\\Crab\\CrabSenseApp\\docs\\ui-ux-audit\\phase-02\\screenshots\\inbound-session-overflow-at-outer-1400x820.png",
+    "PrintWindow": true
+  }
+]

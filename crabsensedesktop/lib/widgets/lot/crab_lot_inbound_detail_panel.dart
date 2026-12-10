@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 
 import '../../models/crab_individual.dart';
+import '../../models/crab_lot_inspection_models.dart';
 import '../../models/crab_lot_status.dart';
 import '../../models/production_models.dart';
 import '../../theme/dashboard_theme.dart';
@@ -38,6 +39,7 @@ class CrabLotInboundDetailPanel extends StatelessWidget {
     required this.lot,
     required this.crabs,
     required this.imageUrls,
+    this.inspectionDetails,
     this.inspectionImageUrls = const [],
     this.token = '',
     this.onClose,
@@ -51,6 +53,7 @@ class CrabLotInboundDetailPanel extends StatelessWidget {
   final FarmingBatchRecord lot;
   final List<CrabIndividual> crabs;
   final List<String> imageUrls;
+  final CrabLotInspectionDetails? inspectionDetails;
   final List<String> inspectionImageUrls;
   final String token;
   final VoidCallback? onClose;
@@ -383,17 +386,14 @@ class CrabLotInboundDetailPanel extends StatelessWidget {
                   size: 20, color: DashboardColors.brand),
               const SizedBox(width: 8),
               Expanded(
-                child: InkWell(
-                  onTap: onOpenFull,
-                  child: Text(
-                    lot.batchCode.isEmpty ? '—' : lot.batchCode,
-                    maxLines: 1,
-                    overflow: TextOverflow.ellipsis,
-                    style: bvText(
-                      fontSize: 14,
-                      fontWeight: FontWeight.w800,
-                      color: DashboardColors.textPrimary,
-                    ),
+                child: Text(
+                  lot.batchCode.isEmpty ? '—' : lot.batchCode,
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                  style: bvText(
+                    fontSize: 14,
+                    fontWeight: FontWeight.w800,
+                    color: DashboardColors.textPrimary,
                   ),
                 ),
               ),
@@ -413,7 +413,22 @@ class CrabLotInboundDetailPanel extends StatelessWidget {
               style: bvText(fontSize: 11.5, color: DashboardColors.textMuted),
             ),
           ),
-          const SizedBox(height: 10),
+          Align(
+            alignment: Alignment.centerRight,
+            child: TextButton.icon(
+              onPressed: onOpenFull,
+              icon: const Icon(Icons.open_in_new_rounded, size: 14),
+              label: const Text('Mở trang chi tiết'),
+              style: TextButton.styleFrom(
+                foregroundColor: DashboardColors.brand,
+                textStyle: bvText(fontSize: 11.5, fontWeight: FontWeight.w700),
+                padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 2),
+                minimumSize: const Size(0, 30),
+                tapTargetSize: MaterialTapTargetSize.shrinkWrap,
+              ),
+            ),
+          ),
+          const SizedBox(height: 4),
           Row(
             children: [
               _summaryMetric('Nhập', '${formatInt(lot.initialQuantity)} con'),
@@ -824,6 +839,8 @@ class CrabLotInboundDetailPanel extends StatelessWidget {
   List<({String time, String title, bool done})> _events() {
     const unavailable = '—';
     final status = lot.workflowStatus;
+    final assignment = inspectionDetails?.assignment;
+    final report = inspectionDetails?.latestReport;
 
     final list = <({String time, String title, bool done})>[
       (
@@ -832,6 +849,14 @@ class CrabLotInboundDetailPanel extends StatelessWidget {
         done: true,
       ),
     ];
+
+    if (assignment != null) {
+      list.add((
+        time: _importStamp(assignment.assignedAt),
+        title: 'Đã phân công nhân viên kiểm tra',
+        done: true,
+      ));
+    }
 
     // Scoped display information cannot establish full-lot milestones.
     if (lot.isPartialScope) {
@@ -853,6 +878,13 @@ class CrabLotInboundDetailPanel extends StatelessWidget {
 
         case CrabLotWorkflowStatus.allocating:
           list.add((
+            time: report?.reviewedAt == null
+                ? unavailable
+                : _importStamp(report!.reviewedAt!),
+            title: 'Đã kiểm tra và phê duyệt chất lượng',
+            done: true,
+          ));
+          list.add((
             time: unavailable,
             title: 'Đang trong giai đoạn phân hộp',
             done: false,
@@ -868,6 +900,13 @@ class CrabLotInboundDetailPanel extends StatelessWidget {
 
         case CrabLotWorkflowStatus.pendingApproval:
           list.add((
+            time: report?.reviewedAt == null
+                ? unavailable
+                : _importStamp(report!.reviewedAt!),
+            title: 'Đã kiểm tra và phê duyệt chất lượng',
+            done: true,
+          ));
+          list.add((
             time: unavailable,
             title: 'Đã gửi báo cáo phân hộp',
             done: true,
@@ -881,6 +920,13 @@ class CrabLotInboundDetailPanel extends StatelessWidget {
 
         case CrabLotWorkflowStatus.completed:
           list.add((
+            time: report?.reviewedAt == null
+                ? unavailable
+                : _importStamp(report!.reviewedAt!),
+            title: 'Đã kiểm tra và phê duyệt chất lượng',
+            done: true,
+          ));
+          list.add((
             time: unavailable,
             title: 'Hoàn tất phân hộp',
             done: true,
@@ -888,6 +934,13 @@ class CrabLotInboundDetailPanel extends StatelessWidget {
           break;
 
         case CrabLotWorkflowStatus.cancelled:
+          list.add((
+            time: report?.reviewedAt == null
+                ? unavailable
+                : _importStamp(report!.reviewedAt!),
+            title: 'Đã kiểm tra và phê duyệt chất lượng',
+            done: true,
+          ));
           list.add((
             time: unavailable,
             title: 'Đã hủy lô',
