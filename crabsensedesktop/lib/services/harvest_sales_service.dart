@@ -1579,6 +1579,27 @@ class HarvestSalesService extends ChangeNotifier {
     await load();
   }
 
+  Future<void> cancelFrozenOutbound(
+    Map<String, dynamic> row, {
+    required String reason,
+  }) async {
+    final id = _requireFrozenRow(row);
+    if (frozenText(row, 'type').trim().toLowerCase() != 'outbound' ||
+        frozenText(row, 'status').trim().toLowerCase() != 'approved') {
+      throw CloudApiException('Chỉ được hủy phiếu xuất đã duyệt.');
+    }
+    final trimmedReason = reason.trim();
+    if (trimmedReason.isEmpty || trimmedReason.length > 500) {
+      throw CloudApiException('Cần nhập lý do hủy từ 1 đến 500 ký tự.');
+    }
+    await _api.cancelFrozenOutbound(
+      token,
+      id,
+      farmingAreaId: areaId,
+      reason: trimmedReason,
+    );
+  }
+
   Future<void> deleteHarvest(String id) async {
     _requireHarvestArea();
     final slip = _harvests.where((v) => v.id == id).firstOrNull;

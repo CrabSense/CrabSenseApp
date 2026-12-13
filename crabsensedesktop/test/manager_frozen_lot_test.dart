@@ -6,6 +6,7 @@ import 'package:http/http.dart' as http;
 import 'package:http/testing.dart';
 import '../lib/models/auth_models.dart';
 import '../lib/screens/harvest/frozen_lot_tools.dart';
+import '../lib/screens/harvest/frozen_manager_tab.dart';
 import '../lib/services/cloud_api_client.dart';
 import '../lib/services/harvest_sales_service.dart';
 
@@ -167,6 +168,97 @@ void main() {
     expect(find.byType(Image), findsOneWidget);
     expect(find.text('Lưu ảnh'), findsOneWidget);
     expect(tester.takeException(), isNull);
+  });
+
+  testWidgets('cancels only approved outbound and reloads the lot and slips',
+      (tester) async {
+    var cancelled = false;
+    var lotReads = 0;
+    var transactionReads = 0;
+    final service = HarvestSalesService(
+      session: session,
+      api: CloudApiClient(client: MockClient((request) async {
+        final path = request.url.path;
+        final Object? data;
+        switch (path) {
+          case '/api/frozen-lots':
+            lotReads++;
+            data = [
+              {
+                ...lot,
+                'lotCode': 'FZ-TEST',
+                'status': cancelled ? 'Available' : 'Reserved',
+              },
+            ];
+            break;
+          case '/api/frozen-storage-transactions':
+            transactionReads++;
+            data = [
+              {
+                'id': 'out',
+                'frozenLotId': 'lot-a',
+                'farmingAreaId': farm.id,
+                'transactionCode': 'OUT-TEST',
+                'type': 'Outbound',
+                'status': cancelled ? 'Cancelled' : 'Approved',
+              },
+              {
+                'id': 'in',
+                'frozenLotId': 'lot-a',
+                'farmingAreaId': farm.id,
+                'transactionCode': 'IN-TEST',
+                'type': 'Inbound',
+                'status': 'Approved',
+              },
+            ];
+            break;
+          case '/api/frozen-opening-balances':
+          case '/api/frozen-lots/lot-a/crab-items':
+            data = [];
+            break;
+          case '/api/frozen-storage-transactions/out/cancel':
+            expect(request.method, 'POST');
+            expect(request.headers['x-farm-id'], farm.id);
+            expect(jsonDecode(request.body), {
+              'reason': 'Lập lại phiếu',
+              'confirmedNotDispatched': true,
+            });
+            expect(cancelled, isFalse);
+            cancelled = true;
+            data = null;
+            break;
+          default:
+            fail('Unexpected request: ${request.method} $path');
+        }
+        return http.Response(jsonEncode({'success': true, 'data': data}), 200);
+      })),
+    );
+    addTearDown(service.dispose);
+    await tester.pumpWidget(MaterialApp(
+      home: Scaffold(body: FrozenManagerTab(service: service)),
+    ));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Tất cả phiếu'));
+    await tester.pumpAndSettle();
+
+    final cancel = find.widgetWithText(OutlinedButton, 'Hủy phiếu xuất');
+    expect(cancel, findsOneWidget);
+    await tester.tap(cancel);
+    await tester.pumpAndSettle();
+    final confirm = find.widgetWithText(FilledButton, 'Xác nhận hủy');
+    expect(tester.widget<FilledButton>(confirm).onPressed, isNull);
+    await tester.enterText(find.byType(TextField), '  Lập lại phiếu  ');
+    expect(tester.widget<FilledButton>(confirm).onPressed, isNull);
+    await tester.tap(find.byType(CheckboxListTile));
+    await tester.pumpAndSettle();
+    await tester.tap(confirm);
+    await tester.pumpAndSettle();
+
+    expect(cancelled, isTrue);
+    expect(lotReads, 2);
+    expect(transactionReads, 2);
+    expect(cancel, findsNothing);
+    expect(find.textContaining('OUT-TEST · Đã hủy'), findsOneWidget);
   });
 
   test('editing metadata preserves existing stock and status', () async {
