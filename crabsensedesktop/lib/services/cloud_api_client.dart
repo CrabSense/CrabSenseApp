@@ -1177,6 +1177,24 @@ class CloudApiClient {
     _throwIfFailed(res, _decode(res), uri.path);
   }
 
+  Future<void> cancelFrozenOutbound(
+    String token,
+    String id, {
+    required String farmingAreaId,
+    required String reason,
+  }) async {
+    final uri = Uri.parse('$_base/api/frozen-storage-transactions/$id/cancel');
+    final res = await _client.post(
+      uri,
+      headers: {
+        ...authHeaders(token, farmId: farmingAreaId),
+        'Content-Type': 'application/json',
+      },
+      body: jsonEncode({'reason': reason, 'confirmedNotDispatched': true}),
+    );
+    _throwIfFailed(res, _decode(res), uri.path);
+  }
+
   Future<void> deleteHarvestVoucher(String token, String id) async {
     final uri = Uri.parse('$_base/api/harvest-vouchers/$id');
     final res = await _client.delete(uri, headers: authHeaders(token));

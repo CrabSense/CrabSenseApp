@@ -339,6 +339,90 @@ class _FrozenManagerTabState extends State<FrozenManagerTab> {
     return _inboundCrabDetails(transaction, lots);
   }
 
+  Future<void> _cancelOutbound(Map<String, dynamic> row) async {
+    if (_busy) return;
+    final service = widget.service;
+    final generation = service.scopeGeneration;
+    var reason = '';
+    var confirmed = false;
+    final cancellationReason = await showDialog<String>(
+      context: context,
+      builder: (dialogContext) => StatefulBuilder(
+        builder: (context, setDialogState) => AlertDialog(
+          title: const Text('Hủy phiếu xuất'),
+          scrollable: true,
+          content: SizedBox(
+            width: 400,
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Text('Phiếu ${_value(row, 'transactionCode')}'),
+                TextField(
+                  onChanged: (value) =>
+                      setDialogState(() => reason = value.trim()),
+                  maxLength: 500,
+                  maxLines: 3,
+                  decoration: const InputDecoration(labelText: 'Lý do hủy'),
+                ),
+                CheckboxListTile(
+                  contentPadding: EdgeInsets.zero,
+                  controlAffinity: ListTileControlAffinity.leading,
+                  title: const Text('Tôi xác nhận hàng chưa rời kho'),
+                  value: confirmed,
+                  onChanged: (value) =>
+                      setDialogState(() => confirmed = value == true),
+                ),
+              ],
+            ),
+          ),
+          actions: [
+            TextButton(
+              onPressed: () => Navigator.pop(dialogContext),
+              child: const Text('Quay lại'),
+            ),
+            FilledButton(
+              onPressed: confirmed && reason.isNotEmpty
+                  ? () => Navigator.pop(dialogContext, reason)
+                  : null,
+              child: const Text('Xác nhận hủy'),
+            ),
+          ],
+        ),
+      ),
+    );
+    if (!mounted ||
+        cancellationReason == null ||
+        _busy ||
+        widget.service != service ||
+        generation != service.scopeGeneration) {
+      return;
+    }
+
+    setState(() => _busy = true);
+    try {
+      await service.cancelFrozenOutbound(row, reason: cancellationReason);
+      if (!mounted ||
+          widget.service != service ||
+          generation != service.scopeGeneration) {
+        return;
+      }
+      _reload();
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(content: Text('Đã hủy phiếu xuất.')),
+      );
+    } catch (error) {
+      if (mounted &&
+          widget.service == service &&
+          generation == service.scopeGeneration) {
+        ScaffoldMessenger.of(context)
+            .showSnackBar(SnackBar(content: Text('$error')));
+      }
+    } finally {
+      if (mounted) setState(() => _busy = false);
+    }
+  }
+
   Future<void> _decide(Map<String, dynamic> row, bool approve) async {
     if (_busy) return;
     final area = widget.service.areaId;
@@ -559,6 +643,16 @@ class _FrozenManagerTabState extends State<FrozenManagerTab> {
                                                   : () => _decide(row, false),
                                               child: const Text('Từ chối')),
                                         ]),
+                                      if (_value(row, 'type').toLowerCase() ==
+                                              'outbound' &&
+                                          _value(row, 'status').toLowerCase() ==
+                                              'approved')
+                                        OutlinedButton(
+                                          onPressed: _busy
+                                              ? null
+                                              : () => _cancelOutbound(row),
+                                          child: const Text('Hủy phiếu xuất'),
+                                        ),
                                     ],
                                   ))),
                         ],
