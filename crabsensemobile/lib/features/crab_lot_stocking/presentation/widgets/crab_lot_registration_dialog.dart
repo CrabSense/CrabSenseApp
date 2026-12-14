@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import '../../../../core/theme/app_colors.dart';
 import '../../domain/models/crab_lot_stocking_models.dart';
 import '../../domain/models/crab_lot_registration_models.dart';
 
@@ -7,10 +8,12 @@ class CrabLotRegistrationDialog extends StatefulWidget {
     super.key,
     required this.details,
     required this.loadBoxes,
+    required this.areaName,
     this.initialBoxId,
   });
   final CrabLotStockingDetails details;
   final Future<List<RegistrationBoxCandidate>> Function() loadBoxes;
+  final String areaName;
   final String? initialBoxId;
   @override
   State<CrabLotRegistrationDialog> createState() =>
@@ -40,7 +43,6 @@ class _CrabLotRegistrationDialogState extends State<CrabLotRegistrationDialog> {
   var mode = RegistrationAllocationMode.automatic;
   List<RegistrationBoxCandidate> boxes = const [];
   bool loading = false;
-  String? rowId;
   String? error;
   RegistrationRequest? preview;
   int get limit => widget.details.remainingQuantity < 80
@@ -51,8 +53,11 @@ class _CrabLotRegistrationDialogState extends State<CrabLotRegistrationDialog> {
   void initState() {
     super.initState();
     if (widget.initialBoxId != null) {
-      chooseMode(RegistrationAllocationMode.manual);
+      mode = RegistrationAllocationMode.manual;
     }
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (mounted) chooseMode(mode);
+    });
   }
   @override
   void dispose() {
@@ -67,7 +72,6 @@ class _CrabLotRegistrationDialogState extends State<CrabLotRegistrationDialog> {
       mode = value;
       error = null;
       preview = null;
-      rowId = null;
       boxes = const [];
       loading = true;
     });
@@ -108,7 +112,6 @@ class _CrabLotRegistrationDialogState extends State<CrabLotRegistrationDialog> {
         expectedLotVersion: d.lotConcurrencyVersion,
         expectedAssignmentVersion: d.assignment.concurrencyVersion,
         mode: mode,
-        farmingRowId: rowId,
         items: entries
             .map(
               (e) => RegistrationItem(
@@ -153,29 +156,287 @@ class _CrabLotRegistrationDialogState extends State<CrabLotRegistrationDialog> {
     decoration: InputDecoration(labelText: label),
     maxLength: numeric ? null : textLimit,
   );
-  @override
-  Widget build(BuildContext context) => AlertDialog(
-    title: Text(preview == null ? 'Đăng ký cua' : 'Xác nhận đăng ký'),
-    content: SizedBox(
-      width: 420,
-      child: SingleChildScrollView(
+
+  Widget _entryCard(int index) {
+    final entry = entries[index];
+    return Card(
+      margin: const EdgeInsets.only(bottom: 12),
+      child: Padding(
+        padding: const EdgeInsets.all(12),
         child: Column(
-          mainAxisSize: MainAxisSize.min,
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
-            Text(
-              'Còn lại: ${widget.details.remainingQuantity} • Tối đa $limit cua/lần',
+            Row(
+              children: [
+                CircleAvatar(
+                  radius: 15,
+                  backgroundColor: CrabSenseColors.primaryLight,
+                  foregroundColor: CrabSenseColors.primary,
+                  child: Text('${index + 1}'),
+                ),
+                const SizedBox(width: 8),
+                Expanded(
+                  child: Text(
+                    'Thông tin cua ${index + 1}',
+                    style: const TextStyle(fontWeight: FontWeight.w600),
+                  ),
+                ),
+                if (entries.length > 1)
+                  IconButton(
+                    tooltip: 'Xóa cua này',
+                    onPressed: () => setState(() {
+                      entries.removeAt(index).dispose();
+                      preview = null;
+                    }),
+                    icon: const Icon(Icons.delete_outline),
+                  ),
+              ],
             ),
-            Text('Khu vực: ${widget.details.assignment.farmingAreaId}'),
-            if (error != null)
+            const SizedBox(height: 8),
+            field(entry.weight, 'Khối lượng (g)'),
+            field(entry.width, 'Chiều rộng mai (mm)'),
+            field(entry.length, 'Chiều dài mai (mm)'),
+            field(
+              entry.crabType,
+              'Loại cua (không bắt buộc)',
+              numeric: false,
+              textLimit: 100,
+            ),
+            field(
+              entry.condition,
+              'Tình trạng ban đầu (không bắt buộc)',
+              numeric: false,
+              textLimit: 100,
+            ),
+            field(entry.notes, 'Ghi chú (không bắt buộc)', numeric: false),
+            if (mode == RegistrationAllocationMode.manual)
+              DropdownButtonFormField<String>(
+                value: entry.box,
+                isExpanded: true,
+                decoration: const InputDecoration(
+                  labelText: 'Chọn hộp trống',
+                  prefixIcon: Icon(Icons.inbox_outlined),
+                  filled: true,
+                  fillColor: Colors.white,
+                ),
+                dropdownColor: Colors.white,
+                borderRadius: BorderRadius.circular(14),
+                menuMaxHeight: 260,
+                icon: const Icon(
+                  Icons.keyboard_arrow_down_rounded,
+                  color: CrabSenseColors.primary,
+                ),
+                style: const TextStyle(
+                  color: CrabSenseColors.textPrimary,
+                  fontWeight: FontWeight.w600,
+                ),
+                items: boxes
+                    .map(
+                      (box) => DropdownMenuItem(
+                        value: box.id,
+                        child: Text(
+                          box.code,
+                          overflow: TextOverflow.ellipsis,
+                        ),
+                      ),
+                    )
+                    .toList(),
+                onChanged: loading
+                    ? null
+                    : (value) => setState(() => entry.box = value),
+              ),
+          ],
+        ),
+      ),
+    );
+  }
+
+  String _boxLabel(String? id) {
+    if (id == null) return 'Tự động phân bổ';
+    for (final box in boxes) {
+      if (registrationSame(box.id, id)) return box.code;
+    }
+    return 'Hộp đã chọn';
+  }
+
+  Widget _previewCrabCard(int index, RegistrationItem item) => Container(
+    margin: const EdgeInsets.only(top: 8),
+    padding: const EdgeInsets.all(12),
+    decoration: BoxDecoration(
+      color: CrabSenseColors.surfaceAlt,
+      borderRadius: BorderRadius.circular(14),
+      border: Border.all(color: CrabSenseColors.border),
+    ),
+    child: Row(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        CircleAvatar(
+          radius: 15,
+          backgroundColor: CrabSenseColors.primaryLight,
+          foregroundColor: CrabSenseColors.primary,
+          child: Text('${index + 1}'),
+        ),
+        const SizedBox(width: 10),
+        Expanded(
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
               Text(
-                error!,
-                style: TextStyle(color: Theme.of(context).colorScheme.error),
+                'Cua ${index + 1}',
+                style: const TextStyle(
+                  color: CrabSenseColors.textPrimary,
+                  fontWeight: FontWeight.w700,
+                ),
+              ),
+              const SizedBox(height: 3),
+              Text('${item.weightGram} g'),
+              Text(
+                'Kích thước mai: ${item.carapaceWidthMm} × ${item.carapaceLengthMm} mm',
+              ),
+              const SizedBox(height: 7),
+              Container(
+                padding: const EdgeInsets.symmetric(
+                  horizontal: 9,
+                  vertical: 5,
+                ),
+                decoration: BoxDecoration(
+                  color: CrabSenseColors.primaryLight,
+                  borderRadius: BorderRadius.circular(20),
+                ),
+                child: Text(
+                  _boxLabel(item.boxId),
+                  style: const TextStyle(
+                    color: CrabSenseColors.primary,
+                    fontSize: 12,
+                    fontWeight: FontWeight.w600,
+                  ),
+                ),
+              ),
+              if (item.crabType?.isNotEmpty == true)
+                Text('Loại cua: ${item.crabType}'),
+              if (item.initialCondition?.isNotEmpty == true)
+                Text('Tình trạng: ${item.initialCondition}'),
+              if (item.notes?.isNotEmpty == true)
+                Text('Ghi chú: ${item.notes}'),
+            ],
+          ),
+        ),
+      ],
+    ),
+  );
+
+  @override
+  Widget build(BuildContext context) => AlertDialog(
+    title: Row(
+      children: [
+        Icon(
+          preview == null ? Icons.add_circle_outline : Icons.fact_check_outlined,
+          color: CrabSenseColors.primary,
+        ),
+        const SizedBox(width: 8),
+        Expanded(child: Text(preview == null ? 'Đăng ký cua' : 'Xác nhận đăng ký')),
+      ],
+    ),
+    content: SizedBox(
+      width: 460,
+      child: ScrollConfiguration(
+        behavior: ScrollConfiguration.of(context).copyWith(scrollbars: false),
+        child: ListView(
+          padding: const EdgeInsets.symmetric(vertical: 8),
+          physics: const BouncingScrollPhysics(),
+          children: [
+            Container(
+              width: double.infinity,
+              padding: const EdgeInsets.all(14),
+              decoration: BoxDecoration(
+                color: CrabSenseColors.primaryLight,
+                borderRadius: BorderRadius.circular(14),
+              ),
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Text(
+                    'Lô ${widget.details.lotCode}',
+                    style: const TextStyle(
+                      color: CrabSenseColors.textPrimary,
+                      fontWeight: FontWeight.w700,
+                    ),
+                  ),
+                  const SizedBox(height: 5),
+                  Text('Khu vực: ${widget.areaName}'),
+                  Text(
+                    'Còn ${widget.details.remainingQuantity} cua · Tối đa $limit cua mỗi lần',
+                  ),
+                ],
+              ),
+            ),
+            const SizedBox(height: 12),
+            if (error != null)
+              Container(
+                margin: const EdgeInsets.only(bottom: 12),
+                padding: const EdgeInsets.all(12),
+                decoration: BoxDecoration(
+                  color: CrabSenseColors.dangerLight,
+                  borderRadius: BorderRadius.circular(12),
+                ),
+                child: Row(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    const Icon(Icons.error_outline, color: CrabSenseColors.danger),
+                    const SizedBox(width: 8),
+                    Expanded(
+                      child: Text(
+                        error!,
+                        style: const TextStyle(color: CrabSenseColors.danger),
+                      ),
+                    ),
+                  ],
+                ),
               ),
             if (preview == null) ...[
-              DropdownButton<RegistrationAllocationMode>(
+              const Text(
+                'Cách chọn hộp',
+                style: TextStyle(
+                  color: CrabSenseColors.textPrimary,
+                  fontWeight: FontWeight.w700,
+                ),
+              ),
+              DropdownButtonFormField<RegistrationAllocationMode>(
                 value: mode,
                 isExpanded: true,
+                decoration: const InputDecoration(
+                  prefixIcon: Icon(Icons.inventory_2_outlined),
+                  hintText: 'Chọn phương thức phân bổ',
+                  filled: true,
+                  fillColor: Colors.white,
+                  contentPadding: EdgeInsets.symmetric(
+                    horizontal: 14,
+                    vertical: 12,
+                  ),
+                  enabledBorder: OutlineInputBorder(
+                    borderSide: BorderSide(color: CrabSenseColors.border),
+                    borderRadius: BorderRadius.all(Radius.circular(14)),
+                  ),
+                  focusedBorder: OutlineInputBorder(
+                    borderSide: BorderSide(
+                      color: CrabSenseColors.primary,
+                      width: 1.6,
+                    ),
+                    borderRadius: BorderRadius.all(Radius.circular(14)),
+                  ),
+                ),
+                dropdownColor: Colors.white,
+                borderRadius: BorderRadius.circular(14),
+                menuMaxHeight: 240,
+                icon: const Icon(
+                  Icons.keyboard_arrow_down_rounded,
+                  color: CrabSenseColors.primary,
+                ),
+                style: const TextStyle(
+                  color: CrabSenseColors.textPrimary,
+                  fontSize: 15,
+                  fontWeight: FontWeight.w600,
+                ),
                 onChanged: loading
                     ? null
                     : (v) {
@@ -192,122 +453,148 @@ class _CrabLotRegistrationDialogState extends State<CrabLotRegistrationDialog> {
                   ),
                 ],
               ),
-              if (loading) const LinearProgressIndicator(),
-              TextButton(
-                onPressed: loading ? null : () => chooseMode(mode),
-                child: const Text('Tải lại hộp ứng viên'),
-              ),
-              if (boxes.isNotEmpty)
-                DropdownButton<String>(
-                  isExpanded: true,
-                  value: rowId ?? '',
-                  items: [
-                    const DropdownMenuItem(
-                      value: '',
-                      child: Text('Tất cả dãy'),
-                    ),
-                    for (final id in boxes.map((b) => b.farmingRowId).toSet())
-                      DropdownMenuItem(value: id, child: Text(id)),
-                  ],
-                  onChanged: loading
-                      ? null
-                      : (v) => setState(() {
-                          rowId = v == null || v.isEmpty ? null : v;
-                          for (final e in entries) {
-                            e.box = null;
-                          }
-                        }),
-                ),
-              for (var i = 0; i < entries.length; i++) ...[
-                Text('Cua ${i + 1}'),
-                field(entries[i].weight, 'Khối lượng (g)'),
-                field(entries[i].width, 'Chiều rộng mai (mm)'),
-                field(entries[i].length, 'Chiều dài mai (mm)'),
-                field(
-                  entries[i].crabType,
-                  'Loại cua',
-                  numeric: false,
-                  textLimit: 100,
-                ),
-                field(
-                  entries[i].condition,
-                  'Tình trạng ban đầu',
-                  numeric: false,
-                  textLimit: 100,
-                ),
-                field(entries[i].notes, 'Ghi chú', numeric: false),
-                if (mode == RegistrationAllocationMode.manual)
-                  DropdownButton<String>(
-                    isExpanded: true,
-                    value: entries[i].box,
-                    hint: const Text('Hộp ứng viên'),
-                    items: boxes
-                        .where(
-                          (b) =>
-                              rowId == null ||
-                              registrationSame(b.farmingRowId, rowId!),
-                        )
-                        .map(
-                          (b) => DropdownMenuItem(
-                            value: b.id,
-                            child: Text(b.code),
-                          ),
-                        )
-                        .toList(),
-                    onChanged: loading
-                        ? null
-                        : (v) => setState(() => entries[i].box = v),
-                  ),
-                const Divider(),
-              ],
               Row(
                 children: [
-                  TextButton(
-                    onPressed: entries.length >= limit
-                        ? null
-                        : () => setState(() => entries.add(_Entry())),
-                    child: const Text('Thêm cua'),
+                  Expanded(
+                    child: Text(
+                      loading
+                          ? 'Đang tải hộp trống…'
+                          : error == 'Không tải được danh sách hộp ứng viên.'
+                          ? 'Không tải được số hộp trống'
+                          : 'Hộp trống: ${boxes.length}',
+                      style: const TextStyle(
+                        color: CrabSenseColors.textSecondary,
+                        fontSize: 12,
+                      ),
+                    ),
                   ),
-                  TextButton(
-                    onPressed: entries.length <= 1
-                        ? null
-                        : () => setState(() => entries.removeLast().dispose()),
-                    child: const Text('Bớt cua'),
+                  TextButton.icon(
+                    onPressed: loading ? null : () => chooseMode(mode),
+                    icon: const Icon(Icons.refresh, size: 18),
+                    label: const Text('Tải lại'),
                   ),
                 ],
               ),
+              const SizedBox(height: 6),
+              Row(
+                children: [
+                  const Expanded(
+                    child: Text(
+                      'Thông tin cua',
+                      style: TextStyle(
+                        color: CrabSenseColors.textPrimary,
+                        fontWeight: FontWeight.w700,
+                      ),
+                    ),
+                  ),
+                  Text('${entries.length}/$limit'),
+                ],
+              ),
+              const SizedBox(height: 8),
+              for (var i = 0; i < entries.length; i++) _entryCard(i),
+              OutlinedButton.icon(
+                onPressed: entries.length >= limit
+                    ? null
+                    : () => setState(() {
+                        entries.add(_Entry());
+                        preview = null;
+                      }),
+                icon: const Icon(Icons.add),
+                label: const Text('Thêm cua vào đợt đăng ký'),
+              ),
             ] else ...[
-              Text('Số lượng: ${preview!.items.length} • ${mode.wire}'),
-              Text('Dãy: ${preview!.farmingRowId ?? "Tất cả"}'),
-              for (final i in preview!.items)
-                Text(
-                  '${i.weightGram} g • ${i.carapaceWidthMm} × ${i.carapaceLengthMm} mm • ${i.boxId ?? "Tự động"} • ${i.crabType ?? ""} • ${i.initialCondition ?? ""} • ${i.notes ?? ""}',
+              Card(
+                margin: EdgeInsets.zero,
+                child: Padding(
+                  padding: const EdgeInsets.all(14),
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Row(
+                        children: [
+                          const Icon(
+                            Icons.checklist_rounded,
+                            color: CrabSenseColors.primary,
+                          ),
+                          const SizedBox(width: 8),
+                          Expanded(
+                            child: Text(
+                              '${preview!.items.length} cua trong đợt đăng ký',
+                              style: const TextStyle(
+                                color: CrabSenseColors.textPrimary,
+                                fontWeight: FontWeight.w700,
+                              ),
+                            ),
+                          ),
+                        ],
+                      ),
+                      const SizedBox(height: 10),
+                      Container(
+                        width: double.infinity,
+                        padding: const EdgeInsets.symmetric(
+                          horizontal: 11,
+                          vertical: 9,
+                        ),
+                        decoration: BoxDecoration(
+                          color: CrabSenseColors.primaryLight,
+                          borderRadius: BorderRadius.circular(10),
+                        ),
+                        child: Text(
+                          'Phân bổ hộp: ${mode == RegistrationAllocationMode.automatic ? 'Tự động' : 'Thủ công'}',
+                          style: const TextStyle(
+                            color: CrabSenseColors.primary,
+                            fontWeight: FontWeight.w600,
+                          ),
+                        ),
+                      ),
+                      for (var index = 0;
+                          index < preview!.items.length;
+                          index++)
+                        _previewCrabCard(index, preview!.items[index]),
+                    ],
+                  ),
                 ),
-              const Text(
-                'Backend kiểm tra và phân bổ nguyên tử toàn bộ yêu cầu.',
+              ),
+              const Padding(
+                padding: EdgeInsets.only(top: 10),
+                child: Text(
+                  'Kiểm tra lại thông tin trước khi xác nhận đăng ký.',
+                  style: TextStyle(color: CrabSenseColors.textSecondary),
+                ),
               ),
             ],
           ],
         ),
       ),
     ),
+    actionsPadding: const EdgeInsets.fromLTRB(16, 8, 16, 16),
+    actionsAlignment: MainAxisAlignment.end,
+    actionsOverflowDirection: VerticalDirection.up,
+    actionsOverflowButtonSpacing: 6,
+    buttonPadding: const EdgeInsets.symmetric(horizontal: 8),
     actions: [
       TextButton(
-        onPressed: () => Navigator.pop(context),
+        onPressed: () => Navigator.of(context).pop<RegistrationRequest>(),
         child: const Text('Hủy'),
       ),
       if (preview != null)
-        TextButton(
+        OutlinedButton.icon(
           onPressed: () => setState(() => preview = null),
-          child: const Text('Sửa'),
+          icon: const Icon(Icons.edit_outlined, size: 17),
+          label: const Text('Sửa'),
         ),
-      FilledButton(
+      FilledButton.icon(
         onPressed: loading
             ? null
             : preview == null
             ? review
-            : () => Navigator.pop(context, preview),
-        child: Text(preview == null ? 'Xem trước' : 'Xác nhận'),
+            : () => Navigator.of(context).pop(preview),
+        icon: Icon(
+          preview == null
+              ? Icons.preview_outlined
+              : Icons.check_circle_outline,
+        ),
+        label: Text(preview == null ? 'Xem lại' : 'Xác nhận'),
       ),
     ],
   );

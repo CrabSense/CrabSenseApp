@@ -194,23 +194,99 @@ class CrabLotStockingProvider extends ChangeNotifier {
       );
       _registrationFloors[key] = result;
       _uncertainRegistrations.remove(key);
+      if (current()) _applyRegistrationResult(task, fresh, result);
       return current() ? result : null;
     } catch (_) {
       return null;
     } finally {
       if (isScopeCurrent(generation)) {
-        _details = null;
-        _detailError = invoked && result == null
-            ? 'Chưa xác định kết quả đăng ký. Không gửi lại.'
-            : null;
+        if (result == null) {
+          _details = null;
+          _detailError = invoked
+              ? 'Chưa xác định kết quả đăng ký. Không gửi lại.'
+              : null;
+        } else {
+          _detailError = null;
+        }
       }
       _registrationLocks.remove(key);
-      if (isScopeCurrent(generation)) {
+      if (isScopeCurrent(generation) && result == null) {
         await loadTasks();
         if (isScopeCurrent(generation)) await loadDetails(task);
       }
       _emit();
     }
+  }
+
+  void _applyRegistrationResult(
+    CrabLotStockingTask task,
+    CrabLotStockingDetails snapshot,
+    RegistrationResult result,
+  ) {
+    final oldAssignment = snapshot.assignment;
+    final status = CrabLotStockingAssignmentStatus.fromWire(
+      result.assignmentStatus,
+    );
+    final assignment = CrabLotStockingAssignment(
+      id: oldAssignment.id,
+      crabLotId: oldAssignment.crabLotId,
+      inspectionReportId: oldAssignment.inspectionReportId,
+      farmingAreaId: oldAssignment.farmingAreaId,
+      assignedByUserId: oldAssignment.assignedByUserId,
+      assignedStaffUserId: oldAssignment.assignedStaffUserId,
+      targetQuantity: result.targetQuantity,
+      status: status,
+      assignedAt: oldAssignment.assignedAt,
+      startedAt: oldAssignment.startedAt,
+      notes: oldAssignment.notes,
+      concurrencyVersion: result.assignmentConcurrencyVersion,
+      createdAt: oldAssignment.createdAt,
+      updatedAt: oldAssignment.updatedAt,
+    );
+    _details = CrabLotStockingDetails(
+      crabLotId: result.crabLotId,
+      lotCode: snapshot.lotCode,
+      lotStatus: result.lotStatus,
+      stockedAt: result.stockedAt,
+      closedAt: snapshot.closedAt,
+      lotConcurrencyVersion: result.lotConcurrencyVersion,
+      registeredQuantity: result.registeredQuantity,
+      remainingQuantity: result.remainingQuantity,
+      assignment: assignment,
+      isResponsibleManager: snapshot.isResponsibleManager,
+      isAssignedStaff: snapshot.isAssignedStaff,
+    );
+
+    _tasks = List.unmodifiable(
+      _tasks.map((currentTask) {
+        if (!_sameId(currentTask.assignmentId, task.assignmentId)) {
+          return currentTask;
+        }
+        return CrabLotStockingTask(
+          assignmentId: currentTask.assignmentId,
+          crabLotId: currentTask.crabLotId,
+          lotCode: currentTask.lotCode,
+          lotStatus: result.lotStatus,
+          inspectionReportId: currentTask.inspectionReportId,
+          farmingAreaId: currentTask.farmingAreaId,
+          responsibleManagerId: currentTask.responsibleManagerId,
+          assignedStaffUserId: currentTask.assignedStaffUserId,
+          targetQuantity: result.targetQuantity,
+          registeredQuantity: result.registeredQuantity,
+          remainingQuantity: result.remainingQuantity,
+          assignmentStatus: status,
+          assignedAt: currentTask.assignedAt,
+          startedAt: currentTask.startedAt,
+          stockedAt: result.stockedAt,
+          closedAt: currentTask.closedAt,
+          lotConcurrencyVersion: result.lotConcurrencyVersion,
+          assignmentConcurrencyVersion: result.assignmentConcurrencyVersion,
+          updatedAt: currentTask.updatedAt,
+          isResponsibleManager: currentTask.isResponsibleManager,
+          isAssignedStaff: currentTask.isAssignedStaff,
+        );
+      }),
+    );
   }
 
   // WF-01 STEP 08: summary operations share the existing session scope.

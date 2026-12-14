@@ -40,6 +40,9 @@ class _CrabLotStockingSectionState extends State<CrabLotStockingSection> {
   bool _syncRequired = false;
   int? _registeredListVersion;
   List<({String code, String box})> _registeredRows = const [];
+  String? _staffNameLookupId;
+  String? _assignedStaffName;
+  bool _staffNameLoading = false;
 
   bool get _current =>
       mounted &&
@@ -66,11 +69,55 @@ class _CrabLotStockingSectionState extends State<CrabLotStockingSection> {
     _crabGeneration = _crabs.scopeGeneration;
     _lotId = widget.lot.id;
     _service.addListener(_changed);
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      _loadAssignedStaffName();
+    });
     _scheduleRead();
   }
 
   void _changed() {
-    if (mounted) setState(() {});
+    if (!mounted) return;
+    setState(() {});
+    _loadAssignedStaffName();
+  }
+
+  Future<void> _loadAssignedStaffName() async {
+    if (!_current || _staffNameLoading) return;
+    final assignment = _service.stateFor(_lotId).details?.assignment;
+    final staffId = assignment?.assignedStaffUserId.trim();
+    if (staffId == null ||
+        staffId.isEmpty ||
+        _staffNameLookupId == staffId.toLowerCase()) {
+      return;
+    }
+
+    final lookupId = staffId.toLowerCase();
+    final scopeGeneration = _inbound.inspectionScopeGeneration;
+    _staffNameLookupId = lookupId;
+    _staffNameLoading = true;
+    try {
+      final staff = await _inbound.loadInspectionStaffCandidates(
+        _lotId,
+        expectedScopeGeneration: scopeGeneration,
+      );
+      if (!_current ||
+          _service.stateFor(_lotId).details?.assignment.assignedStaffUserId
+                  .toLowerCase() !=
+              lookupId) {
+        return;
+      }
+      final person = staff.where((item) => item.id.toLowerCase() == lookupId);
+      final name = person.isEmpty ? '' : person.first.fullName.trim();
+      setState(() {
+        _assignedStaffName = name.isEmpty ? 'Không xác định' : name;
+      });
+    } catch (_) {
+      if (_current) {
+        setState(() => _assignedStaffName = 'Không xác định');
+      }
+    } finally {
+      _staffNameLoading = false;
+    }
   }
 
   void _scheduleRead() {
@@ -207,8 +254,13 @@ class _CrabLotStockingSectionState extends State<CrabLotStockingSection> {
     )?.showSnackBar(SnackBar(content: Text(message)));
   }
 
-  String _time(DateTime? value) =>
-      value == null ? 'Chưa có' : value.toLocal().toString();
+  String _time(DateTime? value) {
+    if (value == null) return 'Chưa có';
+    final local = value.toLocal();
+    String two(int number) => number.toString().padLeft(2, '0');
+    return '${two(local.day)}/${two(local.month)}/${local.year} '
+        '${two(local.hour)}:${two(local.minute)}';
+  }
 
   String _status(CrabLotStockingAssignmentStatus value) => switch (value) {
         CrabLotStockingAssignmentStatus.assigned => 'Chờ nhân viên bắt đầu',
@@ -218,6 +270,54 @@ class _CrabLotStockingSectionState extends State<CrabLotStockingSection> {
         CrabLotStockingAssignmentStatus.completed => 'Đã hoàn thành',
       };
 
+  Color _statusColor(CrabLotStockingAssignmentStatus value) => switch (value) {
+        CrabLotStockingAssignmentStatus.assigned => Colors.orange.shade800,
+        CrabLotStockingAssignmentStatus.inProgress => Colors.blue.shade700,
+        CrabLotStockingAssignmentStatus.summarySubmitted => Colors.deepPurple,
+        CrabLotStockingAssignmentStatus.completed => Colors.green.shade700,
+      };
+
+  Widget _infoTile(
+    BuildContext context, {
+    required IconData icon,
+    required String label,
+    required String value,
+  }) {
+    final theme = Theme.of(context);
+    return Container(
+      width: 190,
+      padding: const EdgeInsets.all(12),
+      decoration: BoxDecoration(
+        color: const Color(0xFFF2F8F5),
+        borderRadius: BorderRadius.circular(12),
+        border: Border.all(color: theme.dividerColor.withOpacity(0.35)),
+      ),
+      child: Row(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Icon(icon, size: 18, color: theme.colorScheme.primary),
+          const SizedBox(width: 9),
+          Expanded(
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Text(label, style: theme.textTheme.bodySmall),
+                const SizedBox(height: 3),
+                Text(
+                  value,
+                  maxLines: 2,
+                  overflow: TextOverflow.ellipsis,
+                  style: theme.textTheme.bodyMedium?.copyWith(
+                    fontWeight: FontWeight.w700,
+                  ),
+                ),
+              ],
+            ),
+          ),
+        ],
+      ),
+    );
+  }
   @override
   Widget build(BuildContext context) {
     if (!_current) return const SizedBox.shrink();
@@ -260,29 +360,147 @@ class _CrabLotStockingSectionState extends State<CrabLotStockingSection> {
           if (_syncRequired)
             const Text('Cần tải lại để đồng bộ thông tin lô cua.'),
           if (assignment != null && details != null) ...[
-            Text('Trạng thái: ${_status(assignment.status)}'),
-            Text('Nhân viên phụ trách (ID): ${assignment.assignedStaffUserId}'),
-            Text(
-              'Khu vực: ${_areaNames[assignment.farmingAreaId.toLowerCase()] ?? assignment.farmingAreaId}',
+            Container(
+              padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
+              decoration: BoxDecoration(
+                color: _statusColor(assignment.status).withOpacity(0.08),
+                borderRadius: BorderRadius.circular(12),
+              ),
+              child: Row(
+                children: [
+                  Icon(Icons.circle, size: 10, color: _statusColor(assignment.status)),
+                  const SizedBox(width: 9),
+                  Expanded(
+                    child: Text(
+                      _status(assignment.status),
+                      style: TextStyle(
+                        color: _statusColor(assignment.status),
+                        fontWeight: FontWeight.w700,
+                      ),
+                    ),
+                  ),
+                  Text('Mã lô: ${details.lotCode}', style: Theme.of(context).textTheme.bodySmall),
+                ],
+              ),
             ),
-            Text('Số cua cần thả: ${assignment.targetQuantity}'),
-            Text('Phân công lúc: ${_time(assignment.assignedAt)}'),
-            Text('Bắt đầu lúc: ${_time(assignment.startedAt)}'),
-            Text('Thả cua lúc: ${_time(details.stockedAt)}'),
-            Text(
-              'Đã đăng ký: ${details.registeredQuantity} • Còn lại: ${details.remainingQuantity}',
+            const SizedBox(height: 12),
+            LayoutBuilder(
+              builder: (context, constraints) {
+                final width = ((constraints.maxWidth - 24) / 3)
+                    .clamp(150.0, 240.0)
+                    .toDouble();
+                return Wrap(
+                  spacing: 12,
+                  runSpacing: 12,
+                  children: [
+                    SizedBox(
+                      width: width,
+                      child: _infoTile(
+                        context,
+                        icon: Icons.person_outline,
+                        label: 'Nhân viên phụ trách',
+                        value: _assignedStaffName ??
+                            (_staffNameLoading ? 'Đang tải tên nhân viên…' : 'Không xác định'),
+                      ),
+                    ),
+                    SizedBox(
+                      width: width,
+                      child: _infoTile(
+                        context,
+                        icon: Icons.location_on_outlined,
+                        label: 'Khu vực',
+                        value: _areaNames[assignment.farmingAreaId.toLowerCase()] ??
+                            'Khu vực hiện tại',
+                      ),
+                    ),
+                    SizedBox(
+                      width: width,
+                      child: _infoTile(
+                        context,
+                        icon: Icons.sailing_outlined,
+                        label: 'Số cua cần thả',
+                        value: '${assignment.targetQuantity} con',
+                      ),
+                    ),
+                  ],
+                );
+              },
             ),
-            LinearProgressIndicator(
-              value: details.registeredQuantity / assignment.targetQuantity,
+            const SizedBox(height: 12),
+            Column(
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: [
+                Row(
+                  children: [
+                    Expanded(
+                      child: Text(
+                        'Tiến độ đăng ký',
+                        style: Theme.of(context).textTheme.titleSmall,
+                      ),
+                    ),
+                    Text(
+                      '${details.registeredQuantity} / ${assignment.targetQuantity} con',
+                      style: Theme.of(context).textTheme.titleSmall?.copyWith(
+                        fontWeight: FontWeight.w700,
+                      ),
+                    ),
+                  ],
+                ),
+                const SizedBox(height: 7),
+                ClipRRect(
+                  borderRadius: BorderRadius.circular(6),
+                  child: LinearProgressIndicator(
+                    value: (details.registeredQuantity / assignment.targetQuantity)
+                        .clamp(0.0, 1.0),
+                    minHeight: 8,
+                  ),
+                ),
+                const SizedBox(height: 5),
+                Text(
+                  'Còn lại ${details.remainingQuantity} con',
+                  style: Theme.of(context).textTheme.bodySmall,
+                ),
+              ],
             ),
-            if (assignment.notes?.isNotEmpty == true)
-              Text('Ghi chú: ${assignment.notes}'),
-            const Text('Nhân viên thực hiện thả cua trên Mobile.'),
-            if (!_busy && !_syncRequired && !executing && !assignment.isAssigned)
+            const SizedBox(height: 12),
+            Wrap(
+              spacing: 12,
+              runSpacing: 12,
+              children: [
+                _infoTile(
+                  context,
+                  icon: Icons.event_available_outlined,
+                  label: 'Thời điểm phân công',
+                  value: _time(assignment.assignedAt),
+                ),
+                _infoTile(
+                  context,
+                  icon: Icons.play_circle_outline,
+                  label: 'Bắt đầu lúc',
+                  value: _time(assignment.startedAt),
+                ),
+                _infoTile(
+                  context,
+                  icon: Icons.check_circle_outline,
+                  label: 'Thả cua lúc',
+                  value: _time(details.stockedAt),
+                ),
+              ],
+            ),
+            if (assignment.notes?.isNotEmpty == true) ...[
+              const SizedBox(height: 12),
+              Text('Ghi chú', style: Theme.of(context).textTheme.titleSmall),
+              const SizedBox(height: 4),
+              Text(assignment.notes!),
+            ],            if (!_busy && !_syncRequired && !executing && !assignment.isAssigned)
               CrabLotStockingSummaryMonitor(
                 key: ValueKey('${_generation}:${_lotId}:${details.lotConcurrencyVersion}:${assignment.concurrencyVersion}'),
                 service: _service,
                 lot: widget.lot,
+                staffName: _assignedStaffName ?? 'Nhân viên được phân công',
+                managerName: _inbound.currentUserDisplayName,
+                areaName: _areaNames[assignment.farmingAreaId.toLowerCase()] ??
+                    'Khu vực hiện tại',
                 scopeCurrent: () => _current && !_busy && !_syncRequired,
                 onWorkflowRefresh: _refresh,
               ),
