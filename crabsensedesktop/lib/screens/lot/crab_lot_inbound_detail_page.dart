@@ -163,8 +163,6 @@ class _CrabLotInboundDetailPageState extends State<CrabLotInboundDetailPage> {
                 const SizedBox(width: 22, height: 22, child: CircularProgressIndicator(strokeWidth: 2))
               else
                 IconButton(onPressed: _refresh, icon: const Icon(Icons.refresh)),
-              if(widget.service.canCloseLot(lot)) TextButton(onPressed:_writing?null:()=>_finishLot(deleting:false),child:const Text('Kết thúc lô')),
-              if(widget.service.canDeleteLot(lot)) TextButton(onPressed:_writing?null:()=>_finishLot(deleting:true),child:const Text('Xóa lô chưa dùng')),
             ],
           ),
           if(lot.isPartialScope || lot.farmingAreaIds.length>1) const Text('Lô nhiều khu: chỉ số lô không phải tồn riêng của khu đang chọn.'),
@@ -236,7 +234,6 @@ class _CrabLotInboundDetailPageState extends State<CrabLotInboundDetailPage> {
                           : '${lot.weightMinGram?.toStringAsFixed(0) ?? '—'} – ${lot.weightMaxGram?.toStringAsFixed(0) ?? '—'} g',
                     ),
                     _kv('Nhà cung cấp', lot.supplierName?.trim().isNotEmpty == true ? lot.supplierName! : '—'),
-                    _kv('Tình trạng lúc nhập', _conditionLabel(lot.condition)),
                     _kv('Chết khi nhập', '${lot.deadOnArrival} con'),
                     if (lot.notes?.trim().isNotEmpty == true) _kv('Ghi chú', lot.notes!),
                   ],
@@ -288,17 +285,6 @@ class _CrabLotInboundDetailPageState extends State<CrabLotInboundDetailPage> {
         ],
       ),
     );
-  }
-
-  String _conditionLabel(String raw) {
-    switch (raw.toLowerCase()) {
-      case 'average':
-        return 'Trung bình';
-      case 'problem':
-        return 'Có vấn đề';
-      default:
-        return 'Tốt';
-    }
   }
 
   Widget _section(String title) {

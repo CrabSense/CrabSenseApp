@@ -1,12 +1,10 @@
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
-import 'package:file_picker/file_picker.dart';
 
 import '../../models/crab_lot_inspection_models.dart';
 import '../../models/production_models.dart';
 import '../../theme/dashboard_theme.dart';
 import '../../utils/crab_lot_inspection_validator.dart';
-import '../crab/crab_auth_image.dart';
 
 /// Collect a validated request without performing an API mutation.
 ///
@@ -15,9 +13,6 @@ import '../crab/crab_auth_image.dart';
 Future<CreateDirectCrabLotInspectionRequest?> showCrabLotDirectInspectionDialog(
   BuildContext context, {
   required FarmingBatchRecord lot,
-  required String token,
-  required Future<FarmingBatchRecord?> Function(List<String> paths)
-      onAddEvidence,
 }) {
   return showDialog<CreateDirectCrabLotInspectionRequest>(
     context: context,
@@ -25,8 +20,6 @@ Future<CreateDirectCrabLotInspectionRequest?> showCrabLotDirectInspectionDialog(
     barrierColor: Colors.black54,
     builder: (_) => _CrabLotDirectInspectionDialog(
       lot: lot,
-      token: token,
-      onAddEvidence: onAddEvidence,
     ),
   );
 }
@@ -34,13 +27,9 @@ Future<CreateDirectCrabLotInspectionRequest?> showCrabLotDirectInspectionDialog(
 class _CrabLotDirectInspectionDialog extends StatefulWidget {
   const _CrabLotDirectInspectionDialog({
     required this.lot,
-    required this.token,
-    required this.onAddEvidence,
   });
 
   final FarmingBatchRecord lot;
-  final String token;
-  final Future<FarmingBatchRecord?> Function(List<String> paths) onAddEvidence;
 
   @override
   State<_CrabLotDirectInspectionDialog> createState() =>
@@ -55,21 +44,14 @@ class _CrabLotDirectInspectionDialogState
   final _actualDoa = TextEditingController();
   final _conditionNotes = TextEditingController();
 
-  final Set<String> _selectedEvidence = {};
-  final List<String> _inspectionEvidenceUrls = [];
-  late List<String> _registeredEvidenceUrls;
-
   CrabLotInspectionResult? _result;
   String? _formError;
   String? _resultError;
-  String? _evidenceError;
   bool _returning = false;
-  bool _uploadingEvidence = false;
 
   @override
   void initState() {
     super.initState();
-    _registeredEvidenceUrls = List.of(widget.lot.imageUrls);
   }
 
   int? get _quantity => CrabLotInspectionValidator.parseQuantity(
@@ -111,109 +93,6 @@ class _CrabLotDirectInspectionDialogState
     });
   }
 
-  void _toggleEvidence(String url) {
-    setState(() {
-      if (_selectedEvidence.contains(url)) {
-        _selectedEvidence.remove(url);
-        _formError = null;
-        return;
-      }
-
-      if (_selectedEvidence.length >=
-          CrabLotInspectionValidator.maxEvidenceCount) {
-        _formError = 'Chỉ được chọn tối đa 10 ảnh minh chứng.';
-        return;
-      }
-
-      _selectedEvidence.add(url);
-      _formError = null;
-    });
-  }
-
-  Future<void> _pickAndUploadEvidence() async {
-    if (_uploadingEvidence) return;
-
-    final remaining =
-        CrabLotInspectionValidator.maxEvidenceCount - _selectedEvidence.length;
-    if (remaining <= 0) {
-      setState(() => _evidenceError = 'Đã chọn đủ 10 ảnh minh chứng.');
-      return;
-    }
-
-    final picked = await FilePicker.platform.pickFiles(
-      allowMultiple: true,
-      type: FileType.custom,
-      allowedExtensions: const [
-        'jpg',
-        'jpeg',
-        'png',
-        'webp',
-        'gif',
-        'heic',
-        'heif',
-      ],
-    );
-    if (picked == null || !mounted) return;
-
-    final paths = picked.files
-        .take(remaining)
-        .map((file) => file.path)
-        .whereType<String>()
-        .where((path) => path.isNotEmpty)
-        .toList();
-    if (paths.isEmpty) {
-      setState(() => _evidenceError = 'Không đọc được tệp ảnh đã chọn.');
-      return;
-    }
-
-    setState(() {
-      _uploadingEvidence = true;
-      _evidenceError = null;
-      _formError = null;
-    });
-
-    try {
-      final updatedLot = await widget.onAddEvidence(paths);
-      if (!mounted) return;
-      if (updatedLot == null) {
-        setState(() => _evidenceError = 'Không tải được ảnh lên lô cua.');
-        return;
-      }
-
-      final previousUrls = _registeredEvidenceUrls.toSet();
-      final updatedUrls = List<String>.of(updatedLot.imageUrls);
-      final newUrls = updatedUrls
-          .where(
-            (url) =>
-                !previousUrls.contains(url) &&
-                CrabLotInspectionValidator.isValidEvidenceUrl(url),
-          )
-          .toList();
-      setState(() {
-        _registeredEvidenceUrls = updatedUrls;
-        if (newUrls.isEmpty) {
-          _evidenceError = 'Không nhận được ảnh minh chứng sau khi tải lên.';
-        }
-        for (final url in newUrls) {
-          if (_selectedEvidence.length >=
-              CrabLotInspectionValidator.maxEvidenceCount) {
-            break;
-          }
-          if (!_inspectionEvidenceUrls.contains(url)) {
-            _inspectionEvidenceUrls.add(url);
-          }
-          _selectedEvidence.add(url);
-        }
-      });
-    } catch (_) {
-      if (mounted) {
-        setState(() => _evidenceError = 'Không tải được ảnh lên lô cua.');
-      }
-    } finally {
-      if (mounted) setState(() => _uploadingEvidence = false);
-    }
-  }
-
   void _confirm() {
     if (_returning) return;
 
@@ -237,28 +116,16 @@ class _CrabLotDirectInspectionDialogState
       return;
     }
 
-    if (_selectedEvidence.isEmpty) {
-      setState(() {
-        _evidenceError = 'Vui lòng thêm ít nhất một ảnh minh chứng.';
-      });
-      return;
-    }
-
     final request = CreateDirectCrabLotInspectionRequest(
       actualQuantity: quantity,
       actualDeadOnArrival: doa,
       result: result,
       conditionNotes: _conditionNotes.text,
       rejectionReason: null,
-      evidenceUrls: CrabLotInspectionValidator.distinctEvidenceUrls(
-        _selectedEvidence,
-      ),
+      evidenceUrls: const [],
     );
 
-    final error = CrabLotInspectionValidator.validateRequest(
-      request,
-      registeredLotImageUrls: _registeredEvidenceUrls,
-    );
+    final error = CrabLotInspectionValidator.validateRequest(request);
 
     if (error != null) {
       setState(() => _formError = error);
@@ -542,152 +409,6 @@ class _CrabLotDirectInspectionDialogState
     );
   }
 
-  Widget _evidenceCard(String url, int originalIndex) {
-    final selected = _selectedEvidence.contains(url);
-
-    return SizedBox(
-      width: 136,
-      child: Semantics(
-        label: 'Ảnh minh chứng ${originalIndex + 1}',
-        selected: selected,
-        button: true,
-        child: InkWell(
-          borderRadius: BorderRadius.circular(10),
-          onTap: () => _toggleEvidence(url),
-          child: Container(
-            padding: const EdgeInsets.all(6),
-            decoration: BoxDecoration(
-              borderRadius: BorderRadius.circular(10),
-              border: Border.all(
-                color: selected
-                    ? DashboardColors.healthy
-                    : Theme.of(context).dividerColor,
-                width: selected ? 2 : 1,
-              ),
-            ),
-            child: Column(
-              children: [
-                ClipRRect(
-                  borderRadius: BorderRadius.circular(6),
-                  child: SizedBox(
-                    height: 86,
-                    width: double.infinity,
-                    child: CrabAuthImage(
-                      crabId: '',
-                      index: originalIndex,
-                      token: widget.token,
-                      proxyUrl: CrabAuthImage.lotProxyUrl(
-                        widget.lot.id,
-                        originalIndex,
-                      ),
-                      fit: BoxFit.cover,
-                      error: const Center(
-                        child: Icon(
-                          Icons.broken_image_outlined,
-                        ),
-                      ),
-                    ),
-                  ),
-                ),
-                Row(
-                  children: [
-                    Icon(
-                      selected
-                          ? Icons.check_box
-                          : Icons.check_box_outline_blank,
-                      color: selected
-                          ? DashboardColors.healthy
-                          : DashboardColors.textMuted,
-                      size: 18,
-                    ),
-                    const SizedBox(width: 6),
-                    Expanded(
-                      child: Text(
-                        'Ảnh ${originalIndex + 1}',
-                        overflow: TextOverflow.ellipsis,
-                      ),
-                    ),
-                  ],
-                ),
-              ],
-            ),
-          ),
-        ),
-      ),
-    );
-  }
-
-  Widget _evidenceInformation() {
-    final seen = <String>{};
-    final cards = <Widget>[];
-
-    // Only show evidence added during this inspection. Use the canonical lot
-    // index for the authenticated proxy without showing its existing photos.
-    for (final url in _inspectionEvidenceUrls) {
-      final i = _registeredEvidenceUrls.indexOf(url);
-      if (i < 0) continue;
-
-      if (!CrabLotInspectionValidator.isValidEvidenceUrl(url) ||
-          !seen.add(url)) {
-        continue;
-      }
-
-      cards.add(_evidenceCard(url, i));
-    }
-
-    return Column(
-      crossAxisAlignment: CrossAxisAlignment.start,
-      children: [
-        Row(
-          children: [
-            Expanded(
-              child: _sectionTitle('Ảnh minh chứng *'),
-            ),
-            Text(
-              '${_selectedEvidence.length}/10 ảnh',
-              style: TextStyle(
-                color: DashboardColors.textMuted,
-              ),
-            ),
-          ],
-        ),
-        const SizedBox(height: 12),
-        if (cards.isNotEmpty)
-          Wrap(
-            spacing: 10,
-            runSpacing: 10,
-            children: cards,
-          ),
-        if (cards.isNotEmpty) const SizedBox(height: 10),
-        SizedBox(
-          width: double.infinity,
-          child: OutlinedButton.icon(
-            onPressed: _uploadingEvidence ? null : _pickAndUploadEvidence,
-            icon: _uploadingEvidence
-                ? const SizedBox(
-                    width: 18,
-                    height: 18,
-                    child: CircularProgressIndicator(strokeWidth: 2),
-                  )
-                : const Icon(Icons.add_photo_alternate_outlined),
-            label: Text(
-              _uploadingEvidence
-                  ? 'Đang tải ảnh lên...'
-                  : 'Chọn ảnh minh chứng',
-            ),
-          ),
-        ),
-        if (_evidenceError != null) ...[
-          const SizedBox(height: 6),
-          Text(
-            _evidenceError!,
-            style: const TextStyle(color: DashboardColors.risk, fontSize: 12),
-          ),
-        ],
-      ],
-    );
-  }
-
   @override
   Widget build(BuildContext context) {
     return AlertDialog(
@@ -741,8 +462,6 @@ class _CrabLotDirectInspectionDialogState
                   _declaredInformation(),
                   const SizedBox(height: 22),
                   _actualInformation(),
-                  const SizedBox(height: 22),
-                  _evidenceInformation(),
                   const SizedBox(height: 22),
                   _resultInformation(),
                   if (_formError != null) ...[

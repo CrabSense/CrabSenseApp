@@ -153,7 +153,6 @@ class _CrabLotStaffAssignmentDialogState
           'Khối lượng trung bình',
           '${formatInt(lot.averageWeightGram!.round())} g/con',
         ),
-      _summaryRow('Tình trạng ban đầu', _conditionLabel(lot.condition)),
       _summaryRow('Ghi chú', _displayValue(lot.notes)),
     ];
 
@@ -189,13 +188,6 @@ class _CrabLotStaffAssignmentDialogState
     final normalized = value?.trim();
     return normalized == null || normalized.isEmpty ? '—' : normalized;
   }
-
-  String _conditionLabel(String condition) => switch (condition) {
-        'Good' => 'Tốt',
-        'Average' => 'Trung bình',
-        'Problem' => 'Có vấn đề',
-        _ => condition,
-      };
 
   Widget _summaryRow(String label, String value) {
     return Row(

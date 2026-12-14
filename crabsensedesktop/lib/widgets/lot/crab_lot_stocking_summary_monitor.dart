@@ -242,14 +242,14 @@ class _MonitorState extends State<CrabLotStockingSummaryMonitor> {
       _info('Khối lượng lớn nhất', '${measurements['maximumInitialWeightGram'] ?? '—'} g'),
       _info('Chiều rộng mai trung bình', '${measurements['averageInitialCarapaceWidthMm'] ?? '—'} mm'),
       _info('Chiều dài mai trung bình', '${measurements['averageInitialCarapaceLengthMm'] ?? '—'} mm'),
-      for (final key in ['genderDistribution', 'crabTypeDistribution', 'initialConditionDistribution'])
+      for (final key in ['genderDistribution', 'crabTypeDistribution'])
         if (s.snapshot[key] is List)
           ExpansionTile(
             tilePadding: EdgeInsets.zero,
             title: Text(switch (key) {
               'genderDistribution' => 'Phân bố giới tính',
               'crabTypeDistribution' => 'Phân bố loại cua',
-              _ => 'Phân bố tình trạng ban đầu',
+              _ => 'Phân bố loại cua',
             }),
             children: [for (final item in s.snapshot[key] as List<dynamic>) if (item is Map) _info('${item['value'] ?? 'Chưa phân loại'}', '${item['count'] ?? 0} con')],
           ),
@@ -267,7 +267,6 @@ class _MonitorState extends State<CrabLotStockingSummaryMonitor> {
               _info('Chiều dài mai', '${crab['initialCarapaceLengthMm'] ?? '—'} mm'),
               _info('Giới tính', crab['initialGender'] ?? 'Chưa xác định'),
               _info('Loại cua', crab['initialCrabType'] ?? 'Chưa phân loại'),
-              _info('Tình trạng', crab['initialCondition'] ?? 'Chưa xác định'),
               _info('Ghi chú', crab['initialRegistrationNotes'] ?? 'Không có'),
               _info('Đăng ký lúc', DateTime.tryParse('${crab['registeredAt'] ?? ''}') == null ? 'Chưa có' : _time(DateTime.tryParse('${crab['registeredAt']}'))),
             ],
@@ -391,43 +390,126 @@ class _StockingReviewDialogState extends State<_StockingReviewDialog> {
   Widget build(BuildContext context) {
     final review = widget.review;
     final metadata = review.currentSummaryMetadata!;
+    final theme = Theme.of(context);
+    final colors = theme.colorScheme;
+    final dialogWidth = (MediaQuery.sizeOf(context).width - 96).clamp(280.0, 460.0);
+    final validity = switch (review.validity.status) {
+      'Valid' => 'Hợp lệ',
+      'Missing' => 'Chưa có tổng kết',
+      'Stale' => 'Dữ liệu đã thay đổi',
+      'Invalid' => 'Không hợp lệ',
+      'Ineligible' => 'Chưa đủ điều kiện',
+      _ => 'Chưa xác định',
+    };
+
+    Widget detail(String label, String value) => Padding(
+      padding: const EdgeInsets.only(bottom: 8),
+      child: Row(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          SizedBox(
+            width: 108,
+            child: Text(label, style: theme.textTheme.bodyMedium?.copyWith(color: colors.onSurfaceVariant)),
+          ),
+          Expanded(child: Text(value, style: theme.textTheme.bodyMedium?.copyWith(fontWeight: FontWeight.w600))),
+        ],
+      ),
+    );
+
     return AlertDialog(
-      title: Text(widget.approve ? 'Duyệt tổng kết thả cua' : 'Yêu cầu kiểm tra lại'),
+      title: Row(
+        children: [
+          Icon(
+            widget.approve ? Icons.verified_outlined : Icons.assignment_return_outlined,
+            color: colors.primary,
+          ),
+          const SizedBox(width: 10),
+          Expanded(child: Text(widget.approve ? 'Duyệt tổng kết thả cua' : 'Yêu cầu kiểm tra lại')),
+        ],
+      ),
       content: SizedBox(
-        width: 460,
-        child: SingleChildScrollView(
-          child: Column(
-            mainAxisSize: MainAxisSize.min,
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              Text('Lô: ${widget.lotCode}', style: Theme.of(context).textTheme.titleMedium),
-              const SizedBox(height: 10),
-              Text('Khu vực: ${widget.areaName}'),
-              Text('Nhân viên: ${widget.staffName}'),
-              Text('Quản lý: ${widget.managerName}'),
-              Text('Phiên bản: ${metadata.revision} · ${metadata.status == 'Submitted' ? 'Đã gửi, chờ duyệt' : 'Đang xử lý'}'),
-              Text('Tính hợp lệ: ${switch (review.validity.status) {
-                'Valid' => 'Hợp lệ',
-                'Missing' => 'Chưa có tổng kết',
-                'Stale' => 'Dữ liệu đã thay đổi',
-                'Invalid' => 'Không hợp lệ',
-                'Ineligible' => 'Chưa đủ điều kiện',
-                _ => 'Chưa xác định',
-              }}'),
-              const SizedBox(height: 10),
-              Text(widget.approve
-                  ? 'Duyệt sẽ xác nhận tổng kết của nhân viên.'
-                  : 'Nhân viên cần kiểm tra và gửi lại tổng kết.'),
-              TextField(
-                controller: _notes,
-                maxLength: 2000,
-                maxLines: 4,
-                onChanged: (_) => setState(() {}),
-                decoration: InputDecoration(
-                  labelText: widget.approve ? 'Ghi chú duyệt (không bắt buộc)' : 'Lý do yêu cầu kiểm tra lại (bắt buộc)',
+        width: dialogWidth,
+        child: ConstrainedBox(
+          constraints: BoxConstraints(maxHeight: MediaQuery.sizeOf(context).height * 0.62),
+          child: SingleChildScrollView(
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Container(
+                  width: double.infinity,
+                  padding: const EdgeInsets.all(16),
+                  decoration: BoxDecoration(
+                    color: colors.primaryContainer.withValues(alpha: 0.45),
+                    borderRadius: BorderRadius.circular(16),
+                  ),
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Text(widget.lotCode, style: theme.textTheme.titleMedium?.copyWith(fontWeight: FontWeight.w700)),
+                      const SizedBox(height: 14),
+                      detail('Khu vực', widget.areaName),
+                      detail('Nhân viên', widget.staffName),
+                      detail('Quản lý', widget.managerName),
+                      Row(
+                        children: [
+                          Expanded(child: Text('Báo cáo lần ${metadata.revision}', style: theme.textTheme.bodySmall)),
+                          Container(
+                            padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 5),
+                            decoration: BoxDecoration(
+                              color: colors.surface.withValues(alpha: 0.85),
+                              borderRadius: BorderRadius.circular(20),
+                            ),
+                            child: Text(
+                              metadata.status == 'Submitted' ? 'Chờ duyệt' : 'Đang xử lý',
+                              style: theme.textTheme.labelMedium?.copyWith(color: colors.primary, fontWeight: FontWeight.w700),
+                            ),
+                          ),
+                        ],
+                      ),
+                      const SizedBox(height: 10),
+                      Row(
+                        children: [
+                          Icon(Icons.fact_check_outlined, size: 18, color: colors.onSurfaceVariant),
+                          const SizedBox(width: 8),
+                          Text('Tính hợp lệ', style: theme.textTheme.bodySmall?.copyWith(color: colors.onSurfaceVariant)),
+                          const Spacer(),
+                          Text(validity, style: theme.textTheme.bodySmall?.copyWith(fontWeight: FontWeight.w700)),
+                        ],
+                      ),
+                    ],
+                  ),
                 ),
-              ),
-            ],
+                const SizedBox(height: 16),
+                Text(
+                  widget.approve
+                      ? 'Duyệt sẽ xác nhận tổng kết của nhân viên.'
+                      : 'Nhân viên cần kiểm tra và gửi lại tổng kết.',
+                  style: theme.textTheme.bodyMedium,
+                ),
+                const SizedBox(height: 12),
+                TextField(
+                  controller: _notes,
+                  maxLength: 2000,
+                  minLines: 2,
+                  maxLines: 3,
+                  onChanged: (_) => setState(() {}),
+                  decoration: InputDecoration(
+                    labelText: widget.approve ? 'Ghi chú duyệt (không bắt buộc)' : 'Lý do yêu cầu kiểm tra lại *',
+                    hintText: widget.approve ? 'Nhập ghi chú nếu cần' : 'Nêu rõ nội dung nhân viên cần kiểm tra lại',
+                    alignLabelWithHint: true,
+                    filled: true,
+                    fillColor: colors.surfaceContainerHighest.withValues(alpha: 0.35),
+                    border: OutlineInputBorder(borderRadius: BorderRadius.circular(14)),
+                    enabledBorder: OutlineInputBorder(
+                      borderRadius: BorderRadius.circular(14),
+                      borderSide: BorderSide(color: colors.outlineVariant),
+                    ),
+                    counterText: '${_notes.text.length}/2000',
+                  ),
+                ),
+              ],
+            ),
           ),
         ),
       ),

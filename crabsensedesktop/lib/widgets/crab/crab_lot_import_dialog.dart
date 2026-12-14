@@ -117,6 +117,24 @@ class _CrabLotImportDialogState extends State<_CrabLotImportDialog> {
   ];
   String? _transportPick;
 
+  List<String> get _transportOptions {
+    final current = _transportPick?.trim();
+    if (current != null &&
+        current.isNotEmpty &&
+        !_transports.contains(current)) {
+      return [..._transports, current];
+    }
+    return _transports;
+  }
+
+  IconData _transportIcon(String value) => switch (value) {
+        'Xe lạnh' => Icons.ac_unit_rounded,
+        'Xe thường' => Icons.local_shipping_outlined,
+        'Xe bồn nước' => Icons.water_drop_outlined,
+        'Thuyền' => Icons.directions_boat_outlined,
+        _ => Icons.more_horiz_rounded,
+      };
+
   DateTime _importDate = DateTime.now();
   TimeOfDay _importTime = TimeOfDay.now();
   String _lotCode = '\u0110ang t\u1EA3i...';
@@ -766,18 +784,158 @@ class _CrabLotImportDialogState extends State<_CrabLotImportDialog> {
                       ),
                       const SizedBox(height: 16),
                       _label('Phương thức vận chuyển'),
-                      DropdownButtonFormField<String>(
-                        initialValue: _transportPick,
-                        isExpanded: true,
-                        decoration: _dec(hint: 'Chọn phương thức'),
-                        items: [
-                          for (final t in _transports)
-                            DropdownMenuItem(value: t, child: Text(t))
-                        ],
-                        onChanged: (v) => setState(() {
-                          _transportPick = v;
-                          _transport.text = v ?? '';
-                        }),
+                      Builder(
+                        builder: (context) {
+                          final options = _transportOptions;
+                          return DropdownButtonFormField<String>(
+                            key: ValueKey('transport:${_transportPick ?? ''}'),
+                            initialValue: _transportPick,
+                            isExpanded: true,
+                            menuMaxHeight:
+                                (MediaQuery.sizeOf(context).height * 0.42)
+                                    .clamp(180.0, 320.0)
+                                    .toDouble(),
+                            itemHeight: 48,
+                            elevation: 8,
+                            borderRadius: BorderRadius.circular(14),
+                            dropdownColor: DashboardColors.card,
+                            icon: Container(
+                              width: 32,
+                              height: 32,
+                              margin: const EdgeInsets.only(right: 4),
+                              decoration: BoxDecoration(
+                                color: DashboardColors.mint,
+                                borderRadius: BorderRadius.circular(9),
+                              ),
+                              child: const Icon(
+                                Icons.expand_more_rounded,
+                                color: DashboardColors.brand,
+                                size: 20,
+                              ),
+                            ),
+                            style: GoogleFonts.beVietnamPro(
+                              color: DashboardColors.textPrimary,
+                              fontSize: 14,
+                            ),
+                            decoration: _dec(
+                              hint: 'Chọn phương thức vận chuyển',
+                            ).copyWith(
+                              prefixIcon: Padding(
+                                padding:
+                                    const EdgeInsets.only(left: 12, right: 8),
+                                child: Icon(
+                                  Icons.local_shipping_outlined,
+                                  color: DashboardColors.brand
+                                      .withValues(alpha: .85),
+                                  size: 20,
+                                ),
+                              ),
+                              prefixIconConstraints: const BoxConstraints(
+                                minWidth: 40,
+                                minHeight: 24,
+                              ),
+                            ),
+                            selectedItemBuilder: (context) => [
+                              for (final option in options)
+                                Row(
+                                  children: [
+                                    Container(
+                                      width: 30,
+                                      height: 30,
+                                      decoration: BoxDecoration(
+                                        color: DashboardColors.mint,
+                                        borderRadius: BorderRadius.circular(8),
+                                      ),
+                                      alignment: Alignment.center,
+                                      child: Icon(
+                                        _transportIcon(option),
+                                        size: 17,
+                                        color: DashboardColors.brand,
+                                      ),
+                                    ),
+                                    const SizedBox(width: 10),
+                                    Expanded(
+                                      child: Text(
+                                        option,
+                                        maxLines: 1,
+                                        overflow: TextOverflow.ellipsis,
+                                        style: GoogleFonts.beVietnamPro(
+                                          color: DashboardColors.textPrimary,
+                                          fontSize: 14,
+                                          fontWeight: FontWeight.w600,
+                                        ),
+                                      ),
+                                    ),
+                                  ],
+                                ),
+                            ],
+                            items: [
+                              for (final option in options) ...[
+                                DropdownMenuItem<String>(
+                                  value: option,
+                                  child: Container(
+                                    padding: const EdgeInsets.symmetric(
+                                        horizontal: 8),
+                                    decoration: BoxDecoration(
+                                      color: option == _transportPick
+                                          ? DashboardColors.mint
+                                          : Colors.transparent,
+                                      borderRadius: BorderRadius.circular(9),
+                                    ),
+                                    child: Row(
+                                      children: [
+                                        Container(
+                                          width: 30,
+                                          height: 30,
+                                          decoration: BoxDecoration(
+                                            color: option == _transportPick
+                                                ? DashboardColors.mintActive
+                                                : DashboardColors.lightMint,
+                                            borderRadius:
+                                                BorderRadius.circular(8),
+                                          ),
+                                          alignment: Alignment.center,
+                                          child: Icon(
+                                            _transportIcon(option),
+                                            size: 17,
+                                            color: DashboardColors.brand,
+                                          ),
+                                        ),
+                                        const SizedBox(width: 10),
+                                        Expanded(
+                                          child: Text(
+                                            option,
+                                            maxLines: 1,
+                                            overflow: TextOverflow.ellipsis,
+                                            style: GoogleFonts.beVietnamPro(
+                                              color:
+                                                  DashboardColors.textPrimary,
+                                              fontSize: 13,
+                                              fontWeight:
+                                                  option == _transportPick
+                                                      ? FontWeight.w700
+                                                      : FontWeight.w500,
+                                            ),
+                                          ),
+                                        ),
+                                        if (option == _transportPick)
+                                          const Icon(
+                                            Icons.check_circle_rounded,
+                                            size: 18,
+                                            color: DashboardColors.brand,
+                                          ),
+                                      ],
+                                    ),
+                                  ),
+                                ),
+                              ],
+                            ],
+                            onChanged: (value) => setState(() {
+                              _transportPick = value;
+                              _transport.text = value ?? '';
+                            }),
+                          );
+                        },
                       ),
                       const SizedBox(height: 16),
                       LayoutBuilder(

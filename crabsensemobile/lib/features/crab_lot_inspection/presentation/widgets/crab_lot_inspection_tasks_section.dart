@@ -12,10 +12,12 @@ class CrabLotInspectionTasksSection extends StatelessWidget {
   const CrabLotInspectionTasksSection({
     super.key,
     required this.provider,
+    required this.selectedDate,
     required this.onOpenTask,
   });
 
   final CrabLotInspectionProvider provider;
+  final DateTime selectedDate;
   final ValueChanged<CrabLotInspectionTask> onOpenTask;
 
   @override
@@ -23,7 +25,10 @@ class CrabLotInspectionTasksSection extends StatelessWidget {
     return ListenableBuilder(
       listenable: provider,
       builder: (context, _) {
-        final tasks = provider.tasks;
+        final tasks = provider.tasks
+            .where((task) =>
+                DateUtils.isSameDay(task.assignedAt.toLocal(), selectedDate))
+            .toList(growable: false);
         final loading = provider.loadingTasks;
         final error = provider.taskError;
 
@@ -57,7 +62,8 @@ class CrabLotInspectionTasksSection extends StatelessWidget {
               else if (tasks.isEmpty)
                 const _InspectionNotice(
                   icon: Icons.assignment_outlined,
-                  message: 'Chưa có nhiệm vụ kiểm tra được phân công.',
+                  message:
+                      'Không có nhiệm vụ kiểm tra được phân công trong ngày này.',
                 )
               else
                 for (final task in tasks)
