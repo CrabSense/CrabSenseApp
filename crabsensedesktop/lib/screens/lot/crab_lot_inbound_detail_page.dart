@@ -9,7 +9,6 @@ import '../../theme/dashboard_theme.dart';
 import '../../widgets/crab/crab_bulk_add_dialog.dart';
 import '../../widgets/dashboard/glass_card.dart';
 import '../../widgets/lot/crab_lot_status_badge.dart';
-import '../../widgets/lot/crab_lot_inspection_section.dart';
 import '../../widgets/lot/crab_lot_stocking_section.dart';
 
 class CrabLotInboundDetailPage extends StatefulWidget {
@@ -93,18 +92,6 @@ class _CrabLotInboundDetailPageState extends State<CrabLotInboundDetailPage> {
     return '$dd/$mm/${d.year}';
   }
 
-  String _vnd(double? v) {
-    if (v == null) return '—';
-    final s = v.round().abs().toString();
-    final buf = StringBuffer();
-    if (v < 0) buf.write('-');
-    for (var i = 0; i < s.length; i++) {
-      if (i > 0 && (s.length - i) % 3 == 0) buf.write('.');
-      buf.write(s[i]);
-    }
-    return '$buf VNĐ';
-  }
-
   Future<void> _place() async {
     await showCrabBulkAddDialog(
       context,
@@ -129,11 +116,6 @@ class _CrabLotInboundDetailPageState extends State<CrabLotInboundDetailPage> {
     final qty = lot.initialQuantity <= 0 ? 1 : lot.initialQuantity;
     final progress = (placed / qty).clamp(0.0, 1.0);
     final crabs = widget.crabService.crabsInLot(lotId: lot.id, lotCode: lot.batchCode);
-    final showStockingHint =
-        widget.service.canManageLot(lot) &&
-        !lot.isClosed &&
-        lot.workflowStatus == CrabLotWorkflowStatus.allocating;
-
     return SingleChildScrollView(
       padding: const EdgeInsets.fromLTRB(24, 8, 24, 32),
       child: Column(
@@ -183,10 +165,6 @@ class _CrabLotInboundDetailPageState extends State<CrabLotInboundDetailPage> {
                 IconButton(onPressed: _refresh, icon: const Icon(Icons.refresh)),
               if(widget.service.canCloseLot(lot)) TextButton(onPressed:_writing?null:()=>_finishLot(deleting:false),child:const Text('Kết thúc lô')),
               if(widget.service.canDeleteLot(lot)) TextButton(onPressed:_writing?null:()=>_finishLot(deleting:true),child:const Text('Xóa lô chưa dùng')),
-              if (showStockingHint) ...[
-                const SizedBox(width: 8),
-                const Text('Farm Staff ph\u00E2n h\u1ED9p tr\u00EAn Mobile'),
-              ],
             ],
           ),
           if(lot.isPartialScope || lot.farmingAreaIds.length>1) const Text('Lô nhiều khu: chỉ số lô không phải tồn riêng của khu đang chọn.'),
@@ -197,15 +175,6 @@ class _CrabLotInboundDetailPageState extends State<CrabLotInboundDetailPage> {
           ])),
           if (widget.service.canManageLot(lot)) ...[
             const SizedBox(height: 16),
-            CrabLotInspectionSection(
-              key: ValueKey(
-                '${widget.service.inspectionScopeGeneration}:${lot.id}',
-              ),
-              service: widget.service,
-              crabService: widget.crabService,
-              lotId: lot.id,
-              enabled: !_writing,
-            ),
             if (lot.workflowStatus == CrabLotWorkflowStatus.allocating ||
                 lot.stockedAt != null) ...[
               const SizedBox(height: 16),
@@ -249,7 +218,6 @@ class _CrabLotInboundDetailPageState extends State<CrabLotInboundDetailPage> {
           const SizedBox(height: 16),
           LayoutBuilder(
             builder: (context, c) {
-              final two = c.maxWidth > 720;
               final info = GlassCard(
                 padding: const EdgeInsets.all(20),
                 child: Column(
@@ -274,30 +242,7 @@ class _CrabLotInboundDetailPageState extends State<CrabLotInboundDetailPage> {
                   ],
                 ),
               );
-              final cost = GlassCard(
-                padding: const EdgeInsets.all(20),
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    _section('Chi phí nhập'),
-                    _kv('Giá / kg', _vnd(lot.unitPriceVndPerKg)),
-                    _kv('Tiền cua', _vnd(lot.crabCostVnd)),
-                    _kv('Vận chuyển', _vnd(lot.shippingCostVnd)),
-                    _kv('Chi phí khác', _vnd(lot.otherCostVnd)),
-                    const SizedBox(height: 8),
-                    _kv('Tổng chi phí', _vnd(lot.totalCostVnd), emphasize: true),
-                  ],
-                ),
-              );
-              if (!two) return Column(children: [info, const SizedBox(height: 16), cost]);
-              return Row(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  Expanded(flex: 3, child: info),
-                  const SizedBox(width: 16),
-                  Expanded(flex: 2, child: cost),
-                ],
-              );
+              return info;
             },
           ),
           const SizedBox(height: 16),

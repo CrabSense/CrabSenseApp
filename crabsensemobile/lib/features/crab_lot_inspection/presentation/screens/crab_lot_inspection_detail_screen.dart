@@ -637,7 +637,7 @@ class _InspectionSubmissionFormState extends State<_InspectionSubmissionForm> {
             'Tổng số cua: $quantity\n'
             'Số cua chết: $doa\n'
             'Số cua sống: ${quantity - doa}\n'
-            'Kết quả: ${result.wireValue}\n\n'
+            'Kết quả: ${result == CrabLotInspectionResult.good ? 'Đạt' : 'Không đạt'}\n\n'
             'Báo cáo sẽ được gửi đến quản lý để phê duyệt.',
           ),
           actions: [
