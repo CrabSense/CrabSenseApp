@@ -41,7 +41,6 @@ class CrabLotInboundDetailPanel extends StatelessWidget {
     required this.imageUrls,
     this.initialTabIndex = 0,
     this.inspectionDetails,
-    this.inspectionImageUrls = const [],
     this.token = '',
     this.onClose,
     this.onPlace,
@@ -56,7 +55,6 @@ class CrabLotInboundDetailPanel extends StatelessWidget {
   final List<String> imageUrls;
   final int initialTabIndex;
   final CrabLotInspectionDetails? inspectionDetails;
-  final List<String> inspectionImageUrls;
   final String token;
   final VoidCallback? onClose;
   final VoidCallback? onPlace;
@@ -260,8 +258,6 @@ class CrabLotInboundDetailPanel extends StatelessWidget {
                             ),
                             _kv('Cua chết khi nhập',
                                 '${formatInt(lot.deadOnArrival)} con'),
-                            _kv('Tình trạng ban đầu',
-                                _conditionLabel(lot.condition)),
                             _kv(
                               'Đã phân hộp',
                               '${formatInt(lot.placedCount)} con (${lot.allocationPercent}%)',
@@ -278,7 +274,7 @@ class CrabLotInboundDetailPanel extends StatelessWidget {
                                       : '${formatInt(lot.remainingCount)} con',
                             ),
                             _kv(
-                              'Hủy/Loại',
+                              'Cua bị hủy',
                               lot.rejectedCount == 0
                                   ? '0 con'
                                   : '${formatInt(lot.rejectedCount)} con',
@@ -529,13 +525,6 @@ class CrabLotInboundDetailPanel extends StatelessWidget {
     return lines.join('\n');
   }
 
-  String _conditionLabel(String condition) => switch (condition) {
-        'Good' => 'Tốt',
-        'Average' => 'Trung bình',
-        'Problem' => 'Có vấn đề',
-        _ => condition,
-      };
-
   Widget _progressBlock(FarmingBatchRecord lot) {
     final pct = lot.allocationPercent;
     final color = lotProgressColor(lot);
@@ -593,25 +582,14 @@ class CrabLotInboundDetailPanel extends StatelessWidget {
   }
 
   Widget _gallery() {
-    final inspectionUrls = inspectionImageUrls.toSet();
-    final lotUrls = imageUrls
-        .where((url) => url.trim().isNotEmpty && !inspectionUrls.contains(url))
-        .toList();
-
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
         _imageGroup(
           title: 'Hình ảnh lô nhập',
-          urls: lotUrls,
+          urls: imageUrls.where((url) => url.trim().isNotEmpty).toList(),
           onAdd: onAddPhotos,
           emptyMessage: 'Chưa có ảnh lô nhập.',
-        ),
-        const SizedBox(height: 22),
-        _imageGroup(
-          title: 'Hình ảnh kết quả kiểm tra',
-          urls: inspectionImageUrls,
-          emptyMessage: 'Chưa có ảnh trong báo cáo kiểm tra.',
         ),
       ],
     );
@@ -844,6 +822,8 @@ class CrabLotInboundDetailPanel extends StatelessWidget {
     final status = lot.workflowStatus;
     final assignment = inspectionDetails?.assignment;
     final report = inspectionDetails?.latestReport;
+    final isManagerDirectInspection =
+        assignment?.inspectionMode == 'SelfInspection';
 
     final list = <({String time, String title, bool done})>[
       (
@@ -853,10 +833,29 @@ class CrabLotInboundDetailPanel extends StatelessWidget {
       ),
     ];
 
-    if (assignment != null) {
+    if (assignment != null && !isManagerDirectInspection) {
       list.add((
         time: _importStamp(assignment.assignedAt),
         title: 'Đã phân công nhân viên kiểm tra',
+        done: true,
+      ));
+    }
+
+    void addCompletedInspectionEvent() {
+      if (isManagerDirectInspection) {
+        list.add((
+          time: _importStamp(report?.inspectedAt ?? assignment!.assignedAt),
+          title: 'Quản lý đã kiểm tra trực tiếp',
+          done: true,
+        ));
+        return;
+      }
+
+      list.add((
+        time: report?.reviewedAt == null
+            ? unavailable
+            : _importStamp(report!.reviewedAt!),
+        title: 'Đã kiểm tra và phê duyệt chất lượng',
         done: true,
       ));
     }
@@ -880,13 +879,7 @@ class CrabLotInboundDetailPanel extends StatelessWidget {
           break;
 
         case CrabLotWorkflowStatus.allocating:
-          list.add((
-            time: report?.reviewedAt == null
-                ? unavailable
-                : _importStamp(report!.reviewedAt!),
-            title: 'Đã kiểm tra và phê duyệt chất lượng',
-            done: true,
-          ));
+          addCompletedInspectionEvent();
           list.add((
             time: unavailable,
             title: 'Đang trong giai đoạn phân hộp',
@@ -902,13 +895,7 @@ class CrabLotInboundDetailPanel extends StatelessWidget {
           break;
 
         case CrabLotWorkflowStatus.pendingApproval:
-          list.add((
-            time: report?.reviewedAt == null
-                ? unavailable
-                : _importStamp(report!.reviewedAt!),
-            title: 'Đã kiểm tra và phê duyệt chất lượng',
-            done: true,
-          ));
+          addCompletedInspectionEvent();
           list.add((
             time: unavailable,
             title: 'Đã gửi báo cáo phân hộp',
@@ -922,13 +909,7 @@ class CrabLotInboundDetailPanel extends StatelessWidget {
           break;
 
         case CrabLotWorkflowStatus.completed:
-          list.add((
-            time: report?.reviewedAt == null
-                ? unavailable
-                : _importStamp(report!.reviewedAt!),
-            title: 'Đã kiểm tra và phê duyệt chất lượng',
-            done: true,
-          ));
+          addCompletedInspectionEvent();
           list.add((
             time: unavailable,
             title: 'Hoàn tất phân hộp',
@@ -937,13 +918,7 @@ class CrabLotInboundDetailPanel extends StatelessWidget {
           break;
 
         case CrabLotWorkflowStatus.cancelled:
-          list.add((
-            time: report?.reviewedAt == null
-                ? unavailable
-                : _importStamp(report!.reviewedAt!),
-            title: 'Đã kiểm tra và phê duyệt chất lượng',
-            done: true,
-          ));
+          addCompletedInspectionEvent();
           list.add((
             time: unavailable,
             title: 'Đã hủy lô',

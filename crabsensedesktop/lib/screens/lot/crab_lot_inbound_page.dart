@@ -1152,14 +1152,6 @@ class _CrabLotInboundPageState extends State<CrabLotInboundPage> {
     int initialTabIndex = 0,
   }) {
     final inspectionState = _svc.inspectionStateFor(lot.id);
-    final inspectionImageUrls = <List<String>?>[
-      inspectionState.details?.latestReport?.evidenceUrls,
-      inspectionState.confirmedStaffAssignment?.latestReport?.evidenceUrls,
-      inspectionState.confirmedResponse?.evidenceUrls,
-    ].whereType<List<String>>().firstWhere(
-          (urls) => urls.isNotEmpty,
-          orElse: () => const <String>[],
-        );
 
     return CrabLotInboundDetailPanel(
       lot: lot,
@@ -1183,7 +1175,6 @@ class _CrabLotInboundPageState extends State<CrabLotInboundPage> {
         lotCode: lot.batchCode,
       ),
       imageUrls: _lotImages(lot),
-      inspectionImageUrls: inspectionImageUrls,
       token: widget.crabService.token,
       onClose: _closeDetailPanel,
       onPlace: null,
@@ -1211,20 +1202,30 @@ class _CrabLotInboundPageState extends State<CrabLotInboundPage> {
             .where((lot) =>
                 lot.displayWorkflowStatus == CrabLotWorkflowStatus.cancelled)
             .length;
+        // Keep the five summary cards together on a normal desktop viewport.
+        // On medium screens use a centered 3+2 layout so the last row does not
+        // leave a single card awkwardly aligned to the left.
         final cols = c.maxWidth >= 1180
-            ? 4
+            ? 5
             : c.maxWidth >= 640
-                ? 3
-                : 2;
+                    ? 3
+                    : 2;
         final gap = compact ? 7.0 : 10.0;
         final w = (c.maxWidth - gap * (cols - 1)) / cols;
         final items = [
           _Kpi(
-            icon: Icons.local_shipping_outlined,
-            label: 'TỔNG LÔ NHẬP',
+            icon: Icons.inventory_2_outlined,
+            label: 'TỔNG LÔ ĐÃ KHAI BÁO',
             value: formatInt(k.totalLots),
             hint: '',
             color: DashboardColors.brand,
+          ),
+          _Kpi(
+            icon: Icons.task_alt_rounded,
+            label: 'LÔ ĐÃ ĐƯỢC DUYỆT',
+            value: formatInt(k.approvedLots),
+            hint: '',
+            color: DashboardColors.brandGreen,
           ),
           _Kpi(
             icon: Icons.set_meal_outlined,
@@ -1250,6 +1251,7 @@ class _CrabLotInboundPageState extends State<CrabLotInboundPage> {
           ),
         ];
         return Wrap(
+          alignment: WrapAlignment.center,
           spacing: gap,
           runSpacing: gap,
           children: [

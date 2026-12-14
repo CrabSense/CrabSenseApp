@@ -387,8 +387,6 @@ class _CrabLotInspectionSectionState extends State<CrabLotInspectionSection> {
         request = await showCrabLotDirectInspectionDialog(
           context,
           lot: lot,
-          token: service.token,
-          onAddEvidence: (paths) => service.uploadPhotos(lotId, paths),
         );
       } finally {
         widget.onInspectionDialogVisibilityChanged?.call(false);
@@ -523,6 +521,7 @@ class _CrabLotInspectionSectionState extends State<CrabLotInspectionSection> {
     // Protect both inspection actions during candidate loading
     // and dialog collection.
     setState(() => _dialogOpen = true);
+    var detailPanelHiddenUntilComplete = false;
 
     try {
       final candidates = await service.loadInspectionStaffCandidates(
@@ -548,17 +547,15 @@ class _CrabLotInspectionSectionState extends State<CrabLotInspectionSection> {
 
       AssignCrabLotInspectionRequest? request;
       widget.onInspectionDialogVisibilityChanged?.call(true);
-      try {
-        await WidgetsBinding.instance.endOfFrame;
-        if (!mounted) return;
-        request = await showCrabLotStaffAssignmentDialog(
-          context,
-          lot: currentLot,
-          candidates: candidates,
-        );
-      } finally {
-        widget.onInspectionDialogVisibilityChanged?.call(false);
-      }
+      detailPanelHiddenUntilComplete =
+          widget.onInspectionDialogVisibilityChanged != null;
+      await WidgetsBinding.instance.endOfFrame;
+      if (!mounted) return;
+      request = await showCrabLotStaffAssignmentDialog(
+        context,
+        lot: currentLot,
+        candidates: candidates,
+      );
 
       if (!scopeCurrent() || !widget.enabled || request == null) {
         return;
@@ -589,7 +586,7 @@ class _CrabLotInspectionSectionState extends State<CrabLotInspectionSection> {
           _message(
             result.refreshComplete
                 ? 'Phân công kiểm tra thành công.'
-                : 'Đã phân công kiểm tra. '
+                : 'Phân công kiểm tra thành công. '
                     'Vui lòng tải lại để đồng bộ thông tin.',
           );
           break;
@@ -631,6 +628,9 @@ class _CrabLotInspectionSectionState extends State<CrabLotInspectionSection> {
           _dialogOpen = false;
           _executing = false;
         });
+      }
+      if (detailPanelHiddenUntilComplete && mounted) {
+        widget.onInspectionDialogVisibilityChanged?.call(false);
       }
     }
   }
@@ -793,7 +793,7 @@ class _CrabLotInspectionSectionState extends State<CrabLotInspectionSection> {
           }
 
           final message = !accepted
-              ? 'Đã yêu cầu kiểm tra lại và gửi ghi chú cho nhân viên.'
+              ? 'Đã từ chối kết quả. Lô cua sẽ được quản lý kiểm tra trực tiếp.'
               : acceptedReport?.result == CrabLotInspectionResult.good
                   ? 'Đã chấp nhận báo cáo. Lô cua chuyển sang phân bổ.'
                   : acceptedReport?.result == CrabLotInspectionResult.bad
@@ -926,7 +926,9 @@ class _CrabLotInspectionSectionState extends State<CrabLotInspectionSection> {
     final status = switch (report?.status) {
       'Submitted' => 'Nhân viên đã gửi báo cáo, đang chờ duyệt.',
       'Accepted' => 'Báo cáo kiểm tra đã được chấp nhận.',
-      'ChangesRequested' => 'Báo cáo cần được chỉnh sửa.',
+      'ChangesRequested' => assignment.status == 'Completed'
+          ? 'Báo cáo đã bị từ chối. Quản lý cần kiểm tra trực tiếp.'
+          : 'Báo cáo cần được chỉnh sửa.',
       _ => 'Đang chờ nhân viên thực hiện kiểm tra.',
     };
 
@@ -1044,10 +1046,16 @@ class _CrabLotInspectionSectionState extends State<CrabLotInspectionSection> {
         _ => 'Hình thức khác',
       };
 
-  String _reportStatusLabel(String status) => switch (status) {
+  String _reportStatusLabel(
+    String status,
+    String? assignmentStatus,
+  ) =>
+      switch (status) {
         'Submitted' => 'Đã gửi',
         'Accepted' => 'Đã phê duyệt',
-        'ChangesRequested' => 'Yêu cầu chỉnh sửa',
+        'ChangesRequested' => assignmentStatus == 'Completed'
+            ? 'Đã từ chối'
+            : 'Yêu cầu kiểm tra lại',
         'Rejected' => 'Không được chấp nhận',
         _ => 'Đang xử lý',
       };
@@ -1420,7 +1428,7 @@ class _CrabLotInspectionSectionState extends State<CrabLotInspectionSection> {
         ),
         const SizedBox(height: 4),
         Text(
-          _reportStatusLabel(reportStatus),
+          _reportStatusLabel(reportStatus, assignment?.status),
           style: TextStyle(
             color: DashboardColors.textMuted,
             fontSize: 11,
@@ -1436,8 +1444,10 @@ class _CrabLotInspectionSectionState extends State<CrabLotInspectionSection> {
         ),
         _reportHeading('Tình trạng lô cua'),
         _reportValue('Ghi chú tình trạng', conditionNotes),
-        _reportHeading('Ảnh minh chứng'),
-        _reportEvidence(lot, evidenceUrls),
+        if (evidenceUrls.isNotEmpty) ...[
+          _reportHeading('Ảnh minh chứng'),
+          _reportEvidence(lot, evidenceUrls),
+        ],
         _reportHeading('Thông tin kiểm tra và phê duyệt'),
         _reportValue('Hình thức kiểm tra', _inspectionModeLabel(mode)),
         _reportValue(

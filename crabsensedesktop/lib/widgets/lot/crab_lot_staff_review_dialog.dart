@@ -97,7 +97,7 @@ class _CrabLotStaffReviewDialogState extends State<_CrabLotStaffReviewDialog> {
     if (action == CrabLotInspectionReviewAction.requestChanges &&
         _reviewNotes.text.trim().isEmpty) {
       setState(() {
-        _formError = 'Vui lòng ghi rõ nội dung cần kiểm tra lại cho nhân viên.';
+        _formError = 'Vui lòng ghi rõ lý do từ chối kết quả cho nhân viên.';
       });
       return;
     }
@@ -346,82 +346,86 @@ class _CrabLotStaffReviewDialogState extends State<_CrabLotStaffReviewDialog> {
       ),
       content: SizedBox(
         width: 600,
-        child: SingleChildScrollView(
-          child: Form(
-            key: _formKey,
-            child: Column(
-              mainAxisSize: MainAxisSize.min,
-              crossAxisAlignment: CrossAxisAlignment.stretch,
-              children: [
-                Text(
-                  widget.details.lotCode,
-                  style: TextStyle(
-                    fontSize: theme.textTheme.titleLarge?.fontSize,
-                    fontWeight: FontWeight.w800,
-                  ),
-                ),
-                const SizedBox(height: 8),
-                _valueRow(
-                  context,
-                  'Nhân viên kiểm tra',
-                  widget.staffName,
-                ),
-                _valueRow(
-                  context,
-                  'Phiên bản báo cáo',
-                  _report.revisionNumber.toString(),
-                ),
-                _valueRow(
-                  context,
-                  'Thời gian gửi',
-                  _formatDate(_report.submittedAt),
-                ),
-                _valueRow(
-                  context,
-                  'Trạng thái',
-                  'Đã gửi - Chờ duyệt',
-                ),
-                const SizedBox(height: 14),
-                _section(
-                  context,
-                  title: 'Đối chiếu số lượng cua',
-                  children: [
-                    _quantityComparison(context),
-                  ],
-                ),
-                const SizedBox(height: 14),
-                _reportContent(context),
-                const SizedBox(height: 14),
-                TextFormField(
-                  controller: _reviewNotes,
-                  enabled: !_returning,
-                  minLines: 3,
-                  maxLines: 5,
-                  maxLength: 2000,
-                  decoration: const InputDecoration(
-                    labelText:
-                        'Ghi chú cho nhân viên (bắt buộc khi yêu cầu kiểm tra lại)',
-                    alignLabelWithHint: true,
-                    border: OutlineInputBorder(),
-                  ),
-                  validator: CrabLotInspectionValidator.validateReviewNotes,
-                  onChanged: (_) {
-                    if (_formError != null) {
-                      setState(() => _formError = null);
-                    }
-                  },
-                ),
-                const SizedBox(height: 12),
-                if (_formError != null) ...[
-                  const SizedBox(height: 12),
+        child: ScrollConfiguration(
+          behavior: ScrollConfiguration.of(context).copyWith(
+            scrollbars: false,
+          ),
+          child: SingleChildScrollView(
+            child: Form(
+              key: _formKey,
+              child: Column(
+                mainAxisSize: MainAxisSize.min,
+                crossAxisAlignment: CrossAxisAlignment.stretch,
+                children: [
                   Text(
-                    _formError!,
+                    widget.details.lotCode,
                     style: TextStyle(
-                      color: theme.colorScheme.error,
+                      fontSize: theme.textTheme.titleLarge?.fontSize,
+                      fontWeight: FontWeight.w800,
                     ),
                   ),
+                  const SizedBox(height: 8),
+                  _valueRow(
+                    context,
+                    'Nhân viên kiểm tra',
+                    widget.staffName,
+                  ),
+                  _valueRow(
+                    context,
+                    'Phiên bản báo cáo',
+                    _report.revisionNumber.toString(),
+                  ),
+                  _valueRow(
+                    context,
+                    'Thời gian gửi',
+                    _formatDate(_report.submittedAt),
+                  ),
+                  _valueRow(
+                    context,
+                    'Trạng thái',
+                    'Đã gửi - Chờ duyệt',
+                  ),
+                  const SizedBox(height: 14),
+                  _section(
+                    context,
+                    title: 'Đối chiếu số lượng cua',
+                    children: [
+                      _quantityComparison(context),
+                    ],
+                  ),
+                  const SizedBox(height: 14),
+                  _reportContent(context),
+                  const SizedBox(height: 14),
+                  TextFormField(
+                    controller: _reviewNotes,
+                    enabled: !_returning,
+                    minLines: 3,
+                    maxLines: 5,
+                    maxLength: 2000,
+                    decoration: const InputDecoration(
+                      labelText: 'Lý do từ chối kết quả (bắt buộc khi từ chối)',
+                      alignLabelWithHint: true,
+                      border: OutlineInputBorder(),
+                    ),
+                    validator: CrabLotInspectionValidator.validateReviewNotes,
+                    onChanged: (_) {
+                      if (_formError != null) {
+                        setState(() => _formError = null);
+                      }
+                    },
+                  ),
+                  const SizedBox(height: 12),
+                  if (_formError != null) ...[
+                    const SizedBox(height: 12),
+                    Text(
+                      _formError!,
+                      style: TextStyle(
+                        color: theme.colorScheme.error,
+                      ),
+                    ),
+                  ],
                 ],
-              ],
+              ),
             ),
           ),
         ),
@@ -436,7 +440,7 @@ class _CrabLotStaffReviewDialogState extends State<_CrabLotStaffReviewDialog> {
               ? null
               : () => _confirm(CrabLotInspectionReviewAction.requestChanges),
           icon: const Icon(Icons.undo_rounded),
-          label: const Text('Yêu cầu kiểm tra lại'),
+          label: const Text('Từ chối kết quả'),
         ),
         FilledButton.icon(
           onPressed: _returning

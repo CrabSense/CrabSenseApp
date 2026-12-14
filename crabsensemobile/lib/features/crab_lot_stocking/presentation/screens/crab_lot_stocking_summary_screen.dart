@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 
 import '../../../../core/di/injection.dart';
 import '../../../../core/network/api_client.dart';
+import '../../../../core/theme/app_colors.dart';
 import '../../../authentication/data/datasources/auth_local_data_source.dart';
 import '../../domain/models/crab_lot_stocking_models.dart';
 import '../../domain/models/crab_lot_stocking_summary_models.dart';
@@ -195,17 +196,123 @@ class _SummaryState extends State<CrabLotStockingSummaryScreen> {
       context: context,
       barrierDismissible: false,
       builder: (ctx) => AlertDialog(
-        title: Text(r.hasSummary ? 'Xác nhận cập nhật tổng kết' : 'Xác nhận tạo tổng kết'),
-        content: Text(
-          'Lô ${widget.task.lotCode}\n'
-          'Đã đăng ký: ${r.registeredQuantity}/${r.targetQuantity} con\n'
-          'Phiên bản: ${r.currentSummaryMetadata?.revision ?? "Mới"}\n'
-          'Ghi chú: ${notes.isEmpty ? "Không có" : notes}\n\n'
-          'Hệ thống sẽ tính lại dữ liệu tổng kết.',
+        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(22)),
+        titlePadding: const EdgeInsets.fromLTRB(22, 22, 22, 10),
+        contentPadding: const EdgeInsets.fromLTRB(22, 8, 22, 8),
+        actionsPadding: const EdgeInsets.fromLTRB(16, 8, 16, 16),
+        title: Row(
+          children: [
+            Container(
+              width: 42,
+              height: 42,
+              decoration: BoxDecoration(
+                color: CrabSenseColors.primaryLight,
+                borderRadius: BorderRadius.circular(13),
+              ),
+              child: const Icon(
+                Icons.summarize_outlined,
+                color: CrabSenseColors.primary,
+              ),
+            ),
+            const SizedBox(width: 12),
+            Expanded(
+              child: Text(
+                r.hasSummary ? 'Xác nhận cập nhật tổng kết' : 'Xác nhận tạo tổng kết',
+                style: const TextStyle(
+                  color: CrabSenseColors.textPrimary,
+                  fontWeight: FontWeight.w800,
+                  fontSize: 18,
+                ),
+              ),
+            ),
+          ],
+        ),
+        content: SizedBox(
+          width: 360,
+          child: ConstrainedBox(
+            constraints: BoxConstraints(
+              maxHeight: MediaQuery.sizeOf(ctx).height * 0.58,
+            ),
+            child: SingleChildScrollView(
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.stretch,
+                children: [
+                  Container(
+                    padding: const EdgeInsets.all(14),
+                    decoration: BoxDecoration(
+                      color: CrabSenseColors.primaryLight,
+                      borderRadius: BorderRadius.circular(15),
+                    ),
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        Text(
+                          widget.task.lotCode,
+                          style: const TextStyle(
+                            color: CrabSenseColors.textPrimary,
+                            fontWeight: FontWeight.w800,
+                            fontSize: 16,
+                          ),
+                        ),
+                        const SizedBox(height: 8),
+                        Row(
+                          children: [
+                            const Icon(
+                              Icons.location_on_outlined,
+                              size: 17,
+                              color: CrabSenseColors.primary,
+                            ),
+                            const SizedBox(width: 6),
+                            Expanded(
+                              child: Text(
+                                _areaName(r.farmingAreaId),
+                                style: const TextStyle(
+                                  color: CrabSenseColors.textSecondary,
+                                ),
+                              ),
+                            ),
+                          ],
+                        ),
+                      ],
+                    ),
+                  ),
+                  const SizedBox(height: 12),
+                  Row(
+                    children: [
+                      Expanded(
+                        child: _confirmMetric(
+                          label: 'Cua đã đăng ký',
+                          value: '${r.registeredQuantity}/${r.targetQuantity} con',
+                          icon: Icons.sailing_outlined,
+                        ),
+                      ),
+                      const SizedBox(width: 10),
+                      Expanded(
+                        child: _confirmMetric(
+                          label: 'Phiên bản',
+                          value: '${r.currentSummaryMetadata?.revision ?? "Mới"}',
+                          icon: Icons.history_rounded,
+                        ),
+                      ),
+                    ],
+                  ),
+                  const SizedBox(height: 10),
+                  _confirmInfoRow(
+                    Icons.notes_rounded,
+                    'Ghi chú',
+                    notes.isEmpty ? 'Không có ghi chú' : notes,
+                  ),
+                ],
+              ),
+            ),
+          ),
         ),
         actions: [
           TextButton(onPressed: () => Navigator.pop(ctx, false), child: const Text('Hủy')),
-          FilledButton(onPressed: () => Navigator.pop(ctx, true), child: const Text('Xác nhận')),
+          FilledButton(
+            onPressed: () => Navigator.pop(ctx, true),
+            child: Text(r.hasSummary ? 'Cập nhật tổng kết' : 'Tạo tổng kết'),
+          ),
         ],
       ),
     );
@@ -221,11 +328,11 @@ class _SummaryState extends State<CrabLotStockingSummaryScreen> {
     }
     setState(() => _busy = false);
     await _load(
-      message: result != null
-          ? 'Đã lưu tổng kết. Dữ liệu đã được cập nhật từ hệ thống.'
-          : p.summaryUncertain(widget.task)
-              ? 'Chưa xác minh được kết quả. Vui lòng không gửi lại thao tác.'
-              : 'Dữ liệu đã thay đổi hoặc chưa đủ điều kiện.',
+      message: result == null
+          ? p.summaryUncertain(widget.task)
+                ? 'Chưa xác minh được kết quả. Vui lòng không gửi lại thao tác.'
+                : 'Dữ liệu đã thay đổi hoặc chưa đủ điều kiện.'
+          : null,
     );
   }
 
@@ -237,17 +344,142 @@ class _SummaryState extends State<CrabLotStockingSummaryScreen> {
       context: context,
       barrierDismissible: false,
       builder: (ctx) => AlertDialog(
-        title: const Text('Xác nhận gửi tổng kết'),
-        content: Text(
-          'Lô ${widget.task.lotCode}\n'
-          'Khu vực: ${_areaName(r.farmingAreaId)}\n'
-          'Nhân viên: ${_personName(r.assignedStaffUserId, "Nhân viên được phân công")}\n'
-          'Quản lý: ${_personName(r.responsibleManagerId, "Quản lý phụ trách")}\n'
-          'Số cua đã đăng ký: ${r.registeredQuantity}/${r.targetQuantity}\n'
-          'Phiên bản tổng kết: ${m.revision}\n'
-          'Số hộp: ${r.summary!.boxCount}\n'
-          'Ghi chú: ${r.summary!.notes ?? "Không có"}\n\n'
-          'Sau khi gửi, tổng kết sẽ chờ quản lý duyệt và không thể chỉnh sửa trực tiếp.',
+        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(22)),
+        titlePadding: const EdgeInsets.fromLTRB(22, 22, 22, 10),
+        contentPadding: const EdgeInsets.fromLTRB(22, 8, 22, 8),
+        actionsPadding: const EdgeInsets.fromLTRB(16, 8, 16, 16),
+        title: Row(
+          children: [
+            Container(
+              width: 42,
+              height: 42,
+              decoration: BoxDecoration(
+                color: CrabSenseColors.primaryLight,
+                borderRadius: BorderRadius.circular(13),
+              ),
+              child: const Icon(
+                Icons.summarize_outlined,
+                color: CrabSenseColors.primary,
+              ),
+            ),
+            const SizedBox(width: 12),
+            const Expanded(
+              child: Text(
+                'Xác nhận gửi tổng kết',
+                style: TextStyle(
+                  color: CrabSenseColors.textPrimary,
+                  fontWeight: FontWeight.w800,
+                  fontSize: 18,
+                ),
+              ),
+            ),
+          ],
+        ),
+        content: SizedBox(
+          width: 360,
+          child: SingleChildScrollView(
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: [
+                Container(
+                  padding: const EdgeInsets.all(14),
+                  decoration: BoxDecoration(
+                    color: CrabSenseColors.primaryLight,
+                    borderRadius: BorderRadius.circular(15),
+                  ),
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Text(
+                        widget.task.lotCode,
+                        style: const TextStyle(
+                          color: CrabSenseColors.textPrimary,
+                          fontWeight: FontWeight.w800,
+                          fontSize: 16,
+                        ),
+                      ),
+                      const SizedBox(height: 8),
+                      Row(
+                        children: [
+                          const Icon(
+                            Icons.location_on_outlined,
+                            size: 17,
+                            color: CrabSenseColors.primary,
+                          ),
+                          const SizedBox(width: 6),
+                          Expanded(
+                            child: Text(
+                              _areaName(r.farmingAreaId),
+                              style: const TextStyle(
+                                color: CrabSenseColors.textSecondary,
+                              ),
+                            ),
+                          ),
+                        ],
+                      ),
+                    ],
+                  ),
+                ),
+                const SizedBox(height: 12),
+                Row(
+                  children: [
+                    Expanded(
+                      child: _confirmMetric(
+                        label: 'Cua đã đăng ký',
+                        value: '${r.registeredQuantity}/${r.targetQuantity}',
+                        icon: Icons.sailing_outlined,
+                      ),
+                    ),
+                    const SizedBox(width: 10),
+                    Expanded(
+                      child: _confirmMetric(
+                        label: 'Số hộp',
+                        value: '${r.summary!.boxCount}',
+                        icon: Icons.inventory_2_outlined,
+                      ),
+                    ),
+                  ],
+                ),
+                const SizedBox(height: 10),
+                Row(
+                  children: [
+                    Expanded(
+                      child: _confirmMetric(
+                        label: 'Phiên bản',
+                        value: '${m.revision}',
+                        icon: Icons.history_rounded,
+                      ),
+                    ),
+                    const SizedBox(width: 10),
+                    Expanded(
+                      child: _confirmMetric(
+                        label: 'Nhân viên',
+                        value: _personName(
+                          r.assignedStaffUserId,
+                          'Nhân viên được phân công',
+                        ),
+                        icon: Icons.person_outline_rounded,
+                      ),
+                    ),
+                  ],
+                ),
+                const SizedBox(height: 10),
+                _confirmInfoRow(
+                  Icons.manage_accounts_outlined,
+                  'Quản lý phụ trách',
+                  _personName(r.responsibleManagerId, 'Quản lý phụ trách'),
+                ),
+                const SizedBox(height: 10),
+                _confirmInfoRow(
+                  Icons.notes_rounded,
+                  'Ghi chú',
+                  r.summary!.notes?.trim().isNotEmpty == true
+                      ? r.summary!.notes!.trim()
+                      : 'Không có ghi chú',
+                ),
+              ],
+            ),
+          ),
         ),
         actions: [
           TextButton(onPressed: () => Navigator.pop(ctx, false), child: const Text('Hủy')),
@@ -265,11 +497,11 @@ class _SummaryState extends State<CrabLotStockingSummaryScreen> {
     setState(() => _busy = false);
     if (!_current) return;
     await _load(
-      message: result != null
-          ? 'Đã gửi tổng kết. Trạng thái mới đã được tải.'
-          : p.summaryUncertain(widget.task)
-              ? 'Chưa xác minh được kết quả. Vui lòng không gửi lại.'
-              : 'Dữ liệu đã thay đổi hoặc chưa đủ điều kiện.',
+      message: result == null
+          ? p.summaryUncertain(widget.task)
+                ? 'Chưa xác minh được kết quả. Vui lòng không gửi lại.'
+                : 'Dữ liệu đã thay đổi hoặc chưa đủ điều kiện.'
+          : null,
     );
   }
 
@@ -311,6 +543,93 @@ class _SummaryState extends State<CrabLotStockingSummaryScreen> {
     'Completed' => 'Hoàn tất',
     _ => 'Đang xử lý',
   };
+
+  Widget _confirmMetric({
+    required String label,
+    required String value,
+    required IconData icon,
+  }) =>
+      Container(
+        constraints: const BoxConstraints(minHeight: 76),
+        padding: const EdgeInsets.all(11),
+        decoration: BoxDecoration(
+          color: CrabSenseColors.surfaceAlt,
+          borderRadius: BorderRadius.circular(14),
+          border: Border.all(color: CrabSenseColors.border),
+        ),
+        child: Row(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Icon(icon, size: 17, color: CrabSenseColors.primary),
+            const SizedBox(width: 7),
+            Expanded(
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Text(
+                    label,
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                    style: const TextStyle(
+                      fontSize: 11,
+                      color: CrabSenseColors.textSecondary,
+                    ),
+                  ),
+                  const SizedBox(height: 4),
+                  Text(
+                    value,
+                    maxLines: 2,
+                    overflow: TextOverflow.ellipsis,
+                    style: const TextStyle(
+                      color: CrabSenseColors.textPrimary,
+                      fontWeight: FontWeight.w800,
+                      fontSize: 14,
+                    ),
+                  ),
+                ],
+              ),
+            ),
+          ],
+        ),
+      );
+
+  Widget _confirmInfoRow(IconData icon, String label, String value) =>
+      Container(
+        padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 11),
+        decoration: BoxDecoration(
+          color: CrabSenseColors.surfaceAlt,
+          borderRadius: BorderRadius.circular(13),
+        ),
+        child: Row(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Icon(icon, size: 18, color: CrabSenseColors.primary),
+            const SizedBox(width: 9),
+            Expanded(
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Text(
+                    label,
+                    style: const TextStyle(
+                      fontSize: 11,
+                      color: CrabSenseColors.textSecondary,
+                    ),
+                  ),
+                  const SizedBox(height: 3),
+                  Text(
+                    value,
+                    style: const TextStyle(
+                      color: CrabSenseColors.textPrimary,
+                      fontWeight: FontWeight.w600,
+                    ),
+                  ),
+                ],
+              ),
+            ),
+          ],
+        ),
+      );
 
   String _summaryStatus(String value) => switch (value) {
     'Draft' => 'Bản nháp',
@@ -404,17 +723,6 @@ class _SummaryState extends State<CrabLotStockingSummaryScreen> {
       _info('Khối lượng lớn nhất', '${measurements['maximumInitialWeightGram'] ?? '—'} g'),
       _info('Chiều rộng mai trung bình', '${measurements['averageInitialCarapaceWidthMm'] ?? '—'} mm'),
       _info('Chiều dài mai trung bình', '${measurements['averageInitialCarapaceLengthMm'] ?? '—'} mm'),
-      for (final key in ['genderDistribution', 'crabTypeDistribution', 'initialConditionDistribution'])
-        if (s.snapshot[key] is List)
-          ExpansionTile(
-            tilePadding: EdgeInsets.zero,
-            title: Text(switch (key) {
-              'genderDistribution' => 'Phân bố giới tính',
-              'crabTypeDistribution' => 'Phân bố loại cua',
-              _ => 'Phân bố tình trạng ban đầu',
-            }),
-            children: [for (final item in s.snapshot[key] as List<dynamic>) if (item is Map) _info('${item['value'] ?? 'Chưa phân loại'}', '${item['count'] ?? 0} con')],
-          ),
       ExpansionTile(
         tilePadding: EdgeInsets.zero,
         title: Text('Danh sách cua (${crabs.length})'),
@@ -488,26 +796,27 @@ class _SummaryState extends State<CrabLotStockingSummaryScreen> {
                         for (final finding in r.validity.findings)
                           ListTile(dense: true, contentPadding: EdgeInsets.zero, leading: const Icon(Icons.info_outline), title: Text(_finding(finding.code))),
                       ])),
-                      if (r.currentSummaryMetadata != null)
-                        _section('Trạng thái duyệt', icon: Icons.fact_check_outlined, child: _reviewMetadata(r.currentSummaryMetadata!)),
-                      if (r.latestRejectedSummaryMetadata != null)
-                        _section('Tổng kết bị từ chối gần nhất', icon: Icons.history, child: _reviewMetadata(r.latestRejectedSummaryMetadata!)),
-                      if (r.currentSummaryMetadata?.status == 'Draft' && p.canSubmitSummary(widget.task, r))
-                        Padding(padding: const EdgeInsets.only(bottom: 12), child: FilledButton.icon(onPressed: _busy ? null : () => _submit(r), icon: const Icon(Icons.send_outlined), label: const Text('Gửi tổng kết để quản lý duyệt'))),
-                      if (r.currentSummaryMetadata?.status == 'Submitted')
-                        _section('Đang chờ duyệt', icon: Icons.hourglass_top, child: const Text('Tổng kết đã gửi và đang chờ quản lý duyệt.')),
                       if (r.summary != null)
                         _snapshot(r.summary!)
                       else if (r.currentSummaryMetadata != null)
                         _section('Dữ liệu tổng kết', icon: Icons.summarize_outlined, child: const Text('Chưa có bản chụp dữ liệu tổng kết.'))
                       else
                         _section('Dữ liệu tổng kết', icon: Icons.summarize_outlined, child: const Text('Chưa tạo tổng kết cho nhiệm vụ này.')),
-                      _section('Ghi chú tổng kết', icon: Icons.edit_note, child: Column(children: [
+                      _section('Ghi chú và thao tác', icon: Icons.edit_note, child: Column(children: [
                         TextField(controller: _notes, maxLength: 2000, maxLines: 3, enabled: _eligible(r), decoration: const InputDecoration(labelText: 'Ghi chú', hintText: 'Nhập ghi chú nếu cần')),
                         const SizedBox(height: 8),
                         SizedBox(width: double.infinity, child: FilledButton.icon(onPressed: _eligible(r) ? () => _generate(r) : null, icon: Icon(r.hasSummary ? Icons.refresh : Icons.add), label: Text(r.hasSummary ? 'Cập nhật tổng kết' : 'Tạo tổng kết'))),
+                        if (r.currentSummaryMetadata?.status == 'Draft' && p.canSubmitSummary(widget.task, r)) ...[
+                          const SizedBox(height: 8),
+                          SizedBox(width: double.infinity, child: OutlinedButton.icon(onPressed: _busy ? null : () => _submit(r), icon: const Icon(Icons.send_outlined), label: const Text('Gửi tổng kết để quản lý duyệt'))),
+                        ],
                       ])),
-                      _section('Chỉnh sửa thông tin cua', child: const Text('Tính năng chỉnh sửa dữ liệu đăng ký hiện chưa được hỗ trợ.')),
+                      if (r.currentSummaryMetadata?.status == 'Submitted')
+                        _section('Đang chờ duyệt', icon: Icons.hourglass_top, child: const Text('Tổng kết đã gửi và đang chờ quản lý duyệt.')),
+                      if (r.currentSummaryMetadata != null)
+                        _section('Trạng thái duyệt', icon: Icons.fact_check_outlined, child: _reviewMetadata(r.currentSummaryMetadata!)),
+                      if (r.latestRejectedSummaryMetadata != null)
+                        _section('Tổng kết bị từ chối gần nhất', icon: Icons.history, child: _reviewMetadata(r.latestRejectedSummaryMetadata!)),
                       OutlinedButton.icon(onPressed: !_busy ? _loadHistory : null, icon: const Icon(Icons.history), label: const Text('Xem lịch sử phiên bản')),
                       if (_history != null)
                         for (final h in _history!.revisions)

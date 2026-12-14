@@ -630,15 +630,121 @@ class _InspectionSubmissionFormState extends State<_InspectionSubmissionForm> {
       final approved = await showDialog<bool>(
         context: context,
         barrierDismissible: false,
-        builder: (dialogContext) => AlertDialog(
-          title: const Text('Xác nhận gửi báo cáo'),
-          content: Text(
-            'Lô cua: ${widget.snapshot.lotCode}\n'
-            'Tổng số cua: $quantity\n'
-            'Số cua chết: $doa\n'
-            'Số cua sống: ${quantity - doa}\n'
-            'Kết quả: ${result == CrabLotInspectionResult.good ? 'Đạt' : 'Không đạt'}\n\n'
-            'Báo cáo sẽ được gửi đến quản lý để phê duyệt.',
+        builder: (dialogContext) {
+          final passed = result == CrabLotInspectionResult.good;
+          final resultColor = passed ? CrabSenseColors.primary : Colors.red.shade700;
+          Widget metric(String label, int value) => Expanded(
+            child: Container(
+              constraints: const BoxConstraints(minHeight: 76),
+              padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 10),
+              decoration: BoxDecoration(
+                color: CrabSenseColors.surfaceAlt,
+                borderRadius: BorderRadius.circular(13),
+                border: Border.all(color: CrabSenseColors.border),
+              ),
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                mainAxisAlignment: MainAxisAlignment.center,
+                children: [
+                  Text(label, maxLines: 2, overflow: TextOverflow.ellipsis, style: const TextStyle(color: CrabSenseColors.textSecondary, fontSize: 11)),
+                  const SizedBox(height: 5),
+                  Text('$value con', maxLines: 1, overflow: TextOverflow.ellipsis, style: const TextStyle(color: CrabSenseColors.textPrimary, fontWeight: FontWeight.w800, fontSize: 14)),
+                ],
+              ),
+            ),
+          );
+          return AlertDialog(
+          shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(22)),
+          titlePadding: const EdgeInsets.fromLTRB(22, 22, 22, 10),
+          contentPadding: const EdgeInsets.fromLTRB(22, 8, 22, 8),
+          actionsPadding: const EdgeInsets.fromLTRB(16, 8, 16, 16),
+          title: Row(
+            children: [
+              Container(
+                width: 42,
+                height: 42,
+                decoration: BoxDecoration(
+                  color: CrabSenseColors.primaryLight,
+                  borderRadius: BorderRadius.circular(13),
+                ),
+                child: const Icon(Icons.fact_check_outlined, color: CrabSenseColors.primary),
+              ),
+              const SizedBox(width: 12),
+              const Expanded(
+                child: Text(
+                  'Xác nhận gửi báo cáo',
+                  style: TextStyle(
+                    color: CrabSenseColors.textPrimary,
+                    fontWeight: FontWeight.w800,
+                    fontSize: 18,
+                  ),
+                ),
+              ),
+            ],
+          ),
+          content: SizedBox(
+            width: 360,
+            child: ConstrainedBox(
+              constraints: BoxConstraints(maxHeight: MediaQuery.sizeOf(dialogContext).height * 0.58),
+              child: SingleChildScrollView(
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.stretch,
+                  children: [
+                    Container(
+                      padding: const EdgeInsets.all(14),
+                      decoration: BoxDecoration(
+                        color: CrabSenseColors.primaryLight,
+                        borderRadius: BorderRadius.circular(15),
+                      ),
+                      child: Row(
+                        children: [
+                          const Icon(Icons.inventory_2_outlined, color: CrabSenseColors.primary),
+                          const SizedBox(width: 10),
+                          Expanded(
+                            child: Column(
+                              crossAxisAlignment: CrossAxisAlignment.start,
+                              children: [
+                                const Text('Lô cua', style: TextStyle(color: CrabSenseColors.textSecondary, fontSize: 12)),
+                                const SizedBox(height: 3),
+                                Text(widget.snapshot.lotCode, style: const TextStyle(color: CrabSenseColors.textPrimary, fontWeight: FontWeight.w800, fontSize: 16)),
+                              ],
+                            ),
+                          ),
+                        ],
+                      ),
+                    ),
+                    const SizedBox(height: 12),
+                    Row(
+                      children: [
+                        metric('Tổng số cua', quantity),
+                        const SizedBox(width: 8),
+                        metric('Cua chết', doa),
+                        const SizedBox(width: 8),
+                        metric('Cua sống', quantity - doa),
+                      ],
+                    ),
+                    const SizedBox(height: 10),
+                    Container(
+                      padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 12),
+                      decoration: BoxDecoration(
+                        color: resultColor.withValues(alpha: 0.09),
+                        borderRadius: BorderRadius.circular(14),
+                        border: Border.all(color: resultColor.withValues(alpha: 0.28)),
+                      ),
+                      child: Row(
+                        children: [
+                          Icon(passed ? Icons.check_circle_outline : Icons.cancel_outlined, color: resultColor, size: 20),
+                          const SizedBox(width: 9),
+                          const Text('Kết quả kiểm tra', style: TextStyle(color: CrabSenseColors.textSecondary)),
+                          const Spacer(),
+                          Text(passed ? 'Đạt' : 'Không đạt', style: TextStyle(color: resultColor, fontWeight: FontWeight.w800)),
+                        ],
+                      ),
+                    ),
+                  ],
+                ),
+              ),
+            ),
           ),
           actions: [
             TextButton(
@@ -650,7 +756,8 @@ class _InspectionSubmissionFormState extends State<_InspectionSubmissionForm> {
               child: const Text('Xác nhận gửi'),
             ),
           ],
-        ),
+        );
+        },
       );
 
       if (!mounted ||

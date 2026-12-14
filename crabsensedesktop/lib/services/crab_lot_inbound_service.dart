@@ -12,6 +12,7 @@ import 'crab_lot_stocking_service.dart';
 class CrabLotInboundKpis {
   const CrabLotInboundKpis({
     required this.totalLots,
+    required this.approvedLots,
     required this.totalCrabs,
     required this.placedCrabs,
     required this.pendingCrabs,
@@ -22,6 +23,7 @@ class CrabLotInboundKpis {
   });
 
   final int totalLots;
+  final int approvedLots;
   final int totalCrabs;
   final int placedCrabs;
   final int pendingCrabs;
@@ -356,6 +358,7 @@ class CrabLotInboundService extends ChangeNotifier {
   CrabLotInboundKpis get kpis {
     final now = DateTime.now();
     var lotsThisMonth = 0;
+    var approvedLots = 0;
     var crabsThisMonth = 0;
     var totalCrabs = 0;
     var placed = 0;
@@ -364,6 +367,12 @@ class CrabLotInboundService extends ChangeNotifier {
     final suppliers = <String>{};
 
     for (final lot in _lots) {
+      final workflow = lot.displayWorkflowStatus;
+      if (workflow == CrabLotWorkflowStatus.allocating ||
+          workflow == CrabLotWorkflowStatus.pendingApproval ||
+          workflow == CrabLotWorkflowStatus.completed) {
+        approvedLots++;
+      }
       totalCrabs += lot.initialQuantity;
       placed += lot.placedCount;
       pending += lot.remainingCount;
@@ -378,6 +387,7 @@ class CrabLotInboundService extends ChangeNotifier {
 
     return CrabLotInboundKpis(
       totalLots: _lots.length,
+      approvedLots: approvedLots,
       totalCrabs: totalCrabs,
       placedCrabs: placed,
       pendingCrabs: pending,
@@ -550,7 +560,12 @@ class CrabLotInboundService extends ChangeNotifier {
     final state = inspectionStateFor(current.id);
     final details = state.details;
 
-    return state.isVerifiedEmpty &&
+    final rejectedStaffReport =
+        details?.assignment?.inspectionMode == 'StaffInspection' &&
+            details?.assignment?.status == 'Completed' &&
+            details?.latestReport?.status == 'ChangesRequested';
+
+    return (state.isVerifiedEmpty || rejectedStaffReport) &&
         details != null &&
         details.crabLotId == current.id &&
         details.crabLotStatus == 'Pending' &&
@@ -1001,6 +1016,11 @@ class CrabLotInboundService extends ChangeNotifier {
     FarmingBatchRecord lot,
     CrabLotInspectionDetails details,
   ) {
+    final rejectedStaffReport =
+        details.assignment?.inspectionMode == 'StaffInspection' &&
+            details.assignment?.status == 'Completed' &&
+            details.latestReport?.status == 'ChangesRequested';
+
     return canManageLot(lot) &&
         !lot.isPartialScope &&
         lot.workflowStatus == CrabLotWorkflowStatus.pending &&
@@ -1014,7 +1034,7 @@ class CrabLotInboundService extends ChangeNotifier {
         details.crabLotStatus == 'Pending' &&
         details.declaredQuantity == lot.initialQuantity &&
         details.declaredDeadOnArrival == lot.deadOnArrival &&
-        details.isEmpty;
+        (details.isEmpty || rejectedStaffReport);
   }
 
   String _inspectionError(Object error) =>
@@ -1707,7 +1727,7 @@ class CrabLotInboundService extends ChangeNotifier {
         assignment.id != previousAssignment.id ||
         assignment.crabLotId != submitted.crabLotId ||
         assignment.inspectionMode != 'StaffInspection' ||
-        assignment.status != (accepted ? 'Completed' : 'Assigned') ||
+        assignment.status != 'Completed' ||
         assignment.responsibleManagerId.toLowerCase() !=
             managerId.toLowerCase() ||
         assignment.inspectorUserId != previousAssignment.inspectorUserId ||
@@ -1759,7 +1779,7 @@ class CrabLotInboundService extends ChangeNotifier {
     }
 
     final expectedStatus = accepted ? 'Accepted' : 'ChangesRequested';
-    final expectedAssignmentStatus = accepted ? 'Completed' : 'Assigned';
+    final expectedAssignmentStatus = 'Completed';
 
     if (incoming.crabLotId != confirmed.crabLotId ||
         incoming.declaredQuantity != confirmed.declaredQuantity ||

@@ -730,6 +730,7 @@ class _ScheduledTasksScreenState extends State<ScheduledTasksScreen> {
               sliver: SliverToBoxAdapter(
                 child: CrabLotInspectionTasksSection(
                   provider: _inspectionProvider,
+                  selectedDate: _selectedDate,
                   onOpenTask: _openAssignedInspection,
                 ),
               ),
@@ -739,6 +740,7 @@ class _ScheduledTasksScreenState extends State<ScheduledTasksScreen> {
               sliver: SliverToBoxAdapter(
                 child: CrabLotStockingTasksSection(
                   provider: _stockingProvider,
+                  selectedDate: _selectedDate,
                   onOpenTask: _openAssignedStocking,
                 ),
               ),
