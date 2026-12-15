@@ -1,4 +1,8 @@
+import '../lib/widgets/notifications/notification_center_panel.dart';
 import 'dart:convert';
+
+import 'package:flutter/material.dart';
+import '../lib/screens/harvest/harvest_assignment_page.dart';
 
 import 'package:flutter_dotenv/flutter_dotenv.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -29,7 +33,81 @@ void main() {
       () => dotenv.testLoad(fileInput: 'CLOUD_API_URL=http://localhost:5080'));
 
   http.Response ok(Object data) =>
-      http.Response(jsonEncode({'success': true, 'data': data}), 200);
+      http.Response(jsonEncode({'success': true, 'data': data}), 200, headers: {'content-type': 'application/json; charset=utf-8'});
+
+  testWidgets('Bấm từng thông báo chuyển đúng loại, ID và khu', (tester) async {
+    final types = ['harvest_assignment', 'frozen_inbound', 'frozen_outbound'];
+    final notified = <AppNotification>[];
+    final center = NotificationCenterService(
+      session: session,
+      api: CloudApiClient(client: MockClient((request) async => ok([
+        if (request.url.path == '/api/notifications/me')
+        for (final type in types)
+          {
+            'id': type,
+            'title': 'Thông báo $type',
+            'body': 'Mở chi tiết',
+            'targetType': type,
+            'targetId': 'object-$type',
+            'targetAreaId': farm.id,
+          }
+      ]))),
+    );
+    addTearDown(center.dispose);
+    await tester.runAsync(center.load);
+    expect(center.error, isNull);
+    expect(center.items, hasLength(3));
+    await tester.pumpWidget(MaterialApp(home: Scaffold(body: Builder(
+      builder: (context) => TextButton(
+        onPressed: () => showNotificationCenter(
+          context, center, onOpenWorkflow: notified.add,
+        ),
+        child: const Text('Mở thông báo'),
+      ),
+    ))));
+    for (final type in types) {
+      await tester.tap(find.text('Mở thông báo'));
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('Thông báo $type'));
+      await tester.pumpAndSettle();
+      expect(notified.last.targetType, type);
+      expect(notified.last.targetId, 'object-$type');
+      expect(notified.last.targetAreaId, farm.id);
+    }
+  });
+
+  testWidgets('Mở chi tiết đúng nhiệm vụ từ đích thông báo', (tester) async {
+    final notification = AppNotification.fromDto({
+      'targetType': 'harvest_assignment',
+      'targetId': 'assignment-42',
+      'targetAreaId': farm.id,
+    });
+    final paths = <String>[];
+    final api = CloudApiClient(client: MockClient((request) async {
+      paths.add(request.url.path);
+      return request.url.path.endsWith('/assignment-42')
+          ? ok({
+              'id': 'assignment-42',
+              'farmingAreaId': farm.id,
+              'assignmentCode': 'HA-42',
+              'status': 'Completed',
+              'lines': [],
+            })
+          : ok(<Object>[]);
+    }));
+    await tester.pumpWidget(MaterialApp(home: Scaffold(
+      body: HarvestAssignmentPage(
+        service: HarvestAssignmentService(session: session, api: api),
+        areaId: notification.targetAreaId!,
+        areaLabel: farm.name,
+        isManager: true,
+        initialTargetId: notification.targetId,
+      ),
+    )));
+    await tester.pumpAndSettle();
+    expect(paths, contains('/api/harvest-assignments/assignment-42'));
+    expect(find.widgetWithText(AlertDialog, 'HA-42'), findsOneWidget);
+  });
 
   test('latest notification for each box returns candidates newest first',
       () async {

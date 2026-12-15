@@ -1528,6 +1528,17 @@ class HarvestSalesService extends ChangeNotifier {
         .toList();
   }
 
+  Future<Map<String, dynamic>> loadFrozenTransaction(String id) async {
+    final area = areaId;
+    _requireFrozenArea(area);
+    final row = await _api.fetchFrozenTransaction(_session.token, id, farmingAreaId: area);
+    _requireFrozenArea(area);
+    if ((row['farmingAreaId'] ?? row['FarmingAreaId']).toString() != area) {
+      throw StateError('Phiếu kho không thuộc khu đang chọn.');
+    }
+    return row;
+  }
+
   Future<List<Map<String, dynamic>>> loadFrozenTransactions() async {
     final area = areaId;
     _requireFrozenArea(area);

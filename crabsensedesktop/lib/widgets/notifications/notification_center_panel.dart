@@ -9,6 +9,7 @@ Future<void> showNotificationCenter(
   BuildContext context,
   NotificationCenterService service, {
   VoidCallback? onOpenAlerts,
+  void Function(AppNotification)? onOpenWorkflow,
   void Function(String boxCode)? onOpenDeathBox,
   void Function(AppNotification notification)? onOpenInspectionReport,
 }) {
@@ -24,6 +25,7 @@ Future<void> showNotificationCenter(
       child: _NotificationCenterPanel(
         service: service,
         onOpenAlerts: onOpenAlerts,
+        onOpenWorkflow: onOpenWorkflow,
         onOpenDeathBox: onOpenDeathBox,
         onOpenInspectionReport: onOpenInspectionReport,
       ),
@@ -42,12 +44,14 @@ class _NotificationCenterPanel extends StatelessWidget {
   const _NotificationCenterPanel({
     required this.service,
     this.onOpenAlerts,
+    this.onOpenWorkflow,
     this.onOpenDeathBox,
     this.onOpenInspectionReport,
   });
 
   final NotificationCenterService service;
   final VoidCallback? onOpenAlerts;
+  final void Function(AppNotification)? onOpenWorkflow;
   final void Function(String boxCode)? onOpenDeathBox;
   final void Function(AppNotification notification)? onOpenInspectionReport;
 
@@ -232,6 +236,14 @@ class _NotificationCenterPanel extends StatelessWidget {
     return InkWell(
       onTap: () {
         service.markRead(n);
+        if (onOpenWorkflow != null &&
+            (n.targetId?.isNotEmpty ?? false) &&
+            const {'harvest_assignment', 'frozen_inbound', 'frozen_outbound'}
+                .contains(n.targetType)) {
+          Navigator.of(context).pop();
+          onOpenWorkflow!(n);
+          return;
+        }
         if (n.isStaffInspectionReport &&
             n.inspectionLotId != null &&
             onOpenInspectionReport != null) {

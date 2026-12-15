@@ -19,7 +19,9 @@ import '../utils/harvest_time.dart';
 /// Mobile chỉ nhận việc và gửi kết quả từng cua; BE chịu trách nhiệm xác thực
 /// quyền, chuyển trạng thái Assignment, tạo phiếu thu hoạch và ghi nhận lột.
 class HarvestAssignmentsScreen extends StatefulWidget {
-  const HarvestAssignmentsScreen({super.key});
+  const HarvestAssignmentsScreen({super.key, this.initialTargetId});
+
+  final String? initialTargetId;
   @override
   State<HarvestAssignmentsScreen> createState() =>
       _HarvestAssignmentsScreenState();
@@ -215,7 +217,14 @@ class _HarvestAssignmentsScreenState extends State<HarvestAssignmentsScreen> {
   void initState() {
     super.initState();
     WidgetsBinding.instance.addPostFrameCallback((_) {
-      if (mounted) _refresh();
+      if (!mounted) return;
+      final target = widget.initialTargetId;
+      // Nạp chi tiết theo ID để giữ nguyên kiểm tra quyền của màn hình.
+      if (target == null) {
+        _refresh();
+      } else {
+        _run(() => _fetchDetail(target));
+      }
     });
   }
 

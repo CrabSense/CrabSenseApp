@@ -7,9 +7,10 @@ import '../../../../core/network/api_client.dart';
 import 'package:mobile_scanner/mobile_scanner.dart';
 
 class FrozenOutboundCard extends StatefulWidget {
-  const FrozenOutboundCard({super.key, required this.areaId});
+  const FrozenOutboundCard({super.key, required this.areaId, this.initialTargetId});
 
   final String areaId;
+  final String? initialTargetId;
 
   @override
   State<FrozenOutboundCard> createState() => _FrozenOutboundCardState();
@@ -102,6 +103,7 @@ class _FrozenOutboundCardState extends State<FrozenOutboundCard> {
     'approved' => 'Đã duyệt · Chờ giao',
     'completed' => 'Đã giao',
     'rejected' => 'Bị từ chối',
+    'cancelled' => 'Đã hủy',
     _ => status.isEmpty ? 'Không rõ' : status,
   };
 
@@ -118,16 +120,17 @@ class _FrozenOutboundCardState extends State<FrozenOutboundCard> {
     try {
       final responses = await Future.wait([
         _api.get<dynamic>('/frozen-lots'),
-        _api.get<dynamic>('/frozen-storage-transactions'),
+        widget.initialTargetId == null
+            ? _api.get<dynamic>('/frozen-storage-transactions')
+            : _api.get<dynamic>('/frozen-storage-transactions/${widget.initialTargetId}'),
       ]);
 
       final lots = _rows(
         _data(responses[0].data),
       ).where((row) => _text(row, 'farmingAreaId') == widget.areaId).toList();
 
-      final transactions = _rows(
-        _data(responses[1].data),
-      ).where((row) => _text(row, 'farmingAreaId') == widget.areaId).toList();
+      final payload = _data(responses[1].data);
+      final transactions = _rows(widget.initialTargetId == null ? payload : [payload]).where((row) => _text(row, 'farmingAreaId') == widget.areaId).toList();
 
       if (!mounted) {
         return;
@@ -218,6 +221,12 @@ class _FrozenOutboundCardState extends State<FrozenOutboundCard> {
         context,
       ).showSnackBar(SnackBar(content: Text(successMessage)));
     } on Object catch (error) {
+      if (mounted &&
+          error is DioException &&
+          error.response?.statusCode == 409) {
+        // Xung đột có thể do lô vừa hết hạn hoặc phiếu đã được xử lý.
+        await _refresh();
+      }
       if (mounted) {
         setState(() => _error = _errorMessage(error));
       }
@@ -272,7 +281,11 @@ class _FrozenOutboundCardState extends State<FrozenOutboundCard> {
       if (_text(lot, 'farmingAreaId') != widget.areaId) {
         throw StateError('Lô này không thuộc khu đang chọn.');
       }
-      if (_text(lot, 'status').toLowerCase() != 'available') {
+      final lotStatus = _text(lot, 'status').toLowerCase();
+      if (lotStatus == 'expired') {
+        throw StateError('Lô cấp đông đã quá hạn.');
+      }
+      if (lotStatus != 'available') {
         throw StateError('Lô không ở trạng thái sẵn sàng xuất.');
       }
 
@@ -343,9 +356,12 @@ class _FrozenOutboundCardState extends State<FrozenOutboundCard> {
       final quantity = _number(lot, 'quantity').toInt();
       final weightKg = _number(lot, 'weightKg');
 
-      if (_text(lot, 'status').toLowerCase() != 'available' ||
-          quantity <= 0 ||
-          weightKg <= 0) {
+      final lotStatus = _text(lot, 'status').toLowerCase();
+      if (lotStatus == 'expired') {
+        await _refresh();
+        throw StateError('Lô cấp đông đã quá hạn.');
+      }
+      if (lotStatus != 'available' || quantity <= 0 || weightKg <= 0) {
         throw StateError('Lô không còn ở trạng thái sẵn sàng xuất.');
       }
 
@@ -423,7 +439,14 @@ class _FrozenOutboundCardState extends State<FrozenOutboundCard> {
         throw StateError('Chỉ thực hiện được phiếu xuất đã được duyệt.');
       }
 
-      if (_text(lot, 'status').toLowerCase() != 'reserved') {
+      final lotStatus = _text(lot, 'status').toLowerCase();
+      if (lotStatus == 'expired') {
+        await _refresh();
+        throw StateError(
+          'Lô cấp đông đã quá hạn. Liên hệ Manager để hủy phiếu.',
+        );
+      }
+      if (lotStatus != 'reserved') {
         throw StateError(
           'Lô chưa ở trạng thái Reserved. Hãy tải lại sau khi Manager duyệt.',
         );
@@ -533,7 +556,19 @@ class _FrozenOutboundCardState extends State<FrozenOutboundCard> {
   Widget _transactionCard(Map<String, dynamic> transaction) {
     final status = _text(transaction, 'status').toLowerCase();
     final type = _text(transaction, 'type').toLowerCase();
-    final canExecute = type == 'outbound' && status == 'approved';
+    final lotId = _text(transaction, 'frozenLotId');
+    final expiredWhileApproved =
+        status == 'approved' &&
+        _lots.any(
+          (lot) =>
+              _text(lot, 'id') == lotId &&
+              _text(lot, 'status').toLowerCase() == 'expired',
+        );
+    final canExecute =
+        type == 'outbound' && status == 'approved' && !expiredWhileApproved;
+    final expiryNote = expiredWhileApproved
+        ? '\nLô đã quá hạn. Liên hệ Manager để hủy phiếu.'
+        : '';
     final (timeField, timeAction) = switch (status) {
       'approved' => ('approvedAt', 'Duyệt'),
       'completed' => ('performedAt', 'Giao'),
@@ -550,7 +585,7 @@ class _FrozenOutboundCardState extends State<FrozenOutboundCard> {
         subtitle: Text(
           'Yêu cầu: ${_text(transaction, 'requestedQuantity')} cua · '
           '${_text(transaction, 'requestedWeightKg')} kg'
-          '${time == "—" ? "" : "\n$timeAction: $time"}',
+          '${time == "—" ? "" : "\n$timeAction: $time"}$expiryNote',
         ),
         trailing: canExecute
             ? FilledButton(
@@ -567,6 +602,13 @@ class _FrozenOutboundCardState extends State<FrozenOutboundCard> {
     final outboundTransactions = _transactions
         .where((row) => _text(row, 'type').toLowerCase() == 'outbound')
         .toList();
+    // Phiếu mở từ thông báo luôn hiện trực tiếp, kể cả đã xuất hoặc bị từ chối.
+    if (widget.initialTargetId != null) {
+      if (_loading) return const LinearProgressIndicator();
+      if (_error != null) return Text(_error!);
+      if (outboundTransactions.isEmpty) return const Text('Không tìm thấy phiếu xuất.');
+      return _transactionCard(outboundTransactions.single);
+    }
     // Gom phiếu còn chờ duyệt hoặc chờ giao vào phần cần theo dõi.
     final actionable = outboundTransactions.where((row) =>
         const {'pendingapproval', 'approved'}.contains(_text(row, 'status').toLowerCase())).toList();

@@ -9,7 +9,10 @@ import '../widgets/frozen_outbound_card.dart';
 
 
 class FrozenOutboundScreen extends StatefulWidget {
-  const FrozenOutboundScreen({super.key});
+  const FrozenOutboundScreen({super.key, this.initialTargetId, this.targetAreaId});
+
+  final String? initialTargetId;
+  final String? targetAreaId;
 
   @override
   State<FrozenOutboundScreen> createState() => _FrozenOutboundScreenState();
@@ -40,7 +43,17 @@ class _FrozenOutboundScreenState extends State<FrozenOutboundScreen> {
       );
     }
 
-    final selectedAreaId = areaIds.contains(_areaId) ? _areaId! : areaIds.first;
+    final targetId = widget.initialTargetId;
+    final targetAreaId = widget.targetAreaId;
+    if (targetId != null && !areaIds.contains(targetAreaId)) {
+      return Scaffold(
+        appBar: AppBar(title: const Text('Xuất kho đông lạnh')),
+        body: const Center(child: Text('Bạn không có quyền truy cập khu nuôi này.')),
+      );
+    }
+    final selectedAreaId = targetId != null
+        ? targetAreaId!
+        : areaIds.contains(_areaId) ? _areaId! : areaIds.first;
 
     return Scaffold(
       appBar: AppBar(title: const Text('Xuất kho đông lạnh')),
@@ -62,6 +75,7 @@ class _FrozenOutboundScreenState extends State<FrozenOutboundScreen> {
           FrozenOutboundCard(
             key: ValueKey('frozen-outbound-$selectedAreaId'),
             areaId: selectedAreaId,
+            initialTargetId: targetId,
           ),
         ],
       ),

@@ -30,6 +30,23 @@ void main() {
   });
 
   group('NotificationNavigationService', () {
+    for (final entry in const {
+      'harvest_assignment': '/work/harvest-assignment',
+      'frozen_inbound': '/work/frozen-inbound',
+      'frozen_outbound': '/work/frozen-outbound',
+    }.entries) {
+      test('mở đúng đối tượng từ thông báo ${entry.key}', () {
+        navigationService.navigate(RemoteMessage(data: {
+          'targetType': entry.key,
+          'targetId': 'target-42',
+          'targetAreaId': 'area-10',
+        }));
+        final uri = Uri.parse(mockRouter.lastNavigatedPath!);
+        expect(uri.path, entry.value);
+        expect(uri.queryParameters, {'id': 'target-42', 'areaId': 'area-10'});
+      });
+    }
+
     test('navigates using explicit deepLink field if provided', () {
       const message = RemoteMessage(
         data: {'deepLink': '/water-quality'},

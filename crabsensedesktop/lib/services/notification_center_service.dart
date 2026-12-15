@@ -20,6 +20,9 @@ class AppNotification {
     this.reviewDetectionId,
     this.inspectionLotId,
     this.inspectionAreaId,
+    this.targetType,
+    this.targetId,
+    this.targetAreaId,
   });
 
   final String id;
@@ -33,6 +36,9 @@ class AppNotification {
   final String? reviewDetectionId;
   final String? inspectionLotId;
   final String? inspectionAreaId;
+  final String? targetType;
+  final String? targetId;
+  final String? targetAreaId;
   bool get isUncertainAi => reviewDetectionId != null;
   bool get isStaffInspectionReport =>
       typeCode == 'crab_lot_inspection_report_submitted';
@@ -68,6 +74,9 @@ class AppNotification {
         final v = str(m['alertId'] ?? m['AlertId']);
         return v.isEmpty ? null : v;
       }(),
+      targetType: str(m["targetType"] ?? m["TargetType"]),
+      targetId: str(m["targetId"] ?? m["TargetId"]),
+      targetAreaId: str(m["targetAreaId"] ?? m["TargetAreaId"]),
       typeCode: typeCode.isEmpty ? null : typeCode,
       createdAt: parse(m['createdAt'] ?? m['CreatedAt']),
       evidenceImageUrl: () {
@@ -210,6 +219,9 @@ class NotificationCenterService extends ChangeNotifier {
                 evidenceImageUrl: e.evidenceImageUrl,
                 inspectionLotId: e.inspectionLotId,
                 inspectionAreaId: e.inspectionAreaId,
+                targetType: e.targetType,
+                targetId: e.targetId,
+                targetAreaId: e.targetAreaId,
               )
             : e)
         .toList();

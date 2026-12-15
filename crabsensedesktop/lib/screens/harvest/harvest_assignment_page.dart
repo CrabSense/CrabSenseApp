@@ -17,6 +17,7 @@ class HarvestAssignmentPage extends StatefulWidget {
     super.key,
     required this.service,
     required this.areaId,
+    this.initialTargetId,
     required this.areaLabel,
     required this.isManager,
   });
@@ -25,6 +26,7 @@ class HarvestAssignmentPage extends StatefulWidget {
 
   /// Truyền từ MainShell để trang nhận ra khi người dùng đổi khu.
   final String areaId;
+  final String? initialTargetId;
   final String areaLabel;
   final bool isManager;
 
@@ -56,6 +58,13 @@ class _HarvestAssignmentPageState extends State<HarvestAssignmentPage> {
   @override
   void initState() {
     super.initState();
+    final targetId = widget.initialTargetId;
+    if (targetId != null) {
+      // Mở chi tiết một lần sau khi màn hình đã sẵn sàng.
+      WidgetsBinding.instance.addPostFrameCallback((_) {
+        if (mounted) _openAssignment({'id': targetId});
+      });
+    }
     if (widget.isManager) _loadData();
     debugPrint(
       '[harvest-assignment] load start: '

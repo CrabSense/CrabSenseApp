@@ -18,6 +18,8 @@
 ///
 /// Requirements: 14.5 – navigate to relevant screen on notification tap.
 library;
+import 'workflow_notification_route.dart';
+
 
 import 'package:firebase_messaging/firebase_messaging.dart';
 import 'package:go_router/go_router.dart';
@@ -98,6 +100,8 @@ class NotificationNavigationService {
   /// Determines the target [RoutePaths] path for [message].
   String _resolveRoute(RemoteMessage message) {
     final data = message.data;
+    final workflowLocation = workflowNotificationLocation(data);
+    if (workflowLocation != null) return workflowLocation;
 
     // 1. Explicit deep-link path supplied by server.
     final deepLink = data['deepLink'] as String?;
