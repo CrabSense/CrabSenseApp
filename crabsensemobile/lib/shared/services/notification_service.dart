@@ -1,3 +1,4 @@
+import 'workflow_notification_route.dart';
 import 'dart:async';
 import 'package:crabsensemobile/core/platform/io_export.dart';
 
@@ -59,7 +60,7 @@ Future<void> firebaseMessagingBackgroundHandler(RemoteMessage message) async {
     message.notification?.title ?? '',
     message.notification?.body ?? '',
     notifDetails,
-    payload: message.data['deepLink'] as String?,
+    payload: workflowNotificationLocation(message.data) ?? message.data['deepLink'] as String?,
   );
 }
 
@@ -604,7 +605,7 @@ class NotificationServiceImpl implements NotificationService {
       notification.title,
       notification.body,
       details,
-      payload: message.data['deepLink'] as String?,
+      payload: workflowNotificationLocation(message.data) ?? message.data['deepLink'] as String?,
     );
 
     // Persist to notification history for the in-app centre.
@@ -625,7 +626,7 @@ class NotificationServiceImpl implements NotificationService {
         message: notification.body ?? '',
         category: message.data['category'] as String? ?? '',
         receivedAt: message.sentTime ?? DateTime.now(),
-        deepLink: message.data['deepLink'] as String?,
+        deepLink: workflowNotificationLocation(message.data) ?? message.data['deepLink'] as String?,
       );
 
       await _historyDataSource.addItem(item);

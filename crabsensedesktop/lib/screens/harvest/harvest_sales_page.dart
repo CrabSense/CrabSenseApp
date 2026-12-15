@@ -19,9 +19,11 @@ class HarvestSalesPage extends StatefulWidget {
     super.key,
     required this.service,
     this.onNavigate,
+    this.initialTargetId,
   });
 
   final HarvestSalesService service;
+  final String? initialTargetId;
   final void Function(AppRoute route)? onNavigate;
 
   @override
@@ -35,7 +37,7 @@ class _HarvestSalesPageState extends State<HarvestSalesPage>
   @override
   void initState() {
     super.initState();
-    _tabs = TabController(length: 2, vsync: this);
+    _tabs = TabController(length: 2, vsync: this, initialIndex: widget.initialTargetId == null ? 0 : 1);
     widget.service.addListener(_onUpdate);
   }
 
@@ -83,7 +85,7 @@ class _HarvestSalesPageState extends State<HarvestSalesPage>
             controller: _tabs,
             children: [
               HarvestTab(service: service),
-              FrozenManagerTab(key: ValueKey(service.areaId), service: service),
+              FrozenManagerTab(key: ValueKey(service.areaId), service: service, initialTargetId: widget.initialTargetId),
               // SalesTab(service: service),
             ],
           ),

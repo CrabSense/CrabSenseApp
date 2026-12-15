@@ -1,3 +1,4 @@
+import '../../../../shared/services/workflow_notification_route.dart';
 import '../../domain/entities/notification_history_item.dart';
 
 /// Data Transfer Object for [NotificationHistoryItem].
@@ -59,9 +60,8 @@ class NotificationHistoryItemModel extends NotificationHistoryItem {
       message: message,
       category: str(json['channel'] ?? json['Channel'] ?? 'in_app'),
       receivedAt: created ?? DateTime.now(),
-      deepLink: serverDeepLink.isNotEmpty
-          ? serverDeepLink
-          : _workDestination(typeCode, message),
+      deepLink: workflowNotificationLocation(json) ??
+          (serverDeepLink.isNotEmpty ? serverDeepLink : _workDestination(typeCode, message)),
       typeCode: typeCode.isEmpty ? null : typeCode,
       isRead: (json['isRead'] ?? json['IsRead']) == true,
     );

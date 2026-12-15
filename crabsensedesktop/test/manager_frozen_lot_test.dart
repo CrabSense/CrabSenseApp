@@ -34,6 +34,39 @@ void main() {
   setUp(
       () => dotenv.testLoad(fileInput: 'CLOUD_API_URL=http://localhost:5080'));
 
+  for (final type in ['Inbound', 'Outbound']) {
+    testWidgets('Thông báo mở phiếu $type đúng ID dù đã hoàn tất', (tester) async {
+      final paths = <String>[];
+      final service = HarvestSalesService(
+        session: session,
+        api: CloudApiClient(client: MockClient((request) async {
+          paths.add(request.url.path);
+          final Object data = request.url.path.endsWith('/tx-42')
+              ? {
+                  'id': 'tx-42',
+                  'type': type,
+                  'status': 'Completed',
+                  'transactionCode': 'TX-42',
+                  'farmingAreaId': 'area-a',
+                  'frozenLotId': 'lot-a',
+                }
+              : <Object>[];
+          return http.Response(jsonEncode({'success': true, 'data': data}), 200);
+        })),
+      );
+      addTearDown(service.dispose);
+      await tester.pumpWidget(MaterialApp(
+        home: Scaffold(body: FrozenManagerTab(service: service, initialTargetId: 'tx-42')),
+      ));
+      await tester.pumpAndSettle();
+      expect(paths, contains('/api/frozen-storage-transactions/tx-42'));
+      expect(paths, isNot(contains('/api/frozen-storage-transactions')));
+      expect(find.textContaining('TX-42'), findsOneWidget);
+      expect(tester.widget<ExpansionTile>(find.widgetWithText(ExpansionTile, 'Chi tiết phiếu'))
+          .initiallyExpanded, isTrue);
+    });
+  }
+
   test('new lot sends only permitted fields and uses server lot code',
       () async {
     var requestCount = 0;
@@ -170,7 +203,7 @@ void main() {
     expect(tester.takeException(), isNull);
   });
 
-  testWidgets('cancels only approved outbound and reloads the lot and slips',
+  testWidgets('expired lots block approval but allow cancelling approved outbound',
       (tester) async {
     var cancelled = false;
     var lotReads = 0;
@@ -187,7 +220,7 @@ void main() {
               {
                 ...lot,
                 'lotCode': 'FZ-TEST',
-                'status': cancelled ? 'Available' : 'Reserved',
+                'status': 'Expired',
               },
             ];
             break;
@@ -208,7 +241,7 @@ void main() {
                 'farmingAreaId': farm.id,
                 'transactionCode': 'IN-TEST',
                 'type': 'Inbound',
-                'status': 'Approved',
+                'status': 'PendingApproval',
               },
             ];
             break;
@@ -238,6 +271,8 @@ void main() {
       home: Scaffold(body: FrozenManagerTab(service: service)),
     ));
     await tester.pumpAndSettle();
+    final approve = find.widgetWithText(FilledButton, 'Duyệt');
+    expect(tester.widget<FilledButton>(approve).onPressed, isNull);
     await tester.tap(find.text('Tất cả phiếu'));
     await tester.pumpAndSettle();
 

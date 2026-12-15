@@ -5,10 +5,14 @@ import '../../../authentication/domain/entities/user.dart';
 import '../../../authentication/presentation/bloc/auth_bloc.dart';
 import '../../../authentication/presentation/bloc/auth_state.dart';
 import '../widgets/frozen_area_dropdown.dart';
+import '../widgets/inbound_transaction_detail.dart';
 import '../widgets/harvest_inbound_confirmation_card.dart';
 
 class FrozenInboundScreen extends StatefulWidget {
-  const FrozenInboundScreen({super.key});
+  const FrozenInboundScreen({super.key, this.initialTargetId, this.targetAreaId});
+
+  final String? initialTargetId;
+  final String? targetAreaId;
 
   @override
   State<FrozenInboundScreen> createState() => _FrozenInboundScreenState();
@@ -37,8 +41,24 @@ class _FrozenInboundScreenState extends State<FrozenInboundScreen> {
       );
     }
 
-    final selectedAreaId = areaIds.contains(_areaId) ? _areaId! : areaIds.first;
+    final targetId = widget.initialTargetId;
+    final targetAreaId = widget.targetAreaId;
+    if (targetId != null && !areaIds.contains(targetAreaId)) {
+      return Scaffold(
+        appBar: AppBar(title: const Text('Xác nhận nhập kho đông lạnh')),
+        body: const Center(child: Text('Bạn không có quyền truy cập khu nuôi này.')),
+      );
+    }
+    final selectedAreaId = targetId != null
+        ? targetAreaId!
+        : areaIds.contains(_areaId) ? _areaId! : areaIds.first;
 
+    if (targetId != null) {
+      return Scaffold(
+        appBar: AppBar(title: const Text('Xác nhận nhập kho đông lạnh')),
+        body: InboundTransactionDetail(id: targetId, areaId: selectedAreaId),
+      );
+    }
     return Scaffold(
       appBar: AppBar(title: const Text('Xác nhận nhập kho đông lạnh')),
       body: ListView(

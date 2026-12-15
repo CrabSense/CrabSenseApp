@@ -274,6 +274,7 @@ class _MainShellScreenState extends State<MainShellScreen> {
   void _onFarmChanged(FarmSummary farm) {
     if (farm.id == _session.selectedFarm.id) return;
     setState(() {
+      _workflowTargetId = null;
       _session = _session.copyWith(selectedFarm: farm);
       _selectedAreaId = null;
       _selectedBoxItem = null;
@@ -380,6 +381,7 @@ class _MainShellScreenState extends State<MainShellScreen> {
       onNotificationsTap: () => showNotificationCenter(
         context,
         _notificationCenter,
+        onOpenWorkflow: _openWorkflowNotification,
         onOpenAlerts: () => _navigate(AppRoute.alerts),
         onOpenDeathBox: _openBoxByCode,
         onOpenInspectionReport: _openStaffInspectionReportNotification,
@@ -398,6 +400,25 @@ class _MainShellScreenState extends State<MainShellScreen> {
           ? _onFarmChanged
           : null,
     );
+  }
+
+  String? _workflowTargetId;
+  int _workflowOpenCount = 0;
+
+  void _openWorkflowNotification(AppNotification notification) {
+    // Ưu tiên khu của đối tượng để dịch vụ desktop tải đúng dữ liệu.
+    final farms = _session.farms.where((farm) => farm.id == notification.targetAreaId);
+    if (farms.isEmpty) {
+      _snack('Bạn không còn quyền truy cập khu nuôi của thông báo.');
+      return;
+    }
+    _onFarmChanged(farms.first);
+    _navigate(notification.targetType == 'harvest_assignment'
+        ? AppRoute.harvestAssignments : AppRoute.harvestSales);
+    setState(() {
+      _workflowTargetId = notification.targetId;
+      _workflowOpenCount++;
+    });
   }
 
   void _openStaffInspectionReportNotification(AppNotification notification) {
@@ -429,6 +450,7 @@ class _MainShellScreenState extends State<MainShellScreen> {
   }
 
   void _navigate(AppRoute route) {
+    _workflowTargetId = null;
     if (route == AppRoute.cameraAi) route = AppRoute.farmAreas;
     if (route == AppRoute.feed) route = AppRoute.productionCrabManagement;
     if (route == AppRoute.farmingBatchManagement ||
@@ -1327,6 +1349,8 @@ class _MainShellScreenState extends State<MainShellScreen> {
         );
       case AppRoute.harvestSales:
         return HarvestSalesPage(
+          key: ValueKey(_workflowOpenCount),
+          initialTargetId: _workflowTargetId,
           service: _harvestSalesService,
           onNavigate: _navigate,
         );
@@ -1334,6 +1358,8 @@ class _MainShellScreenState extends State<MainShellScreen> {
         return AiInsightPage(service: _aiAssistantService);
       case AppRoute.harvestAssignments:
         return HarvestAssignmentPage(
+          key: ValueKey(_workflowOpenCount),
+          initialTargetId: _workflowTargetId,
           service: _harvestAssignmentService,
           areaId: _session.selectedFarm.id,
           areaLabel: _harvestAssignmentService.selectedAreaLabel,

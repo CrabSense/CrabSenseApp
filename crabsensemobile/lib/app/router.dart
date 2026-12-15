@@ -8,6 +8,10 @@
 ///               1.7 (offline auth error),
 ///               17.1 (traceability public access, ≤ 500 ms QR decode)
 library;
+import '../features/harvest/presentation/screens/frozen_inbound_screen.dart';
+import '../features/harvest/presentation/screens/frozen_outbound_screen.dart';
+import '../features/harvest/presentation/widgets/harvest_assignments_screen.dart';
+
 
 import '../features/authentication/domain/entities/user.dart' show UserRoleExtension;
 
@@ -221,6 +225,26 @@ GoRouter createRouter(AuthBloc authBloc) {
       ),
     ),
     routes: [
+      GoRoute(
+        path: '/work/harvest-assignment',
+        builder: (_, state) => HarvestAssignmentsScreen(
+          initialTargetId: state.uri.queryParameters['id'],
+        ),
+      ),
+      GoRoute(
+        path: '/work/frozen-inbound',
+        builder: (_, state) => FrozenInboundScreen(
+          initialTargetId: state.uri.queryParameters['id'],
+          targetAreaId: state.uri.queryParameters['areaId'],
+        ),
+      ),
+      GoRoute(
+        path: '/work/frozen-outbound',
+        builder: (_, state) => FrozenOutboundScreen(
+          initialTargetId: state.uri.queryParameters['id'],
+          targetAreaId: state.uri.queryParameters['areaId'],
+        ),
+      ),
       // ── / — Splash / Loading ─────────────────────────────────────────
       GoRoute(
         path: RoutePaths.splash,

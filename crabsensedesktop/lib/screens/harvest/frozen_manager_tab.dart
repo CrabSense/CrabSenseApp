@@ -6,7 +6,8 @@ import '../../utils/harvest_time.dart';
 import 'frozen_lot_tools.dart';
 
 class FrozenManagerTab extends StatefulWidget {
-  const FrozenManagerTab({super.key, required this.service});
+  const FrozenManagerTab({super.key, required this.service, this.initialTargetId});
+  final String? initialTargetId;
   final HarvestSalesService service;
   @override
   State<FrozenManagerTab> createState() => _FrozenManagerTabState();
@@ -18,6 +19,7 @@ class _FrozenManagerTabState extends State<FrozenManagerTab> {
   // Mở danh sách phiếu chờ duyệt trước để Manager thấy ngay việc cần xử lý.
   bool _showLots = false;
   bool _pendingOnly = true;
+  String? _focusedId;
 
   bool _isPending(Map<String, dynamic> row) =>
       _value(row, 'status').trim().toLowerCase() == 'pendingapproval';
@@ -27,12 +29,16 @@ class _FrozenManagerTabState extends State<FrozenManagerTab> {
 
   Future<List<List<Map<String, dynamic>>>> _fetch() => Future.wait([
         widget.service.loadFrozenLots(),
-        widget.service.loadFrozenTransactions(),
+        _focusedId == null
+            ? widget.service.loadFrozenTransactions()
+            : widget.service.loadFrozenTransaction(_focusedId!).then((row) => [row]),
         widget.service.loadFrozenOpeningBalances(),
       ]);
   @override
   void initState() {
     super.initState();
+    _focusedId = widget.initialTargetId;
+    _pendingOnly = _focusedId == null;
     _data = _fetch();
   }
 
@@ -533,9 +539,29 @@ class _FrozenManagerTabState extends State<FrozenManagerTab> {
                         for (final lot in lots)
                           _value(lot, 'id'): _value(lot, 'lotCode')
                       };
+                      final expiredLotIds = {
+                        for (final lot in lots)
+                          if (_value(lot, 'status').toLowerCase() == 'expired')
+                            _value(lot, 'id'),
+                      };
                       final pending = transactions.where(_isPending).toList();
-                      final shownTransactions = _pendingOnly ? pending : transactions;
+                      // Đưa đúng phiếu lên đầu, kể cả khi phiếu đã xử lý.
+                      final selectedId = _focusedId;
+                      final shownTransactions = selectedId == null
+                          ? (_pendingOnly ? pending : transactions)
+                          : transactions.where((row) => _value(row, 'id') == selectedId).toList();
                       return ListView(children: [
+                        if (selectedId != null)
+                          Align(
+                            alignment: Alignment.centerLeft,
+                            child: TextButton(
+                              onPressed: () {
+                                _focusedId = null;
+                                _reload();
+                              },
+                              child: const Text('Xem tất cả phiếu'),
+                            ),
+                          ),
                         Wrap(spacing: 8, children: [
                           ChoiceChip(
                             label: Text('Phiếu nhập/xuất (${transactions.length})'),
@@ -622,6 +648,8 @@ class _FrozenManagerTabState extends State<FrozenManagerTab> {
                                       if (parseHarvestInstant(_value(row, 'createdAt')) != null)
                                         Text('Gửi: ${formatHarvestInstant(_value(row, 'createdAt'), relative: true)}'),
                                       ExpansionTile(
+                                        key: ValueKey(_value(row, "id")),
+                                        initiallyExpanded: _value(row, "id") == selectedId,
                                         tilePadding: EdgeInsets.zero,
                                         title: const Text('Chi tiết phiếu'),
                                         children: [_transactionCrabDetails(row, lots)],
@@ -629,11 +657,16 @@ class _FrozenManagerTabState extends State<FrozenManagerTab> {
                                       if (_value(row, 'rejectionReason') != '—')
                                         Text(
                                             'Lý do từ chối: ${_value(row, 'rejectionReason')}'),
+                                      if ((_isPending(row) ||
+                                              _value(row, 'status').toLowerCase() == 'approved') &&
+                                          expiredLotIds.contains(_value(row, 'frozenLotId')))
+                                        const Text('Lô đã quá hạn.'),
                                       if (_value(row, 'status').toLowerCase() ==
                                           'pendingapproval')
                                         Wrap(spacing: 8, children: [
                                           FilledButton(
-                                              onPressed: _busy
+                                              onPressed: _busy ||
+                                                      expiredLotIds.contains(_value(row, 'frozenLotId'))
                                                   ? null
                                                   : () => _decide(row, true),
                                               child: const Text('Duyệt')),
