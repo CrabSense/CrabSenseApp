@@ -141,8 +141,7 @@ class _CrabLotStockingAssignmentDialogState
           lotId: _lot.id,
           request: request,
         ) !=
-        null)
-      return;
+        null) return;
     setState(() {
       _busy = true;
       _error = null;
@@ -179,7 +178,8 @@ class _CrabLotStockingAssignmentDialogState
       widget.areaNames[id] ?? widget.areaNames[id.toLowerCase()] ?? id;
 
   String _staffInitials(String name) {
-    final parts = name.trim().split(RegExp(r'\s+')).where((part) => part.isNotEmpty);
+    final parts =
+        name.trim().split(RegExp(r'\s+')).where((part) => part.isNotEmpty);
     final words = parts.toList(growable: false);
     if (words.isEmpty) return '?';
     String initial(String word) => word.substring(0, 1).toUpperCase();
@@ -289,8 +289,7 @@ class _CrabLotStockingAssignmentDialogState
                     ),
                     child: Row(
                       children: [
-                        Icon(Icons.location_on_outlined,
-                            color: colors.primary),
+                        Icon(Icons.location_on_outlined, color: colors.primary),
                         const SizedBox(width: 12),
                         Expanded(
                           child: Column(
@@ -318,90 +317,128 @@ class _CrabLotStockingAssignmentDialogState
                     ),
                   ),
                   const SizedBox(height: 16),
-                  DropdownButtonFormField<String>(
-                    initialValue: _staff,
-                    isExpanded: true,
-                    menuMaxHeight: 320,
-                    borderRadius: BorderRadius.circular(14),
-                    dropdownColor: colors.surface,
-                    decoration: InputDecoration(
-                      labelText: 'Nhân viên phụ trách *',
-                      hintText: _loading
-                          ? 'Đang tải danh sách nhân viên…'
-                          : 'Chọn nhân viên',
-                      prefixIcon: Icon(Icons.person_outline_rounded,
-                          color: colors.primary),
-                      suffixIcon: _loading
-                          ? Padding(
-                              padding: const EdgeInsets.all(14),
-                              child: SizedBox(
-                                width: 18,
-                                height: 18,
-                                child: CircularProgressIndicator(
-                                  strokeWidth: 2,
-                                  color: colors.primary,
+                  LayoutBuilder(
+                    builder: (context, constraints) {
+                      final canSelect =
+                          enabled && !_loading && _candidates.isNotEmpty;
+                      HarvestAssignmentStaff? selected;
+                      for (final candidate in _candidates) {
+                        if (candidate.id == _staff) selected = candidate;
+                      }
+                      return MenuAnchor(
+                        crossAxisUnconstrained: false,
+                        alignmentOffset: const Offset(0, 6),
+                        style: MenuStyle(
+                          minimumSize: WidgetStatePropertyAll(
+                            Size(constraints.maxWidth, 0),
+                          ),
+                          maximumSize: WidgetStatePropertyAll(
+                            Size(constraints.maxWidth, 320),
+                          ),
+                          backgroundColor:
+                              WidgetStatePropertyAll(colors.surface),
+                          shape: WidgetStatePropertyAll(
+                            RoundedRectangleBorder(
+                                borderRadius: BorderRadius.circular(14)),
+                          ),
+                        ),
+                        menuChildren: [
+                          for (final item in _candidates)
+                            MenuItemButton(
+                              onPressed: canSelect
+                                  ? () => setState(() {
+                                        _staff = item.id;
+                                        _error = null;
+                                      })
+                                  : null,
+                              leadingIcon: CircleAvatar(
+                                radius: 15,
+                                backgroundColor: colors.primaryContainer,
+                                child: Text(
+                                  _staffInitials(item.fullName),
+                                  style: theme.textTheme.labelSmall?.copyWith(
+                                    color: colors.primary,
+                                    fontWeight: FontWeight.w800,
+                                  ),
                                 ),
                               ),
-                            )
-                          : null,
-                      filled: true,
-                      fillColor: colors.surfaceContainerLow,
-                      border: OutlineInputBorder(
-                        borderRadius: BorderRadius.circular(13),
-                      ),
-                      enabledBorder: OutlineInputBorder(
-                        borderRadius: BorderRadius.circular(13),
-                        borderSide: BorderSide(color: colors.outlineVariant),
-                      ),
-                      focusedBorder: OutlineInputBorder(
-                        borderRadius: BorderRadius.circular(13),
-                        borderSide: BorderSide(
-                          color: colors.primary,
-                          width: 1.7,
-                        ),
-                      ),
-                    ),
-                    items: _candidates
-                        .map(
-                          (item) => DropdownMenuItem(
-                            value: item.id,
-                            child: Row(
-                              children: [
-                                CircleAvatar(
-                                  radius: 15,
-                                  backgroundColor: colors.primaryContainer,
-                                  child: Text(
-                                    _staffInitials(item.fullName),
-                                    style: theme.textTheme.labelSmall?.copyWith(
-                                      color: colors.primary,
-                                      fontWeight: FontWeight.w800,
-                                    ),
-                                  ),
-                                ),
-                                const SizedBox(width: 10),
-                                Expanded(
-                                  child: Text(
-                                    item.fullName.isEmpty
-                                        ? 'Nhân viên'
-                                        : item.fullName,
-                                    maxLines: 1,
-                                    overflow: TextOverflow.ellipsis,
-                                    style: theme.textTheme.bodyMedium?.copyWith(
-                                      fontWeight: FontWeight.w600,
-                                    ),
-                                  ),
-                                ),
-                              ],
+                              child: Text(
+                                item.fullName.isEmpty
+                                    ? 'Nhân viên'
+                                    : item.fullName,
+                                overflow: TextOverflow.ellipsis,
+                              ),
                             ),
+                        ],
+                        builder: (context, controller, child) => InkWell(
+                          borderRadius: BorderRadius.circular(13),
+                          onTap: canSelect
+                              ? () => controller.isOpen
+                                  ? controller.close()
+                                  : controller.open()
+                              : null,
+                          child: InputDecorator(
+                            isFocused: controller.isOpen,
+                            isEmpty: selected == null,
+                            decoration: InputDecoration(
+                              label: Text.rich(TextSpan(
+                                text: 'Nhân viên phụ trách ',
+                                children: [
+                                  TextSpan(
+                                      text: '*',
+                                      style: TextStyle(color: colors.error))
+                                ],
+                              )),
+                              prefixIcon: Icon(Icons.person_outline_rounded,
+                                  color: colors.primary),
+                              suffixIcon: _loading
+                                  ? const Padding(
+                                      padding: EdgeInsets.all(14),
+                                      child: SizedBox(
+                                          width: 18,
+                                          height: 18,
+                                          child: CircularProgressIndicator(
+                                              strokeWidth: 2)),
+                                    )
+                                  : AnimatedRotation(
+                                      turns: controller.isOpen ? 0.5 : 0,
+                                      duration:
+                                          const Duration(milliseconds: 180),
+                                      child: const Icon(
+                                          Icons.keyboard_arrow_down_rounded),
+                                    ),
+                              hintText: _loading
+                                  ? 'Đang tải danh sách nhân viên…'
+                                  : 'Chọn nhân viên',
+                              filled: true,
+                              fillColor: colors.surfaceContainerLow,
+                              border: OutlineInputBorder(
+                                  borderRadius: BorderRadius.circular(13)),
+                              enabledBorder: OutlineInputBorder(
+                                borderRadius: BorderRadius.circular(13),
+                                borderSide:
+                                    BorderSide(color: colors.outlineVariant),
+                              ),
+                              focusedBorder: OutlineInputBorder(
+                                borderRadius: BorderRadius.circular(13),
+                                borderSide: BorderSide(
+                                    color: colors.primary, width: 1.7),
+                              ),
+                            ),
+                            child: selected == null
+                                ? null
+                                : Text(
+                                    selected.fullName.isEmpty
+                                        ? 'Nhân viên'
+                                        : selected.fullName,
+                                    overflow: TextOverflow.ellipsis,
+                                    style: theme.textTheme.bodyMedium
+                                        ?.copyWith(fontWeight: FontWeight.w600),
+                                  ),
                           ),
-                        )
-                        .toList(growable: false),
-                    onChanged: enabled && !_loading && _candidates.isNotEmpty
-                        ? (value) => setState(() {
-                              _staff = value;
-                              _error = null;
-                            })
-                        : null,
+                        ),
+                      );
+                    },
                   ),
                   if (!_loading && _candidates.isEmpty && _error == null)
                     Padding(
@@ -439,7 +476,7 @@ class _CrabLotStockingAssignmentDialogState
                     maxLength: CrabLotStockingLimits.maxNotesLength,
                     maxLines: 3,
                     decoration: InputDecoration(
-                      labelText: 'Ghi chú (không bắt buộc)',
+                      labelText: 'Ghi chú',
                       alignLabelWithHint: true,
                       errorText: CrabLotStockingValidator.validateNotes(
                         _notes.text,
