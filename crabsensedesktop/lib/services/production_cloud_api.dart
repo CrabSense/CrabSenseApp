@@ -450,7 +450,6 @@ extension ProductionCloudApi on CloudApiClient {
         result.inspectionMode != 'SelfInspection' ||
         result.assignmentStatus != 'Completed' ||
         !result.isAccepted ||
-        result.revisionNumber != 1 ||
         result.actualQuantity != request.actualQuantity ||
         result.actualDeadOnArrival != request.actualDeadOnArrival ||
         result.actualLiveQuantity != request.actualLiveQuantity ||

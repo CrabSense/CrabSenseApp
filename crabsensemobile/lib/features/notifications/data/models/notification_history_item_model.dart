@@ -60,7 +60,8 @@ class NotificationHistoryItemModel extends NotificationHistoryItem {
       message: message,
       category: str(json['channel'] ?? json['Channel'] ?? 'in_app'),
       receivedAt: created ?? DateTime.now(),
-      deepLink: workflowNotificationLocation(json) ??
+      deepLink: rejectedInspectionLocation({...json, 'body': message, 'typeCode': typeCode}) ??
+          workflowNotificationLocation(json) ??
           (serverDeepLink.isNotEmpty ? serverDeepLink : _workDestination(typeCode, message)),
       typeCode: typeCode.isEmpty ? null : typeCode,
       isRead: (json['isRead'] ?? json['IsRead']) == true,
@@ -76,10 +77,10 @@ class NotificationHistoryItemModel extends NotificationHistoryItem {
       r'(?:Mã lô|Lot code):\s*([A-Za-z0-9_-]+)',
       caseSensitive: false,
     ).firstMatch(message)?.group(1);
-    if (lotCode == null) return '/operations/scheduled-tasks';
+    if (lotCode == null) return '/work/inbound-tasks';
 
     return Uri(
-      path: '/operations/scheduled-tasks',
+      path: '/work/crab-lot-inspection',
       queryParameters: {'lotCode': lotCode},
     ).toString();
   }

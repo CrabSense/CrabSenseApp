@@ -20,7 +20,7 @@ class CrabLotStockingTasksSection extends StatelessWidget {
     required this.onOpenTask,
   });
   final CrabLotStockingProvider provider;
-  final DateTime selectedDate;
+  final DateTime? selectedDate;
   final Future<void> Function(CrabLotStockingTask) onOpenTask;
 
   @override
@@ -28,9 +28,10 @@ class CrabLotStockingTasksSection extends StatelessWidget {
         listenable: provider,
         builder: (context, _) {
           final tasks = provider.tasks
-              .where((task) => DateUtils.isSameDay(
+              .where((task) => selectedDate == null ||
+                  DateUtils.isSameDay(
                     task.assignedAt.toLocal(),
-                    selectedDate,
+                    selectedDate!,
                   ))
               .toList(growable: false);
           final theme = Theme.of(context);
@@ -112,9 +113,11 @@ class CrabLotStockingTasksSection extends StatelessWidget {
                   ),
                 ] else if (!provider.loadingTasks && tasks.isEmpty) ...[
                   const SizedBox(height: 14),
-                  const _Notice(
+                  _Notice(
                     icon: Icons.event_available_outlined,
-                    text: 'Không có nhiệm vụ thả cua trong ngày này.',
+                    text: selectedDate == null
+                        ? 'Hiện không có nhiệm vụ thả cua nào được phân công.'
+                        : 'Không có nhiệm vụ thả cua trong ngày này.',
                     color: CrabSenseColors.textSecondary,
                     background: CrabSenseColors.surfaceAlt,
                   ),

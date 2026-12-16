@@ -403,7 +403,7 @@ class _CrabLotStaffReviewDialogState extends State<_CrabLotStaffReviewDialog> {
                     maxLines: 5,
                     maxLength: 2000,
                     decoration: const InputDecoration(
-                      labelText: 'Lý do từ chối kết quả (bắt buộc khi từ chối)',
+                      labelText: 'Lý do từ chối kết quả *',
                       alignLabelWithHint: true,
                       border: OutlineInputBorder(),
                     ),

@@ -291,7 +291,7 @@ class _CrabLotDirectInspectionDialogState
               children: [
                 const Expanded(
                   child: Text(
-                    'Số lượng cua sống thực tế',
+                    'Tổng số cua sống thực tế',
                     style: TextStyle(fontWeight: FontWeight.w600),
                   ),
                 ),
@@ -397,7 +397,7 @@ class _CrabLotDirectInspectionDialogState
           maxLines: null,
           maxLength: CrabLotInspectionValidator.maxNotesLength,
           decoration: const InputDecoration(
-            labelText: 'Ghi chú kiểm tra (không bắt buộc)',
+            labelText: 'Ghi chú kiểm tra',
             hintText: 'Mô tả tình trạng lô cua hoặc nội dung cần lưu ý.',
             border: OutlineInputBorder(),
             alignLabelWithHint: true,

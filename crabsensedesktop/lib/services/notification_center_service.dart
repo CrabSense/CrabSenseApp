@@ -103,6 +103,10 @@ class NotificationCenterService extends ChangeNotifier {
   bool loading = false;
   String? error;
   Timer? _poll;
+  Future<void>? _notificationLoad;
+  Future<void>? _aiLoad;
+  int _sessionGeneration = 0;
+  bool _disposed = false;
 
   List<AppNotification> get items => List.unmodifiable(_items.where((item) {
         final id = item.reviewDetectionId;
@@ -118,8 +122,13 @@ class NotificationCenterService extends ChangeNotifier {
 
   void updateSession(AuthSession session) {
     _session = session;
+    _sessionGeneration++;
+    _notificationLoad = null;
+    _aiLoad = null;
     _items = const [];
+    loading = false;
     error = null;
+    notifyListeners();
   }
 
   void startPolling() {
@@ -132,26 +141,75 @@ class NotificationCenterService extends ChangeNotifier {
   void stopPolling() => _poll?.cancel();
 
   Future<void> load({bool silent = false}) async {
-    final session = _session;
+    var task = _notificationLoad;
+    if (task == null) {
+      task = _loadNotifications(_session, _sessionGeneration, silent: silent);
+      _notificationLoad = task;
+      final currentTask = task;
+      unawaited(task.whenComplete(() {
+        if (identical(_notificationLoad, currentTask)) _notificationLoad = null;
+      }));
+    }
+    await task;
+    if (!silent) await _aiLoad;
+  }
+  bool _isCurrent(int generation) =>
+      !_disposed && generation == _sessionGeneration;
+
+  Future<void> _loadNotifications(
+    AuthSession session,
+    int generation, {
+    required bool silent,
+  }) async {
     if (!silent) {
       loading = true;
       notifyListeners();
     }
     try {
       final rows = await _api.fetchMyNotifications(session.token);
-      final uncertain = await _loadUncertainAi(session);
-      if (!identical(session, _session)) return;
-      _items = [...rows.map(AppNotification.fromDto), ...uncertain]
-        ..sort((a, b) =>
-            (b.createdAt ?? DateTime(0)).compareTo(a.createdAt ?? DateTime(0)));
+      if (!_isCurrent(generation)) return;
+
+      // Publish server notifications immediately. AI suggestions load separately.
+      _items = [
+        ...rows.map(AppNotification.fromDto),
+        ..._items.where((item) => item.isUncertainAi),
+      ]..sort((a, b) =>
+          (b.createdAt ?? DateTime(0)).compareTo(a.createdAt ?? DateTime(0)));
       error = null;
+      _startAiRefresh(session, generation);
     } on CloudApiException catch (e) {
-      error = e.message;
+      if (_isCurrent(generation)) error = e.message;
     } catch (e) {
-      error = '$e';
+      if (_isCurrent(generation)) error = '$e';
     } finally {
-      loading = false;
+      if (_isCurrent(generation)) {
+        loading = false;
+        notifyListeners();
+      }
+    }
+  }
+
+  void _startAiRefresh(AuthSession session, int generation) {
+    if (_aiLoad != null) return;
+    final task = _refreshAi(session, generation);
+    _aiLoad = task;
+    unawaited(task.whenComplete(() {
+      if (identical(_aiLoad, task)) _aiLoad = null;
+    }));
+  }
+
+  Future<void> _refreshAi(AuthSession session, int generation) async {
+    try {
+      final uncertain = await _loadUncertainAi(session);
+      if (!_isCurrent(generation)) return;
+      _items = [
+        ..._items.where((item) => !item.isUncertainAi),
+        ...uncertain,
+      ]..sort((a, b) =>
+          (b.createdAt ?? DateTime(0)).compareTo(a.createdAt ?? DateTime(0)));
       notifyListeners();
+    } catch (_) {
+      // AI suggestions must not interrupt the notification center.
     }
   }
 
@@ -256,6 +314,8 @@ class NotificationCenterService extends ChangeNotifier {
 
   @override
   void dispose() {
+    _disposed = true;
+    _sessionGeneration++;
     _poll?.cancel();
     _review.removeListener(notifyListeners);
     super.dispose();

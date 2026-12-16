@@ -17,7 +17,7 @@ class CrabLotInspectionTasksSection extends StatelessWidget {
   });
 
   final CrabLotInspectionProvider provider;
-  final DateTime selectedDate;
+  final DateTime? selectedDate;
   final ValueChanged<CrabLotInspectionTask> onOpenTask;
 
   @override
@@ -26,8 +26,11 @@ class CrabLotInspectionTasksSection extends StatelessWidget {
       listenable: provider,
       builder: (context, _) {
         final tasks = provider.tasks
-            .where((task) =>
-                DateUtils.isSameDay(task.assignedAt.toLocal(), selectedDate))
+            .where((task) => selectedDate == null ||
+                DateUtils.isSameDay(
+                  task.assignedAt.toLocal(),
+                  selectedDate!,
+                ))
             .toList(growable: false);
         final loading = provider.loadingTasks;
         final error = provider.taskError;
@@ -60,10 +63,11 @@ class CrabLotInspectionTasksSection extends StatelessWidget {
                   onRetry: provider.loadTasks,
                 )
               else if (tasks.isEmpty)
-                const _InspectionNotice(
+                _InspectionNotice(
                   icon: Icons.assignment_outlined,
-                  message:
-                      'Không có nhiệm vụ kiểm tra được phân công trong ngày này.',
+                  message: selectedDate == null
+                      ? 'Hiện không có nhiệm vụ kiểm tra nào được phân công.'
+                      : 'Không có nhiệm vụ kiểm tra được phân công trong ngày này.',
                 )
               else
                 for (final task in tasks)
@@ -149,14 +153,14 @@ class _InspectionTaskCard extends StatelessWidget {
   String get _statusLabel => switch (task.latestReportStatus) {
     'Submitted' => 'Chờ duyệt',
     'Accepted' => 'Đã duyệt',
-    'ChangesRequested' => 'Cần chỉnh sửa',
+    'ChangesRequested' => 'Đã từ chối',
     _ => task.canSubmitReport ? 'Chờ kiểm tra' : 'Xem trạng thái',
   };
 
   String get _statusDescription => switch (task.latestReportStatus) {
     'Submitted' => 'Đã gửi báo cáo kiểm tra.',
     'Accepted' => 'Quản lý đã chấp nhận báo cáo.',
-    'ChangesRequested' => 'Báo cáo cần được chỉnh sửa.',
+    'ChangesRequested' => 'Quản lý đã từ chối và sẽ kiểm tra trực tiếp.',
     _ =>
       task.canSubmitReport
           ? 'Chưa gửi báo cáo kiểm tra.'
@@ -202,6 +206,7 @@ class _InspectionTaskCard extends StatelessWidget {
               _InspectionStatus(
                 label: _statusLabel,
                 accepted: task.latestReportStatus == 'Accepted',
+                rejected: task.latestReportStatus == 'ChangesRequested',
               ),
             ],
           ),
@@ -277,17 +282,20 @@ class _InspectionTaskCard extends StatelessWidget {
 }
 
 class _InspectionStatus extends StatelessWidget {
-  const _InspectionStatus({required this.label, required this.accepted});
+  const _InspectionStatus({required this.label, required this.accepted, required this.rejected});
 
   final String label;
   final bool accepted;
+  final bool rejected;
 
   @override
   Widget build(BuildContext context) {
     return Container(
       padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 6),
       decoration: BoxDecoration(
-        color: accepted
+        color: rejected
+            ? Theme.of(context).colorScheme.errorContainer
+            : accepted
             ? CrabSenseColors.primaryLight
             : CrabSenseColors.secondaryLight,
         borderRadius: BorderRadius.circular(20),
@@ -295,7 +303,9 @@ class _InspectionStatus extends StatelessWidget {
       child: Text(
         label,
         style: Theme.of(context).textTheme.labelSmall?.copyWith(
-          color: accepted
+          color: rejected
+              ? Theme.of(context).colorScheme.onErrorContainer
+              : accepted
               ? CrabSenseColors.primary
               : CrabSenseColors.textPrimary,
           fontWeight: FontWeight.w700,

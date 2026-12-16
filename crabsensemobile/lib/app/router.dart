@@ -15,6 +15,8 @@ import '../features/harvest/presentation/widgets/harvest_assignments_screen.dart
 
 import '../features/authentication/domain/entities/user.dart' show UserRoleExtension;
 
+import '../features/crab_lot_inspection/presentation/screens/rejected_crab_inspection_screen.dart';
+import '../features/crab_lot_inspection/presentation/screens/assigned_crab_inspection_notification_screen.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
 import 'package:go_router/go_router.dart';
@@ -80,6 +82,7 @@ import '../features/operation_logs/domain/entities/operation_log.dart';
 import '../features/operation_logs/presentation/screens/operation_history_screen.dart';
 import '../features/operation_logs/presentation/screens/operation_log_screen.dart';
 import '../features/scheduled_tasks/presentation/scheduled_tasks_screen.dart';
+import '../features/scheduled_tasks/presentation/inbound_tasks_screen.dart';
 import 'scaffold_with_navbar.dart';
 import 'routes.dart';
 import '../widgets/branded_loading_screen.dart';
@@ -548,11 +551,28 @@ GoRouter createRouter(AuthBloc authBloc) {
         builder: (context, state) => const OperationHistoryScreen(),
       ),
       GoRoute(
+        path: '/work/rejected-crab-inspection',
+        builder: (context, state) => RejectedCrabInspectionScreen(
+          lotId: state.uri.queryParameters['lotId'],
+          lotCode: state.uri.queryParameters['lotCode'],
+        ),
+      ),
+      GoRoute(
+        path: '/work/crab-lot-inspection',
+        builder: (context, state) =>
+            AssignedCrabInspectionNotificationScreen(
+              lotCode: state.uri.queryParameters['lotCode'] ?? '',
+            ),
+      ),
+      GoRoute(
         path: RoutePaths.scheduledTasks,
         name: 'scheduledTasks',
-        builder: (context, state) => ScheduledTasksScreen(
-          initialInspectionLotCode: state.uri.queryParameters['lotCode'],
-        ),
+        builder: (context, state) => const ScheduledTasksScreen(),
+      ),
+      GoRoute(
+        path: RoutePaths.inboundTasks,
+        name: 'inboundTasks',
+        builder: (context, state) => const InboundTasksScreen(),
       ),
 
       // ── /operations ──────────────────────────────────────────────────

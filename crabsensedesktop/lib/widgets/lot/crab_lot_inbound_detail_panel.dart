@@ -817,28 +817,67 @@ class CrabLotInboundDetailPanel extends StatelessWidget {
     );
   }
 
-  List<({String time, String title, bool done})> _events() {
+  List<({String time, String title, bool done, bool rejected})> _events() {
     const unavailable = '—';
     final status = lot.workflowStatus;
     final assignment = inspectionDetails?.assignment;
     final report = inspectionDetails?.latestReport;
     final isManagerDirectInspection =
         assignment?.inspectionMode == 'SelfInspection';
+    final historicalStaffReports = <CrabLotInspectionReport>[];
+    if (isManagerDirectInspection) {
+      historicalStaffReports.addAll(
+        (inspectionDetails?.reports ?? const <CrabLotInspectionReport>[])
+            .where((item) => item.inspectorUserId != assignment!.inspectorUserId),
+      );
+      historicalStaffReports.sort(
+        (a, b) => a.revisionNumber.compareTo(b.revisionNumber),
+      );
+    }
+    final hasHistoricalStaffInspection = historicalStaffReports.isNotEmpty;
+    final staffReportRejected =
+        report?.status == 'ChangesRequested' && !isManagerDirectInspection;
 
-    final list = <({String time, String title, bool done})>[
+    final list = <({String time, String title, bool done, bool rejected})>[
       (
         time: _importStamp(lot.startDate),
         title: 'Nhập kho',
         done: true,
+        rejected: false,
       ),
     ];
 
-    if (assignment != null && !isManagerDirectInspection) {
+    if (assignment != null &&
+        (!isManagerDirectInspection || hasHistoricalStaffInspection)) {
       list.add((
-        time: _importStamp(assignment.assignedAt),
+        time: _importStamp(isManagerDirectInspection
+            ? assignment.createdAt
+            : assignment.assignedAt),
         title: 'Đã phân công nhân viên kiểm tra',
         done: true,
+        rejected: false,
       ));
+    }
+
+    for (final historicalReport in historicalStaffReports) {
+      list.add((
+        time: _importStamp(historicalReport.submittedAt),
+        title: historicalReport.revisionNumber == 1
+            ? 'Nhân viên đã gửi báo cáo kiểm tra'
+            : 'Nhân viên đã gửi lại báo cáo kiểm tra lần ${historicalReport.revisionNumber}',
+        done: true,
+        rejected: false,
+      ));
+      if (historicalReport.status == 'ChangesRequested') {
+        list.add((
+          time: historicalReport.reviewedAt == null
+              ? unavailable
+              : _importStamp(historicalReport.reviewedAt!),
+          title: 'Quản lý đã từ chối báo cáo kiểm tra của nhân viên',
+          done: false,
+          rejected: true,
+        ));
+      }
     }
 
     void addCompletedInspectionEvent() {
@@ -847,6 +886,19 @@ class CrabLotInboundDetailPanel extends StatelessWidget {
           time: _importStamp(report?.inspectedAt ?? assignment!.assignedAt),
           title: 'Quản lý đã kiểm tra trực tiếp',
           done: true,
+          rejected: false,
+        ));
+        return;
+      }
+
+      if (staffReportRejected) {
+        list.add((
+          time: report?.reviewedAt == null
+              ? unavailable
+              : _importStamp(report!.reviewedAt!),
+          title: 'Quản lý đã kiểm tra trực tiếp',
+          done: true,
+          rejected: false,
         ));
         return;
       }
@@ -857,6 +909,7 @@ class CrabLotInboundDetailPanel extends StatelessWidget {
             : _importStamp(report!.reviewedAt!),
         title: 'Đã kiểm tra và phê duyệt chất lượng',
         done: true,
+        rejected: false,
       ));
     }
 
@@ -867,15 +920,42 @@ class CrabLotInboundDetailPanel extends StatelessWidget {
         title:
             'Trạng thái trong phạm vi được xem: ${lot.displayWorkflowStatus.label}',
         done: false,
+        rejected: false,
       ));
     } else {
       switch (status) {
         case CrabLotWorkflowStatus.pending:
-          list.add((
-            time: unavailable,
-            title: 'Chờ kiểm tra và phê duyệt chất lượng',
-            done: false,
-          ));
+          if (staffReportRejected) {
+            list.add((
+              time: report?.submittedAt == null
+                  ? unavailable
+                  : _importStamp(report!.submittedAt),
+              title: 'Nhân viên đã gửi báo cáo kiểm tra',
+              done: true,
+              rejected: false,
+            ));
+            list.add((
+              time: report?.reviewedAt == null
+                  ? unavailable
+                  : _importStamp(report!.reviewedAt!),
+              title: 'Quản lý đã từ chối báo cáo kiểm tra của nhân viên',
+              done: false,
+              rejected: true,
+            ));
+            list.add((
+              time: unavailable,
+              title: 'Chờ quản lý kiểm tra trực tiếp',
+              done: false,
+              rejected: false,
+            ));
+          } else {
+            list.add((
+              time: unavailable,
+              title: 'Chờ kiểm tra và phê duyệt chất lượng',
+              done: false,
+              rejected: false,
+            ));
+          }
           break;
 
         case CrabLotWorkflowStatus.allocating:
@@ -884,12 +964,14 @@ class CrabLotInboundDetailPanel extends StatelessWidget {
             time: unavailable,
             title: 'Đang trong giai đoạn phân hộp',
             done: false,
+            rejected: false,
           ));
           if (lot.stockedAt != null) {
             list.add((
               time: _importStamp(lot.stockedAt!),
               title: 'Đã bắt đầu phân hộp',
               done: true,
+              rejected: false,
             ));
           }
           break;
@@ -900,11 +982,13 @@ class CrabLotInboundDetailPanel extends StatelessWidget {
             time: unavailable,
             title: 'Đã gửi báo cáo phân hộp',
             done: true,
+            rejected: false,
           ));
           list.add((
             time: unavailable,
             title: 'Chờ phê duyệt báo cáo',
             done: false,
+            rejected: false,
           ));
           break;
 
@@ -914,6 +998,7 @@ class CrabLotInboundDetailPanel extends StatelessWidget {
             time: unavailable,
             title: 'Hoàn tất phân hộp',
             done: true,
+            rejected: false,
           ));
           break;
 
@@ -923,6 +1008,7 @@ class CrabLotInboundDetailPanel extends StatelessWidget {
             time: unavailable,
             title: 'Đã hủy lô',
             done: true,
+            rejected: false,
           ));
           break;
 
@@ -932,6 +1018,7 @@ class CrabLotInboundDetailPanel extends StatelessWidget {
             time: unavailable,
             title: 'Không xác định trạng thái xử lý',
             done: false,
+            rejected: false,
           ));
           break;
       }
@@ -943,15 +1030,20 @@ class CrabLotInboundDetailPanel extends StatelessWidget {
         time: lot.closedAt == null ? unavailable : _importStamp(lot.closedAt!),
         title: 'Đã kết thúc vòng đời nuôi',
         done: true,
+        rejected: false,
       ));
     }
 
     return list;
   }
 
-  Widget _tlRow(({String time, String title, bool done}) e,
+  Widget _tlRow(({String time, String title, bool done, bool rejected}) e,
       {required bool last}) {
-    final color = e.done ? DashboardColors.brandGreen : kLotSlate;
+    final color = e.rejected
+        ? DashboardColors.danger
+        : e.done
+            ? DashboardColors.brandGreen
+            : kLotSlate;
     return Row(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
@@ -963,13 +1055,17 @@ class CrabLotInboundDetailPanel extends StatelessWidget {
                 width: 18,
                 height: 18,
                 decoration: BoxDecoration(
-                  color: e.done ? DashboardColors.brandGreen : Colors.white,
+                  color: e.done || e.rejected
+                      ? color
+                      : Colors.white,
                   shape: BoxShape.circle,
                   border: Border.all(color: color, width: 1.6),
                 ),
-                child: e.done
-                    ? const Icon(Icons.check, size: 11, color: Colors.white)
-                    : null,
+                child: e.rejected
+                    ? const Icon(Icons.close, size: 11, color: Colors.white)
+                    : e.done
+                        ? const Icon(Icons.check, size: 11, color: Colors.white)
+                        : null,
               ),
               if (!last)
                 Container(

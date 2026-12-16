@@ -24,22 +24,36 @@ class NotificationHistoryItemWidget extends StatelessWidget {
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
 
-    return Opacity(
-      opacity: item.isRead ? 0.7 : 1.0,
+    final rejected = item.typeCode == 'crab_lot_inspection_report_rejected';
+    return Material(
+      color: Colors.transparent,
       child: InkWell(
         onTap: onTap,
-        borderRadius: BorderRadius.circular(16),
+        borderRadius: BorderRadius.circular(20),
         child: Container(
           decoration: BoxDecoration(
-            color: CrabSenseColors.surface,
-            borderRadius: BorderRadius.circular(16),
+            color: rejected
+                ? theme.colorScheme.error.withValues(alpha: 0.035)
+                : !item.isRead
+                ? CrabSenseColors.primary.withValues(alpha: 0.035)
+                : Colors.white,
+            borderRadius: BorderRadius.circular(20),
             border: Border.all(
-              color: item.isRead
-                  ? CrabSenseColors.outlineVariant
-                  : CrabSenseColors.primary.withValues(alpha: 0.25),
+              color: rejected
+                  ? theme.colorScheme.error.withValues(alpha: 0.55)
+                  : !item.isRead
+                  ? CrabSenseColors.primary.withValues(alpha: 0.28)
+                  : CrabSenseColors.outlineVariant.withValues(alpha: 0.75),
             ),
+            boxShadow: [
+              BoxShadow(
+                color: CrabSenseColors.textPrimary.withValues(alpha: 0.035),
+                blurRadius: 12,
+                offset: const Offset(0, 4),
+              ),
+            ],
           ),
-          padding: const EdgeInsets.all(12),
+          padding: const EdgeInsets.all(14),
           child: Row(
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
@@ -56,7 +70,7 @@ class NotificationHistoryItemWidget extends StatelessWidget {
                     Text(
                       _localizedTitle,
                       style: theme.textTheme.titleSmall?.copyWith(
-                        color: CrabSenseColors.textPrimary,
+                        color: rejected ? theme.colorScheme.error : CrabSenseColors.textPrimary,
                         fontWeight: item.isRead
                             ? FontWeight.w400
                             : FontWeight.w600,
@@ -72,33 +86,62 @@ class NotificationHistoryItemWidget extends StatelessWidget {
                       style: theme.textTheme.bodySmall?.copyWith(
                         color: CrabSenseColors.textSecondary,
                       ),
-                      maxLines: 2,
+                      maxLines: 3,
                       overflow: TextOverflow.ellipsis,
                     ),
                     const SizedBox(height: 6),
 
                     // Timestamp
-                    Text(
-                      _formatTimestamp(item.receivedAt),
-                      style: theme.textTheme.labelSmall?.copyWith(
-                        color: CrabSenseColors.textDisabled,
-                      ),
+                    Row(
+                      children: [
+                        Icon(
+                          Icons.schedule_rounded,
+                          size: 13,
+                          color: CrabSenseColors.textDisabled,
+                        ),
+                        const SizedBox(width: 4),
+                        Text(
+                          _formatTimestamp(item.receivedAt),
+                          style: theme.textTheme.labelSmall?.copyWith(
+                            color: CrabSenseColors.textSecondary,
+                            fontWeight: FontWeight.w500,
+                          ),
+                        ),
+                      ],
                     ),
+                    if (!item.isRead)
+                      Padding(
+                        padding: const EdgeInsets.only(top: 7),
+                        child: DecoratedBox(
+                          decoration: BoxDecoration(
+                            color: (rejected
+                                    ? theme.colorScheme.error
+                                    : CrabSenseColors.primary)
+                                .withValues(alpha: 0.1),
+                            borderRadius: BorderRadius.circular(20),
+                          ),
+                          child: Padding(
+                            padding: const EdgeInsets.symmetric(
+                              horizontal: 8,
+                              vertical: 3,
+                            ),
+                            child: Text(
+                              'Mới',
+                              style: theme.textTheme.labelSmall?.copyWith(
+                                color: rejected
+                                    ? theme.colorScheme.error
+                                    : CrabSenseColors.primary,
+                                fontWeight: FontWeight.w700,
+                              ),
+                            ),
+                          ),
+                        ),
+                      ),
                   ],
                 ),
               ),
 
               // ── Unread dot ────────────────────────────────────────
-              if (!item.isRead)
-                Container(
-                  margin: const EdgeInsets.only(left: 8, top: 4),
-                  width: 8,
-                  height: 8,
-                  decoration: const BoxDecoration(
-                    color: CrabSenseColors.primary,
-                    shape: BoxShape.circle,
-                  ),
-                ),
             ],
           ),
         ),
@@ -144,26 +187,28 @@ class _CategoryIcon extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final (iconData, color) = _iconAndColor(category);
+    final (iconData, color) = _iconAndColor(category, Theme.of(context).colorScheme.error);
 
     return Container(
-      width: 40,
-      height: 40,
+      width: 48,
+      height: 48,
       decoration: BoxDecoration(
         color: color.withValues(alpha: 0.15),
-        borderRadius: BorderRadius.circular(12),
+        borderRadius: BorderRadius.circular(15),
       ),
-      child: Icon(iconData, size: 20, color: color),
+      child: Icon(iconData, size: 22, color: color),
     );
   }
 
   /// Maps a [NotificationCategory] constant to an icon + colour pair.
-  (IconData, Color) _iconAndColor(String category) {
+  (IconData, Color) _iconAndColor(String category, Color errorColor) {
     switch (category) {
       case NotificationCategory.criticalAlert:
         return (Icons.warning_rounded, CrabSenseColors.error);
       case NotificationCategory.warning:
         return (Icons.info_rounded, CrabSenseColors.warning);
+      case 'crab_lot_inspection_report_rejected':
+        return (Icons.cancel_rounded, errorColor);
       case 'assignment_assigned':
       case 'assignment_changed':
         return (Icons.assignment_turned_in_rounded, CrabSenseColors.primary);

@@ -1,4 +1,3 @@
-import 'dart:async';
 
 import 'package:flutter/material.dart';
 
@@ -7,14 +6,6 @@ import '../../../../shared/widgets/backgrounds/fe_wave_background.dart';
 import '../../../core/di/injection.dart';
 import '../../../core/network/api_client.dart';
 import '../../../core/theme/app_colors.dart';
-import '../../crab_lot_inspection/domain/models/crab_lot_inspection_models.dart';
-import '../../crab_lot_inspection/presentation/providers/crab_lot_inspection_provider.dart';
-import '../../crab_lot_inspection/presentation/screens/crab_lot_inspection_detail_screen.dart';
-import '../../crab_lot_inspection/presentation/widgets/crab_lot_inspection_tasks_section.dart';
-import '../../crab_lot_stocking/domain/models/crab_lot_stocking_models.dart';
-import '../../crab_lot_stocking/presentation/providers/crab_lot_stocking_provider.dart';
-import '../../crab_lot_stocking/presentation/screens/crab_lot_stocking_detail_screen.dart';
-import '../../crab_lot_stocking/presentation/widgets/crab_lot_stocking_tasks_section.dart';
 import '../data/scheduled_task_repository.dart';
 import '../domain/models/scheduled_task.dart';
 import 'widgets/task_plan_widgets.dart';
@@ -445,9 +436,7 @@ class _StableTaskDialogState extends State<_StableTaskDialog> {
 
 
 class ScheduledTasksScreen extends StatefulWidget {
-  const ScheduledTasksScreen({super.key, this.initialInspectionLotCode});
-
-  final String? initialInspectionLotCode;
+  const ScheduledTasksScreen({super.key});
 
   @override
   State<ScheduledTasksScreen> createState() => _ScheduledTasksScreenState();
@@ -455,10 +444,6 @@ class ScheduledTasksScreen extends StatefulWidget {
 
 class _ScheduledTasksScreenState extends State<ScheduledTasksScreen> {
   late final ScheduledTaskRepository _repository;
-  late final CrabLotInspectionProvider _inspectionProvider;
-  late final CrabLotStockingProvider _stockingProvider;
-  bool _openingStockingTask = false;
-  bool _openingInspectionTask = false;
   List<ScheduledTask> _tasks = const [];
   final Map<String, DateTime> _completedAt = {};
   DateTime _selectedDate = taskDay(DateTime.now());
@@ -479,139 +464,12 @@ class _ScheduledTasksScreenState extends State<ScheduledTasksScreen> {
   void initState() {
     super.initState();
     _repository = ScheduledTaskRepository(sl<ApiClient>());
-    _inspectionProvider = CrabLotInspectionProvider.fromServices();
-    _stockingProvider = CrabLotStockingProvider.fromServices();
-
     _load();
-    final targetLotCode = widget.initialInspectionLotCode?.trim();
-    if (targetLotCode != null && targetLotCode.isNotEmpty) {
-      unawaited(_loadNotificationInspection(targetLotCode));
-    } else {
-      unawaited(_inspectionProvider.loadTasks());
-    }
-    unawaited(_stockingProvider.loadTasks());
-  }
-
-  Future<void> _loadNotificationInspection(String lotCode) async {
-    await _inspectionProvider.loadTasks();
-    if (!mounted) return;
-
-    CrabLotInspectionTask? target;
-    for (final task in _inspectionProvider.tasks) {
-      if (task.lotCode.toLowerCase() == lotCode.toLowerCase()) {
-        target = task;
-        break;
-      }
-    }
-
-    if (target == null) {
-      ScaffoldMessenger.maybeOf(context)?.showSnackBar(
-        SnackBar(
-          content: Text('Không tìm thấy công việc kiểm tra cho lô $lotCode.'),
-        ),
-      );
-      return;
-    }
-
-    await _openAssignedInspection(target);
   }
 
   @override
   void dispose() {
-    _stockingProvider.dispose();
-    _inspectionProvider.dispose();
     super.dispose();
-  }
-
-  /// Refresh both independent task sources.
-  Future<void> _refreshAllTasks() async {
-    await Future.wait<void>([
-      _load(),
-      _inspectionProvider.loadTasks(),
-      _stockingProvider.loadTasks(),
-    ]);
-  }
-
-  /// Retrieve authoritative details and open the Staff inspection route.
-  Future<void> _openAssignedInspection(
-    CrabLotInspectionTask task,
-  ) async {
-    if (!mounted ||
-        _openingInspectionTask ||
-        _openingStockingTask ||
-        !_inspectionProvider.canOpenTask(task)) {
-      return;
-    }
-
-    _openingInspectionTask = true;
-    final generation = _inspectionProvider.scopeGeneration;
-
-    try {
-      final details = await _inspectionProvider.loadDetails(task);
-
-      if (!mounted ||
-          !_inspectionProvider.isScopeCurrent(generation)) {
-        return;
-      }
-
-      if (details == null) {
-        ScaffoldMessenger.maybeOf(context)?.showSnackBar(
-          const SnackBar(
-            content: Text(
-              'Không thể tải chi tiết kiểm tra. Vui lòng tải lại.',
-            ),
-          ),
-        );
-        return;
-      }
-
-      await Navigator.of(context).push<void>(
-        MaterialPageRoute<void>(
-          builder: (_) => CrabLotInspectionDetailScreen(
-            provider: _inspectionProvider,
-            task: task,
-            expectedScopeGeneration: generation,
-          ),
-        ),
-      );
-
-      if (!mounted ||
-          !_inspectionProvider.isScopeCurrent(generation)) {
-        return;
-      }
-
-      _inspectionProvider.clearDetails();
-      await _inspectionProvider.loadTasks();
-    } finally {
-      if (mounted &&
-          _inspectionProvider.isScopeCurrent(generation)) {
-        _inspectionProvider.clearDetails();
-      }
-
-      _openingInspectionTask = false;
-    }
-  }
-
-  Future<void> _openAssignedStocking(CrabLotStockingTask task) async {
-    if (!mounted || _openingStockingTask || _openingInspectionTask ||
-        !_stockingProvider.canOpenTask(task)) return;
-    _openingStockingTask = true;
-    final generation = _stockingProvider.scopeGeneration;
-    try {
-      final details = await _stockingProvider.loadDetails(task);
-      if (!mounted || !_stockingProvider.isScopeCurrent(generation)) return;
-      if (details == null) {
-        ScaffoldMessenger.maybeOf(context)?.showSnackBar(const SnackBar(content: Text('Không thể tải chi tiết thả cua.')));
-        return;
-      }
-      await Navigator.of(context).push<void>(MaterialPageRoute<void>(builder: (_) => CrabLotStockingDetailScreen(provider: _stockingProvider, task: task, expectedScopeGeneration: generation)));
-      if (!mounted || !_stockingProvider.isScopeCurrent(generation)) return;
-      _stockingProvider.clearDetails();
-      await _stockingProvider.loadTasks();
-    } finally {
-      if (mounted && _stockingProvider.isScopeCurrent(generation)) _stockingProvider.clearDetails();
-      _openingStockingTask = false;
-    }
   }
 
   Future<void> _load() async {
@@ -701,7 +559,7 @@ class _ScheduledTasksScreenState extends State<ScheduledTasksScreen> {
     return Scaffold(
       backgroundColor: const Color(0xFFF6FAF1),
       body: RefreshIndicator(
-        onRefresh: _refreshAllTasks,
+        onRefresh: _load,
         child: CustomScrollView(
           physics: const AlwaysScrollableScrollPhysics(),
           slivers: [
@@ -723,26 +581,6 @@ class _ScheduledTasksScreenState extends State<ScheduledTasksScreen> {
                     ),
                   ),
                 ],
-              ),
-            ),
-            SliverPadding(
-              padding: const EdgeInsets.fromLTRB(12, 12, 12, 0),
-              sliver: SliverToBoxAdapter(
-                child: CrabLotInspectionTasksSection(
-                  provider: _inspectionProvider,
-                  selectedDate: _selectedDate,
-                  onOpenTask: _openAssignedInspection,
-                ),
-              ),
-            ),
-            SliverPadding(
-              padding: const EdgeInsets.fromLTRB(12, 12, 12, 0),
-              sliver: SliverToBoxAdapter(
-                child: CrabLotStockingTasksSection(
-                  provider: _stockingProvider,
-                  selectedDate: _selectedDate,
-                  onOpenTask: _openAssignedStocking,
-                ),
               ),
             ),
             SliverPadding(
