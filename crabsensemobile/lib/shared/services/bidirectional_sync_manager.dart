@@ -8,6 +8,9 @@ import '../../features/box/data/datasources/box_local_data_source.dart';
 import '../../features/box/data/models/box_model.dart';
 import '../../features/box/data/models/crab_model.dart';
 import '../../features/operation_logs/data/datasources/operation_local_data_source.dart';
+import '../../features/operation_logs/data/datasources/operation_remote_data_source.dart';
+import '../../features/operation_logs/data/operation_outbox.dart';
+import '../../core/errors/exceptions.dart';
 import 'conflict_resolver.dart';
 import 'sync_progress.dart';
 import 'sync_queue_item.dart';
@@ -84,6 +87,7 @@ class BidirectionalSyncManagerImpl implements BidirectionalSyncManager {
     this.conflictStore,
     this.localDataSource,
     this.operationLocalDataSource,
+    this.operationRemoteDataSource,
     this.batchSize = 10,
   }) {
     _initLastSyncTime();
@@ -99,6 +103,7 @@ class BidirectionalSyncManagerImpl implements BidirectionalSyncManager {
   final SyncConflictStore? conflictStore;
   final BoxLocalDataSource? localDataSource;
   final OperationLocalDataSource? operationLocalDataSource;
+  final OperationRemoteDataSource? operationRemoteDataSource;
   final int batchSize;
 
   final StreamController<SyncProgress> _progressController =
@@ -233,7 +238,8 @@ class BidirectionalSyncManagerImpl implements BidirectionalSyncManager {
           final end = (i + batchSize < readyItems.length)
               ? i + batchSize
               : readyItems.length;
-          final batch = readyItems.sublist(i, end);
+          final candidates = readyItems.sublist(i, end);
+          final batch = <SyncQueueItem>[];
 
           _emitProgress(
             SyncProgress.syncing(
@@ -245,12 +251,48 @@ class BidirectionalSyncManagerImpl implements BidirectionalSyncManager {
             ),
           );
 
-          // Mark processing
-          for (final item in batch) {
-            await syncService.markProcessing(item.id);
+          for (final item in candidates) {
+            if (!OperationOutbox.handles(item)) {
+              await syncService.markProcessing(item.id);
+              batch.add(item);
+              continue;
+            }
+            final outbox = operationLocalDataSource?.outbox;
+            final remote = operationRemoteDataSource;
+            if (outbox == null || remote == null || !await outbox.claim(item))
+              continue;
+            try {
+              batch.add(await outbox.prepare(item, remote));
+            } on ServerException catch (e) {
+              await outbox.defer(
+                item,
+                e.message,
+                rejected:
+                    (e.statusCode ?? 500) < 500 &&
+                    e.statusCode != 408 &&
+                    e.statusCode != 429,
+              );
+            } on Exception catch (e) {
+              await syncService.markFailed(item.id, e.toString());
+            }
           }
+          if (batch.isEmpty) continue;
 
           try {
+            if (batch.any(OperationOutbox.handles)) {
+              final access = await operationLocalDataSource!.outbox.scope();
+              for (final item
+                  in batch.where(OperationOutbox.handles).toList()) {
+                if (!access.permits(item)) {
+                  batch.remove(item);
+                  await syncService.markFailed(
+                    item.id,
+                    'Phiên làm việc đã thay đổi.',
+                  );
+                }
+              }
+              if (batch.isEmpty) continue;
+            }
             final result = await remoteDataSource.uploadBatch(batch);
             final failedIds = <String>{};
             final conflictIds = <String>{};
@@ -297,7 +339,12 @@ class BidirectionalSyncManagerImpl implements BidirectionalSyncManager {
             }
 
             for (final item in batch) {
-              if (conflictIds.contains(item.id)) {
+              if (OperationOutbox.handles(item)) {
+                await operationLocalDataSource!.outbox.acknowledge(
+                  item,
+                  result,
+                );
+              } else if (conflictIds.contains(item.id)) {
                 await syncService.markFailed(
                   item.id,
                   'Conflict: server version changed; user resolution required',
@@ -314,9 +361,6 @@ class BidirectionalSyncManagerImpl implements BidirectionalSyncManager {
                   'Server did not accept sync item',
                 );
               } else {
-                if (item.entityType == SyncEntityType.operationLog) {
-                  await operationLocalDataSource?.markAsSynced(item.entityId);
-                }
                 await syncService.markCompleted(item.id);
               }
             }

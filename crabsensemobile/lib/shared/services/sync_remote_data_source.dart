@@ -44,8 +44,8 @@ class SyncRemoteDataSourceImpl implements SyncRemoteDataSource {
               'baseVersion': item.payload['baseVersion'],
               'clientUpdatedAt':
                   item.payload['clientUpdatedAt'] ??
-                  item.createdAt.toIso8601String(),
-              'createdAt': item.createdAt.toIso8601String(),
+                  item.createdAt.toUtc().toIso8601String(),
+              'createdAt': item.createdAt.toUtc().toIso8601String(),
               'priority': item.priority.value,
               'retryCount': item.retryCount,
             },

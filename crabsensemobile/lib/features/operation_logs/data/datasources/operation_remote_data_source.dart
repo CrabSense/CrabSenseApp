@@ -22,6 +22,11 @@ import '../models/operation_log_model.dart';
 ///
 /// Requirements: 10.1-10.10
 abstract class OperationRemoteDataSource {
+  Future<List<String>> uploadOperationPhotos(
+    List<String> paths,
+    List<String> boxIds,
+  );
+
   /// Fetches operation logs for a specific box.
   ///
   /// Results are sorted by timestamp descending (newest first).
@@ -112,7 +117,10 @@ class OperationRemoteDataSourceImpl implements OperationRemoteDataSource {
   Future<OperationLogModel> createOperationLog(OperationLogModel model) async {
     logger.d('OperationRemote: createOperationLog type=${model.type.name}');
 
-    final photoUrls = await _uploadLocalPhotos(model.photoUrls, model.boxIds);
+    final photoUrls = await uploadOperationPhotos(
+      model.photoUrls,
+      model.boxIds,
+    );
     final payload = model.copyWith(photoUrls: photoUrls);
 
     final result = await apiClient.safePost<Map<String, dynamic>>(
@@ -133,18 +141,33 @@ class OperationRemoteDataSourceImpl implements OperationRemoteDataSource {
     return OperationLogModel.fromJson(_unwrapData(body));
   }
 
-  Future<List<String>> _uploadLocalPhotos(
+  static bool _registeredPath(String value) {
+    final uri = Uri.tryParse(value);
+    return value.startsWith('/api/media/') ||
+        uri != null &&
+            ['http', 'https'].contains(uri.scheme) &&
+            uri.host.isNotEmpty;
+  }
+
+  @override
+  Future<List<String>> uploadOperationPhotos(
     List<String> paths,
     List<String> boxIds,
   ) async {
     final urls = <String>[];
     for (final path in paths) {
-      if (path.startsWith('http://') || path.startsWith('https://')) {
+      if (_registeredPath(path)) {
         urls.add(path);
         continue;
       }
       final file = File(path);
-      if (!file.existsSync()) continue;
+      if (!file.existsSync()) {
+        throw const ServerException(
+          message: 'Ảnh không còn trên thiết bị. Vui lòng chọn lại ảnh.',
+          statusCode: 422,
+          code: 'OPERATION_PHOTO_MISSING',
+        );
+      }
       try {
         final form = FormData.fromMap({
           'file': await MultipartFile.fromFile(path, filename: basename(path)),
@@ -155,14 +178,30 @@ class OperationRemoteDataSourceImpl implements OperationRemoteDataSource {
           data: form,
         );
         final body = response.data;
-        if (body == null) continue;
+        if (body == null) {
+          throw const ParseException(
+            message: 'Máy chủ không trả về ảnh đã tải lên.',
+          );
+        }
         final data = body['data'] is Map<String, dynamic>
             ? body['data'] as Map<String, dynamic>
             : body;
         final url = data['url']?.toString();
-        if (url != null && url.isNotEmpty) urls.add(url);
+        if (url == null || !_registeredPath(url)) {
+          throw const ParseException(message: 'Phản hồi tải ảnh thiếu URL.');
+        }
+        urls.add(url);
       } on DioException catch (e) {
-        logger.w('OperationRemote: photo upload failed — ${e.message}');
+        if (e.response != null) {
+          throw ServerException(
+            message: 'Máy chủ từ chối tải ảnh.',
+            statusCode: e.response?.statusCode,
+          );
+        }
+        throw NetworkException(
+          message: 'Không tải được ảnh nhật ký: ${e.message}',
+          code: e.type.name,
+        );
       }
     }
     return urls;
@@ -175,7 +214,10 @@ class OperationRemoteDataSourceImpl implements OperationRemoteDataSource {
   ) async {
     logger.d('OperationRemote: updateOperationLog id=$id');
 
-    final photoUrls = await _uploadLocalPhotos(model.photoUrls, model.boxIds);
+    final photoUrls = await uploadOperationPhotos(
+      model.photoUrls,
+      model.boxIds,
+    );
     final payload = model.copyWith(photoUrls: photoUrls);
 
     final result = await apiClient.safePut<Map<String, dynamic>>(

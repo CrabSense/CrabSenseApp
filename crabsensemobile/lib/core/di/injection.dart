@@ -120,6 +120,7 @@ import '../../features/notifications/domain/usecases/get_notification_history_us
 import '../../features/notifications/presentation/bloc/notification_history_bloc.dart';
 
 // Features - Operation Logs
+import '../../features/operation_logs/data/operation_outbox.dart';
 import '../../features/operation_logs/data/datasources/operation_local_data_source.dart';
 import '../../features/operation_logs/data/datasources/operation_remote_data_source.dart';
 import '../../features/operation_logs/data/repositories/operation_repository_impl.dart';
@@ -297,7 +298,7 @@ Future<void> init() async {
   // Sync service — offline queue management and DB queue operations.
   // Requirements: 13.3-13.4
   sl.registerLazySingleton<SyncService>(
-    () => SyncServiceImpl(database: sl(), logger: sl()),
+    () => SyncServiceImpl(database: sl(), logger: sl(), operationOutbox: sl()),
   );
 
   // Sync Remote Data Source — HTTP client wrapper for batch upload & server changes.
@@ -323,6 +324,7 @@ Future<void> init() async {
       logger: sl(),
       localDataSource: sl(),
       operationLocalDataSource: sl(),
+      operationRemoteDataSource: sl(),
       conflictResolver: sl(),
       conflictStore: sl(),
     ),
@@ -710,20 +712,22 @@ Future<void> init() async {
     () => OperationRemoteDataSourceImpl(apiClient: sl(), logger: sl()),
   );
 
+  sl.registerLazySingleton<OperationOutbox>(
+    () => OperationOutbox(sl(), () async {
+      try {
+        final auth = sl<AuthLocalDataSource>();
+        if (!await auth.isAuthenticated()) return null;
+        final user = await auth.getCachedUser();
+        return (owner: user.id, areas: user.assignedFarmIds);
+      } catch (_) {
+        return null;
+      }
+    }),
+  );
   sl.registerLazySingleton<OperationLocalDataSource>(
-    () => OperationLocalDataSourceImpl(
-      database: sl(),
-      readOwner: () async {
-        try {
-          return (await sl<AuthLocalDataSource>().getCachedUser()).id;
-        } catch (_) {
-          return null;
-        }
-      },
-    ),
+    () => OperationLocalDataSourceImpl(database: sl(), outbox: sl()),
   );
 
-  // Repository
   sl.registerLazySingleton<OperationRepository>(
     () => OperationRepositoryImpl(
       remoteDataSource: sl(),
