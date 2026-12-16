@@ -248,7 +248,12 @@ class CrabLotStockingService extends ChangeNotifier {
         r.actualLiveQuantity != r.actualQuantity - r.actualDeadOnArrival ||
         CrabLotStockingValidator.validateTargetQuantity(r.actualLiveQuantity) !=
             null ||
-        !_validReport(r, a, lot) ||
+        !_validReport(
+          r,
+          a,
+          lot,
+          requireCurrentInspector: true,
+        ) ||
         r.reviewedByUserId == null ||
         !_same(r.reviewedByUserId!, a.responsibleManagerId) ||
         !_utc(r.reviewedAt) ||
@@ -258,12 +263,18 @@ class CrabLotStockingService extends ChangeNotifier {
     final revisions = <int>{};
     final ids = <String>{};
     for (final item in inspection.reports) {
-      if (!_validReport(item, a, lot) ||
+      final isCurrentRevision = item.revisionNumber == r.revisionNumber;
+      if (!_validReport(
+            item,
+            a,
+            lot,
+            requireCurrentInspector: isCurrentRevision,
+          ) ||
           item.revisionNumber > r.revisionNumber ||
           !revisions.add(item.revisionNumber) ||
           !ids.add(item.id.toLowerCase()))
         return false;
-      if (item.revisionNumber == r.revisionNumber) {
+      if (isCurrentRevision) {
         if (!_same(item.id, r.id) ||
             item.status != 'Accepted' ||
             item.result != r.result ||
@@ -274,7 +285,11 @@ class CrabLotStockingService extends ChangeNotifier {
             item.reviewedAt != r.reviewedAt ||
             item.reviewedByUserId != r.reviewedByUserId)
           return false;
-      } else if (item.status != 'ChangesRequested') {
+      } else if (item.status != 'ChangesRequested' ||
+          item.reviewedByUserId == null ||
+          !_same(item.reviewedByUserId!, a.responsibleManagerId) ||
+          !_utc(item.reviewedAt) ||
+          item.reviewedAt!.isBefore(item.submittedAt)) {
         return false;
       }
     }
@@ -285,10 +300,13 @@ class CrabLotStockingService extends ChangeNotifier {
     CrabLotInspectionReport r,
     CrabLotInspectionAssignment a,
     FarmingBatchRecord lot,
+    {required bool requireCurrentInspector,}
   ) =>
       _guid(r.id) &&
+      _guid(r.inspectorUserId) &&
       _same(r.inspectionAssignmentId, a.id) &&
-      _same(r.inspectorUserId, a.inspectorUserId) &&
+      (!requireCurrentInspector ||
+          _same(r.inspectorUserId, a.inspectorUserId)) &&
       r.revisionNumber >= 1 &&
       CrabLotStockingValidator.isValidAssignmentVersion(r.concurrencyVersion) &&
       r.declaredQuantity == lot.initialQuantity &&
