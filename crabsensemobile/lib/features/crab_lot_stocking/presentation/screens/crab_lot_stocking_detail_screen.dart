@@ -20,8 +20,10 @@ class CrabLotStockingDetailScreen extends ConsumerWidget {
     required this.task,
     required this.expectedScopeGeneration,
     this.registrationBoxId,
+    this.onBack,
   });
   final String? registrationBoxId;
+  final VoidCallback? onBack;
   final CrabLotStockingProvider provider;
   final CrabLotStockingTask task;
   final int expectedScopeGeneration;
@@ -387,7 +389,10 @@ class CrabLotStockingDetailScreen extends ConsumerWidget {
       canPop: !provider.starting(task) && !provider.registering(task),
       child: Scaffold(
         backgroundColor: CrabSenseColors.background,
-        appBar: AppBar(title: const Text('Chi tiết nhiệm vụ thả cua')),
+        appBar: AppBar(
+          leading: onBack == null ? null : BackButton(onPressed: onBack),
+          title: const Text('Chi tiết nhiệm vụ thả cua'),
+        ),
         body: ListenableBuilder(
           listenable: provider,
           builder: (context, _) {

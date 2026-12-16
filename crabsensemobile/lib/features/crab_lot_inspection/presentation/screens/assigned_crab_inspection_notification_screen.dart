@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
+import 'package:go_router/go_router.dart';
 
-import '../../../../core/di/injection.dart';
+import '../../../../app/routes.dart';
 import '../../../../core/theme/app_colors.dart';
 import '../../domain/models/crab_lot_inspection_models.dart';
 import '../providers/crab_lot_inspection_provider.dart';
@@ -95,6 +96,23 @@ class _AssignedCrabInspectionNotificationScreenState
 
   @override
   Widget build(BuildContext context) {
+    return PopScope<Object?>(
+      canPop: false,
+      onPopInvokedWithResult: (didPop, _) {
+        if (!didPop) _returnToTasks();
+      },
+      child: _buildContent(context),
+    );
+  }
+
+  void _returnToTasks() {
+    if (!mounted || _provider.submitting || _provider.refreshingAfterSubmission) {
+      return;
+    }
+    context.go(RoutePaths.inboundTasks);
+  }
+
+  Widget _buildContent(BuildContext context) {
     final task = _task;
     final generation = _scopeGeneration;
     if (task != null && generation != null) {
@@ -102,12 +120,16 @@ class _AssignedCrabInspectionNotificationScreenState
         provider: _provider,
         task: task,
         expectedScopeGeneration: generation,
+        onBack: _returnToTasks,
       );
     }
 
     return Scaffold(
       backgroundColor: CrabSenseColors.background,
-      appBar: AppBar(title: const Text('Chi tiết kiểm tra')),
+      appBar: AppBar(
+        leading: BackButton(onPressed: _returnToTasks),
+        title: const Text('Chi tiết kiểm tra'),
+      ),
       body: Center(
         child: Padding(
           padding: const EdgeInsets.all(24),
