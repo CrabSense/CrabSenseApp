@@ -846,13 +846,13 @@ class MgmtEmptyState extends StatelessWidget {
     super.key,
     required this.icon,
     required this.title,
-    required this.message,
+    this.message,
     this.action,
   });
 
   final IconData icon;
   final String title;
-  final String message;
+  final String? message;
   final Widget? action;
 
   @override
@@ -883,12 +883,14 @@ class MgmtEmptyState extends StatelessWidget {
               color: DashboardColors.textPrimary,
             ),
           ),
-          const SizedBox(height: 4),
-          Text(
-            message,
-            textAlign: TextAlign.center,
-            style: bvText(fontSize: 12.5, color: DashboardColors.textMuted),
-          ),
+          if (message != null) ...[
+            const SizedBox(height: 4),
+            Text(
+              message!,
+              textAlign: TextAlign.center,
+              style: bvText(fontSize: 12.5, color: DashboardColors.textMuted),
+            ),
+          ],
           if (action != null) ...[
             const SizedBox(height: 14),
             action!,

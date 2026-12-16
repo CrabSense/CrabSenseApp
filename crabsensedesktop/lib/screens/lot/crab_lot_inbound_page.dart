@@ -1431,14 +1431,15 @@ class _CrabLotInboundPageState extends State<CrabLotInboundPage> {
     }
     if (filtered.isEmpty) {
       if (_svc.lots.isEmpty) {
-        return MgmtEmptyState(
-          icon: Icons.inventory_2_outlined,
-          title: 'Chưa có lô cua nhập',
-          message: 'Các lô cua mới nhập vào trại sẽ xuất hiện tại đây.',
-          action: MgmtPrimaryButton(
-            icon: Icons.add_rounded,
-            label: 'Nhập lô đầu tiên',
-            onTap: _import,
+        return Center(
+          child: MgmtEmptyState(
+            icon: Icons.inventory_2_outlined,
+            title: 'Chưa có lô cua nhập',
+            action: MgmtPrimaryButton(
+              icon: Icons.add_rounded,
+              label: 'Nhập lô đầu tiên',
+              onTap: _import,
+            ),
           ),
         );
       }
