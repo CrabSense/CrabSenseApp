@@ -1,3 +1,4 @@
+import '../../../../shared/services/workflow_notification_route.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
 import 'package:go_router/go_router.dart';
@@ -44,37 +45,85 @@ class _NotificationHistoryView extends StatelessWidget {
               .length;
 
           return Scaffold(
-            backgroundColor: const Color(0xFFF3F7F6),
+            backgroundColor: const Color(0xFFF1F7F5),
             appBar: AppBar(
-              toolbarHeight: 72,
-              titleSpacing: 8,
-              title: Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                mainAxisSize: MainAxisSize.min,
+              toolbarHeight: 78,
+              titleSpacing: 4,
+              title: Row(
                 children: [
-                  const Text('Thông báo'),
-                  if (unreadCount != null)
-                    Text(
-                      unreadCount == 0
-                          ? 'Bạn đã xem hết thông báo mới'
-                          : '$unreadCount thông báo chưa đọc',
-                      style: Theme.of(context).textTheme.bodySmall?.copyWith(
-                        color: CrabSenseColors.textSecondary,
-                      ),
+                  Container(
+                    width: 42,
+                    height: 42,
+                    decoration: BoxDecoration(
+                      color: CrabSenseColors.primary.withValues(alpha: 0.1),
+                      borderRadius: BorderRadius.circular(14),
                     ),
+                    child: const Icon(
+                      Icons.notifications_active_outlined,
+                      color: CrabSenseColors.primary,
+                      size: 22,
+                    ),
+                  ),
+                  const SizedBox(width: 10),
+                  Expanded(
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      mainAxisSize: MainAxisSize.min,
+                      children: [
+                        const Text(
+                          'Thông báo',
+                          maxLines: 1,
+                          overflow: TextOverflow.ellipsis,
+                          style: TextStyle(
+                            color: CrabSenseColors.textPrimary,
+                            fontSize: 18,
+                            fontWeight: FontWeight.w700,
+                          ),
+                        ),
+                        if (unreadCount != null)
+                          Text(
+                            unreadCount == 0
+                                ? 'Bạn đã xem hết thông báo mới'
+                                : '$unreadCount thông báo chưa đọc',
+                            maxLines: 1,
+                            overflow: TextOverflow.ellipsis,
+                            style: const TextStyle(
+                              color: CrabSenseColors.textSecondary,
+                              fontSize: 12,
+                              fontWeight: FontWeight.w500,
+                            ),
+                          ),
+                      ],
+                    ),
+                  ),
                 ],
               ),
               backgroundColor: Colors.white,
               foregroundColor: CrabSenseColors.textPrimary,
+              iconTheme: const IconThemeData(
+                color: CrabSenseColors.primaryDark,
+              ),
+              surfaceTintColor: Colors.transparent,
+              elevation: 0,
+              bottom: const PreferredSize(
+                preferredSize: Size.fromHeight(1),
+                child: Divider(
+                  height: 1,
+                  thickness: 1,
+                  color: Color(0xFFE5EFEC),
+                ),
+              ),
               actions: [
                 if (loaded != null && loaded.items.any((item) => !item.isRead))
-                  TextButton.icon(
+                  IconButton(
+                    tooltip: 'Đọc tất cả',
                     onPressed: () => context
                         .read<NotificationHistoryBloc>()
                         .add(const NotificationHistoryClearRequested()),
-                    icon: const Icon(Icons.done_all_rounded, size: 18),
-                    label: const Text('Đọc tất cả'),
+                    icon: const Icon(Icons.done_all_rounded),
+                    color: CrabSenseColors.primary,
                   ),
+                const SizedBox(width: 8),
               ],
             ),
             body: _buildBody(context, state),
@@ -135,7 +184,7 @@ class _NotificationList extends StatelessWidget {
 
   List<Widget> _buildSlivers(BuildContext context) {
     final slivers = <Widget>[
-      const SliverToBoxAdapter(child: SizedBox(height: 8)),
+      const SliverToBoxAdapter(child: SizedBox(height: 10)),
     ];
     final grouped = state.groupedByDate;
 
@@ -182,17 +231,28 @@ class _NotificationList extends StatelessWidget {
       );
     }
 
-    slivers.add(const SliverToBoxAdapter(child: SizedBox(height: 24)));
+    slivers.add(const SliverToBoxAdapter(child: SizedBox(height: 28)));
     return slivers;
   }
 
   String? _destinationFor(NotificationHistoryItem item) {
-    if (item.deepLink != null && item.deepLink!.isNotEmpty) {
-      return item.deepLink;
+    if (item.typeCode == 'crab_lot_inspection_report_rejected') {
+      return rejectedInspectionLocation({
+        'typeCode': item.typeCode,
+        'body': item.message,
+      }) ?? item.deepLink;
     }
     if (item.typeCode == 'assignment_assigned' ||
         item.typeCode == 'assignment_changed') {
-      return '/operations/scheduled-tasks';
+      return assignedInspectionLocation({
+            'typeCode': item.typeCode,
+            'body': item.message,
+          }) ??
+          item.deepLink ??
+          '/work/inbound-tasks';
+    }
+    if (item.deepLink != null && item.deepLink!.isNotEmpty) {
+      return item.deepLink;
     }
     return null;
   }

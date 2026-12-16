@@ -221,6 +221,65 @@ class _CrabLotStaffAssignmentDialogState
     );
   }
 
+  String _staffInitials(HarvestAssignmentStaff staff) {
+    final name = _staffLabel(staff).trim();
+    final parts = name.split(RegExp(r'\\s+')).where((part) => part.isNotEmpty);
+    if (parts.isEmpty) return '?';
+    if (parts.length == 1) return parts.first.characters.first.toUpperCase();
+    return (parts.first.characters.first + parts.last.characters.first)
+        .toUpperCase();
+  }
+
+  Widget _staffOption(HarvestAssignmentStaff staff, {bool selected = false}) {
+    final colors = Theme.of(context).colorScheme;
+    final code = staff.userCode?.trim();
+
+    return Row(
+      children: [
+        CircleAvatar(
+          radius: 17,
+          backgroundColor: colors.primaryContainer,
+          child: Text(
+            _staffInitials(staff),
+            style: TextStyle(
+              color: colors.onPrimaryContainer,
+              fontSize: 12,
+              fontWeight: FontWeight.w700,
+            ),
+          ),
+        ),
+        const SizedBox(width: 12),
+        Expanded(
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Text(
+                _staffLabel(staff),
+                maxLines: 1,
+                overflow: TextOverflow.ellipsis,
+                style: TextStyle(
+                  color: DashboardColors.textPrimary,
+                  fontWeight: selected ? FontWeight.w700 : FontWeight.w500,
+                ),
+              ),
+              if (code != null && code.isNotEmpty)
+                Text(
+                  code,
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                  style: TextStyle(
+                    color: DashboardColors.textMuted,
+                    fontSize: 12,
+                  ),
+                ),
+            ],
+          ),
+        ),
+      ],
+    );
+  }
+
   Widget _staffField() {
     if (!_hasCandidates) {
       return const Text(
@@ -228,35 +287,111 @@ class _CrabLotStaffAssignmentDialogState
       );
     }
 
-    return DropdownButtonFormField<String>(
+    final colors = Theme.of(context).colorScheme;
+    final radius = BorderRadius.circular(14);
+
+    return FormField<String>(
       initialValue: _selectedStaffId,
-      isExpanded: true,
-      decoration: const InputDecoration(
-        labelText: 'Nhân viên kiểm tra *',
-        hintText: 'Chọn nhân viên',
-        prefixIcon: Icon(Icons.person_outline),
-        border: OutlineInputBorder(),
-      ),
-      items: widget.candidates
-          .map(
-            (staff) => DropdownMenuItem<String>(
-              value: staff.id,
-              child: Text(
-                _staffLabel(staff),
-                overflow: TextOverflow.ellipsis,
+      validator: CrabLotInspectionValidator.validateStaffUserId,
+      builder: (field) => MenuAnchor(
+        alignmentOffset: const Offset(0, 8),
+        style: MenuStyle(
+          backgroundColor: WidgetStatePropertyAll(colors.surface),
+          elevation: const WidgetStatePropertyAll(8),
+          maximumSize: const WidgetStatePropertyAll(Size(488, 320)),
+          shape: WidgetStatePropertyAll(
+            RoundedRectangleBorder(borderRadius: BorderRadius.circular(14)),
+          ),
+        ),
+        menuChildren: [
+          for (final staff in widget.candidates)
+            MenuItemButton(
+              closeOnActivate: true,
+              onPressed: _returning
+                  ? null
+                  : () {
+                      field.didChange(staff.id);
+                      setState(() {
+                        _selectedStaffId = staff.id;
+                        _formError = null;
+                      });
+                    },
+              style: ButtonStyle(
+                minimumSize: const WidgetStatePropertyAll(Size(440, 56)),
+                padding: const WidgetStatePropertyAll(
+                  EdgeInsets.symmetric(horizontal: 12, vertical: 8),
+                ),
+              ),
+              child: _staffOption(
+                staff,
+                selected: staff.id == _selectedStaffId,
               ),
             ),
-          )
-          .toList(growable: false),
-      onChanged: (value) {
-        if (_returning) return;
-
-        setState(() {
-          _selectedStaffId = value;
-          _formError = null;
-        });
-      },
-      validator: CrabLotInspectionValidator.validateStaffUserId,
+        ],
+        builder: (context, controller, child) {
+          final hasError = field.hasError;
+          return Material(
+            color: colors.surfaceContainerLow,
+            borderRadius: radius,
+            child: InkWell(
+              borderRadius: radius,
+              onTap: _returning
+                  ? null
+                  : () {
+                      FocusScope.of(context).unfocus();
+                      controller.isOpen ? controller.close() : controller.open();
+                    },
+              child: InputDecorator(
+                isFocused: controller.isOpen,
+                isEmpty: _selectedStaffId == null,
+                decoration: InputDecoration(
+                  labelText: 'Nhân viên kiểm tra *',
+                  hintText: 'Chọn nhân viên phụ trách kiểm tra',
+                  errorText: hasError ? field.errorText : null,
+                  prefixIcon: Icon(
+                    Icons.person_search_rounded,
+                    color: colors.primary,
+                  ),
+                  suffixIcon: Icon(
+                    controller.isOpen
+                        ? Icons.keyboard_arrow_up_rounded
+                        : Icons.keyboard_arrow_down_rounded,
+                    color: colors.primary,
+                  ),
+                  filled: true,
+                  fillColor: colors.surfaceContainerLow,
+                  contentPadding: const EdgeInsets.symmetric(
+                    horizontal: 14,
+                    vertical: 14,
+                  ),
+                  border: OutlineInputBorder(borderRadius: radius),
+                  enabledBorder: OutlineInputBorder(
+                    borderRadius: radius,
+                    borderSide: BorderSide(
+                      color: hasError ? colors.error : colors.outlineVariant,
+                    ),
+                  ),
+                  focusedBorder: OutlineInputBorder(
+                    borderRadius: radius,
+                    borderSide: BorderSide(
+                      color: hasError ? colors.error : colors.primary,
+                      width: 1.7,
+                    ),
+                  ),
+                ),
+                child: _selectedStaffId == null
+                    ? const SizedBox.shrink()
+                    : _staffOption(
+                        widget.candidates.firstWhere(
+                          (staff) => staff.id == _selectedStaffId,
+                        ),
+                        selected: true,
+                      ),
+              ),
+            ),
+          );
+        },
+      ),
     );
   }
 
@@ -267,7 +402,7 @@ class _CrabLotStaffAssignmentDialogState
         maxLines: 5,
         maxLength: CrabLotInspectionValidator.maxAssignmentNotesLength,
         decoration: const InputDecoration(
-          labelText: 'Ghi chú phân công (không bắt buộc)',
+          labelText: 'Ghi chú phân công',
           hintText: 'Nhập hướng dẫn kiểm tra cho nhân viên...',
           alignLabelWithHint: true,
           border: OutlineInputBorder(),

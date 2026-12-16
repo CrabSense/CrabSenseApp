@@ -1201,6 +1201,46 @@ class _CrabHomeScreenState extends ConsumerState<CrabHomeScreen> {
           ),
           const Divider(height: 14),
           InkWell(
+            onTap: () => context.push(RoutePaths.inboundTasks),
+            borderRadius: BorderRadius.circular(8),
+            child: const Padding(
+              padding: EdgeInsets.symmetric(vertical: 6),
+              child: Row(
+                children: [
+                  Icon(Icons.inventory_2_outlined, color: blue, size: 18),
+                  SizedBox(width: 7),
+                  Expanded(
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        Text(
+                          'Nhiệm vụ nhập hàng',
+                          style: TextStyle(
+                            fontSize: 10,
+                            fontWeight: FontWeight.w700,
+                          ),
+                        ),
+                        Text(
+                          'Kiểm tra lô cua và nhiệm vụ thả cua',
+                          style: TextStyle(
+                            fontSize: 8,
+                            color: Color(0xFF708090),
+                          ),
+                        ),
+                      ],
+                    ),
+                  ),
+                  Icon(
+                    Icons.chevron_right_rounded,
+                    color: Color(0xFF708090),
+                    size: 18,
+                  ),
+                ],
+              ),
+            ),
+          ),
+          const Divider(height: 14),
+          InkWell(
             onTap: () => Navigator.of(context).push(
               MaterialPageRoute<void>(
                 builder: (_) => const FrozenOutboundScreen(),

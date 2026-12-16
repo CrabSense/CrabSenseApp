@@ -83,7 +83,7 @@ class MainShellScreen extends StatefulWidget {
   State<MainShellScreen> createState() => _MainShellScreenState();
 }
 
-class _MainShellScreenState extends State<MainShellScreen> {
+class _MainShellScreenState extends State<MainShellScreen> with WidgetsBindingObserver {
   late AuthSession _session;
   final _cloudApi = CloudApiClient();
   final _batchService = BatchService();
@@ -141,6 +141,7 @@ class _MainShellScreenState extends State<MainShellScreen> {
   @override
   void initState() {
     super.initState();
+    WidgetsBinding.instance.addObserver(this);
     _session = widget.session;
     _crabService = CrabService(session: _session);
     _inboundLotService = CrabLotInboundService(session: _session);
@@ -255,10 +256,18 @@ class _MainShellScreenState extends State<MainShellScreen> {
 
   @override
   void dispose() {
+    WidgetsBinding.instance.removeObserver(this);
     _connectivityLinkService.removeListener(_onConnectivityUpdate);
     _notificationCenter.removeListener(_onNotificationCenterUpdate);
     _notificationCenter.dispose();
     super.dispose();
+  }
+
+  @override
+  void didChangeAppLifecycleState(AppLifecycleState state) {
+    if (state == AppLifecycleState.resumed) {
+      _notificationCenter.load(silent: true);
+    }
   }
 
   void _onNotificationCenterUpdate() {
@@ -450,6 +459,7 @@ class _MainShellScreenState extends State<MainShellScreen> {
   }
 
   void _navigate(AppRoute route) {
+    _notificationCenter.load(silent: true);
     _workflowTargetId = null;
     if (route == AppRoute.cameraAi) route = AppRoute.farmAreas;
     if (route == AppRoute.feed) route = AppRoute.productionCrabManagement;
@@ -849,20 +859,17 @@ class _MainShellScreenState extends State<MainShellScreen> {
     if (_route == AppRoute.inboundLots) {
       return _shellTopBar(
         title: 'Quản lý nhập hàng',
+        subtitle: 'Quản lý lô cua và kết quả kiểm tra nhập kho',
         titleIcon: Icons.local_shipping_outlined,
         hideSearch: true,
-        centerTitle: const SizedBox.shrink(),
       );
     }
-
     if (_route == AppRoute.inboundLotDetail) {
       return _shellTopBar(
-        searchHint: 'Tìm kiếm lô nhập...',
-        leading: IconButton(
-          onPressed: _backToInboundLots,
-          icon: const Icon(Icons.arrow_back, color: Color(0xFF94A3B8)),
-        ),
-        centerTitle: const SizedBox.shrink(),
+        title: 'Quản lý nhập hàng',
+        subtitle: 'Quản lý lô cua và kết quả kiểm tra nhập kho',
+        titleIcon: Icons.local_shipping_outlined,
+        hideSearch: true,
       );
     }
 

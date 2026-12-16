@@ -1184,8 +1184,15 @@ class CrabLotInboundService extends ChangeNotifier {
 
       if (!scopeCurrent()) return scopeChanged;
 
+      final previousReport = freshDetails.latestReport;
+      final expectedRevision =
+          previousReport?.status == 'ChangesRequested'
+              ? previousReport!.revisionNumber + 1
+              : 1;
+
       if (confirmed.inspectorUserId != _session.user.id ||
           confirmed.responsibleManagerId != _session.user.id ||
+          confirmed.revisionNumber != expectedRevision ||
           confirmed.declaredQuantity != freshLot.initialQuantity ||
           confirmed.declaredDeadOnArrival != freshLot.deadOnArrival) {
         confirmed = null;

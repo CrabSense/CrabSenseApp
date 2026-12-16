@@ -864,46 +864,115 @@ class _CrabLotInspectionSectionState extends State<CrabLotInspectionSection> {
       return const SizedBox.shrink();
     }
 
-    return Column(
-      crossAxisAlignment: CrossAxisAlignment.stretch,
-      children: [
-        const SizedBox(height: 12),
-        Row(
-          children: [
-            Expanded(
-              child: Text(
-                'Tổng số cua: ${report.actualQuantity}',
+    final passed = report.result == CrabLotInspectionResult.good;
+    final resultColor = passed ? DashboardColors.healthy : DashboardColors.danger;
+
+    return Container(
+      margin: const EdgeInsets.only(top: 12),
+      padding: const EdgeInsets.all(14),
+      decoration: BoxDecoration(
+        color: DashboardColors.lightMint,
+        borderRadius: BorderRadius.circular(14),
+        border: Border.all(color: DashboardColors.cardBorder),
+      ),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          Row(
+            children: [
+              Icon(Icons.fact_check_outlined, color: DashboardColors.brand),
+              const SizedBox(width: 8),
+              Expanded(
+                child: Text(
+                  'Kết quả kiểm tra thực tế',
+                  style: TextStyle(
+                    color: DashboardColors.textPrimary,
+                    fontWeight: FontWeight.w700,
+                  ),
+                ),
               ),
-            ),
-            Expanded(
-              child: Text(
-                'Số cua chết: ${report.actualDeadOnArrival}',
+              Container(
+                padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 5),
+                decoration: BoxDecoration(
+                  color: resultColor.withValues(alpha: 0.12),
+                  borderRadius: BorderRadius.circular(20),
+                ),
+                child: Text(
+                  passed ? 'Đạt' : 'Không đạt',
+                  style: TextStyle(
+                    color: resultColor,
+                    fontSize: 12,
+                    fontWeight: FontWeight.w700,
+                  ),
+                ),
               ),
-            ),
-          ],
-        ),
-        const SizedBox(height: 6),
-        Text(
-          'Số cua sống: ${report.actualLiveQuantity}',
-        ),
-        const SizedBox(height: 6),
-        Text(
-          report.result == CrabLotInspectionResult.good
-              ? 'Kết quả: Đạt'
-              : 'Kết quả: Không đạt',
-        ),
-        const SizedBox(height: 12),
-        SizedBox(
-          width: double.infinity,
-          child: FilledButton.icon(
-            onPressed: canReview ? _openStaffReview : null,
-            icon: const Icon(Icons.fact_check_outlined),
-            label: const Text('Duyệt báo cáo kiểm tra'),
+            ],
           ),
-        ),
-      ],
+          const SizedBox(height: 12),
+          Row(
+            children: [
+              _inspectionMetric('Tổng số cua', report.actualQuantity),
+              const SizedBox(width: 8),
+              _inspectionMetric('Cua chết', report.actualDeadOnArrival),
+              const SizedBox(width: 8),
+              _inspectionMetric('Cua sống', report.actualLiveQuantity),
+            ],
+          ),
+          const SizedBox(height: 12),
+          SizedBox(
+            width: double.infinity,
+            child: FilledButton.icon(
+              onPressed: canReview ? _openStaffReview : null,
+              icon: const Icon(Icons.fact_check_outlined, size: 18),
+              label: const Text('Duyệt báo cáo kiểm tra'),
+              style: FilledButton.styleFrom(
+                minimumSize: const Size(0, 46),
+                shape: RoundedRectangleBorder(
+                  borderRadius: BorderRadius.circular(12),
+                ),
+              ),
+            ),
+          ),
+        ],
+      ),
     );
   }
+
+  Widget _inspectionMetric(String label, int value) => Expanded(
+        child: Container(
+          constraints: const BoxConstraints(minHeight: 68),
+          padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 9),
+          decoration: BoxDecoration(
+            color: Colors.white,
+            borderRadius: BorderRadius.circular(11),
+            border: Border.all(color: DashboardColors.cardBorder),
+          ),
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            mainAxisAlignment: MainAxisAlignment.center,
+            children: [
+              Text(
+                label,
+                maxLines: 1,
+                overflow: TextOverflow.ellipsis,
+                style: TextStyle(
+                  color: DashboardColors.textMuted,
+                  fontSize: 11,
+                ),
+              ),
+              const SizedBox(height: 4),
+              Text(
+                '$value con',
+                style: TextStyle(
+                  color: DashboardColors.textPrimary,
+                  fontSize: 15,
+                  fontWeight: FontWeight.w800,
+                ),
+              ),
+            ],
+          ),
+        ),
+      );
 
   CrabLotInspectionAssignment? _staffAssignment(
     CrabLotInspectionState state,
@@ -935,47 +1004,78 @@ class _CrabLotInspectionSectionState extends State<CrabLotInspectionSection> {
     return Container(
       width: double.infinity,
       margin: const EdgeInsets.only(top: 10),
-      padding: const EdgeInsets.all(12),
+      padding: const EdgeInsets.all(14),
       decoration: BoxDecoration(
-        color: Theme.of(context).colorScheme.surfaceContainerHighest,
-        borderRadius: BorderRadius.circular(10),
+        color: DashboardColors.lightMint,
+        borderRadius: BorderRadius.circular(14),
+        border: Border.all(color: DashboardColors.cardBorder),
       ),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          Text(
-            'Đã phân công kiểm tra',
-            style: TextStyle(
-              fontWeight: FontWeight.w600,
-              fontSize: 13,
-              color: DashboardColors.textPrimary,
-            ),
-          ),
-          const SizedBox(height: 6),
-          Text(
-            status,
-            style: const TextStyle(fontSize: 12),
-          ),
-          const SizedBox(height: 6),
-          SelectableText(
-            'Tên nhân viên: ${_personName(assignment.inspectorUserId, fallback: 'Nhân viên kiểm tra')}',
-            style: TextStyle(
-              fontSize: 11,
-              color: DashboardColors.textMuted,
-            ),
+          Row(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Container(
+                width: 34,
+                height: 34,
+                decoration: BoxDecoration(
+                  color: Colors.white,
+                  borderRadius: BorderRadius.circular(10),
+                ),
+                child: const Icon(
+                  Icons.assignment_ind_outlined,
+                  color: DashboardColors.brand,
+                  size: 19,
+                ),
+              ),
+              const SizedBox(width: 10),
+              Expanded(
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Text(
+                      'Đã phân công kiểm tra',
+                      style: TextStyle(
+                        fontWeight: FontWeight.w700,
+                        fontSize: 13,
+                        color: DashboardColors.textPrimary,
+                      ),
+                    ),
+                    const SizedBox(height: 3),
+                    Text(status, style: const TextStyle(fontSize: 12)),
+                    const SizedBox(height: 5),
+                    Text(
+                      _personName(
+                        assignment.inspectorUserId,
+                        fallback: 'Nhân viên kiểm tra',
+                      ),
+                      style: TextStyle(
+                        fontSize: 12,
+                        color: DashboardColors.textMuted,
+                        fontWeight: FontWeight.w600,
+                      ),
+                    ),
+                  ],
+                ),
+              ),
+            ],
           ),
           if (assignment.notes?.trim().isNotEmpty == true) ...[
-            const SizedBox(height: 6),
+            const SizedBox(height: 10),
             Text(
               'Ghi chú: ${assignment.notes}',
               style: const TextStyle(fontSize: 12),
             ),
           ],
           if (state.error != null) ...[
-            const SizedBox(height: 6),
-            const Text(
+            const SizedBox(height: 8),
+            Text(
               'Chưa tải được thông tin kiểm tra mới nhất.',
-              style: TextStyle(fontSize: 12),
+              style: TextStyle(
+                fontSize: 12,
+                color: DashboardColors.danger,
+              ),
             ),
           ],
         ],
@@ -1019,7 +1119,7 @@ class _CrabLotInspectionSectionState extends State<CrabLotInspectionSection> {
       case CrabLotInspectionLoadStatus.loaded:
         if (state.details?.hasAssignment == true ||
             state.details?.hasReports == true) {
-          return 'Lô đã có quy trình kiểm tra.';
+          return '';
         }
 
         return eligible
@@ -1528,6 +1628,7 @@ class _CrabLotInspectionSectionState extends State<CrabLotInspectionSection> {
     final pending = lot.workflowStatus == CrabLotWorkflowStatus.pending;
 
     final staffAssignment = _staffAssignment(state);
+    final statusMessage = _statusMessage(state, eligible);
 
     final canAssign = widget.enabled &&
         !busy &&
@@ -1541,13 +1642,20 @@ class _CrabLotInspectionSectionState extends State<CrabLotInspectionSection> {
 
     return Container(
       width: double.infinity,
-      padding: const EdgeInsets.all(14),
+      padding: const EdgeInsets.all(16),
       decoration: BoxDecoration(
-        color: Theme.of(context).colorScheme.surfaceContainerLow,
-        borderRadius: BorderRadius.circular(12),
+        color: DashboardColors.card,
+        borderRadius: BorderRadius.circular(18),
         border: Border.all(
-          color: Theme.of(context).dividerColor,
+          color: DashboardColors.cardBorder,
         ),
+        boxShadow: [
+          BoxShadow(
+            color: DashboardColors.brand.withValues(alpha: 0.05),
+            blurRadius: 14,
+            offset: const Offset(0, 5),
+          ),
+        ],
       ),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
@@ -1555,20 +1663,28 @@ class _CrabLotInspectionSectionState extends State<CrabLotInspectionSection> {
         children: [
           Row(
             children: [
-              Icon(
-                Icons.fact_check_outlined,
-                color: accepted
-                    ? DashboardColors.healthy
-                    : DashboardColors.textPrimary,
-                size: 20,
+              Container(
+                width: 38,
+                height: 38,
+                decoration: BoxDecoration(
+                  color: DashboardColors.mint,
+                  borderRadius: BorderRadius.circular(12),
+                ),
+                child: Icon(
+                  Icons.fact_check_outlined,
+                  color: accepted
+                      ? DashboardColors.healthy
+                      : DashboardColors.brand,
+                  size: 21,
+                ),
               ),
-              const SizedBox(width: 8),
+              const SizedBox(width: 10),
               Expanded(
                 child: Text(
                   'Kiểm tra lô cua',
                   style: TextStyle(
                     color: DashboardColors.textPrimary,
-                    fontSize: 14,
+                    fontSize: 15,
                     fontWeight: FontWeight.w700,
                   ),
                 ),
@@ -1583,10 +1699,10 @@ class _CrabLotInspectionSectionState extends State<CrabLotInspectionSection> {
                 ),
             ],
           ),
-          const SizedBox(height: 8),
-          if (!_hasAcceptedInspection(state))
+          if (statusMessage.isNotEmpty) ...[
+            const SizedBox(height: 8),
             Text(
-              _statusMessage(state, eligible),
+              statusMessage,
               style: TextStyle(
                 color: accepted
                     ? DashboardColors.healthy
@@ -1594,6 +1710,7 @@ class _CrabLotInspectionSectionState extends State<CrabLotInspectionSection> {
                 fontSize: 12,
               ),
             ),
+          ],
           if (staffAssignment != null) _staffAssignmentSummary(state),
           _staffReviewAction(state, canReview),
           if (accepted) _acceptedReport(lot, state),

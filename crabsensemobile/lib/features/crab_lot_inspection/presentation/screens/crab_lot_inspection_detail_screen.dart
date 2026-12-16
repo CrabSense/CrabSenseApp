@@ -74,7 +74,7 @@ class CrabLotInspectionDetailScreen extends StatelessWidget {
       switch (details.latestReport?.status) {
         'Submitted' => 'Đã gửi báo cáo - Chờ duyệt',
         'Accepted' => 'Báo cáo đã được chấp nhận',
-        'ChangesRequested' => 'Báo cáo cần chỉnh sửa',
+        'ChangesRequested' => 'Báo cáo đã bị từ chối',
         _ =>
           details.canSubmitReport
               ? 'Chờ thực hiện kiểm tra'
@@ -202,47 +202,98 @@ class CrabLotInspectionDetailScreen extends StatelessWidget {
 
   Widget _buildHeader(BuildContext context, CrabLotInspectionDetails details) {
     final textTheme = Theme.of(context).textTheme;
+    final report = details.latestReport;
+    final reportStatusColor = switch (report?.status) {
+      'Submitted' => CrabSenseColors.warning,
+      'Accepted' => CrabSenseColors.success,
+      'ChangesRequested' => CrabSenseColors.danger,
+      _ => CrabSenseColors.primary,
+    };
 
     return Container(
-      padding: const EdgeInsets.all(20),
+      padding: const EdgeInsets.all(18),
       decoration: BoxDecoration(
         color: CrabSenseColors.primaryDark,
-        borderRadius: BorderRadius.circular(20),
+        borderRadius: BorderRadius.circular(18),
       ),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          const Icon(Icons.fact_check_outlined, size: 28, color: Colors.white),
-          const SizedBox(height: 12),
-          const Text(
-            'Lô cua được phân công',
-            style: TextStyle(color: Colors.white70),
+          Row(
+            children: [
+              Container(
+                width: 42,
+                height: 42,
+                decoration: BoxDecoration(
+                  color: Colors.white.withValues(alpha: 0.12),
+                  borderRadius: BorderRadius.circular(13),
+                ),
+                child: const Icon(
+                  Icons.fact_check_outlined,
+                  size: 23,
+                  color: Colors.white,
+                ),
+              ),
+              const SizedBox(width: 12),
+              Expanded(
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    const Text(
+                      'Lô cua được phân công',
+                      style: TextStyle(color: Colors.white70, fontSize: 12),
+                    ),
+                    const SizedBox(height: 3),
+                    Text(
+                      details.lotCode,
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                      style: textTheme.titleLarge?.copyWith(
+                        color: Colors.white,
+                        fontWeight: FontWeight.w800,
+                      ),
+                    ),
+                  ],
+                ),
+              ),
+            ],
           ),
-          const SizedBox(height: 4),
-          Text(
-            details.lotCode,
-            style: textTheme.headlineSmall?.copyWith(
-              color: Colors.white,
-              fontWeight: FontWeight.w800,
-            ),
-          ),
-          const SizedBox(height: 10),
-          Text(
-            _inspectionStatus(details),
-            style: const TextStyle(
-              color: Colors.white,
-              fontWeight: FontWeight.w600,
-            ),
-          ),
-          const SizedBox(height: 6),
-          Text(
-            'Trạng thái lô: ${_lotStatus(details.crabLotStatus)}',
-            style: const TextStyle(color: Colors.white70),
+          const SizedBox(height: 14),
+          Wrap(
+            spacing: 8,
+            runSpacing: 8,
+            children: [
+              _headerStatusChip(
+                _inspectionStatus(details),
+                background: reportStatusColor,
+              ),
+              _headerStatusChip(
+                'Lô: ${_lotStatus(details.crabLotStatus)}',
+                background: Colors.white.withValues(alpha: 0.12),
+              ),
+            ],
           ),
         ],
       ),
     );
   }
+
+  Widget _headerStatusChip(String label, {required Color background}) =>
+      Container(
+        padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 7),
+        decoration: BoxDecoration(
+          color: background,
+          borderRadius: BorderRadius.circular(20),
+        ),
+        child: Text(
+          label,
+          style: const TextStyle(
+            color: Colors.white,
+            fontSize: 12,
+            fontWeight: FontWeight.w700,
+          ),
+        ),
+      );
 
   Widget _buildDeclaredQuantities(
     BuildContext context,
@@ -251,24 +302,23 @@ class CrabLotInspectionDetailScreen extends StatelessWidget {
     title: 'Thông tin khai báo',
     icon: Icons.inventory_2_outlined,
     children: [
-      _InspectionDetailValue(
-        label: 'Tổng số cua khai báo',
-        value: details.declaredQuantity.toString(),
-      ),
-      _InspectionDetailValue(
-        label: 'Số cua chết khai báo',
-        value: details.declaredDeadOnArrival.toString(),
-      ),
-      _InspectionDetailValue(
-        label: 'Số cua sống khai báo',
-        value: (details.declaredQuantity - details.declaredDeadOnArrival)
-            .toString(),
-      ),
-      Text(
-        'Thông tin khai báo chỉ dùng để đối chiếu.',
-        style: Theme.of(
-          context,
-        ).textTheme.bodySmall?.copyWith(color: CrabSenseColors.textSecondary),
+      Row(
+        children: [
+          _InspectionQuantityTile(
+            label: 'Tổng khai báo',
+            value: details.declaredQuantity,
+          ),
+          const SizedBox(width: 8),
+          _InspectionQuantityTile(
+            label: 'Cua chết',
+            value: details.declaredDeadOnArrival,
+          ),
+          const SizedBox(width: 8),
+          _InspectionQuantityTile(
+            label: 'Cua sống',
+            value: details.declaredQuantity - details.declaredDeadOnArrival,
+          ),
+        ],
       ),
     ],
   );
@@ -297,7 +347,10 @@ class CrabLotInspectionDetailScreen extends StatelessWidget {
         ),
         Text(assignment.notes!),
       ] else
-        const Text('Không có ghi chú phân công.'),
+        const Text(
+          'Không có ghi chú phân công.',
+          style: TextStyle(color: CrabSenseColors.textSecondary),
+        ),
     ],
   );
 
@@ -368,8 +421,7 @@ class CrabLotInspectionDetailScreen extends StatelessWidget {
             'Vui lòng chờ quản lý phê duyệt.',
       'Accepted' => 'Quản lý đã chấp nhận báo cáo kiểm tra.',
       'ChangesRequested' =>
-        'Báo cáo cần được chỉnh sửa '
-            'theo phản hồi của quản lý.',
+        'Quản lý đã từ chối báo cáo và sẽ thực hiện kiểm tra trực tiếp.',
       _ => 'Thông tin báo cáo kiểm tra.',
     };
 
@@ -392,10 +444,10 @@ class CrabLotInspectionDetailScreen extends StatelessWidget {
         const Divider(color: CrabSenseColors.border),
         _InspectionDetailValue(
           label: 'Kết quả kiểm tra',
-          value: isGood ? 'Good - Đạt' : 'Bad - Không đạt',
+          value: isGood ? 'Đạt' : 'Không đạt',
           valueColor: isGood
               ? CrabSenseColors.primary
-              : Theme.of(context).colorScheme.error,
+              : CrabSenseColors.danger,
         ),
         _InspectionDetailValue(
           label: 'Phiên bản báo cáo',
@@ -434,19 +486,32 @@ class CrabLotInspectionDetailScreen extends StatelessWidget {
         Container(
           padding: const EdgeInsets.all(12),
           decoration: BoxDecoration(
-            color: CrabSenseColors.primaryLight,
+            color: report.isChangesRequested
+                ? CrabSenseColors.danger
+                : CrabSenseColors.primaryLight,
             borderRadius: BorderRadius.circular(12),
           ),
           child: Row(
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
-              const Icon(
-                Icons.info_outline,
+              Icon(
+                report.isChangesRequested ? Icons.cancel_outlined : Icons.info_outline,
                 size: 20,
-                color: CrabSenseColors.primary,
+                color: report.isChangesRequested
+                    ? Colors.white
+                    : CrabSenseColors.primary,
               ),
               const SizedBox(width: 10),
-              Expanded(child: Text(notice)),
+              Expanded(
+                child: Text(
+                  notice,
+                  style: TextStyle(
+                    color: report.isChangesRequested
+                        ? Colors.white
+                        : CrabSenseColors.textPrimary,
+                  ),
+                ),
+              ),
             ],
           ),
         ),
@@ -947,30 +1012,31 @@ class _InspectionSubmissionFormState extends State<_InspectionSubmissionForm> {
                       ),
                   enabled: enabled,
                 ),
-                const SizedBox(height: 14),
-                Container(
-                  padding: const EdgeInsets.all(14),
-                  decoration: BoxDecoration(
-                    color: CrabSenseColors.primaryLight,
-                    borderRadius: BorderRadius.circular(12),
+                if (_actualQuantity != null && _actualDOA != null) ...[
+                  const SizedBox(height: 14),
+                  Container(
+                    padding: const EdgeInsets.all(14),
+                    decoration: BoxDecoration(
+                      color: CrabSenseColors.primaryLight,
+                      borderRadius: BorderRadius.circular(12),
+                    ),
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        const Text('Tổng số cua sống thực tế'),
+                        const SizedBox(height: 4),
+                        Text(
+                          liveQuantity?.toString() ?? '—',
+                          style: Theme.of(context).textTheme.headlineSmall
+                              ?.copyWith(
+                                color: CrabSenseColors.primary,
+                                fontWeight: FontWeight.w800,
+                              ),
+                        ),
+                      ],
+                    ),
                   ),
-                  child: Column(
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    children: [
-                      const Text('Số cua sống thực tế'),
-                      const SizedBox(height: 4),
-                      Text(
-                        liveQuantity?.toString() ?? '—',
-                        style: Theme.of(context).textTheme.headlineSmall
-                            ?.copyWith(
-                              color: CrabSenseColors.primary,
-                              fontWeight: FontWeight.w800,
-                            ),
-                      ),
-                      const Text('Tự động tính từ kết quả kiểm tra.'),
-                    ],
-                  ),
-                ),
+                ],
                 const SizedBox(height: 16),
                 const Text(
                   'Kết quả kiểm tra *',
@@ -1001,14 +1067,9 @@ class _InspectionSubmissionFormState extends State<_InspectionSubmissionForm> {
                 const SizedBox(height: 16),
                 _notesField(
                   controller: _conditionNotes,
-                  label: 'Ghi chú kiểm tra (không bắt buộc)',
+                  label: 'Ghi chú kiểm tra',
                   validator: CrabLotInspectionValidator.validateConditionNotes,
                   enabled: enabled,
-                ),
-                const SizedBox(height: 12),
-                const Text(
-                  'Báo cáo sau khi gửi sẽ chờ quản lý phê duyệt. '
-                  'Trạng thái lô cua chưa thay đổi.',
                 ),
                 if (_message != null) ...[
                   const SizedBox(height: 12),
@@ -1084,7 +1145,19 @@ class _InspectionDetailPanel extends StatelessWidget {
       children: [
         Row(
           children: [
-            Icon(icon, color: CrabSenseColors.primary),
+            Container(
+              width: 38,
+              height: 38,
+              decoration: BoxDecoration(
+                color: CrabSenseColors.primaryLight,
+                borderRadius: BorderRadius.circular(12),
+              ),
+              child: Icon(
+                icon,
+                size: 20,
+                color: CrabSenseColors.primary,
+              ),
+            ),
             const SizedBox(width: 10),
             Expanded(
               child: Column(
@@ -1112,9 +1185,59 @@ class _InspectionDetailPanel extends StatelessWidget {
           ],
         ),
         const SizedBox(height: 14),
-        for (final child in children)
-          Padding(padding: const EdgeInsets.only(bottom: 10), child: child),
+        for (var index = 0; index < children.length; index++)
+          Padding(
+            padding: EdgeInsets.only(
+              bottom: index == children.length - 1 ? 0 : 10,
+            ),
+            child: children[index],
+          ),
       ],
+    ),
+  );
+}
+
+class _InspectionQuantityTile extends StatelessWidget {
+  const _InspectionQuantityTile({required this.label, required this.value});
+
+  final String label;
+  final int value;
+
+  @override
+  Widget build(BuildContext context) => Expanded(
+    child: Container(
+      constraints: const BoxConstraints(minHeight: 76),
+      padding: const EdgeInsets.symmetric(horizontal: 9, vertical: 11),
+      decoration: BoxDecoration(
+        color: CrabSenseColors.surfaceAlt,
+        borderRadius: BorderRadius.circular(13),
+        border: Border.all(color: CrabSenseColors.border),
+      ),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        mainAxisAlignment: MainAxisAlignment.center,
+        children: [
+          Text(
+            label,
+            maxLines: 2,
+            overflow: TextOverflow.ellipsis,
+            style: const TextStyle(
+              color: CrabSenseColors.textSecondary,
+              fontSize: 11,
+            ),
+          ),
+          const SizedBox(height: 5),
+          Text(
+            '$value con',
+            maxLines: 1,
+            style: const TextStyle(
+              color: CrabSenseColors.textPrimary,
+              fontSize: 15,
+              fontWeight: FontWeight.w800,
+            ),
+          ),
+        ],
+      ),
     ),
   );
 }
