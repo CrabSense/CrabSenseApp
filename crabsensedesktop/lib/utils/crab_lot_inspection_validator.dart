@@ -6,6 +6,7 @@ import '../models/crab_lot_inspection_models.dart';
 /// ownership. The service and backend enforce those boundaries.
 abstract final class CrabLotInspectionValidator {
   static const int maxQuantity = 2147483647;
+  static const int maxActualQuantity = 999;
 
   /// Largest integer that remains exact on Native and Web.
   static const int maxSafeConcurrencyVersion = 9007199254740991;
@@ -161,6 +162,9 @@ abstract final class CrabLotInspectionValidator {
 
     if (quantity < 1 || quantity > maxQuantity) {
       return 'Số lượng thực tế không hợp lệ.';
+    }
+    if (quantity > maxActualQuantity) {
+      return 'Tổng số cua thực tế phải nhỏ hơn 1.000 con.';
     }
 
     if (doa < 0 || doa > quantity) {

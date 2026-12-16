@@ -40,13 +40,14 @@ class _CrabLotDirectInspectionDialogState
     extends State<_CrabLotDirectInspectionDialog> {
   final _formKey = GlobalKey<FormState>();
 
-  final _actualQuantity = TextEditingController();
-  final _actualDoa = TextEditingController();
+  final _actualLive = TextEditingController();
+  final _actualDoa = TextEditingController(text: '0');
   final _conditionNotes = TextEditingController();
 
   CrabLotInspectionResult? _result;
   String? _formError;
   String? _resultError;
+  bool _submitted = false;
   bool _returning = false;
 
   @override
@@ -54,9 +55,13 @@ class _CrabLotDirectInspectionDialogState
     super.initState();
   }
 
-  int? get _quantity => CrabLotInspectionValidator.parseQuantity(
-        _actualQuantity.text,
-      );
+  int? get _live => CrabLotInspectionValidator.parseQuantity(_actualLive.text);
+
+  int? get _quantity {
+    final live = _live;
+    final dead = _doa;
+    return live == null || dead == null ? null : live + dead;
+  }
 
   int? get _doa => CrabLotInspectionValidator.parseQuantity(
         _actualDoa.text,
@@ -64,25 +69,51 @@ class _CrabLotDirectInspectionDialogState
 
   int? get _liveQuantity {
     final quantity = _quantity;
-    final doa = _doa;
+    return quantity == null || quantity < 1 || quantity > 999 ? null : _live;
+  }
 
-    if (quantity == null || quantity < 1 || doa == null || doa > quantity) {
-      return null;
+  String? _quantityError(String? input, {bool live = false}) {
+    final raw = (input ?? '').trim();
+    if (raw.isEmpty) return _submitted ? 'Vui lòng nhập số lượng.' : null;
+    if (!RegExp(r'^[0-9]+$').hasMatch(raw)) {
+      if (raw.startsWith('-')) {
+        return live
+            ? 'Số lượng cua sống phải lớn hơn hoặc bằng 0.'
+            : 'Số lượng cua chết phải lớn hơn hoặc bằng 0.';
+      }
+      return 'Số lượng cua phải là số nguyên không âm.';
     }
+    final value = CrabLotInspectionValidator.parseQuantity(raw);
+    if (value == null || value > CrabLotInspectionValidator.maxActualQuantity) {
+      return 'Tối đa 999 con.';
+    }
+    return null;
+  }
 
-    return quantity - doa;
+  String? get _totalError {
+    final total = _quantity;
+    if (total == null) return null;
+    if (total == 0) return 'Tổng số cua phải ≥ 1.';
+    if (total > CrabLotInspectionValidator.maxActualQuantity) {
+      return 'Tổng số cua tối đa 999 con.';
+    }
+    return null;
   }
 
   @override
   void dispose() {
-    _actualQuantity.dispose();
+    _actualLive.dispose();
     _actualDoa.dispose();
     _conditionNotes.dispose();
     super.dispose();
   }
 
   void _onInputChanged(String _) {
-    setState(() => _formError = null);
+    setState(() {
+      _formError = null;
+      _resultError = null;
+      _submitted = false;
+    });
   }
 
   void _selectResult(CrabLotInspectionResult result) {
@@ -96,22 +127,27 @@ class _CrabLotDirectInspectionDialogState
   void _confirm() {
     if (_returning) return;
 
+    _submitted = true;
     final formValid = _formKey.currentState?.validate() ?? false;
 
     final quantity = _quantity;
     final doa = _doa;
     final result = _result;
 
-    if (!formValid || quantity == null || doa == null) {
-      setState(() {
-        _formError = 'Vui lòng kiểm tra dữ liệu thực tế.';
-      });
+    if (!formValid || quantity == null || doa == null || _totalError != null) {
       return;
     }
 
     if (result == null) {
       setState(() {
         _resultError = 'Vui lòng chọn kết quả kiểm tra.';
+      });
+      return;
+    }
+
+    if (result == CrabLotInspectionResult.good && _live == 0) {
+      setState(() {
+        _resultError = 'Kết quả Đạt cần ít nhất 1 cua sống thực tế.';
       });
       return;
     }
@@ -225,10 +261,7 @@ class _CrabLotDirectInspectionDialogState
     return TextFormField(
       controller: controller,
       keyboardType: TextInputType.number,
-      inputFormatters: [
-        FilteringTextInputFormatter.digitsOnly,
-        LengthLimitingTextInputFormatter(10),
-      ],
+      inputFormatters: [LengthLimitingTextInputFormatter(10)],
       decoration: InputDecoration(
         labelText: label,
         border: const OutlineInputBorder(),
@@ -241,7 +274,7 @@ class _CrabLotDirectInspectionDialogState
   }
 
   Widget _actualInformation() {
-    final liveQuantity = _liveQuantity;
+    final totalQuantity = _liveQuantity == null ? null : _quantity;
 
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
@@ -253,12 +286,9 @@ class _CrabLotDirectInspectionDialogState
           children: [
             Expanded(
               child: _quantityField(
-                controller: _actualQuantity,
+                controller: _actualLive,
                 label: 'Số lượng cua sống thực tế *',
-                validator: (value) =>
-                    CrabLotInspectionValidator.validateActualQuantity(
-                  value ?? '',
-                ),
+                validator: (value) => _quantityError(value, live: true),
               ),
             ),
             const SizedBox(width: 12),
@@ -266,16 +296,17 @@ class _CrabLotDirectInspectionDialogState
               child: _quantityField(
                 controller: _actualDoa,
                 label: 'Số lượng cua chết thực tế *',
-                validator: (value) =>
-                    CrabLotInspectionValidator.validateActualDeadOnArrival(
-                  value ?? '',
-                  actualQuantity: _quantity,
-                ),
+                validator: _quantityError,
               ),
             ),
           ],
         ),
-        if (liveQuantity != null) ...[
+        if (_totalError != null) ...[
+          const SizedBox(height: 8),
+          Text(_totalError!,
+              style: const TextStyle(color: DashboardColors.risk)),
+        ],
+        if (totalQuantity != null) ...[
           const SizedBox(height: 12),
           Container(
             width: double.infinity,
@@ -291,12 +322,12 @@ class _CrabLotDirectInspectionDialogState
               children: [
                 const Expanded(
                   child: Text(
-                    'Tổng số cua sống thực tế',
+                    'Tổng số cua thực tế',
                     style: TextStyle(fontWeight: FontWeight.w600),
                   ),
                 ),
                 Text(
-                  '$liveQuantity con',
+                  '$totalQuantity con',
                   style: const TextStyle(
                     fontSize: 21,
                     fontWeight: FontWeight.w700,
