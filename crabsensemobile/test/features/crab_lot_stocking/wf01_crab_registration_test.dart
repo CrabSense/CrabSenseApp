@@ -245,6 +245,7 @@ class _Adapter implements HttpClientAdapter {
 }
 
 RegistrationItem item({String? box, double weight = 100}) => RegistrationItem(
+  imageUrls: const ['/api/media/11111111-1111-1111-1111-111111111111/content'],
   boxId: box,
   weightGram: weight,
   carapaceWidthMm: 40,

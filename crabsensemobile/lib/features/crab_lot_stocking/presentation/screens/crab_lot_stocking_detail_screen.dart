@@ -223,6 +223,7 @@ class CrabLotStockingDetailScreen extends ConsumerWidget {
           listen: false,
         ),
         initialBoxId: registrationBoxId,
+        uploadPhotos: (files) => provider.uploadRegistrationPhotos(files, expectedScopeGeneration),
         loadBoxes: () =>
             provider.registrationBoxes(task, d, expectedScopeGeneration),
       ),

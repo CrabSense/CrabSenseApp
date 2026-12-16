@@ -1,4 +1,5 @@
 import 'package:dio/dio.dart';
+import 'package:image_picker/image_picker.dart';
 
 import '../../../core/constants/api_constants.dart';
 import '../../../core/network/api_client.dart';
@@ -14,6 +15,34 @@ class CrabLotStockingRepository {
   const CrabLotStockingRepository(this._apiClient);
 
   final ApiClient _apiClient;
+
+  Future<List<String>> uploadRegistrationPhotos(HistoryIdentity identity, List<XFile> files) async {
+    _requireIdentity(identity, identity.userId);
+    final urls = <String>[];
+    for (final file in files) {
+      final form = FormData();
+      final extension = file.name.toLowerCase().split('.').last;
+      final subtype = switch (extension) {
+        'jpg' || 'jpeg' => 'jpeg',
+        'png' => 'png',
+        'webp' => 'webp',
+        _ => throw const FormatException('Unsupported image format.'),
+      };
+      form.files.add(MapEntry('files', MultipartFile.fromBytes(
+        await file.readAsBytes(), filename: file.name,
+        contentType: DioMediaType('image', subtype),
+      )));
+      final response = await _apiClient.post<dynamic>('/crabs/images', data: form, options: _options(identity));
+      final data = _data(response);
+      if (data is! List || data.length != 1) throw const FormatException('Invalid photo upload response.');
+      final url = _object(data.single)['url'];
+      if (url is! String || !RegExp(r'^/api/media/[0-9a-fA-F-]{36}/content$').hasMatch(url)) {
+        throw const FormatException('Invalid photo URL.');
+      }
+      urls.add(url);
+    }
+    return urls;
+  }
 
   Future<List<CrabLotStockingTask>> fetchTasks({
     required HistoryIdentity identity,
