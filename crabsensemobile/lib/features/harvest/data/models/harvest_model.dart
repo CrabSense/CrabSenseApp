@@ -46,21 +46,47 @@ class HarvestModel extends Harvest {
   // Factory constructors
   // ──────────────────────────────────────────────────────────────────────────
 
+  static String? _lineValue(Map<String, dynamic> json, String key) {
+    final lines = json['lines'];
+    if (lines is List && lines.length == 1 && lines.first is Map) {
+      return (lines.first as Map)[key]?.toString();
+    }
+    return null;
+  }
+
   /// Creates a [HarvestModel] from a raw API JSON map.
   ///
   /// Supports both camelCase and snake_case field names for API compatibility.
   factory HarvestModel.fromJson(Map<String, dynamic> json) => HarvestModel(
     id: json['id'] as String? ?? '',
-    boxId: json['boxId'] as String? ?? json['box_id'] as String? ?? '',
-    farmId: json['farmId'] as String? ?? json['farm_id'] as String? ?? '',
+    crabId: json['crabId'] as String? ?? _lineValue(json, 'crabId'),
+    boxId:
+        json['boxId'] as String? ??
+        json['box_id'] as String? ??
+        _lineValue(json, 'boxId') ??
+        '',
+    farmId:
+        json['farmingAreaId'] as String? ??
+        json['farmId'] as String? ??
+        json['farm_id'] as String? ??
+        '',
     totalWeight:
-        (json['totalWeight'] ?? json['total_weight'] as num?)?.toDouble() ??
+        (json['totalWeightKg'] ??
+                json['totalWeight'] ??
+                json['total_weight'] as num?)
+            ?.toDouble() ??
         0.0,
-    crabCount: (json['crabCount'] ?? json['crab_count'] as num?)?.toInt() ?? 0,
+    crabCount:
+        (json['totalQuantity'] ??
+                json['crabCount'] ??
+                json['crab_count'] as num?)
+            ?.toInt() ??
+        0,
     qualityGrade: QualityGrade.fromString(
       json['qualityGrade'] as String? ??
           json['quality_grade'] as String? ??
-          'GRADE_A',
+          _lineValue(json, 'grade') ??
+          'UNSPECIFIED',
     ),
     harvestDate: _parseDateTime(
       json['harvestDate'] as String? ??
@@ -69,12 +95,14 @@ class HarvestModel extends Harvest {
           json['created_at'] as String?,
     ),
     operatorId:
+        json['performedByUserId'] as String? ??
         json['operatorId'] as String? ??
         json['operator_id'] as String? ??
         json['harvestedBy'] as String? ??
         json['harvested_by'] as String? ??
         '',
     operatorName:
+        json['performedByName'] as String? ??
         json['operatorName'] as String? ??
         json['operator_name'] as String? ??
         '',
@@ -166,6 +194,7 @@ class HarvestModel extends Harvest {
   Map<String, dynamic> toJson() => {
     'id': id,
     'boxId': boxId,
+    'crabId': crabId,
     'farmId': farmId,
     'totalWeight': totalWeight,
     'crabCount': crabCount,
@@ -336,23 +365,38 @@ class HarvestSummaryModel extends HarvestSummary {
     });
 
     return HarvestSummaryModel(
-      farmId: json['farmId'] as String? ?? json['farm_id'] as String? ?? '',
+      farmId:
+          json['farmingAreaId'] as String? ??
+          json['farmId'] as String? ??
+          json['farm_id'] as String? ??
+          '',
       farmName: json['farmName'] as String? ?? json['farm_name'] as String?,
       startDate: _parseDateTime(
-        json['startDate'] as String? ?? json['start_date'] as String?,
+        json['from'] as String? ??
+            json['startDate'] as String? ??
+            json['start_date'] as String?,
       ),
       endDate: _parseDateTime(
-        json['endDate'] as String? ?? json['end_date'] as String?,
+        json['to'] as String? ??
+            json['endDate'] as String? ??
+            json['end_date'] as String?,
       ),
       totalWeight:
-          (json['totalWeight'] ?? json['total_weight'] as num?)?.toDouble() ??
+          (json['totalWeightKg'] ??
+                  json['totalWeight'] ??
+                  json['total_weight'] as num?)
+              ?.toDouble() ??
           0.0,
       totalCrabCount:
-          (json['totalCrabCount'] ?? json['total_crab_count'] as num?)
+          (json['totalQuantity'] ??
+                  json['totalCrabCount'] ??
+                  json['total_crab_count'] as num?)
               ?.toInt() ??
           0,
       totalHarvestsCount:
-          (json['totalHarvestsCount'] ?? json['total_harvests_count'] as num?)
+          (json['voucherCount'] ??
+                  json['totalHarvestsCount'] ??
+                  json['total_harvests_count'] as num?)
               ?.toInt() ??
           0,
       gradeBreakdown: breakdown,

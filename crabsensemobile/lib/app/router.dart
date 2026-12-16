@@ -22,7 +22,6 @@ import 'package:flutter_bloc/flutter_bloc.dart';
 import 'package:go_router/go_router.dart';
 
 import '../core/di/injection.dart';
-import '../core/theme/app_colors.dart';
 import '../features/home/presentation/widgets/home_palette.dart';
 import '../features/authentication/presentation/bloc/auth_bloc.dart';
 import '../features/authentication/presentation/bloc/auth_event.dart';
@@ -74,7 +73,6 @@ import '../features/notifications/presentation/screens/notification_history_scre
 import '../features/water_quality/presentation/screens/water_quality_screen.dart';
 import '../features/water_bench/presentation/water_bench_screen.dart';
 import '../core/network/api_client.dart';
-import '../features/sales/presentation/screens/sales_screen.dart';
 import '../features/stock_management/presentation/screens/add_crab_screen.dart';
 import '../features/stock_management/presentation/screens/crab_tracking_screen.dart';
 import '../features/crab_management/presentation/screens/crab_management_screen.dart';
@@ -85,50 +83,8 @@ import '../features/scheduled_tasks/presentation/scheduled_tasks_screen.dart';
 import '../features/scheduled_tasks/presentation/inbound_tasks_screen.dart';
 import 'scaffold_with_navbar.dart';
 import 'routes.dart';
-import '../widgets/branded_loading_screen.dart';
 
 // ── Placeholder helper ────────────────────────────────────────────────────────
-
-/// Returns a minimal placeholder [Scaffold] for screens not yet implemented.
-Widget _placeholder(String title) => Scaffold(
-  backgroundColor: const Color(0xFFF5F7FA),
-  appBar: AppBar(
-    title: Text(title),
-    backgroundColor: const Color(0xFFFFFFFF),
-    foregroundColor: Colors.white,
-  ),
-  body: Center(
-    child: Column(
-      mainAxisSize: MainAxisSize.min,
-      children: [
-        const Icon(
-          Icons.construction_rounded,
-          size: 64,
-          color: Color(0xFF00C8FF),
-        ),
-        const SizedBox(height: 16),
-        Text(
-          title,
-          style: const TextStyle(
-            color: kHomeTextMain,
-            fontSize: 20,
-            fontWeight: FontWeight.w600,
-          ),
-        ),
-        const SizedBox(height: 8),
-        // ignore: avoid_hardcoded_text
-        const Text(
-          '// implement screen',
-          style: TextStyle(
-            color: Color(0xFF00C8FF),
-            fontSize: 14,
-            fontFamily: 'monospace',
-          ),
-        ),
-      ],
-    ),
-  ),
-);
 
 // ── Auth state notifier ───────────────────────────────────────────────────────
 
@@ -170,7 +126,7 @@ GoRouter createRouter(AuthBloc authBloc) {
 
       if (!isAuthenticated) {
         final isAllowedUnauthenticatedPath =
-            path == RoutePaths.login || path.startsWith('/traceability');
+            path == RoutePaths.login;
         return isAllowedUnauthenticatedPath ? null : RoutePaths.login;
       }
 
@@ -313,19 +269,6 @@ GoRouter createRouter(AuthBloc authBloc) {
             path: RoutePaths.alerts,
             name: RouteNames.alerts,
             builder: (context, state) => const AlertsScreen(),
-          ),
-
-          // ── /sales ───────────────────────────────────────────────────────
-          GoRoute(
-            path: RoutePaths.sales,
-            name: RouteNames.sales,
-            builder: (context, state) {
-              final farmId =
-                  state.uri.queryParameters['farmingAreaId'] ??
-                  state.uri.queryParameters['farmId'];
-              // boxId reserved for future sales-by-box filter; farm context used today.
-              return SalesScreen(initialFarmId: farmId);
-            },
           ),
 
           // ── /profile ─────────────────────────────────────────────────────
@@ -684,15 +627,6 @@ GoRouter createRouter(AuthBloc authBloc) {
         },
       ),
 
-      // ── /traceability/:productId — PUBLIC ─────────────────────────────
-      GoRoute(
-        path: RoutePaths.traceabilityTemplate,
-        name: RouteNames.traceability,
-        builder: (context, state) {
-          final productId = state.pathParameters[RouteParams.productId] ?? '';
-          return _placeholder('Traceability — $productId');
-        },
-      ),
     ],
   );
 }

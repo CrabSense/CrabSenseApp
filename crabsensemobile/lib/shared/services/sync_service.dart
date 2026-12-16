@@ -76,7 +76,7 @@ class SyncServiceImpl implements SyncService {
               )));
 
   Future<List<SyncQueueItem>> _visible(List<db.SyncQueueData> rows) async {
-    final items = rows.map(SyncQueueItem.fromDrift).toList();
+    final items = rows.where((r)=>r.operationType!='record_harvest').map(SyncQueueItem.fromDrift).toList();
     return operationOutbox == null ? items : operationOutbox!.visible(items);
   }
 

@@ -41,11 +41,11 @@ class RecordHarvestUseCase {
     final harvest = params.harvest;
     final role = params.userRole;
 
-    // Validate authorization: Field_Operator role or higher required (Requirement 19.3)
-    if (role != null && !role.canPerformFieldOperations) {
+    // Validate direct harvest authorization (Requirement 19.3)
+    if (role != UserRole.farmStaff && role != UserRole.farmManager) {
       return const Left(
         ValidationFailure(
-          'Requires Field Operator role or higher to record harvests.',
+          'Only Farm Staff and Farm Managers can record a harvest.',
           code: 'PERMISSION_DENIED',
         ),
       );

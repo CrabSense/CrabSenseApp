@@ -409,10 +409,9 @@ class _FrozenOutboundCardState extends State<FrozenOutboundCard> {
       context: context,
       builder: (dialogContext) => AlertDialog(
         title: const Text('Xác nhận giao toàn bộ lô?'),
-        content: const Text(
-          'Ứng dụng sẽ tự gửi toàn bộ barcode Available trong lô. '
-          'Staff không cần chọn từng con.',
-        ),
+        content: Text(displayedTransaction['notes']?.toString().contains('[FC snapshot] ') == true
+            ? 'Giao toàn bộ cua có barcode trong lô. Không thể giao một phần.'
+            : 'Phiếu chưa có danh sách barcode. Lô tồn tổng hợp sẽ được xuất theo số lượng và khối lượng đã duyệt. Xác nhận đã đối soát toàn bộ lô?'),
         actions: [
           TextButton(
             onPressed: () => Navigator.pop(dialogContext, false),

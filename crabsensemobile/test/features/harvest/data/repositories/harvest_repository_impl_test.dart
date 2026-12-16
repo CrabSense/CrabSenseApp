@@ -7,7 +7,6 @@ import 'package:crabsensemobile/features/harvest/data/models/harvest_model.dart'
 import 'package:crabsensemobile/features/harvest/data/repositories/harvest_repository_impl.dart';
 import 'package:crabsensemobile/features/harvest/domain/entities/harvest.dart';
 
-import 'package:dartz/dartz.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:logger/logger.dart';
 
@@ -81,8 +80,6 @@ class MockHarvestLocalDataSource implements HarvestLocalDataSource {
   HarvestModel? lastCreatedLocalHarvest;
   String? lastUpdatedBoxId;
   int? lastHarvestedCount;
-  String? lastSyncedId;
-  String? queuedOperationType;
 
   @override
   Future<HarvestModel> createLocalHarvest(HarvestModel model) async {
@@ -102,20 +99,6 @@ class MockHarvestLocalDataSource implements HarvestLocalDataSource {
   }) async {
     lastUpdatedBoxId = boxId;
     lastHarvestedCount = harvestedCount;
-  }
-
-  @override
-  Future<void> markAsSynced(String id) async {
-    lastSyncedId = id;
-  }
-
-  @override
-  Future<void> queueHarvestAction({
-    required String operationType,
-    required String entityId,
-    required Map<String, dynamic> payload,
-  }) async {
-    queuedOperationType = operationType;
   }
 
   @override
@@ -157,11 +140,6 @@ class MockHarvestLocalDataSource implements HarvestLocalDataSource {
           totalHarvestsCount: 5,
         );
   }
-
-  @override
-  Future<List<HarvestModel>> getUnsyncedHarvests() async {
-    return localHistory.where((m) => m.isDirty).toList();
-  }
 }
 
 class MockNetworkInfo extends NetworkInfo {
@@ -183,7 +161,8 @@ void main() {
     boxId: 'BOX-101',
     farmId: 'FARM-01',
     totalWeight: 10.0,
-    crabCount: 20,
+    crabCount: 1,
+    crabId: 'crab-1',
     qualityGrade: QualityGrade.gradeA,
     harvestDate: DateTime.parse('2026-07-21T10:00:00Z'),
     operatorId: 'op-01',
@@ -205,80 +184,93 @@ void main() {
   });
 
   group('recordHarvest', () {
-    test('returns Left(ValidationFailure) when weight is not positive', () async {
-      final invalid = tHarvest.copyWith(totalWeight: 0.0);
-      final result = await repository.recordHarvest(invalid);
+    test(
+      'returns Left(ValidationFailure) when weight is not positive',
+      () async {
+        final invalid = tHarvest.copyWith(totalWeight: 0.0);
+        final result = await repository.recordHarvest(invalid);
 
-      expect(result.isLeft(), true);
-      result.fold(
-        (failure) => expect(failure, isA<ValidationFailure>()),
-        (_) => fail('Should fail'),
-      );
-    });
+        expect(result.isLeft(), true);
+        result.fold(
+          (failure) => expect(failure, isA<ValidationFailure>()),
+          (_) => fail('Should fail'),
+        );
+      },
+    );
 
-    test('returns Left(ValidationFailure) when crabCount is not positive', () async {
-      final invalid = tHarvest.copyWith(crabCount: 0);
-      final result = await repository.recordHarvest(invalid);
+    test(
+      'returns Left(ValidationFailure) when crabCount is not positive',
+      () async {
+        final invalid = tHarvest.copyWith(crabCount: 0);
+        final result = await repository.recordHarvest(invalid);
 
-      expect(result.isLeft(), true);
-    });
+        expect(result.isLeft(), true);
+      },
+    );
 
-    test('online: creates local record, updates box count, calls remote, and marks synced', () async {
-      mockNetworkInfo.isConnectedValue = true;
+    test(
+      'online: applies the server-confirmed voucher and updates the box',
+      () async {
+        mockNetworkInfo.isConnectedValue = true;
 
-      final result = await repository.recordHarvest(tHarvest);
+        final result = await repository.recordHarvest(tHarvest);
 
-      expect(result.isRight(), true);
-      expect(mockLocalDataSource.lastCreatedLocalHarvest?.id, 'harvest-001');
-      expect(mockLocalDataSource.lastUpdatedBoxId, 'BOX-101');
-      expect(mockLocalDataSource.lastHarvestedCount, 20);
-      expect(mockRemoteDataSource.lastRecordedModel?.id, 'harvest-001');
-      expect(mockLocalDataSource.lastSyncedId, 'harvest-001');
-    });
+        expect(result.isRight(), true);
+        expect(mockLocalDataSource.lastCreatedLocalHarvest?.id, 'harvest-001');
+        expect(mockLocalDataSource.lastUpdatedBoxId, 'BOX-101');
+        expect(mockLocalDataSource.lastHarvestedCount, 1);
+        expect(mockRemoteDataSource.lastRecordedModel?.id, 'harvest-001');
+      },
+    );
 
-    test('offline: saves locally, updates box count, queues offline action', () async {
-      mockNetworkInfo.isConnectedValue = false;
+    test(
+      'offline: leaves the box unchanged and never queues a voucher',
+      () async {
+        mockNetworkInfo.isConnectedValue = false;
 
-      final result = await repository.recordHarvest(tHarvest);
+        final result = await repository.recordHarvest(tHarvest);
 
-      expect(result.isRight(), true);
-      expect(mockLocalDataSource.lastCreatedLocalHarvest?.id, 'harvest-001');
-      expect(mockLocalDataSource.lastUpdatedBoxId, 'BOX-101');
-      expect(mockLocalDataSource.queuedOperationType, 'record_harvest');
-    });
+        expect(result.fold((e) => e is NetworkFailure, (_) => false), isTrue);
+        expect(mockLocalDataSource.lastCreatedLocalHarvest, isNull);
+        expect(mockLocalDataSource.lastUpdatedBoxId, isNull);
+        expect(mockRemoteDataSource.lastRecordedModel, isNull);
+      },
+    );
 
-    test('online: returns Left(ServerFailure) on remote server exception', () async {
-      mockNetworkInfo.isConnectedValue = true;
-      mockRemoteDataSource.serverExceptionToThrow = const ServerException(
-        message: 'Server error',
-        statusCode: 500,
-      );
+    test(
+      'online: returns Left(ServerFailure) on remote server exception',
+      () async {
+        mockNetworkInfo.isConnectedValue = true;
+        mockRemoteDataSource.serverExceptionToThrow = const ServerException(
+          message: 'Server error',
+          statusCode: 500,
+        );
 
-      final result = await repository.recordHarvest(tHarvest);
+        final result = await repository.recordHarvest(tHarvest);
 
-      expect(result.isLeft(), true);
-      result.fold(
-        (failure) => expect(failure, isA<ServerFailure>()),
-        (_) => fail('Should fail'),
-      );
-    });
+        expect(result.isLeft(), true);
+        result.fold(
+          (failure) => expect(failure, isA<ServerFailure>()),
+          (_) => fail('Should fail'),
+        );
+      },
+    );
   });
 
   group('getHarvestHistory', () {
     test('online: fetches remote history and caches locally', () async {
       mockNetworkInfo.isConnectedValue = true;
-      mockRemoteDataSource.getHistoryResult = [HarvestModel.fromEntity(tHarvest)];
+      mockRemoteDataSource.getHistoryResult = [
+        HarvestModel.fromEntity(tHarvest),
+      ];
 
       final result = await repository.getHarvestHistory(farmId: 'FARM-01');
 
       expect(result.isRight(), true);
-      result.fold(
-        (_) => fail('Should succeed'),
-        (list) {
-          expect(list.length, 1);
-          expect(list.first.id, 'harvest-001');
-        },
-      );
+      result.fold((_) => fail('Should succeed'), (list) {
+        expect(list.length, 1);
+        expect(list.first.id, 'harvest-001');
+      });
       expect(mockLocalDataSource.localHistory.length, 1);
     });
 
@@ -332,8 +324,19 @@ void main() {
     });
   });
 
+  for (final status in [401, 403]) {
+    test('history never falls back to cache on $status', () async {
+      mockNetworkInfo.isConnectedValue = true;
+      mockRemoteDataSource.serverExceptionToThrow = ServerException(
+        message: 'denied',
+        statusCode: status,
+      );
+      expect((await repository.getHarvestHistory()).isLeft(), isTrue);
+    });
+  }
   group('getHarvestById', () {
     test('returns cached harvest when present', () async {
+      mockNetworkInfo.isConnectedValue = false;
       mockLocalDataSource.localById = HarvestModel.fromEntity(tHarvest);
 
       final result = await repository.getHarvestById('harvest-001');

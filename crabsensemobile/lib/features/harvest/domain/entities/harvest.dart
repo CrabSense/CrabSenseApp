@@ -9,7 +9,14 @@ enum QualityGrade {
   gradeB,
 
   /// Grade C: Lower quality crab (soft shell or weight below standard)
-  gradeC;
+  gradeC,
+  xs,
+  s,
+  m,
+  l,
+  xl,
+  xxl,
+  unspecified;
 
   /// Human-readable display label for UI rendering.
   String get displayName {
@@ -20,11 +27,13 @@ enum QualityGrade {
         return 'Grade B';
       case QualityGrade.gradeC:
         return 'Grade C';
+      default:
+        return this == unspecified ? '—' : name.toUpperCase();
     }
   }
 
   /// Parses string representation to [QualityGrade].
-  /// Defaults to [QualityGrade.gradeA] if unrecognized.
+  /// Preserve weight size codes and unknown grades separately.
   static QualityGrade fromString(String val) {
     switch (val.trim().toUpperCase()) {
       case 'GRADE_A':
@@ -43,7 +52,10 @@ enum QualityGrade {
       case 'C':
         return QualityGrade.gradeC;
       default:
-        return QualityGrade.gradeA;
+        return values.firstWhere(
+          (g) => g.name.toUpperCase() == val.trim().toUpperCase(),
+          orElse: () => unspecified,
+        );
     }
   }
 
@@ -56,6 +68,8 @@ enum QualityGrade {
         return 'GRADE_B';
       case QualityGrade.gradeC:
         return 'GRADE_C';
+      default:
+        return name.toUpperCase();
     }
   }
 }

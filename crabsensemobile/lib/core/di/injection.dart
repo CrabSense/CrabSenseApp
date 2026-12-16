@@ -133,6 +133,7 @@ import '../../features/operation_logs/presentation/bloc/operation_bloc.dart';
 
 // Features - Harvest
 import '../../features/harvest/data/datasources/harvest_local_data_source.dart';
+import '../../features/harvest/data/harvest_store.dart';
 import '../../features/harvest/data/datasources/harvest_remote_data_source.dart';
 import '../../features/harvest/data/repositories/harvest_repository_impl.dart';
 import '../../features/harvest/domain/repositories/harvest_repository.dart';
@@ -325,6 +326,7 @@ Future<void> init() async {
       localDataSource: sl(),
       operationLocalDataSource: sl(),
       operationRemoteDataSource: sl(),
+      retryHarvestPhotos: () => sl<HarvestRemoteDataSourceImpl>().retryPhotos(),
       conflictResolver: sl(),
       conflictStore: sl(),
     ),
@@ -753,12 +755,16 @@ Future<void> init() async {
   //! ============================================================================
 
   // Data Sources
+  sl.registerLazySingleton<HarvestStore>(() => HarvestStore(sl(), sl()));
+  sl.registerLazySingleton<HarvestRemoteDataSourceImpl>(
+    () => HarvestRemoteDataSourceImpl(apiClient: sl(), logger: sl(),store: sl()),
+  );
   sl.registerLazySingleton<HarvestRemoteDataSource>(
-    () => HarvestRemoteDataSourceImpl(apiClient: sl(), logger: sl()),
+    () => sl<HarvestRemoteDataSourceImpl>(),
   );
 
   sl.registerLazySingleton<HarvestLocalDataSource>(
-    () => HarvestLocalDataSourceImpl(database: sl()),
+    () => HarvestLocalDataSourceImpl(database: sl(),store: sl()),
   );
 
   // Repository

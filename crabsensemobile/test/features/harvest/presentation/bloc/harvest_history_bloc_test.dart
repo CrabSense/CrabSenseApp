@@ -37,7 +37,9 @@ class MockHarvestRepository implements HarvestRepository {
       pageSize: pageSize,
     );
     if (failureToReturn != null) return Left(failureToReturn!);
-    return Right(historyResult);
+    return Right(
+      historyResult.skip((page - 1) * pageSize).take(pageSize).toList(),
+    );
   }
 
   @override
@@ -133,6 +135,20 @@ void main() {
     harvestHistoryBloc.close();
   });
 
+  test('loads the second page without losing the box filter', () async {
+    mockRepository.historyResult = List.generate(
+      51,
+      (i) => testHarvests.first.copyWith(id: 'h-$i'),
+    );
+    final loaded = harvestHistoryBloc.stream.firstWhere(
+      (s) => s is HarvestHistoryLoaded,
+    );
+    harvestHistoryBloc.add(const LoadHarvestHistory(boxId: 'BOX-01'));
+    expect(((await loaded) as HarvestHistoryLoaded).harvests, hasLength(51));
+    expect(mockRepository.lastHistoryParams?.page, 2);
+    expect(mockRepository.lastHistoryParams?.boxId, 'BOX-01');
+  });
+
   test('initial state is HarvestHistoryInitial', () {
     expect(harvestHistoryBloc.state, equals(const HarvestHistoryInitial()));
   });
@@ -149,7 +165,11 @@ void main() {
         const HarvestHistoryLoading(),
         isA<HarvestHistoryLoaded>()
             .having((s) => s.harvests.length, 'harvests length', 2)
-            .having((s) => s.weeklyCumulativeWeights.isNotEmpty, 'weeklyCumulativeWeights', true)
+            .having(
+              (s) => s.weeklyCumulativeWeights.isNotEmpty,
+              'weeklyCumulativeWeights',
+              true,
+            )
             .having((s) => s.summary?.totalWeight, 'totalWeight', 23.5),
       ],
     );
@@ -157,7 +177,9 @@ void main() {
     blocTest<HarvestHistoryBloc, HarvestHistoryState>(
       'emits [HarvestHistoryLoading, HarvestHistoryError] when repository fails',
       build: () {
-        mockRepository.failureToReturn = const ServerFailure('Database connection error');
+        mockRepository.failureToReturn = const ServerFailure(
+          'Database connection error',
+        );
         return harvestHistoryBloc;
       },
       act: (bloc) => bloc.add(const LoadHarvestHistory()),
@@ -200,8 +222,11 @@ void main() {
       ),
       expect: () => [
         const HarvestHistoryLoading(),
-        isA<HarvestHistoryLoaded>()
-            .having((s) => s.qualityGrade, 'qualityGrade', QualityGrade.gradeA),
+        isA<HarvestHistoryLoaded>().having(
+          (s) => s.qualityGrade,
+          'qualityGrade',
+          QualityGrade.gradeA,
+        ),
       ],
     );
   });

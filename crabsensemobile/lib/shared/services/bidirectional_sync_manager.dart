@@ -88,6 +88,7 @@ class BidirectionalSyncManagerImpl implements BidirectionalSyncManager {
     this.localDataSource,
     this.operationLocalDataSource,
     this.operationRemoteDataSource,
+    this.retryHarvestPhotos,
     this.batchSize = 10,
   }) {
     _initLastSyncTime();
@@ -104,6 +105,7 @@ class BidirectionalSyncManagerImpl implements BidirectionalSyncManager {
   final BoxLocalDataSource? localDataSource;
   final OperationLocalDataSource? operationLocalDataSource;
   final OperationRemoteDataSource? operationRemoteDataSource;
+  final Future<void> Function()? retryHarvestPhotos;
   final int batchSize;
 
   final StreamController<SyncProgress> _progressController =
@@ -215,6 +217,11 @@ class BidirectionalSyncManagerImpl implements BidirectionalSyncManager {
     final lastSyncTime = await getLastSyncTimestamp();
 
     try {
+      try {
+        await retryHarvestPhotos?.call();
+      } on Exception {
+        logger.w('Ảnh thu hoạch chờ đồng bộ lại.');
+      }
       // 1. Fetch pending items
       final allPending = await syncService.getPendingItems(limit: 100);
       final readyItems = allPending.where(isItemReadyForRetry).toList();

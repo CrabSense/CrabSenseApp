@@ -98,7 +98,7 @@ void main() {
       expect(QualityGrade.fromString('GRADE_A'), QualityGrade.gradeA);
       expect(QualityGrade.fromString('grade b'), QualityGrade.gradeB);
       expect(QualityGrade.fromString('C'), QualityGrade.gradeC);
-      expect(QualityGrade.fromString('UNKNOWN'), QualityGrade.gradeA);
+      expect(QualityGrade.fromString('UNKNOWN'), QualityGrade.unspecified);
     });
 
     test('toCode returns standardized uppercase codes', () {
@@ -122,6 +122,11 @@ void main() {
   });
 
   group('RecordHarvestUseCase', () {
+    test('missing role cannot submit a voucher', () async {
+      final result=await recordHarvestUseCase(RecordHarvestParams(harvest:validHarvest));
+      expect(result.isLeft(),isTrue);
+      expect(mockRepo.lastRecordedHarvest,isNull);
+    });
     test('succeeds when harvest input is valid and user has FieldOperator role', () async {
       final params = RecordHarvestParams(
         harvest: validHarvest,
@@ -188,7 +193,7 @@ void main() {
       expect(result.isLeft(), true);
     });
 
-    test('fails when user role is Viewer (unauthorized)', () async {
+    test('fails when user role is unknown (unauthorized)', () async {
       final params = RecordHarvestParams(
         harvest: validHarvest,
         userRole: UserRole.unknown,
@@ -198,7 +203,7 @@ void main() {
 
       expect(result.isLeft(), true);
       result.fold(
-        (failure) => expect(failure.message, contains('Field Operator role or higher')),
+        (failure) => expect(failure.message, contains('Farm Staff and Farm Managers')),
         (_) => fail('Should fail due to permission'),
       );
     });
