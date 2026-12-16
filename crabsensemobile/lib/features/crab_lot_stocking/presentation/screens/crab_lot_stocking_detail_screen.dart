@@ -671,7 +671,9 @@ class CrabLotStockingDetailScreen extends ConsumerWidget {
                             _infoRow(
                               icon: Icons.check_circle_outline,
                               label: 'Hoàn tất thả',
-                              value: _time(details.stockedAt),
+                              value: _time(details.remainingQuantity == 0
+                                  ? details.registrationCompletedAt
+                                  : null),
                             ),
                           ],
                         ),
