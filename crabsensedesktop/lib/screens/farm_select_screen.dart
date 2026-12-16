@@ -89,11 +89,6 @@ class _FarmSelectScreenState extends State<FarmSelectScreen> {
         _selected = selected;
         _loading = false;
       });
-      if (farms.length <= 1 && mounted) {
-        WidgetsBinding.instance.addPostFrameCallback((_) {
-          if (mounted) _continue();
-        });
-      }
     } on CloudApiException catch (e) {
       setState(() {
         _loading = false;

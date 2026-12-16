@@ -64,6 +64,7 @@ class _LoginScreenState extends State<LoginScreen> {
   }
 
   Future<void> _handleLogin() async {
+    if (_isLoading) return;
     if (!_formKey.currentState!.validate()) return;
 
     setState(() {
@@ -631,6 +632,7 @@ class _LoginCard extends StatelessWidget {
                         icon: Icons.person_outline_rounded,
                         showAuthError: hasAuthError,
                         onChanged: (_) => onFieldChanged(),
+                        onSubmitted: (_) => onLogin(),
                         validator: (v) {
                           if (v == null || v.trim().isEmpty) {
                             return 'Vui lòng nhập tên đăng nhập';
@@ -648,6 +650,7 @@ class _LoginCard extends StatelessWidget {
                         obscureText: obscurePassword,
                         showAuthError: hasAuthError,
                         onChanged: (_) => onFieldChanged(),
+                        onSubmitted: (_) => onLogin(),
                         suffix: IconButton(
                           icon: Icon(
                             obscurePassword
@@ -853,6 +856,7 @@ class _AuthTextField extends StatelessWidget {
     this.validator,
     this.showAuthError = false,
     this.onChanged,
+    this.onSubmitted,
   });
 
   final TextEditingController controller;
@@ -863,6 +867,7 @@ class _AuthTextField extends StatelessWidget {
   final String? Function(String?)? validator;
   final bool showAuthError;
   final ValueChanged<String>? onChanged;
+  final ValueChanged<String>? onSubmitted;
 
   static const _errorBorder = Color(0xFFFECACA);
   static const _errorFocus = Color(0xFFF87171);
@@ -881,6 +886,8 @@ class _AuthTextField extends StatelessWidget {
       inputFormatters: const [AsciiTextInputFormatter()],
       validator: validator,
       onChanged: onChanged,
+      onFieldSubmitted: onSubmitted,
+      textInputAction: TextInputAction.done,
       style: GoogleFonts.beVietnamPro(
         fontSize: 14.5,
         color: _LoginInk.title,
