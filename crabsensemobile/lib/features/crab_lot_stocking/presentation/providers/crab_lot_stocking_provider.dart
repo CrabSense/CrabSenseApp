@@ -1,6 +1,7 @@
 import 'dart:async';
 
 import 'package:flutter/foundation.dart';
+import 'package:image_picker/image_picker.dart';
 
 import '../../../../core/di/injection.dart';
 import '../../../../core/network/api_client.dart';
@@ -127,6 +128,15 @@ class CrabLotStockingProvider extends ChangeNotifier {
       throw StateError('Registration snapshot changed.');
     }
     return boxes;
+  }
+
+  Future<List<String>> uploadRegistrationPhotos(List<XFile> files, int generation) async {
+    final revision = _session.revision;
+    final identity = await _readBoundIdentity(generation, revision);
+    final urls = await _repository.uploadRegistrationPhotos(identity, files);
+    final verified = await _readBoundIdentity(generation, revision);
+    if (!identity.matches(verified)) throw StateError('Stocking session changed.');
+    return urls;
   }
 
   Future<RegistrationResult?> register(

@@ -1,4 +1,7 @@
+import 'dart:typed_data';
+
 import 'package:flutter/material.dart';
+import 'package:image_picker/image_picker.dart';
 import '../../../../core/theme/app_colors.dart';
 import '../../domain/models/crab_lot_stocking_models.dart';
 import '../../domain/models/crab_lot_registration_models.dart';
@@ -9,11 +12,13 @@ class CrabLotRegistrationDialog extends StatefulWidget {
     required this.details,
     required this.loadBoxes,
     required this.areaName,
+    this.uploadPhotos,
     this.initialBoxId,
   });
   final CrabLotStockingDetails details;
   final Future<List<RegistrationBoxCandidate>> Function() loadBoxes;
   final String areaName;
+  final Future<List<String>> Function(List<XFile>)? uploadPhotos;
   final String? initialBoxId;
   @override
   State<CrabLotRegistrationDialog> createState() =>
@@ -21,6 +26,8 @@ class CrabLotRegistrationDialog extends StatefulWidget {
 }
 
 class _Entry {
+  final photos = <XFile>[];
+  List<String>? uploaded;
   final weight = TextEditingController();
   final width = TextEditingController();
   final length = TextEditingController();
@@ -38,11 +45,44 @@ class _Entry {
   }
 }
 
+class _RegistrationPhotoPreview extends StatefulWidget {
+  const _RegistrationPhotoPreview({super.key, required this.photo});
+  final XFile photo;
+
+  @override
+  State<_RegistrationPhotoPreview> createState() =>
+      _RegistrationPhotoPreviewState();
+}
+
+class _RegistrationPhotoPreviewState extends State<_RegistrationPhotoPreview> {
+  late final Future<Uint8List> bytes = widget.photo.readAsBytes();
+
+  @override
+  Widget build(BuildContext context) => FutureBuilder<Uint8List>(
+    future: bytes,
+    builder: (context, snapshot) {
+      if (snapshot.hasError) return const Icon(Icons.broken_image_outlined);
+      if (!snapshot.hasData)
+        return const ColoredBox(
+          color: CrabSenseColors.primaryLight,
+          child: Center(child: Icon(Icons.image_outlined)),
+        );
+      return Image.memory(
+        snapshot.data!,
+        fit: BoxFit.cover,
+        cacheWidth: 152,
+        errorBuilder: (_, __, ___) => const Icon(Icons.broken_image_outlined),
+      );
+    },
+  );
+}
+
 class _CrabLotRegistrationDialogState extends State<CrabLotRegistrationDialog> {
   final entries = <_Entry>[_Entry()];
   var mode = RegistrationAllocationMode.automatic;
   List<RegistrationBoxCandidate> boxes = const [];
   bool loading = false;
+  bool uploading = false;
   String? error;
   RegistrationRequest? preview;
   int get limit => widget.details.remainingQuantity < 80
@@ -59,6 +99,7 @@ class _CrabLotRegistrationDialogState extends State<CrabLotRegistrationDialog> {
       if (mounted) chooseMode(mode);
     });
   }
+
   @override
   void dispose() {
     for (final e in entries) {
@@ -93,7 +134,8 @@ class _CrabLotRegistrationDialogState extends State<CrabLotRegistrationDialog> {
               }
             }
             if (entries.first.box == null) {
-              error = 'Hộp đã chọn hiện không còn trống hoặc không đủ điều kiện.';
+              error =
+                  'Hộp đã chọn hiện không còn trống hoặc không đủ điều kiện.';
             }
           }
         });
@@ -106,6 +148,19 @@ class _CrabLotRegistrationDialogState extends State<CrabLotRegistrationDialog> {
   }
 
   void review() {
+    if (entries.any((e) => e.photos.isEmpty || e.photos.length > 5)) {
+      setState(() => error = 'Mỗi cua cần từ 1 đến 5 ảnh.');
+      return;
+    }
+    if (entries.any(
+      (e) =>
+          !_validMeasure(e.weight.text, 'Khối lượng') ||
+          !_validMeasure(e.width.text, 'Chiều rộng') ||
+          !_validMeasure(e.length.text, 'Chiều dài'),
+    )) {
+      setState(() => error = 'Nhập số đo dương, tối đa 2 số thập phân.');
+      return;
+    }
     try {
       final d = widget.details;
       final r = RegistrationRequest(
@@ -117,6 +172,7 @@ class _CrabLotRegistrationDialogState extends State<CrabLotRegistrationDialog> {
               (e) => RegistrationItem(
                 boxId: mode == RegistrationAllocationMode.manual ? e.box : null,
                 weightGram: double.parse(e.weight.text.trim()),
+                imageUrls: e.photos.map((p) => p.path).toList(),
                 carapaceWidthMm: double.parse(e.width.text.trim()),
                 carapaceLengthMm: double.parse(e.length.text.trim()),
                 crabType: e.crabType.text.trim().isEmpty
@@ -148,19 +204,131 @@ class _CrabLotRegistrationDialogState extends State<CrabLotRegistrationDialog> {
     String label, {
     bool numeric = true,
     int textLimit = 1000,
-  }) => TextField(
-    controller: c,
-    keyboardType: numeric
-        ? const TextInputType.numberWithOptions(decimal: true)
-        : TextInputType.text,
-    decoration: InputDecoration(labelText: label),
-    maxLength: numeric ? null : textLimit,
+  }) => Padding(
+    padding: const EdgeInsets.only(bottom: 10),
+    child: TextField(
+      controller: c,
+      onChanged: numeric ? (_) => setState(() {}) : null,
+      keyboardType: numeric
+          ? const TextInputType.numberWithOptions(decimal: true)
+          : TextInputType.text,
+      decoration: InputDecoration(
+        label: label.endsWith('*')
+            ? Text.rich(
+                TextSpan(
+                  children: [
+                    TextSpan(text: label.substring(0, label.length - 1)),
+                    const TextSpan(
+                      text: '*',
+                      style: TextStyle(color: Colors.red),
+                    ),
+                  ],
+                ),
+              )
+            : Text(label),
+        counterText: '',
+        isDense: true,
+        contentPadding: const EdgeInsets.symmetric(
+          horizontal: 12,
+          vertical: 14,
+        ),
+        border: OutlineInputBorder(borderRadius: BorderRadius.circular(12)),
+        errorText:
+            numeric && c.text.trim().isNotEmpty && !_validMeasure(c.text, label)
+            ? (label.startsWith('Khối lượng')
+                  ? 'Nhập số > 0 đến 10.000 g.'
+                  : 'Nhập số > 0 đến 500 mm.')
+            : null,
+      ),
+      maxLength: numeric ? null : textLimit,
+    ),
   );
+
+  bool _validMeasure(String text, String label) {
+    final value = text.trim();
+    final max = label.startsWith('Khối lượng') ? 10000 : 500;
+    final number = double.tryParse(value);
+    return RegExp(r'^\d+(\.\d{1,2})?$').hasMatch(value) &&
+        number != null &&
+        number > 0 &&
+        number <= max;
+  }
+
+  Widget _sectionLabel(IconData icon, String label) => Padding(
+    padding: const EdgeInsets.only(bottom: 10),
+    child: Row(
+      children: [
+        Icon(icon, size: 18, color: CrabSenseColors.primary),
+        const SizedBox(width: 7),
+        Expanded(
+          child: Text.rich(
+            TextSpan(
+              children: [
+                if (label.contains('*')) ...[
+                  TextSpan(text: label.split('*').first),
+                  const TextSpan(
+                    text: '*',
+                    style: TextStyle(color: Colors.red),
+                  ),
+                  TextSpan(text: label.split('*').last),
+                ] else
+                  TextSpan(text: label),
+              ],
+            ),
+            style: const TextStyle(
+              color: CrabSenseColors.textPrimary,
+              fontWeight: FontWeight.w700,
+            ),
+          ),
+        ),
+      ],
+    ),
+  );
+
+  Widget _photoTile(_Entry entry, int index) {
+    final photo = entry.photos[index];
+    return SizedBox(
+      width: 76,
+      height: 76,
+      child: Stack(
+        fit: StackFit.expand,
+        children: [
+          ClipRRect(
+            borderRadius: BorderRadius.circular(10),
+            child: _RegistrationPhotoPreview(
+              key: ObjectKey(photo),
+              photo: photo,
+            ),
+          ),
+          Positioned(
+            top: 2,
+            right: 2,
+            child: IconButton.filled(
+              tooltip: 'Xóa ảnh ${index + 1}',
+              constraints: const BoxConstraints.tightFor(width: 24, height: 24),
+              padding: EdgeInsets.zero,
+              onPressed: () => setState(() {
+                entry.photos.removeAt(index);
+                entry.uploaded = null;
+              }),
+              icon: const Icon(Icons.close, size: 15),
+            ),
+          ),
+        ],
+      ),
+    );
+  }
 
   Widget _entryCard(int index) {
     final entry = entries[index];
     return Card(
       margin: const EdgeInsets.only(bottom: 12),
+      elevation: 0,
+      color: Colors.white,
+      shape: RoundedRectangleBorder(
+        borderRadius: BorderRadius.circular(16),
+        side: const BorderSide(color: CrabSenseColors.border),
+      ),
       child: Padding(
         padding: const EdgeInsets.all(12),
         child: Column(
@@ -192,23 +360,88 @@ class _CrabLotRegistrationDialogState extends State<CrabLotRegistrationDialog> {
                   ),
               ],
             ),
-            const SizedBox(height: 8),
-            field(entry.weight, 'Khối lượng (g)'),
-            field(entry.width, 'Chiều rộng mai (mm)'),
-            field(entry.length, 'Chiều dài mai (mm)'),
-            field(
-              entry.crabType,
-              'Loại cua (không bắt buộc)',
-              numeric: false,
-              textLimit: 100,
-            ),
+            const Divider(height: 24),
+            _sectionLabel(Icons.straighten_rounded, 'Số đo'),
+            field(entry.weight, 'Khối lượng (g) *'),
+            field(entry.width, 'Chiều rộng mai (mm) *'),
+            field(entry.length, 'Chiều dài mai (mm) *'),
+            const SizedBox(height: 2),
+            _sectionLabel(Icons.description_outlined, 'Thông tin bổ sung'),
+            field(entry.crabType, 'Loại cua', numeric: false, textLimit: 100),
             field(
               entry.condition,
-              'Tình trạng ban đầu (không bắt buộc)',
+              'Tình trạng ban đầu',
               numeric: false,
               textLimit: 100,
             ),
-            field(entry.notes, 'Ghi chú (không bắt buộc)', numeric: false),
+            field(entry.notes, 'Ghi chú', numeric: false),
+            const Divider(height: 18),
+            _sectionLabel(
+              Icons.photo_library_outlined,
+              'Ảnh cua * · ${entry.photos.length}/5',
+            ),
+            if (entry.photos.isNotEmpty) ...[
+              Wrap(
+                spacing: 8,
+                runSpacing: 8,
+                children: [
+                  for (var i = 0; i < entry.photos.length; i++)
+                    _photoTile(entry, i),
+                ],
+              ),
+              const SizedBox(height: 10),
+            ],
+            OutlinedButton.icon(
+              onPressed: entry.photos.length >= 5 || uploading
+                  ? null
+                  : () async {
+                      try {
+                        final remaining = 5 - entry.photos.length;
+                        final picker = ImagePicker();
+                        final files = remaining == 1
+                            ? [
+                                if (await picker.pickImage(
+                                      source: ImageSource.gallery,
+                                    )
+                                    case final file?)
+                                  file,
+                              ]
+                            : await picker.pickMultiImage(limit: remaining);
+                        final accepted = <XFile>[];
+                        var oversized = false;
+                        var unsupported = false;
+                        for (final file in files) {
+                          if (!RegExp(
+                            r'\.(jpe?g|png|webp)$',
+                            caseSensitive: false,
+                          ).hasMatch(file.name)) {
+                            unsupported = true;
+                          } else if (await file.length() > 10 * 1024 * 1024) {
+                            oversized = true;
+                          } else {
+                            accepted.add(file);
+                          }
+                        }
+                        if (!mounted) return;
+                        setState(() {
+                          entry.photos.addAll(
+                            accepted.take(5 - entry.photos.length),
+                          );
+                          entry.uploaded = null;
+                          error = unsupported
+                              ? 'Chỉ hỗ trợ JPG, PNG hoặc WebP.'
+                              : oversized
+                              ? 'Mỗi ảnh tối đa 10 MB.'
+                              : null;
+                        });
+                      } catch (_) {
+                        if (mounted)
+                          setState(() => error = 'Không chọn được ảnh cua.');
+                      }
+                    },
+              icon: const Icon(Icons.add_photo_alternate_outlined),
+              label: const Text('Chọn ảnh cua'),
+            ),
             if (mode == RegistrationAllocationMode.manual)
               DropdownButtonFormField<String>(
                 value: entry.box,
@@ -234,10 +467,7 @@ class _CrabLotRegistrationDialogState extends State<CrabLotRegistrationDialog> {
                     .map(
                       (box) => DropdownMenuItem(
                         value: box.id,
-                        child: Text(
-                          box.code,
-                          overflow: TextOverflow.ellipsis,
-                        ),
+                        child: Text(box.code, overflow: TextOverflow.ellipsis),
                       ),
                     )
                     .toList(),
@@ -249,6 +479,48 @@ class _CrabLotRegistrationDialogState extends State<CrabLotRegistrationDialog> {
         ),
       ),
     );
+  }
+
+  Future<void> confirm() async {
+    if (uploading || preview == null) return;
+    setState(() {
+      uploading = true;
+      error = null;
+    });
+    try {
+      final items = <RegistrationItem>[];
+      for (var i = 0; i < entries.length; i++) {
+        final entry = entries[i];
+        entry.uploaded ??= await widget.uploadPhotos!(entry.photos);
+        final item = preview!.items[i];
+        items.add(
+          RegistrationItem(
+            boxId: item.boxId,
+            weightGram: item.weightGram,
+            carapaceWidthMm: item.carapaceWidthMm,
+            carapaceLengthMm: item.carapaceLengthMm,
+            gender: item.gender,
+            crabType: item.crabType,
+            initialCondition: item.initialCondition,
+            notes: item.notes,
+            imageUrls: entry.uploaded!,
+          ),
+        );
+      }
+      if (!mounted) return;
+      final request = RegistrationRequest(
+        expectedLotVersion: preview!.expectedLotVersion,
+        expectedAssignmentVersion: preview!.expectedAssignmentVersion,
+        mode: mode,
+        items: items,
+      );
+      Navigator.of(context).pop(request);
+    } catch (_) {
+      if (mounted)
+        setState(() => error = 'Không tải được ảnh cua. Vui lòng thử lại.');
+    } finally {
+      if (mounted) setState(() => uploading = false);
+    }
   }
 
   String _boxLabel(String? id) {
@@ -295,10 +567,7 @@ class _CrabLotRegistrationDialogState extends State<CrabLotRegistrationDialog> {
               ),
               const SizedBox(height: 7),
               Container(
-                padding: const EdgeInsets.symmetric(
-                  horizontal: 9,
-                  vertical: 5,
-                ),
+                padding: const EdgeInsets.symmetric(horizontal: 9, vertical: 5),
                 decoration: BoxDecoration(
                   color: CrabSenseColors.primaryLight,
                   borderRadius: BorderRadius.circular(20),
@@ -327,14 +596,19 @@ class _CrabLotRegistrationDialogState extends State<CrabLotRegistrationDialog> {
 
   @override
   Widget build(BuildContext context) => AlertDialog(
+    insetPadding: const EdgeInsets.symmetric(horizontal: 12, vertical: 20),
     title: Row(
       children: [
         Icon(
-          preview == null ? Icons.add_circle_outline : Icons.fact_check_outlined,
+          preview == null
+              ? Icons.add_circle_outline
+              : Icons.fact_check_outlined,
           color: CrabSenseColors.primary,
         ),
         const SizedBox(width: 8),
-        Expanded(child: Text(preview == null ? 'Đăng ký cua' : 'Xác nhận đăng ký')),
+        Expanded(
+          child: Text(preview == null ? 'Đăng ký cua' : 'Xác nhận đăng ký'),
+        ),
       ],
     ),
     content: SizedBox(
@@ -382,7 +656,10 @@ class _CrabLotRegistrationDialogState extends State<CrabLotRegistrationDialog> {
                 child: Row(
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
-                    const Icon(Icons.error_outline, color: CrabSenseColors.danger),
+                    const Icon(
+                      Icons.error_outline,
+                      color: CrabSenseColors.danger,
+                    ),
                     const SizedBox(width: 8),
                     Expanded(
                       child: Text(
@@ -547,9 +824,11 @@ class _CrabLotRegistrationDialogState extends State<CrabLotRegistrationDialog> {
                           ),
                         ),
                       ),
-                      for (var index = 0;
-                          index < preview!.items.length;
-                          index++)
+                      for (
+                        var index = 0;
+                        index < preview!.items.length;
+                        index++
+                      )
                         _previewCrabCard(index, preview!.items[index]),
                     ],
                   ),
@@ -574,25 +853,25 @@ class _CrabLotRegistrationDialogState extends State<CrabLotRegistrationDialog> {
     buttonPadding: const EdgeInsets.symmetric(horizontal: 8),
     actions: [
       TextButton(
-        onPressed: () => Navigator.of(context).pop<RegistrationRequest>(),
+        onPressed: uploading
+            ? null
+            : () => Navigator.of(context).pop<RegistrationRequest>(),
         child: const Text('Hủy'),
       ),
       if (preview != null)
         OutlinedButton.icon(
-          onPressed: () => setState(() => preview = null),
+          onPressed: uploading ? null : () => setState(() => preview = null),
           icon: const Icon(Icons.edit_outlined, size: 17),
           label: const Text('Sửa'),
         ),
       FilledButton.icon(
-        onPressed: loading
+        onPressed: loading || uploading
             ? null
             : preview == null
             ? review
-            : () => Navigator.of(context).pop(preview),
+            : confirm,
         icon: Icon(
-          preview == null
-              ? Icons.preview_outlined
-              : Icons.check_circle_outline,
+          preview == null ? Icons.preview_outlined : Icons.check_circle_outline,
         ),
         label: Text(preview == null ? 'Xem lại' : 'Xác nhận'),
       ),
