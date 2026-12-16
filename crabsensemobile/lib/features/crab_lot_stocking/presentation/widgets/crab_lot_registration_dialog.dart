@@ -108,6 +108,16 @@ class _CrabLotRegistrationDialogState extends State<CrabLotRegistrationDialog> {
   void review() {
     try {
       final d = widget.details;
+      for (final entry in entries) {
+        final value = double.tryParse(entry.weight.text.trim());
+        if (value == null || !value.isFinite || value <= 0 || value > 5000) {
+          setState(() {
+            preview = null;
+            error = 'Khối lượng mỗi con phải lớn hơn 0 và không quá 5.000 g.';
+          });
+          return;
+        }
+      }
       final r = RegistrationRequest(
         expectedLotVersion: d.lotConcurrencyVersion,
         expectedAssignmentVersion: d.assignment.concurrencyVersion,
@@ -193,7 +203,7 @@ class _CrabLotRegistrationDialogState extends State<CrabLotRegistrationDialog> {
               ],
             ),
             const SizedBox(height: 8),
-            field(entry.weight, 'Khối lượng (g)'),
+            field(entry.weight, 'Khối lượng (g, tối đa 5.000)'),
             field(entry.width, 'Chiều rộng mai (mm)'),
             field(entry.length, 'Chiều dài mai (mm)'),
             field(

@@ -7,23 +7,40 @@ import '../../../../core/errors/failures.dart';
 /// It validates that a raw QR string conforms to the CrabSense format
 /// and extracts the box identifier from it.
 ///
-/// CrabSense QR code format: `CRABSENSE:BOX:<boxId>`
-///
-/// Where `<boxId>` is a non-empty alphanumeric string (hyphens and
-/// underscores allowed).
-///
+/// Accepts printed /visit/box/<code> links, legacy CRABSENSE:BOX:<code>
+/// tags, and bare box codes or GUIDs. The API resolves farm membership.
 /// Requirements: 3.2, 3.3
 class ValidateQRCodeUseCase {
   const ValidateQRCodeUseCase();
 
-  /// Pattern for valid CrabSense QR codes.
-  ///
-  /// Matches `CRABSENSE:BOX:<boxId>` (case-insensitive).
-  /// boxId allows alphanumeric characters, hyphens, and underscores.
-  static final _qrPattern = RegExp(
-    r'^CRABSENSE:BOX:([A-Za-z0-9_-]+)$',
-    caseSensitive: false,
-  );
+  static final _code = RegExp(r'^[A-Za-z0-9_-]+$');
+  static const _prefix = 'CRABSENSE:BOX:';
+
+  /// Parse a sticker locally. A URL is never opened or used as an API host.
+  static String? boxCode(String raw) {
+    final value = raw.trim();
+    if (value.toUpperCase().startsWith(_prefix)) {
+      final code = value.substring(_prefix.length);
+      return _code.hasMatch(code) ? code : null;
+    }
+    if (_code.hasMatch(value)) return value.length >= 2 ? value : null;
+    final uri = Uri.tryParse(value);
+    if (uri == null) return null;
+    final web =
+        (uri.scheme == 'http' || uri.scheme == 'https') && uri.host.isNotEmpty;
+    if (!web &&
+        !(uri.scheme.isEmpty && !uri.hasAuthority && value.startsWith('/'))) {
+      return null;
+    }
+    final path = uri.pathSegments;
+    if (path.length != 3 ||
+        path[0].toLowerCase() != 'visit' ||
+        path[1].toLowerCase() != 'box' ||
+        !_code.hasMatch(path[2])) {
+      return null;
+    }
+    return path[2];
+  }
 
   /// Validates the QR code format and extracts the box ID.
   ///
@@ -43,22 +60,10 @@ class ValidateQRCodeUseCase {
       return const Left(ValidationFailure.required('QR code'));
     }
 
-    // Preferred CrabSense sticker format.
-    final match = _qrPattern.firstMatch(trimmed);
-    if (match != null) {
-      final boxId = match.group(1);
-      if (boxId == null || boxId.isEmpty) {
-        return const Left(ValidationFailure.invalidFormat('QR code'));
-      }
-      return Right(boxId);
-    }
-
-    // Allow farm box codes / GUIDs — server decides membership.
-    // Reject only obvious garbage (whitespace-only already handled).
-    if (trimmed.length < 2) {
+    final code = boxCode(trimmed);
+    if (code == null) {
       return const Left(ValidationFailure.invalidFormat('QR code'));
     }
-
-    return Right(trimmed);
+    return Right(code);
   }
 }

@@ -366,8 +366,14 @@ Future<void> init() async {
   // Repository - combines remote + local, maps exceptions to Failures
   sl.registerLazySingleton<AuthRepository>(
     () => AuthRepositoryImpl(
-      onSignedIn: () => sl<NotificationService>().bindSession(),
-      onSigningOut: () => sl<NotificationService>().unbindSession(),
+      onSignedIn: () {
+        ScannerLocalDataSourceImpl.clearSession();
+        return sl<NotificationService>().bindSession();
+      },
+      onSigningOut: () {
+        ScannerLocalDataSourceImpl.clearSession();
+        return sl<NotificationService>().unbindSession();
+      },
       remoteDataSource: sl(),
       localDataSource: sl(),
       networkInfo: sl(),
@@ -437,7 +443,10 @@ Future<void> init() async {
   );
 
   sl.registerLazySingleton<ScannerLocalDataSource>(
-    () => ScannerLocalDataSourceImpl(database: sl()),
+    () => ScannerLocalDataSourceImpl(
+      database: sl(),
+      readOwner: () async => (await sl<AuthLocalDataSource>().getCachedUser()).id,
+    ),
   );
 
   // Repository

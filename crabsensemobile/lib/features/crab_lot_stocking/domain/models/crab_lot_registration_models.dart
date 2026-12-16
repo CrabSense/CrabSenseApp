@@ -72,7 +72,7 @@ class RegistrationItem {
         v > 0 &&
         v <= max &&
         double.parse(v.toStringAsFixed(2)) == v;
-    if (!measurement(weightGram, 99999999.99) ||
+    if (!measurement(weightGram, 5000) ||
         !measurement(carapaceWidthMm, 999999.99) ||
         !measurement(carapaceLengthMm, 999999.99) ||
         (crabType?.length ?? 0) > 100 ||

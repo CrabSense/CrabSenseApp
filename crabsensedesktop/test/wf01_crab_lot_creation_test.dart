@@ -125,7 +125,7 @@ void main() {
     );
 
     expect(CrabLotCreationValidator.parseInteger('100'), 100);
-    expect(CrabLotCreationValidator.validateQuantity('2147483647'), isNull);
+    expect(CrabLotCreationValidator.validateQuantity('999'), isNull);
 
     for (final value in [
       '',
@@ -133,6 +133,8 @@ void main() {
       '-1',
       '10.5',
       '1e3',
+      '1000',
+      '2147483647',
       '2147483648',
       'NaN',
     ]) {
@@ -151,18 +153,13 @@ void main() {
         CrabLotCreationValidator.validateDeadOnArrival('1.5', 10), isNotNull);
 
     expect(CrabLotCreationValidator.parseDecimal('12,5'), 12.5);
-    expect(CrabLotCreationValidator.validateTotalWeight(''), isNull);
-    expect(CrabLotCreationValidator.validateTotalWeight('0'), isNull);
-    expect(CrabLotCreationValidator.validateTotalWeight('0.0005'), isNull);
-    expect(CrabLotCreationValidator.validateTotalWeight('0.0001'), isNotNull);
-    expect(
-      CrabLotCreationValidator.validateTotalWeight('999999999.999'),
-      isNull,
-    );
-    expect(
-      CrabLotCreationValidator.validateTotalWeight('999999999.9995'),
-      isNotNull,
-    );
+    // Localized gram input, rounded to whole grams, capped at 999 × 5,000 g.
+    for (final value in ['', '0', '-1', '0,4', '4.995.001']) {
+      expect(CrabLotCreationValidator.validateTotalWeight(value), isNotNull, reason: value);
+    }
+    for (final value in ['0,5', '1', '4.995.000']) {
+      expect(CrabLotCreationValidator.validateTotalWeight(value), isNull, reason: value);
+    }
 
     for (final value in ['NaN', 'Infinity', '-10', '1e5', '1.2.3']) {
       expect(

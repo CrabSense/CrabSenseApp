@@ -47,7 +47,8 @@ bool canRegisterInLot(Map<dynamic, dynamic> lot, String areaId) {
   }
 
   // Do not infer declared capacity from incomplete modern DTOs.
-  if (lot.containsKey('registrationTargetQuantity') ||
+  if (lot.containsKey('workflowStatus') ||
+      lot.containsKey('registrationTargetQuantity') ||
       lot.containsKey('registeredQuantity')) {
     return false;
   }

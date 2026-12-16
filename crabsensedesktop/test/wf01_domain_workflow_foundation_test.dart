@@ -286,9 +286,10 @@ void main() {
     });
 
     expect(service.canManageLot(pending), isTrue);
-    expect(service.canEditLot(pending), isTrue);
-    expect(service.canUploadLotPhotos(pending), isTrue);
-    expect(service.canDeleteLot(pending), isTrue);
+    // Pending alone does not prove that the inspection lookup is empty.
+    expect(service.canEditLot(pending), isFalse);
+    expect(service.canUploadLotPhotos(pending), isFalse);
+    expect(service.canDeleteLot(pending), isFalse);
     expect(service.canCloseLot(pending), isFalse);
 
     expect(
@@ -309,7 +310,7 @@ void main() {
     });
 
     expect(service.canCloseLot(completed), isTrue);
-    expect(service.canEditLot(completed), isTrue);
+    expect(service.canEditLot(completed), isFalse);
     expect(service.canDeleteLot(completed), isFalse);
 
     final awaitingApproval = lot({

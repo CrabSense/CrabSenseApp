@@ -19,7 +19,7 @@ class ScanQRQuickResultUseCase {
     final result = await _repository.processQRCodeWithQuickResult(rawValue);
     return result.fold((failure) async {
       if (failure is NetworkFailure) {
-        await _repository.queueScan(
+        final queued = await _repository.queueScan(
           ScanResult(
             rawValue: rawValue,
             boxId: '',
@@ -28,6 +28,7 @@ class ScanQRQuickResultUseCase {
             isSynced: false,
           ),
         );
+        if (queued.isLeft()) return queued.fold(Left.new, (_) => Left(failure));
       }
       return Left(failure);
     }, Right.new);

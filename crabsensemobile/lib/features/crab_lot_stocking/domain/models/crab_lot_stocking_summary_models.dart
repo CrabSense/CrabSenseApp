@@ -904,7 +904,7 @@ class CorrectCrabLotRegistrationRequest {
       }
     }
 
-    measurement(weightGram, 99999999.99, 'weightGram');
+    measurement(weightGram, 5000, 'weightGram');
     measurement(carapaceWidthMm, 999999.99, 'carapaceWidthMm');
     measurement(carapaceLengthMm, 999999.99, 'carapaceLengthMm');
     if (!{'female', 'male', 'unknown'}.contains(gender.trim().toLowerCase()) ||
