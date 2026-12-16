@@ -116,16 +116,7 @@ class _CrabLotImportDialogState extends State<_CrabLotImportDialog> {
     'Khác'
   ];
   String? _transportPick;
-
-  List<String> get _transportOptions {
-    final current = _transportPick?.trim();
-    if (current != null &&
-        current.isNotEmpty &&
-        !_transports.contains(current)) {
-      return [..._transports, current];
-    }
-    return _transports;
-  }
+  bool _transportExpanded = false;
 
   IconData _transportIcon(String value) => switch (value) {
         'Xe lạnh' => Icons.ac_unit_rounded,
@@ -171,8 +162,11 @@ class _CrabLotImportDialogState extends State<_CrabLotImportDialog> {
       _other.text =
           _number(lot.otherCostVnd).isEmpty ? '0' : _number(lot.otherCostVnd);
       _condition = lot.condition;
-      _transportPick = _transportValue(lot.notes);
-      _transport.text = _transportPick ?? '';
+      final transport = _transportValue(lot.notes);
+      _transportPick = transport == null || transport.isEmpty
+          ? null
+          : _transports.contains(transport) ? transport : 'Khác';
+      _transport.text = transport ?? '';
       _notes.text = _editableNotes(lot.notes);
       _importDate = DateTime.now();
       _importTime = TimeOfDay.now();
@@ -507,6 +501,14 @@ class _CrabLotImportDialogState extends State<_CrabLotImportDialog> {
 
     if (!(_formKey.currentState?.validate() ?? false)) return;
 
+    if (_imagePaths.isEmpty &&
+        (widget.editingLot?.imageUrls.isEmpty ?? true)) {
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(content: Text('Vui lòng thêm ít nhất một ảnh lô nhập.')),
+      );
+      return;
+    }
+
     final qty = _qty;
     final weightError = CrabLotCreationValidator.validateWeightRange(
       _minG.text,
@@ -639,7 +641,7 @@ class _CrabLotImportDialogState extends State<_CrabLotImportDialog> {
                   child: Column(
                     crossAxisAlignment: CrossAxisAlignment.stretch,
                     children: [
-                      _label('M\u00E3 l\u00F4 d\u1EF1 ki\u1EBFn'),
+                      _label('Mã lô'),
                       InputDecorator(
                         decoration: _dec(
                           hint: 'T\u1EF1 c\u1EA5p khi l\u01B0u',
@@ -784,159 +786,90 @@ class _CrabLotImportDialogState extends State<_CrabLotImportDialog> {
                       ),
                       const SizedBox(height: 16),
                       _label('Phương thức vận chuyển'),
-                      Builder(
-                        builder: (context) {
-                          final options = _transportOptions;
-                          return DropdownButtonFormField<String>(
-                            key: ValueKey('transport:${_transportPick ?? ''}'),
-                            initialValue: _transportPick,
-                            isExpanded: true,
-                            menuMaxHeight:
-                                (MediaQuery.sizeOf(context).height * 0.42)
-                                    .clamp(180.0, 320.0)
-                                    .toDouble(),
-                            itemHeight: 48,
-                            elevation: 8,
-                            borderRadius: BorderRadius.circular(14),
-                            dropdownColor: DashboardColors.card,
-                            icon: Container(
-                              width: 32,
-                              height: 32,
-                              margin: const EdgeInsets.only(right: 4),
-                              decoration: BoxDecoration(
-                                color: DashboardColors.mint,
-                                borderRadius: BorderRadius.circular(9),
-                              ),
-                              child: const Icon(
-                                Icons.expand_more_rounded,
-                                color: DashboardColors.brand,
-                                size: 20,
-                              ),
-                            ),
-                            style: GoogleFonts.beVietnamPro(
-                              color: DashboardColors.textPrimary,
-                              fontSize: 14,
-                            ),
+                      Material(
+                        color: DashboardColors.lightMint,
+                        borderRadius: BorderRadius.circular(12),
+                        child: InkWell(
+                          borderRadius: BorderRadius.circular(12),
+                          onTap: () => setState(
+                            () => _transportExpanded = !_transportExpanded,
+                          ),
+                          child: InputDecorator(
                             decoration: _dec(
                               hint: 'Chọn phương thức vận chuyển',
-                            ).copyWith(
-                              prefixIcon: Padding(
-                                padding:
-                                    const EdgeInsets.only(left: 12, right: 8),
-                                child: Icon(
-                                  Icons.local_shipping_outlined,
-                                  color: DashboardColors.brand
-                                      .withValues(alpha: .85),
-                                  size: 20,
-                                ),
+                              suffix: Icon(
+                                _transportExpanded
+                                    ? Icons.expand_less_rounded
+                                    : Icons.expand_more_rounded,
+                                color: DashboardColors.brand,
                               ),
-                              prefixIconConstraints: const BoxConstraints(
-                                minWidth: 40,
-                                minHeight: 24,
+                            ).copyWith(
+                              prefixIcon: const Icon(
+                                Icons.local_shipping_outlined,
+                                color: DashboardColors.brand,
                               ),
                             ),
-                            selectedItemBuilder: (context) => [
-                              for (final option in options)
-                                Row(
-                                  children: [
-                                    Container(
-                                      width: 30,
-                                      height: 30,
-                                      decoration: BoxDecoration(
-                                        color: DashboardColors.mint,
-                                        borderRadius: BorderRadius.circular(8),
-                                      ),
-                                      alignment: Alignment.center,
-                                      child: Icon(
-                                        _transportIcon(option),
-                                        size: 17,
-                                        color: DashboardColors.brand,
-                                      ),
-                                    ),
-                                    const SizedBox(width: 10),
-                                    Expanded(
-                                      child: Text(
-                                        option,
-                                        maxLines: 1,
-                                        overflow: TextOverflow.ellipsis,
-                                        style: GoogleFonts.beVietnamPro(
-                                          color: DashboardColors.textPrimary,
-                                          fontSize: 14,
-                                          fontWeight: FontWeight.w600,
-                                        ),
-                                      ),
-                                    ),
-                                  ],
-                                ),
-                            ],
-                            items: [
-                              for (final option in options) ...[
-                                DropdownMenuItem<String>(
-                                  value: option,
-                                  child: Container(
-                                    padding: const EdgeInsets.symmetric(
-                                        horizontal: 8),
-                                    decoration: BoxDecoration(
-                                      color: option == _transportPick
-                                          ? DashboardColors.mint
-                                          : Colors.transparent,
-                                      borderRadius: BorderRadius.circular(9),
-                                    ),
-                                    child: Row(
-                                      children: [
-                                        Container(
-                                          width: 30,
-                                          height: 30,
-                                          decoration: BoxDecoration(
-                                            color: option == _transportPick
-                                                ? DashboardColors.mintActive
-                                                : DashboardColors.lightMint,
-                                            borderRadius:
-                                                BorderRadius.circular(8),
-                                          ),
-                                          alignment: Alignment.center,
-                                          child: Icon(
-                                            _transportIcon(option),
-                                            size: 17,
-                                            color: DashboardColors.brand,
-                                          ),
-                                        ),
-                                        const SizedBox(width: 10),
-                                        Expanded(
-                                          child: Text(
-                                            option,
-                                            maxLines: 1,
-                                            overflow: TextOverflow.ellipsis,
-                                            style: GoogleFonts.beVietnamPro(
-                                              color:
-                                                  DashboardColors.textPrimary,
-                                              fontSize: 13,
-                                              fontWeight:
-                                                  option == _transportPick
-                                                      ? FontWeight.w700
-                                                      : FontWeight.w500,
-                                            ),
-                                          ),
-                                        ),
-                                        if (option == _transportPick)
-                                          const Icon(
-                                            Icons.check_circle_rounded,
-                                            size: 18,
-                                            color: DashboardColors.brand,
-                                          ),
-                                      ],
-                                    ),
-                                  ),
-                                ),
-                              ],
-                            ],
-                            onChanged: (value) => setState(() {
-                              _transportPick = value;
-                              _transport.text = value ?? '';
-                            }),
-                          );
-                        },
+                            child: Text(
+                              _transportPick ?? 'Chọn phương thức vận chuyển',
+                              style: GoogleFonts.beVietnamPro(
+                                color: _transportPick == null
+                                    ? DashboardColors.textMuted
+                                    : DashboardColors.textPrimary,
+                                fontSize: 14,
+                              ),
+                            ),
+                          ),
+                        ),
                       ),
+                      if (_transportExpanded)
+                        Padding(
+                          padding: const EdgeInsets.only(top: 8),
+                          child: Material(
+                            color: Colors.white,
+                            shape: RoundedRectangleBorder(
+                              borderRadius: BorderRadius.circular(12),
+                              side: BorderSide(color: DashboardColors.cardBorder),
+                            ),
+                            clipBehavior: Clip.antiAlias,
+                            child: Column(
+                              children: [
+                                for (final option in _transports)
+                                  ListTile(
+                                    dense: true,
+                                    leading: Icon(
+                                      _transportIcon(option),
+                                      color: DashboardColors.brand,
+                                    ),
+                                    title: Text(option),
+                                    selected: option == _transportPick,
+                                    selectedTileColor: DashboardColors.mint,
+                                    trailing: option == _transportPick
+                                        ? const Icon(Icons.check_rounded,
+                                            color: DashboardColors.brand)
+                                        : null,
+                                    onTap: () => setState(() {
+                                      if (_transportPick != option) {
+                                        _transport.text =
+                                            option == 'Khác' ? '' : option;
+                                      }
+                                      _transportPick = option;
+                                      _transportExpanded = false;
+                                    }),
+                                  ),
+                              ],
+                            ),
+                          ),
+                        ),
+                      if (_transportPick == 'Khác') ...[
+                        const SizedBox(height: 12),
+                        TextFormField(
+                          controller: _transport,
+                          decoration: _dec(hint: 'Nhập phương thức vận chuyển'),
+                          validator: (value) => (value ?? '').trim().isEmpty
+                              ? 'Vui lòng nhập phương thức vận chuyển'
+                              : null,
+                        ),
+                      ],
                       const SizedBox(height: 16),
                       LayoutBuilder(
                         builder: (context, c) {
@@ -1074,7 +1007,7 @@ class _CrabLotImportDialogState extends State<_CrabLotImportDialog> {
                         ),
                         const SizedBox(height: 12),
                       ],
-                      _label('Ảnh lô nhập'),
+                      _label('Ảnh lô nhập', required: true),
                       _photoPicker(),
                       const SizedBox(height: 16),
                       _label('Ghi chú'),
