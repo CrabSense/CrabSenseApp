@@ -1550,21 +1550,45 @@ class CloudApiClient {
     String token,
     String notificationId, {
     required String crabId,
+  }) =>
+      _reviewMoltingNotification(token, notificationId, crabId: crabId);
+
+  Future<void> confirmMoltingNotification(
+    String token,
+    String notificationId, {
+    required String crabId,
+    required String condition,
+  }) =>
+      _reviewMoltingNotification(
+        token,
+        notificationId,
+        crabId: crabId,
+        condition: condition,
+      );
+
+  Future<void> _reviewMoltingNotification(
+    String token,
+    String notificationId, {
+    required String crabId,
+    String? condition,
   }) async {
     if (notificationId.isEmpty || crabId.isEmpty) {
       throw CloudApiException('Thiếu thông tin cảnh báo cua lột.');
     }
-    final uri =
-        Uri.parse('$_base/api/notifications/$notificationId/reject-molting');
+    final action = condition == null ? 'reject-molting' : 'confirm-molting';
+    final uri = Uri.parse('$_base/api/notifications/$notificationId/$action');
     final res = await _client.post(
       uri,
       headers: {...authHeaders(token), 'Content-Type': 'application/json'},
-      body: jsonEncode({'crabId': crabId}),
+      body: jsonEncode({
+        'crabId': crabId,
+        if (condition != null) 'condition': condition,
+      }),
     );
     final body = _decode(res);
     if (_isApiFailure(res, body)) {
       throw CloudApiException(
-        _errorMessage(body) ?? 'Không thể từ chối cảnh báo AI cua lột',
+        _errorMessage(body) ?? 'Không thể xử lý cảnh báo nghi cua lột',
         statusCode: res.statusCode,
       );
     }

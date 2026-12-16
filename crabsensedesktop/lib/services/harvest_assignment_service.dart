@@ -254,9 +254,10 @@ class HarvestAssignmentService {
     if (moltNotifications.isNotEmpty) {
       final notificationsByBox = <String, Map<String, dynamic>>{};
       for (final notification in moltNotifications) {
-        final code = _moltingBoxCode(notification);
-        if (code != null) {
-          notificationsByBox.putIfAbsent(code, () => notification);
+        final boxId = _moltingNotificationBoxId(notification);
+        final key = boxId ?? _moltingBoxCode(notification);
+        if (key != null) {
+          notificationsByBox.putIfAbsent(key, () => notification);
         }
       }
       final latestBoxNotifications = notificationsByBox.values.toList(
@@ -275,7 +276,8 @@ class HarvestAssignmentService {
       _checkScope(farmingAreaId, generation);
 
       for (final notification in latestBoxNotifications) {
-        final code = _moltingBoxCode(notification)!;
+        final targetBoxId = _moltingNotificationBoxId(notification);
+        final code = _moltingBoxCode(notification);
         final detectedAt = _notificationTime(notification).toIso8601String();
         candidates.addAll(
           farmCrabs.crabs
@@ -283,7 +285,9 @@ class HarvestAssignmentService {
                   crab.areaId == farmingAreaId &&
                   crab.boxId.isNotEmpty &&
                   (boxId == null || crab.boxId == boxId) &&
-                  crab.boxCode.trim().toUpperCase() == code &&
+                  (targetBoxId == null
+                      ? crab.boxCode.trim().toUpperCase() == code
+                      : crab.boxId == targetBoxId) &&
                   const {'alive', 'molting'}
                       .contains(crab.rawStatus.trim().toLowerCase()) &&
                   !reserved.contains(crab.id))
@@ -297,6 +301,8 @@ class HarvestAssignmentService {
                     'moltingStage': crab.growthStage,
                     'crabStatus': crab.rawStatus,
                     'moltingStartedAt': crab.moltingStartedAt,
+                    'moltingReviewExpiresAt': notification['moltingReviewExpiresAt'] ??
+                        notification['MoltingReviewExpiresAt'],
                     'notificationId':
                         (notification['id'] ?? notification['Id'] ?? '')
                             .toString(),
@@ -369,6 +375,23 @@ class HarvestAssignmentService {
     _checkScope(farmingAreaId, generation);
   }
 
+  Future<void> confirmMoltingCandidate({
+    required String farmingAreaId,
+    required String notificationId,
+    required String crabId,
+    required String condition,
+  }) async {
+    _requireArea(farmingAreaId);
+    final generation = _generation;
+    await _api.confirmMoltingNotification(
+      _session.token,
+      notificationId,
+      crabId: crabId,
+      condition: condition,
+    );
+    _checkScope(farmingAreaId, generation);
+  }
+
   static bool _isMoltingNotification(Map<String, dynamic> notification) {
     final typeCode =
         (notification['typeCode'] ?? notification['TypeCode'] ?? '')
@@ -393,6 +416,13 @@ class HarvestAssignmentService {
             '${notification['body'] ?? notification['Body'] ?? ''}'
         .toUpperCase();
     return RegExp(r'\bBOX-[A-Z0-9][A-Z0-9-]*\b').firstMatch(text)?.group(0);
+  }
+
+  static String? _moltingNotificationBoxId(Map<String, dynamic> notification) {
+    final type =
+        (notification['targetType'] ?? notification['TargetType'])?.toString();
+    final id = (notification['targetId'] ?? notification['TargetId'])?.toString();
+    return type?.toLowerCase() == 'box' && id != null && id.isNotEmpty ? id : null;
   }
 
   static String _moltingDetectionId(Map<String, dynamic> notification) {
