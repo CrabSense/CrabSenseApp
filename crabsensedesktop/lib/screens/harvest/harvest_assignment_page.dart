@@ -157,22 +157,26 @@ class _HarvestAssignmentPageState extends State<HarvestAssignmentPage> {
     final now = DateTime.now();
     _countdownClock.value = now;
     final deadlines = _aiCandidates
-        .map((row) => DateTime.tryParse(_candidateValue(row, 'moltingStartedAt')))
+        .map((row) => DateTime.tryParse(_candidateValue(row, 'moltingReviewExpiresAt')))
         .whereType<DateTime>()
-        .map((start) => start.add(const Duration(hours: 3)))
         .where((deadline) => deadline.isAfter(now))
         .toList();
     if (deadlines.isEmpty) return;
     _countdownTicker = Timer.periodic(const Duration(seconds: 1), (timer) {
       final tick = DateTime.now();
+      final previous = _countdownClock.value;
       _countdownClock.value = tick;
       if (!deadlines.any((deadline) => deadline.isAfter(tick))) timer.cancel();
+      if (deadlines.any((deadline) =>
+          deadline.isAfter(previous) && !deadline.isAfter(tick))) {
+        unawaited(_loadData());
+      }
     });
   }
 
-  String _moltingCountdownText(DateTime startedAt, DateTime now) {
-    final remaining = startedAt.add(const Duration(hours: 3)).difference(now);
-    if (remaining <= Duration.zero) return 'Cửa sổ 3 giờ đã hết';
+  String _moltingCountdownText(DateTime deadline, DateTime now) {
+    final remaining = deadline.difference(now);
+    if (remaining <= Duration.zero) return 'Cảnh báo đã hết hạn';
     final hours = remaining.inHours;
     final minutes = remaining.inMinutes.remainder(60);
     final seconds = remaining.inSeconds.remainder(60);
@@ -227,6 +231,59 @@ class _HarvestAssignmentPageState extends State<HarvestAssignmentPage> {
     } catch (error) {
       if (!mounted) return;
       setState(() => _error = '$error');
+    } finally {
+      if (mounted) setState(() => _rejectingCrabIds.remove(crabId));
+    }
+  }
+
+  Future<void> _confirmMoltingCandidate(Map<String, dynamic> candidate) async {
+    final areaId = widget.areaId;
+    final crabId = _candidateValue(candidate, 'crabId');
+    final notificationId = _candidateValue(candidate, 'notificationId');
+    final condition = await showDialog<String>(
+      context: context,
+      builder: (context) => SimpleDialog(
+        title: const Text('Xác nhận tình trạng cua'),
+        children: [
+          SimpleDialogOption(
+            onPressed: () => Navigator.pop(context, 'molting'),
+            child: const Text('Cua đang lột'),
+          ),
+          SimpleDialogOption(
+            onPressed: () => Navigator.pop(context, 'softshell'),
+            child: const Text('Cua đã lột và vỏ mềm'),
+          ),
+          SimpleDialogOption(
+            onPressed: () => Navigator.pop(context),
+            child: const Text('Hủy'),
+          ),
+        ],
+      ),
+    );
+    if (!mounted ||
+        condition == null ||
+        areaId != widget.areaId ||
+        _rejectingCrabIds.contains(crabId)) {
+      return;
+    }
+    setState(() {
+      _rejectingCrabIds.add(crabId);
+      _error = null;
+    });
+    try {
+      await widget.service.confirmMoltingCandidate(
+        farmingAreaId: areaId,
+        notificationId: notificationId,
+        crabId: crabId,
+        condition: condition,
+      );
+      if (!mounted) return;
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(content: Text('Đã cập nhật tình trạng cua.')),
+      );
+      await _loadData();
+    } catch (error) {
+      if (mounted) setState(() => _error = '$error');
     } finally {
       if (mounted) setState(() => _rejectingCrabIds.remove(crabId));
     }
@@ -484,7 +541,13 @@ class _HarvestAssignmentPageState extends State<HarvestAssignmentPage> {
                                     final hasNotification = _candidateValue(
                                             candidate, 'notificationId')
                                         .isNotEmpty;
+                                    final condition = _candidateValue(
+                                            candidate, 'condition')
+                                        .toLowerCase();
+                                    final hasConfirmedCondition = !hasNotification &&
+                                        (condition == 'molting' || condition == 'softshell');
                                     final canReject = crabId.isNotEmpty &&
+                                        !hasConfirmedCondition &&
                                         (hasNotification ||
                                             detectionId.isNotEmpty);
                                     final imageFuture = detectionId.isEmpty
@@ -510,11 +573,8 @@ class _HarvestAssignmentPageState extends State<HarvestAssignmentPage> {
                                     };
                                     final recordedAt = formatHarvestInstant(
                                         _candidateValue(candidate, 'detectedAt'));
-                                    final moltingStartedAt =
-                                        crabStatus.trim().toLowerCase() == 'molting'
-                                            ? DateTime.tryParse(_candidateValue(
-                                                candidate, 'moltingStartedAt'))
-                                            : null;
+                                    final reviewDeadline = DateTime.tryParse(
+                                        _candidateValue(candidate, 'moltingReviewExpiresAt'));
                                     final boxLevelMoltingDetection = candidate[
                                                 'isBoxLevelMoltingDetection'] ==
                                             true ||
@@ -556,10 +616,16 @@ class _HarvestAssignmentPageState extends State<HarvestAssignmentPage> {
                                               [
                                                 if (uncertain)
                                                   'Phát hiện: Chưa chắc chắn'
+                                                else if (hasConfirmedCondition)
+                                                  condition == 'softshell'
+                                                      ? 'Cua lột mềm'
+                                                      : 'Cua đang lột'
+                                                else if (hasNotification)
+                                                  'Nghi lột · Chờ xác nhận'
                                                 else if (boxLevelMoltingDetection)
-                                                  'Phát hiện: Cua lột ở cấp hộp'
+                                                  'AI nghi lột ở cấp hộp'
                                                 else
-                                                  'Phát hiện: Cua lột',
+                                                  'AI nghi lột',
                                                 if (confidence != null)
                                                   'Độ tin cậy: ${(confidence * 100).toStringAsFixed(0)}%',
                                                 if (recordedAt != '—')
@@ -568,13 +634,22 @@ class _HarvestAssignmentPageState extends State<HarvestAssignmentPage> {
                                                   'Trạng thái: $statusLabel',
                                               ].join(' · '),
                                             ),
-                                            if (moltingStartedAt != null)
+                                            if (reviewDeadline != null)
                                               ValueListenableBuilder<DateTime>(
                                                 valueListenable: _countdownClock,
                                                 builder: (_, now, __) => Text(
                                                   _moltingCountdownText(
-                                                      moltingStartedAt, now),
+                                                      reviewDeadline, now),
                                                 ),
+                                              ),
+                                            if (hasNotification && crabId.isNotEmpty)
+                                              TextButton(
+                                                onPressed: _loading ||
+                                                        _submitting ||
+                                                        _rejectingCrabIds.contains(crabId)
+                                                    ? null
+                                                    : () => _confirmMoltingCandidate(candidate),
+                                                child: const Text('Xác nhận tình trạng'),
                                               ),
                                             if (canReject)
                                               Align(

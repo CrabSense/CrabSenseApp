@@ -384,4 +384,24 @@ void main() {
 
     expect(sentRequest, isTrue);
   });
+
+  test('confirm action posts the manager-selected condition', () async {
+    final api = CloudApiClient(client: MockClient((req) async {
+      expect(req.method, 'POST');
+      expect(req.url.path, '/api/notifications/notification-1/confirm-molting');
+      expect(jsonDecode(req.body), {
+        'crabId': 'crab-1',
+        'condition': 'softshell',
+      });
+      return ok({});
+    }));
+
+    final service = HarvestAssignmentService(session: session, api: api);
+    await service.confirmMoltingCandidate(
+      farmingAreaId: farm.id,
+      notificationId: 'notification-1',
+      crabId: 'crab-1',
+      condition: 'softshell',
+    );
+  });
 }
