@@ -1,5 +1,7 @@
 import 'package:flutter/material.dart';
+import 'package:go_router/go_router.dart';
 
+import '../../../app/routes.dart';
 import '../../../core/theme/app_colors.dart';
 import '../../crab_lot_inspection/domain/models/crab_lot_inspection_models.dart';
 import '../../crab_lot_inspection/presentation/providers/crab_lot_inspection_provider.dart';
@@ -151,13 +153,18 @@ class _InboundTasksScreenState extends State<InboundTasksScreen> {
       '${date.year}';
 
   @override
-  Widget build(BuildContext context) => Scaffold(
+  Widget build(BuildContext context) => PopScope<Object?>(
+    canPop: false,
+    onPopInvokedWithResult: (didPop, _) {
+      if (!didPop) context.go(RoutePaths.dashboard);
+    },
+    child: Scaffold(
     backgroundColor: const Color(0xFFF6FAF7),
     appBar: AppBar(
       automaticallyImplyLeading: false,
       leading: IconButton(
         tooltip: 'Quay lại',
-        onPressed: () => Navigator.of(context).maybePop(),
+        onPressed: () => context.go(RoutePaths.dashboard),
         color: Colors.white,
         icon: const Icon(Icons.arrow_back_rounded),
       ),
@@ -276,6 +283,7 @@ class _InboundTasksScreenState extends State<InboundTasksScreen> {
             ),
         ],
       ),
+    ),
     ),
   );
 }

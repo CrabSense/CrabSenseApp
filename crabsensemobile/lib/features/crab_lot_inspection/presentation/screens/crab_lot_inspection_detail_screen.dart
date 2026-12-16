@@ -14,12 +14,14 @@ class CrabLotInspectionDetailScreen extends StatelessWidget {
     required this.provider,
     required this.task,
     required this.expectedScopeGeneration,
+    this.onBack,
     super.key,
   });
 
   final CrabLotInspectionProvider provider;
   final CrabLotInspectionTask task;
   final int expectedScopeGeneration;
+  final VoidCallback? onBack;
 
   bool _sameId(String first, String second) =>
       first.toLowerCase() == second.toLowerCase();
@@ -102,6 +104,7 @@ class CrabLotInspectionDetailScreen extends StatelessWidget {
       return Scaffold(
         backgroundColor: CrabSenseColors.background,
         appBar: AppBar(
+          leading: onBack == null ? null : BackButton(onPressed: onBack),
           title: const Text('Chi tiết kiểm tra'),
           actions: [
             IconButton(

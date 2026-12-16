@@ -1,31 +1,77 @@
+/// Opens the stocking assignment, including older notifications with only a lot code.
+String? assignedStockingLocation(Map<dynamic, dynamic> data) {
+  final targetType =
+      (data['targetType'] ?? data['TargetType'] ?? data['resourceType'] ?? '')
+          .toString();
+  final type = (data['typeCode'] ?? data['TypeCode'] ?? '').toString();
+  final body = (data['body'] ?? data['Body'] ?? data['message'] ?? '')
+      .toString();
+  final isLegacyAssignment =
+      (type == 'assignment_assigned' || type == 'assignment_changed') &&
+      body.toLowerCase().contains('phân công thả cua');
+  if (targetType != 'crab_lot_stocking' && !isLegacyAssignment) return null;
+
+  final id = (data['targetId'] ?? data['TargetId'] ?? '').toString();
+  final code = RegExp(
+    r'\bLOT-[A-Za-z0-9_-]+',
+    caseSensitive: false,
+  ).firstMatch(body)?.group(0);
+  if (RegExp(
+    r'^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}$',
+  ).hasMatch(id)) {
+    return Uri(
+      path: '/work/crab-lot-stocking',
+      queryParameters: {'lotId': id},
+    ).toString();
+  }
+  if (code == null) return null;
+  return Uri(
+    path: '/work/crab-lot-stocking',
+    queryParameters: {'lotCode': code},
+  ).toString();
+}
+
 /// Resolves a rejected inspection notification to its read-only report.
 String? rejectedInspectionLocation(Map<dynamic, dynamic> data) {
   final type = (data['typeCode'] ?? data['TypeCode'] ?? '').toString();
-  final targetType = (data['targetType'] ?? data['TargetType'] ?? '').toString();
+  final targetType = (data['targetType'] ?? data['TargetType'] ?? '')
+      .toString();
   if (type != 'crab_lot_inspection_report_rejected' &&
-      targetType != 'crab_lot_inspection_rejected') return null;
+      targetType != 'crab_lot_inspection_rejected')
+    return null;
 
   final id = (data['targetId'] ?? data['TargetId'] ?? '').toString();
   if (targetType == 'crab_lot_inspection_rejected' &&
       RegExp(r'^[0-9a-fA-F-]{36}$').hasMatch(id)) {
-    return Uri(path: '/work/rejected-crab-inspection',
-        queryParameters: {'lotId': id}).toString();
+    return Uri(
+      path: '/work/rejected-crab-inspection',
+      queryParameters: {'lotId': id},
+    ).toString();
   }
 
   // Older notifications contain only the lot code in the message.
-  final body = (data['body'] ?? data['Body'] ?? data['message'] ?? '').toString();
-  final code = RegExp(r'\bLOT-[A-Za-z0-9_-]+', caseSensitive: false)
-      .firstMatch(body)?.group(0);
+  final body = (data['body'] ?? data['Body'] ?? data['message'] ?? '')
+      .toString();
+  final code = RegExp(
+    r'\bLOT-[A-Za-z0-9_-]+',
+    caseSensitive: false,
+  ).firstMatch(body)?.group(0);
   if (code == null) return null;
-  return Uri(path: '/work/rejected-crab-inspection',
-      queryParameters: {'lotCode': code}).toString();
+  return Uri(
+    path: '/work/rejected-crab-inspection',
+    queryParameters: {'lotCode': code},
+  ).toString();
 }
 
 /// Opens an assigned inspection directly from the staff notification.
 /// Assignment notifications currently carry the lot code in their body.
 String? assignedInspectionLocation(Map<dynamic, dynamic> data) {
   final type =
-      (data['typeCode'] ?? data['TypeCode'] ?? data['type'] ?? data['Type'] ?? '')
+      (data['typeCode'] ??
+              data['TypeCode'] ??
+              data['type'] ??
+              data['Type'] ??
+              '')
           .toString();
   if (type != 'assignment_assigned' && type != 'assignment_changed') {
     return null;
@@ -34,17 +80,19 @@ String? assignedInspectionLocation(Map<dynamic, dynamic> data) {
   final explicit = (data['deepLink'] ?? data['DeepLink'] ?? '').toString();
   if (explicit.startsWith('/work/crab-lot-inspection')) return explicit;
 
-  final body = (data['body'] ?? data['Body'] ?? data['message'] ?? '').toString();
+  final body = (data['body'] ?? data['Body'] ?? data['message'] ?? '')
+      .toString();
   final tokenLotCode = (data['lotCode'] ?? data['LotCode'] ?? '').toString();
   final code = tokenLotCode.isNotEmpty
       ? tokenLotCode
       : RegExp(
-    r'(?:Mã lô|Lot code):\s*([A-Za-z0-9_-]+)',
-    caseSensitive: false,
-  ).firstMatch(body)?.group(1) ??
-      RegExp(r'\bLOT-[A-Za-z0-9_-]+', caseSensitive: false)
-          .firstMatch(body)
-          ?.group(0);
+              r'(?:Mã lô|Lot code):\s*([A-Za-z0-9_-]+)',
+              caseSensitive: false,
+            ).firstMatch(body)?.group(1) ??
+            RegExp(
+              r'\bLOT-[A-Za-z0-9_-]+',
+              caseSensitive: false,
+            ).firstMatch(body)?.group(0);
   if (code == null) return null;
 
   return Uri(
@@ -57,6 +105,8 @@ String? assignedInspectionLocation(Map<dynamic, dynamic> data) {
 String? workflowNotificationLocation(Map<dynamic, dynamic> data) {
   final rejected = rejectedInspectionLocation(data);
   if (rejected != null) return rejected;
+  final stocking = assignedStockingLocation(data);
+  if (stocking != null) return stocking;
   final assignedInspection = assignedInspectionLocation(data);
   if (assignedInspection != null) return assignedInspection;
   String value(String camel, String pascal) =>
@@ -71,5 +121,8 @@ String? workflowNotificationLocation(Map<dynamic, dynamic> data) {
     _ => null,
   };
   if (path == null) return null;
-  return Uri(path: path, queryParameters: {'id': id, 'areaId': areaId}).toString();
+  return Uri(
+    path: path,
+    queryParameters: {'id': id, 'areaId': areaId},
+  ).toString();
 }

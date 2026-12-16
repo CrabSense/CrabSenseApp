@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 
 import '../../../../../app/theme.dart';
 import '../../../../../shared/services/notification_service.dart';
+import '../../../../../shared/services/workflow_notification_route.dart';
 import '../../domain/entities/notification_history_item.dart';
 
 /// Widget that displays a single notification history item.
@@ -149,12 +150,20 @@ class NotificationHistoryItemWidget extends StatelessWidget {
     );
   }
 
-  String get _localizedTitle => switch (item.typeCode) {
+  String get _localizedTitle {
+    final stocking = item.deepLink?.startsWith('/work/crab-lot-stocking?') == true ||
+        assignedStockingLocation({
+          'typeCode': item.typeCode,
+          'body': item.message,
+        }) != null;
+    if (stocking) return 'Phân công thả cua vào hộp';
+    return switch (item.typeCode) {
     'assignment_assigned' => 'Yêu cầu kiểm tra lô cua',
     'assignment_changed' => 'Phân công kiểm tra đã cập nhật',
     'assignment_completed' => 'Đã hoàn thành kiểm tra',
     _ => item.title,
-  };
+    };
+  }
 
   /// Formats [receivedAt] as a relative or absolute string.
   ///
