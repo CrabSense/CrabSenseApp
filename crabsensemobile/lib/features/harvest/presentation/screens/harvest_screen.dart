@@ -97,7 +97,7 @@ class HarvestScreen extends StatelessWidget {
               widthBefore: initialWidthBefore,
             ),
           );
-        _resolveFarmCode(bloc, initialFarmId, initialBoxId);
+        _resolveFarmCode(bloc, initialFarmId, initialBoxGuid ?? initialBoxId);
         return bloc;
       },
       child: _HarvestView(
@@ -121,7 +121,7 @@ Future<void> _resolveFarmCode(
       r'^[0-9a-fA-F]{8}-([0-9a-fA-F]{4}-){3}[0-9a-fA-F]{12}$',
     );
     final emptyGuid = farm.replaceAll('0', '').replaceAll('-', '').isEmpty;
-    if ((farm.isEmpty || emptyGuid) && boxId != null && uuid.hasMatch(boxId)) {
+    if ((!uuid.hasMatch(farm) || emptyGuid) && boxId != null && uuid.hasMatch(boxId)) {
       final res = await api.get<dynamic>(ApiConstants.boxDetails(boxId));
       final decoded = jsonDecode(jsonEncode(res.data));
       dynamic raw = decoded;
@@ -140,12 +140,9 @@ Future<void> _resolveFarmCode(
       }
     }
     if (!uuid.hasMatch(farm) ||
-        farm.replaceAll('0', '').replaceAll('-', '').isEmpty) {
-      if (farm.isNotEmpty) {
-        bloc.add(HarvestFarmIdChanged(farmId: farm));
-      }
-      return;
-    }
+        farm.replaceAll('0', '').replaceAll('-', '').isEmpty) return;
+    if (bloc.isClosed) return;
+    bloc.add(HarvestFarmIdChanged(farmId: farm));
     final res = await api.get<dynamic>(ApiConstants.farmDetails(farm));
     final decoded = jsonDecode(jsonEncode(res.data));
     dynamic raw = decoded;
@@ -153,10 +150,12 @@ Future<void> _resolveFarmCode(
     if (raw is Map) {
       final code = (raw['code'] ?? raw['Code'])?.toString().trim();
       final name = (raw['name'] ?? raw['Name'])?.toString().trim();
-      farm = (code != null && code.isNotEmpty) ? code : (name ?? farm);
-    }
-    if (farm.isNotEmpty) {
-      bloc.add(HarvestFarmIdChanged(farmId: farm));
+      if (!bloc.isClosed) {
+        bloc.add(HarvestFarmIdChanged(
+          farmId: farm,
+          farmLabel: code != null && code.isNotEmpty ? code : name,
+        ));
+      }
     }
   } catch (_) {}
 }
@@ -201,7 +200,7 @@ InputDecoration _fieldDecoration({
 // View
 // ─────────────────────────────────────────────────────────────────────────────
 
-class _HarvestView extends StatelessWidget {
+class _HarvestView extends StatefulWidget {
   const _HarvestView({
     required this.operatorId,
     required this.operatorName,
@@ -211,6 +210,25 @@ class _HarvestView extends StatelessWidget {
   final String operatorId;
   final String operatorName;
   final UserRole? userRole;
+
+  @override
+  State<_HarvestView> createState() => _HarvestViewState();
+}
+
+class _HarvestViewState extends State<_HarvestView> {
+  String? _farmId;
+  Future<FarmHarvestSizeConfig>? _sizeConfig;
+  String get operatorId => widget.operatorId;
+  String get operatorName => widget.operatorName;
+  UserRole? get userRole => widget.userRole;
+
+  Future<FarmHarvestSizeConfig>? _configFor(String farmId) {
+    if (farmId != _farmId) {
+      _farmId = farmId;
+      _sizeConfig = farmId.isEmpty ? null : FarmHarvestSizeConfig.load(sl<ApiClient>(), farmId);
+    }
+    return _sizeConfig;
+  }
 
   @override
   Widget build(BuildContext context) {
@@ -295,6 +313,9 @@ class _HarvestView extends StatelessWidget {
               );
               Navigator.of(context).pop(state.createdHarvest);
             } else if (state.submissionError != null) {
+              if (state.submissionError!.contains(harvestSizeChangedMessage)) {
+                setState(() => _farmId = null);
+              }
               ScaffoldMessenger.of(context).showSnackBar(
                 SnackBar(
                   content: Text(state.submissionError!),
@@ -311,7 +332,11 @@ class _HarvestView extends StatelessWidget {
             );
           }
 
-          return Stack(
+          return FutureBuilder<FarmHarvestSizeConfig>(
+            future: _configFor(state.farmId),
+            builder: (context, snapshot) {
+              final config = snapshot.connectionState == ConnectionState.done ? snapshot.data : null;
+              return Stack(
             children: [
               // Họa tiết lưới khay nuôi + cua (đồng bộ trang home)
               Positioned.fill(
@@ -353,7 +378,9 @@ class _HarvestView extends StatelessWidget {
                       InputDecorator(
                         decoration: const InputDecoration(labelText: 'Cỡ'),
                         child: Text(
-                          harvestSizeCode(state.parsedTotalWeight) ?? '—',
+                          config == null
+                              ? ''
+                              : harvestSizeCode(state.parsedTotalWeight, config.limits) ?? '',
                         ),
                       ),
                       const SizedBox(height: 20),
@@ -391,8 +418,14 @@ class _HarvestView extends StatelessWidget {
                       ),
                     const SizedBox(height: 16),
 
+                    if (!state.keepRaising && snapshot.hasError)
+                      TextButton(
+                        onPressed: () => setState(() => _farmId = null),
+                        child: const Text('Tải lại bảng cỡ'),
+                      ),
                     _SubmitButton(
                       state: state,
+                      sizeConfigVersion: config?.version,
                       operatorId: operatorId,
                       operatorName: operatorName,
                       userRole: userRole,
@@ -402,6 +435,8 @@ class _HarvestView extends StatelessWidget {
                 ),
               ),
             ],
+              );
+            },
           );
         },
       ),
@@ -453,13 +488,13 @@ class _HarvestView extends StatelessWidget {
         ),
         const SizedBox(height: 12),
         TextFormField(
-          key: ValueKey('farm-${state.farmId}'),
-          initialValue: state.farmId,
+          key: ValueKey('farm-${state.farmId}-${state.farmLabel}'),
+          initialValue: state.farmLabel,
           readOnly: true,
           style: const TextStyle(color: CrabSenseColors.textPrimary),
           decoration: _fieldDecoration(
             label: 'Mã trang trại',
-            hint: state.farmId.isEmpty ? 'Đang lấy từ hộp…' : null,
+            hint: state.farmLabel.isEmpty ? 'Đang lấy từ hộp…' : null,
             prefixIcon: const Icon(
               Icons.agriculture_rounded,
               color: kHomeBlueLight,
@@ -996,12 +1031,14 @@ class _PhotoThumbnail extends StatelessWidget {
 class _SubmitButton extends StatelessWidget {
   const _SubmitButton({
     required this.state,
+    required this.sizeConfigVersion,
     required this.operatorId,
     required this.operatorName,
     this.userRole,
   });
 
   final HarvestFormState state;
+  final int? sizeConfigVersion;
   final String operatorId;
   final String operatorName;
   final UserRole? userRole;
@@ -1015,11 +1052,13 @@ class _SubmitButton extends StatelessWidget {
       width: double.infinity,
       height: 52,
       child: ElevatedButton(
-        onPressed: (!hasPermission || state.isSubmitting)
+        onPressed: (!hasPermission || state.isSubmitting ||
+            (!state.keepRaising && sizeConfigVersion == null))
             ? null
             : () {
                 context.read<HarvestBloc>().add(
                   SubmitHarvest(
+                    sizeConfigVersion: sizeConfigVersion,
                     operatorId: operatorId,
                     operatorName: operatorName,
                     userRole: userRole,

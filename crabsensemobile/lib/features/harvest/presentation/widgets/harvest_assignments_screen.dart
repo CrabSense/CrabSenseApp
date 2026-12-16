@@ -836,9 +836,22 @@ class _HarvestAssignmentsScreenState extends State<HarvestAssignmentsScreen> {
         lineId == 'null' ||
         crabId == 'null')
       return;
+    final areaId = _detail!['farmingAreaId'].toString();
+    final FarmHarvestSizeConfig config;
+    try {
+      config = await FarmHarvestSizeConfig.load(_api, areaId);
+    } catch (_) {
+      if (mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          const SnackBar(content: Text('Không tải được bảng cỡ của khu nuôi.')),
+        );
+      }
+      return;
+    }
+    if (!mounted || _detail?['id'] != taskId) return;
     final result = await showDialog<_LineResult>(
       context: context,
-      builder: (_) => _LineEditor(line: line),
+      builder: (_) => _LineEditor(line: line, sizeConfig: config),
     );
     if (result == null ||
         !mounted ||
@@ -940,13 +953,44 @@ class _HarvestAssignmentsScreenState extends State<HarvestAssignmentsScreen> {
         throw StateError('Phiên đã thay đổi.');
       // Endpoint results lưu kết quả tạm trên từng dòng. Các thay đổi cua và
       // phiếu thu hoạch chỉ được áp dụng khi Staff gọi complete bên dưới.
-      final res = await _api.post<dynamic>(
-        '/harvest-assignments/$taskId/results',
-        data: {
-          'lines': [body],
-        },
-      );
-      _data(res.data);
+      while (mounted && _detail?['id'] == taskId && _allowed(_detail!)) {
+        try {
+          final res = await _api.post<dynamic>(
+            '/harvest-assignments/$taskId/results',
+            data: {'lines': [body]},
+          );
+          _data(res.data);
+          break;
+        } on DioException catch (error) {
+          if (body['outcome'] != 'Harvested' ||
+              error.response?.statusCode != 409 ||
+              !error.response!.data.toString().contains(harvestSizeChangedMessage)) {
+            rethrow;
+          }
+          final updated = await FarmHarvestSizeConfig.load(_api, areaId);
+          if (!mounted || _detail?['id'] != taskId) return;
+          final size = harvestSizeCode(body['weightGram'] as num?, updated.limits);
+          final accepted = await showDialog<bool>(
+            context: context,
+            builder: (dialogContext) => AlertDialog(
+              title: const Text('Bảng cỡ đã thay đổi'),
+              content: Text('Cỡ hiện tại của cua là $size. Xác nhận gửi kết quả?'),
+              actions: [
+                TextButton(
+                  onPressed: () => Navigator.pop(dialogContext, false),
+                  child: const Text('Hủy'),
+                ),
+                FilledButton(
+                  onPressed: () => Navigator.pop(dialogContext, true),
+                  child: const Text('Gửi kết quả'),
+                ),
+              ],
+            ),
+          );
+          if (accepted != true) return;
+          body['sizeConfigVersion'] = updated.version;
+        }
+      }
       if (mounted && _user?.id == _owner) await _fetchDetail(taskId);
     });
   }
@@ -1208,8 +1252,9 @@ class _LineResult {
 /// Thu hoạch cần thông số thu hoạch; nuôi tiếp cần lý do; cua chết cần ghi nhận
 /// tử vong trước khi gửi kết quả Assignment.
 class _LineEditor extends StatefulWidget {
-  const _LineEditor({required this.line});
+  const _LineEditor({required this.line, required this.sizeConfig});
   final Map<String, dynamic> line;
+  final FarmHarvestSizeConfig sizeConfig;
   @override
   State<_LineEditor> createState() => _LineEditorState();
 }
@@ -1371,6 +1416,7 @@ class _LineEditorState extends State<_LineEditor> {
         if (_harvest) 'moltConfirmed': true,
         if (_harvest) ...{
           'weightGram': _number(_weight.text),
+          'sizeConfigVersion': widget.sizeConfig.version,
           'carapaceLengthMm': _number(_length.text),
           'carapaceWidthMm': _number(_width.text),
           'isSoftshell': true,
@@ -1552,7 +1598,7 @@ class _LineEditorState extends State<_LineEditor> {
                     child: Row(
                       children: [
                         const Expanded(child: Text('Cỡ')),
-                        Text(harvestSizeCode(_number(value.text)) ?? ''),
+                        Text(harvestSizeCode(_number(value.text), widget.sizeConfig.limits) ?? ''),
                       ],
                     ),
                   ),

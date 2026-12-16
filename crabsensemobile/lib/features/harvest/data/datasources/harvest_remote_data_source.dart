@@ -327,6 +327,7 @@ class HarvestRemoteDataSourceImpl implements HarvestRemoteDataSource {
     return {
       'harvestDate': model.harvestDate.toUtc().toIso8601String(),
       'status': 'Completed',
+      if (model.sizeConfigVersion != null) 'sizeConfigVersion': model.sizeConfigVersion,
       if (notes != null && notes.isNotEmpty) 'notes': notes,
       if (guid.hasMatch(farmId)) 'farmingAreaId': farmId,
       if (model.operatorName.trim().isNotEmpty)

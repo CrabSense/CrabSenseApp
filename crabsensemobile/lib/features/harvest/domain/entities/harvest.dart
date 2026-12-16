@@ -87,6 +87,7 @@ class Harvest {
     this.carapaceLengthMm,
     this.carapaceWidthMm,
     this.moltConfirmed = false,
+    this.sizeConfigVersion,
   });
 
   /// Unique record identifier
@@ -134,6 +135,7 @@ class Harvest {
   final double? carapaceLengthMm;
   final double? carapaceWidthMm;
   final bool moltConfirmed;
+  final int? sizeConfigVersion;
 
   /// Average weight per crab in kilograms.
   double get averageWeightPerCrab =>
@@ -158,6 +160,7 @@ class Harvest {
     double? carapaceLengthMm,
     double? carapaceWidthMm,
     bool? moltConfirmed,
+    int? sizeConfigVersion,
   }) {
     return Harvest(
       id: id ?? this.id,
@@ -177,6 +180,7 @@ class Harvest {
       carapaceLengthMm: carapaceLengthMm ?? this.carapaceLengthMm,
       carapaceWidthMm: carapaceWidthMm ?? this.carapaceWidthMm,
       moltConfirmed: moltConfirmed ?? this.moltConfirmed,
+      sizeConfigVersion: sizeConfigVersion ?? this.sizeConfigVersion,
     );
   }
 
@@ -197,7 +201,8 @@ class Harvest {
         other.isSynced == isSynced &&
         other.carapaceLengthMm == carapaceLengthMm &&
         other.carapaceWidthMm == carapaceWidthMm &&
-        other.moltConfirmed == moltConfirmed;
+        other.moltConfirmed == moltConfirmed &&
+        other.sizeConfigVersion == sizeConfigVersion;
   }
 
   @override
@@ -216,6 +221,7 @@ class Harvest {
     carapaceLengthMm,
     carapaceWidthMm,
     moltConfirmed,
+    sizeConfigVersion,
   );
 
   @override
