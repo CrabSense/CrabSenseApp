@@ -324,6 +324,11 @@ class MgmtPrimaryButton extends StatelessWidget {
     this.icon,
     this.trailing,
     this.height = 42,
+    this.horizontalPadding = 16,
+    this.iconSize = 18,
+    this.fontSize = 13,
+    this.radius = 11,
+    this.iconGap = 6,
   });
 
   final String label;
@@ -331,6 +336,11 @@ class MgmtPrimaryButton extends StatelessWidget {
   final IconData? icon;
   final IconData? trailing;
   final double height;
+  final double horizontalPadding;
+  final double iconSize;
+  final double fontSize;
+  final double radius;
+  final double iconGap;
 
   @override
   Widget build(BuildContext context) {
@@ -341,13 +351,13 @@ class MgmtPrimaryButton extends StatelessWidget {
         color: Colors.transparent,
         child: InkWell(
           onTap: onTap,
-          borderRadius: BorderRadius.circular(11),
+          borderRadius: BorderRadius.circular(radius),
           child: Container(
             height: height,
-            padding: const EdgeInsets.symmetric(horizontal: 16),
+            padding: EdgeInsets.symmetric(horizontal: horizontalPadding),
             decoration: BoxDecoration(
               color: DashboardColors.brand,
-              borderRadius: BorderRadius.circular(11),
+              borderRadius: BorderRadius.circular(radius),
               boxShadow: [
                 BoxShadow(
                   color: DashboardColors.brand.withValues(alpha: 0.22),
@@ -360,13 +370,13 @@ class MgmtPrimaryButton extends StatelessWidget {
               mainAxisSize: MainAxisSize.min,
               children: [
                 if (icon != null) ...[
-                  Icon(icon, size: 18, color: Colors.white),
-                  const SizedBox(width: 6),
+                  Icon(icon, size: iconSize, color: Colors.white),
+                  SizedBox(width: iconGap),
                 ],
                 Text(
                   label,
                   style: bvText(
-                    fontSize: 13,
+                    fontSize: fontSize,
                     fontWeight: FontWeight.w700,
                     color: Colors.white,
                   ),

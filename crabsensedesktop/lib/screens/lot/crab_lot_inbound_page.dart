@@ -1190,6 +1190,12 @@ class _CrabLotInboundPageState extends State<CrabLotInboundPage> {
       child: MgmtPrimaryButton(
         icon: Icons.add_rounded,
         label: 'Nhập lô mới',
+        height: 44,
+        horizontalPadding: 20,
+        iconSize: 20,
+        fontSize: 14,
+        radius: 12,
+        iconGap: 8,
         onTap: _svc.loading ? null : _import,
       ),
     );
