@@ -4,6 +4,7 @@ import 'package:flutter/material.dart';
 import 'package:intl/intl.dart';
 
 import '../../../../core/network/network_info.dart';
+import '../../../../core/device_preferences.dart';
 import '../../../water_quality/data/repositories/scoped_history_service.dart';
 import '../../../water_quality/domain/entities/water_quality.dart';
 import '../../../water_quality/presentation/widgets/live_water_metrics.dart';
@@ -173,6 +174,16 @@ class _WaterQualityOverviewState extends State<WaterQualityOverview>
   }
 }
 
+LiveWaterMetric displayTemperature(LiveWaterMetric m, bool fahrenheit) {
+  if (!fahrenheit || m.kind != LiveWaterKind.temperature ||
+      !const {'°C', 'C', '℃'}.contains(m.unit.trim().toUpperCase())) return m;
+  double convert(double value) => double.parse((value * 1.8 + 32).toStringAsFixed(2));
+  return LiveWaterMetric(kind: m.kind, value: convert(m.value), unit: '°F',
+      receivedAt: m.receivedAt, status: m.status, sensorCode: m.sensorCode,
+      alarm: m.alarm, min: m.min == null ? null : convert(m.min!),
+      max: m.max == null ? null : convert(m.max!));
+}
+
 class _HomeWaterTile extends StatelessWidget {
   const _HomeWaterTile({required this.reading,required this.now,required this.stamp});
   final WaterQuality reading;
@@ -180,7 +191,8 @@ class _HomeWaterTile extends StatelessWidget {
   final DateFormat stamp;
   @override
   Widget build(BuildContext context) {
-    final m = reading.liveMetric!;
+    final raw = reading.liveMetric!;
+    final m = displayTemperature(raw, DevicePreferences.instance.fahrenheit);
     final assessment = liveMetricAssessment(reading,now);
     final color = assessment == 'Cảnh báo từ cấu hình' ? kHomeDanger :
         assessment == 'Trong giới hạn đã cấu hình' ? kHomePrimaryDark : kHomeWarning;

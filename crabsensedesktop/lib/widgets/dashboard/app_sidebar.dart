@@ -13,6 +13,7 @@ class AppSidebar extends StatefulWidget {
     required this.selected,
     required this.onSelect,
     required this.onLogout,
+    required this.onProfile,
     this.onUpgradeSensorKit,
     this.onOpenDeviceSetup,
   });
@@ -20,6 +21,7 @@ class AppSidebar extends StatefulWidget {
   final AppRoute selected;
   final ValueChanged<AppRoute> onSelect;
   final VoidCallback onLogout;
+  final VoidCallback onProfile;
   final VoidCallback? onUpgradeSensorKit;
   final VoidCallback? onOpenDeviceSetup;
 
@@ -227,14 +229,7 @@ class _AppSidebarState extends State<AppSidebar> {
                             label: 'Hồ sơ',
                             active: false,
                             collapsed: narrow,
-                            onTap: () {
-                              ScaffoldMessenger.of(context).showSnackBar(
-                                const SnackBar(
-                                  content: Text('Hồ sơ — đang phát triển'),
-                                  behavior: SnackBarBehavior.floating,
-                                ),
-                              );
-                            },
+                            onTap: widget.onProfile,
                           ),
                           _SidebarTile(
                             icon: Icons.settings_outlined,

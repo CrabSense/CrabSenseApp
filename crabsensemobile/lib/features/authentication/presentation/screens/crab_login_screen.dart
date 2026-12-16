@@ -1,8 +1,8 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
-import '../../../../core/theme/app_colors.dart';
 import '../../../../shared/widgets/backgrounds/fe_wave_background.dart';
 
+import 'password_recovery.dart';
 import '../bloc/auth_bloc.dart';
 import '../bloc/auth_event.dart';
 import '../bloc/auth_state.dart';
@@ -24,7 +24,6 @@ class _CrabLoginScreenState extends State<CrabLoginScreen> {
 
   static const navy = Color(0xFF173A5E);
   static const teal = Color(0xFF1498A9);
-  static const green = Color(0xFF2BA866);
 
   @override
   void dispose() {
@@ -36,7 +35,11 @@ class _CrabLoginScreenState extends State<CrabLoginScreen> {
   void _login() {
     if (!(_formKey.currentState?.validate() ?? false)) return;
     context.read<AuthBloc>().add(
-      LoginRequested(email: _account.text.trim(), password: _password.text),
+      LoginRequested(
+        email: _account.text.trim(),
+        password: _password.text,
+        remember: _remember,
+      ),
     );
   }
 
@@ -64,7 +67,11 @@ class _CrabLoginScreenState extends State<CrabLoginScreen> {
               children: [
                 // 2026-12-06 14:10 (+07): bỏ ảnh nền AI, dùng nền mint + sóng như FE.
                 // 2026-12-06 14:20 (+07): sóng rõ hơn như web (opacity 1).
-                const FeWaveBackground(base: Color(0xFFF7FBFB), blur: false, opacity: 1),
+                const FeWaveBackground(
+                  base: Color(0xFFF7FBFB),
+                  blur: false,
+                  opacity: 1,
+                ),
                 Container(color: Colors.white.withValues(alpha: .08)),
                 SafeArea(
                   child: SingleChildScrollView(
@@ -87,10 +94,7 @@ class _CrabLoginScreenState extends State<CrabLoginScreen> {
                           _brand(compact: compact),
                           SizedBox(height: compact ? 10 : 20),
                           // 2026-12-06 14:40 (+07): bỏ đè lên logo, form nằm dưới brand và nổi lên bằng bóng.
-                          _formCard(
-                            compact: compact,
-                            loading: loading,
-                          ),
+                          _formCard(compact: compact, loading: loading),
                         ],
                       ),
                     ),
@@ -110,7 +114,11 @@ class _CrabLoginScreenState extends State<CrabLoginScreen> {
       Container(
         decoration: const BoxDecoration(
           boxShadow: [
-            BoxShadow(color: Color(0x380E7E75), blurRadius: 24, offset: Offset(0, 10)),
+            BoxShadow(
+              color: Color(0x380E7E75),
+              blurRadius: 24,
+              offset: Offset(0, 10),
+            ),
           ],
         ),
         child: Image.asset(
@@ -258,7 +266,7 @@ class _CrabLoginScreenState extends State<CrabLoginScreen> {
               ),
               Flexible(
                 child: TextButton(
-                  onPressed: () {},
+                  onPressed: () => showPasswordRecovery(context),
                   style: TextButton.styleFrom(
                     padding: EdgeInsets.zero,
                     minimumSize: Size.zero,
@@ -386,75 +394,8 @@ class _CrabLoginScreenState extends State<CrabLoginScreen> {
               ),
             ),
           ),
-          const SizedBox(height: 11),
-          Row(
-            children: [
-              const Expanded(child: Divider(color: Color(0xFFD5E0E0))),
-              Padding(
-                padding: const EdgeInsets.symmetric(horizontal: 10),
-                child: Text(
-                  'hoặc',
-                  style: TextStyle(color: navy.withValues(alpha: .55)),
-                ),
-              ),
-              const Expanded(child: Divider(color: Color(0xFFD5E0E0))),
-            ],
-          ),
-          const SizedBox(height: 9),
-          SizedBox(
-            width: double.infinity,
-            height: 43,
-            child: OutlinedButton(
-              onPressed: loading
-                  ? null
-                  : () => context.read<AuthBloc>().add(
-                      const GoogleLoginRequested(),
-                    ),
-              style: OutlinedButton.styleFrom(
-                foregroundColor: navy,
-                padding: EdgeInsets.zero,
-                side: const BorderSide(color: Color(0xFFD0DADB)),
-                shape: RoundedRectangleBorder(
-                  borderRadius: BorderRadius.circular(13),
-                ),
-              ),
-              child: const Row(
-                mainAxisAlignment: MainAxisAlignment.center,
-                children: [
-                  Text(
-                    'G',
-                    style: TextStyle(
-                      color: Color(0xFF4285F4),
-                      fontWeight: FontWeight.w800,
-                      fontSize: 17,
-                    ),
-                  ),
-                  SizedBox(width: 9),
-                  Text(
-                    'Đăng nhập với Google',
-                    style: TextStyle(
-                      color: navy,
-                      fontSize: 12,
-                      fontWeight: FontWeight.w600,
-                    ),
-                  ),
-                ],
-              ),
-            ),
-          ),
-          const SizedBox(height: 10),
-          RichText(
-            text: const TextSpan(
-              style: TextStyle(color: Color(0xFF607581), fontSize: 11),
-              children: [
-                TextSpan(text: 'Chưa có tài khoản? '),
-                TextSpan(
-                  text: 'Đăng ký ngay  →',
-                  style: TextStyle(color: green, fontWeight: FontWeight.w800),
-                ),
-              ],
-            ),
-          ),
+          const SizedBox(height: 14),
+          const Text('Liên hệ quản trị viên trang trại để được cấp tài khoản.'),
         ],
       ),
     ),

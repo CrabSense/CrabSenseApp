@@ -1,7 +1,6 @@
 import 'package:flutter/foundation.dart' show kIsWeb;
 import '../../domain/entities/user.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
-import '../../../../core/errors/failures.dart';
 import '../../domain/usecases/login_usecase.dart';
 import '../../domain/usecases/logout_usecase.dart';
 import '../../domain/usecases/refresh_token_usecase.dart';
@@ -32,13 +31,13 @@ import 'auth_state.dart';
 class AuthBloc extends Bloc<AuthEvent, AuthState> {
   AuthBloc({
     required this.loginUseCase,
+    this.configurePersistence,
     required this.logoutUseCase,
     required this.refreshTokenUseCase,
     required this.authRepository,
     this.onHistorySessionChanged,
   }) : super(const AuthInitial()) {
     on<LoginRequested>(_onLoginRequested);
-    on<GoogleLoginRequested>(_onGoogleLoginRequested);
     on<LogoutRequested>(_onLogoutRequested);
     on<AuthenticationStatusRequested>(_onAuthenticationStatusRequested);
     on<TokenRefreshRequested>(_onTokenRefreshRequested);
@@ -50,6 +49,7 @@ class AuthBloc extends Bloc<AuthEvent, AuthState> {
   bool get _previewLoginDisabled => kIsWeb && _pages && !_apiConfigured;
   static const _previewError = AuthError('Mobile Web Preview: test API is not configured.');
 
+  final Future<void> Function(bool)? configurePersistence;
   final LoginUseCase loginUseCase;
   final LogoutUseCase logoutUseCase;
   final RefreshTokenUseCase refreshTokenUseCase;
@@ -84,26 +84,13 @@ class AuthBloc extends Bloc<AuthEvent, AuthState> {
     }
     emit(const AuthLoading());
 
-    final result = await loginUseCase(email: event.email, password: event.password);
-
-    result.fold(
-      (failure) => emit(AuthError(failure.message, code: failure.code)),
-      (user) => _publishUser(user, emit),
-    );
-  }
-
-  /// Handles Google OAuth login request event.
-  Future<void> _onGoogleLoginRequested(
-    GoogleLoginRequested event,
-    Emitter<AuthState> emit,
-  ) async {
-    if (_previewLoginDisabled) {
-      emit(_previewError);
+    try {
+      await configurePersistence?.call(event.remember);
+    } catch (_) {
+      emit(const AuthError('Không thể cập nhật bộ nhớ đăng nhập. Vui lòng thử lại.'));
       return;
     }
-    emit(const AuthLoading());
-
-    final result = await authRepository.loginWithGoogle(idToken: event.idToken);
+    final result = await loginUseCase(email: event.email, password: event.password);
 
     result.fold(
       (failure) => emit(AuthError(failure.message, code: failure.code)),
@@ -120,6 +107,10 @@ class AuthBloc extends Bloc<AuthEvent, AuthState> {
   ///
   /// Requirements: 1.3
   Future<void> _onLogoutRequested(LogoutRequested event, Emitter<AuthState> emit) async {
+    if (event.alreadyRevoked) {
+      emit(const Unauthenticated());
+      return;
+    }
     final result = await logoutUseCase();
 
     result.fold(
@@ -153,17 +144,9 @@ class AuthBloc extends Bloc<AuthEvent, AuthState> {
         userResult.fold((_) => emit(const Unauthenticated()), (user) => _publishUser(user, emit));
         return;
       }
-      // Access token is one hour. A still-valid refresh token (7 days)
-      // should reopen the app without asking for the password again.
+      // Cached profile data alone cannot reopen an expired session offline.
       final refreshed = await refreshTokenUseCase();
-      await refreshed.fold((failure) async {
-        if (failure is! NetworkFailure) {
-          emit(const Unauthenticated());
-          return;
-        }
-        final cached = await authRepository.getCurrentUser();
-        cached.fold((_) => emit(const Unauthenticated()), (user) => _publishUser(user, emit));
-      }, (user) async => _publishUser(user, emit));
+      refreshed.fold((_) => emit(const Unauthenticated()), (user) => _publishUser(user, emit));
     });
   }
 

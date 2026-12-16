@@ -1,3 +1,5 @@
+import '../widgets/account_photo.dart';
+import 'package:crabsensemobile/phone_validation.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
@@ -41,27 +43,58 @@ class _EditProfileScreenState extends ConsumerState<EditProfileScreen> {
     super.dispose();
   }
 
+  Future<void> _changePhoto() async {
+    if (_saving) return;
+    setState(() => _saving = true);
+    try {
+      if (!await pickAndUploadAccountPhoto() || !mounted) return;
+      await ref
+          .read(profileStateProvider.notifier)
+          .loadData(forceRefresh: true);
+      if (mounted)
+        ScaffoldMessenger.of(context).showSnackBar(
+          const SnackBar(content: Text('Đã cập nhật ảnh đại diện.')),
+        );
+    } catch (error) {
+      if (mounted)
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(
+            content: Text(
+              error is FormatException
+                  ? error.message
+                  : 'Không cập nhật được ảnh. Chọn JPEG, PNG hoặc WebP tối đa 5 MB.',
+            ),
+          ),
+        );
+    } finally {
+      if (mounted) setState(() => _saving = false);
+    }
+  }
+
   Future<void> _save() async {
     if (!_formKey.currentState!.validate()) return;
     setState(() => _saving = true);
     try {
-      await ref.read(profileRepositoryProvider).updateProfile(
+      await ref
+          .read(profileRepositoryProvider)
+          .updateProfile(
             fullName: _nameCtrl.text.trim(),
             email: _emailCtrl.text.trim(),
             phone: _phoneCtrl.text.trim(),
-            employeeId: _empCtrl.text.trim(),
           );
-      await ref.read(profileStateProvider.notifier).loadData(forceRefresh: true);
+      await ref
+          .read(profileStateProvider.notifier)
+          .loadData(forceRefresh: true);
       if (!mounted) return;
-      ScaffoldMessenger.of(context).showSnackBar(
-        const SnackBar(content: Text('Đã cập nhật hồ sơ')),
-      );
+      ScaffoldMessenger.of(
+        context,
+      ).showSnackBar(const SnackBar(content: Text('Đã cập nhật hồ sơ')));
       context.pop();
     } catch (e) {
       if (!mounted) return;
-      ScaffoldMessenger.of(context).showSnackBar(
-        SnackBar(content: Text('Lỗi: $e')),
-      );
+      ScaffoldMessenger.of(
+        context,
+      ).showSnackBar(SnackBar(content: Text('Lỗi: $e')));
     } finally {
       if (mounted) setState(() => _saving = false);
     }
@@ -79,13 +112,30 @@ class _EditProfileScreenState extends ConsumerState<EditProfileScreen> {
             key: _formKey,
             child: Column(
               children: [
+                AccountPhoto(
+                  version: ref
+                      .watch(profileStateProvider)
+                      .valueOrNull
+                      ?.profile
+                      .avatarUrl,
+                  fallback: const CircleAvatar(
+                    radius: 30,
+                    child: Icon(Icons.person),
+                  ),
+                ),
+                TextButton.icon(
+                  onPressed: _saving ? null : _changePhoto,
+                  icon: const Icon(Icons.add_a_photo_outlined),
+                  label: const Text('Đổi ảnh đại diện'),
+                ),
+                const Text('Tối đa 5 MB · Lưu ngay khi chọn'),
+                const SizedBox(height: 14),
                 _field(
                   controller: _nameCtrl,
                   label: 'Họ và tên',
                   icon: Icons.person_outline_rounded,
-                  validator: (v) => (v == null || v.trim().isEmpty)
-                      ? 'Nhập họ tên'
-                      : null,
+                  validator: (v) =>
+                      (v == null || v.trim().isEmpty) ? 'Nhập họ tên' : null,
                 ),
                 const SizedBox(height: 14),
                 _field(
@@ -109,6 +159,9 @@ class _EditProfileScreenState extends ConsumerState<EditProfileScreen> {
                   label: 'Số điện thoại',
                   icon: Icons.phone_android_rounded,
                   keyboardType: TextInputType.phone,
+                  validator: (value) => validPhone(value)
+                      ? null
+                      : 'Số điện thoại không hợp lệ. Ví dụ 0912345678.',
                 ),
                 const SizedBox(height: 14),
                 _field(
@@ -164,6 +217,7 @@ class _EditProfileScreenState extends ConsumerState<EditProfileScreen> {
   }) {
     return TextFormField(
       controller: controller,
+      readOnly: controller == _empCtrl,
       keyboardType: keyboardType,
       validator: validator,
       style: const TextStyle(color: kHomeTextMain, fontSize: 13.5),
@@ -173,8 +227,10 @@ class _EditProfileScreenState extends ConsumerState<EditProfileScreen> {
         prefixIcon: Icon(icon, color: kHomePrimaryDark, size: 19),
         filled: true,
         fillColor: kHomeBg.withValues(alpha: 0.6),
-        contentPadding:
-            const EdgeInsets.symmetric(horizontal: 12, vertical: 14),
+        contentPadding: const EdgeInsets.symmetric(
+          horizontal: 12,
+          vertical: 14,
+        ),
         border: OutlineInputBorder(
           borderRadius: BorderRadius.circular(12),
           borderSide: const BorderSide(color: kHomeBorder),

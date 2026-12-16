@@ -3,6 +3,7 @@ import 'dart:convert';
 
 import 'package:fl_chart/fl_chart.dart';
 import 'package:flutter/material.dart';
+import '../../../../core/device_preferences.dart';
 import 'package:google_fonts/google_fonts.dart';
 import 'package:image_picker/image_picker.dart';
 import 'package:intl/intl.dart';
@@ -659,6 +660,7 @@ class _CrabDetailScreenState extends State<CrabDetailScreen>
   Future<void> _capturePhoto() async {
     final picked = await ImagePicker().pickImage(
       source: ImageSource.camera,
+      maxWidth: DevicePreferences.instance.photoWidth.toDouble(),
       imageQuality: 85,
     );
     if (picked == null || !mounted) return;

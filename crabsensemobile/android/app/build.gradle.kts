@@ -1,4 +1,5 @@
 import java.util.Properties
+import java.util.Base64
 
 plugins {
     id("com.android.application")
@@ -19,6 +20,10 @@ val releaseStorePath = keystoreProperties["storeFile"] as String?
 val hasReleaseKeystore =
     !releaseStorePath.isNullOrBlank() && file(releaseStorePath).exists()
 
+val appEnvironment = (project.findProperty("dart-defines") as? String).orEmpty()
+    .split(",").map { String(Base64.getDecoder().decode(it), Charsets.UTF_8) }
+    .firstOrNull { it.startsWith("APP_ENV=") }?.substringAfter("=") ?: "compatibility"
+
 android {
     namespace = "com.example.crabsensemobile"
     compileSdk = 36
@@ -31,6 +36,8 @@ android {
     }
 
     defaultConfig {
+        manifestPlaceholders["allowCleartext"] =
+            (appEnvironment == "compatibility" || appEnvironment == "development").toString()
         applicationId = "com.example.crabsensemobile"
         minSdk = flutter.minSdkVersion
         targetSdk = 34

@@ -63,7 +63,7 @@ class LoginUseCase {
   ///
   /// Returns null if valid, or a ValidationFailure if invalid.
   ValidationFailure? _validatePassword(String password) {
-    if (password.isEmpty) {
+    if (password.trim().isEmpty) {
       return const ValidationFailure.required('Password');
     }
 

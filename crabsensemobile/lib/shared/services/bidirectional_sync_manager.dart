@@ -1,4 +1,5 @@
 import 'dart:async';
+import '../../core/device_preferences.dart';
 import 'package:flutter_secure_storage/flutter_secure_storage.dart';
 import 'package:logger/logger.dart';
 
@@ -136,7 +137,7 @@ class BidirectionalSyncManagerImpl implements BidirectionalSyncManager {
       logger.d(
         'BidirectionalSyncManager: Connectivity changed (connected=$isConnected)',
       );
-      if (isConnected) {
+      if (isConnected && DevicePreferences.instance.autoSync) {
         if (_wasOffline || !_isSyncing) {
           _wasOffline = false;
           logger.i(

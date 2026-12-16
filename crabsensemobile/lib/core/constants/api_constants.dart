@@ -1,3 +1,4 @@
+import 'package:crabsensemobile/api_environment.dart';
 import 'package:crabsensemobile/core/platform/io_export.dart';
 
 import 'package:flutter/foundation.dart' show kIsWeb;
@@ -12,7 +13,6 @@ class ApiConstants {
   // ===========================================================================
 
   /// Override full base, e.g. --dart-define=API_BASE_URL=http://10.33.248.225:5080
-  static const String _envBaseUrl = String.fromEnvironment('API_BASE_URL');
 
   /// PC LAN IP for physical Android devices (same Wi‑Fi as the phone).
   /// Update when your Wi‑Fi IP changes, or pass via --dart-define=DEV_HOST_LAN=x.x.x.x
@@ -26,11 +26,10 @@ class ApiConstants {
   /// - Android emulator → pass --dart-define=API_BASE_URL=http://10.0.2.2:5080
   /// - iOS Simulator / desktop / web → http://localhost:5080
   static String get baseUrl {
-    if (_envBaseUrl.isNotEmpty) return _envBaseUrl;
     if (kIsWeb || (!kIsWeb && Platform.isAndroid)) {
-      return 'http://$_devHostLan:5080';
+      return ApiEnvironment.resolve('http://$_devHostLan:5080');
     }
-    return 'http://localhost:5080';
+    return ApiEnvironment.resolve('http://localhost:5080');
   }
 
   /// API version prefix (Aligned with Backend Swagger /api)
@@ -57,7 +56,6 @@ class ApiConstants {
   // ===========================================================================
 
   static const String login = '/auth/login';
-  static const String googleLogin = '/auth/google';
   static const String logout = '/auth/logout';
   static const String refreshToken = '/auth/refresh';
   static const String register = '/auth/register';
@@ -320,7 +318,7 @@ class ApiConstants {
   // ===========================================================================
 
   static const String registerDevice = '/notifications/register';
-  static const String unregisterDevice = '/notifications/unregister';
+  static const String unregisterDevice = registerDevice; // DELETE with token query
   static const String updateNotificationSettings = '/notifications/settings';
   static const String notificationHistory = '/notifications/history';
 

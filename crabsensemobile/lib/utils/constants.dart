@@ -1,3 +1,4 @@
+import 'package:crabsensemobile/api_environment.dart';
 import 'package:crabsensemobile/core/platform/io_export.dart';
 
 import 'package:flutter/foundation.dart' show kIsWeb;
@@ -5,16 +6,14 @@ import 'package:flutter/material.dart';
 
 class AppConstants {
   // API Configuration — physical Android uses PC LAN IP; emulator needs dart-define
-  static const String _envBaseUrl = String.fromEnvironment('API_BASE_URL');
   static const String _devHostLan = String.fromEnvironment(
     'DEV_HOST_LAN',
     defaultValue: '10.33.248.225',
   );
 
   static String get apiBaseUrl {
-    if (_envBaseUrl.isNotEmpty) return _envBaseUrl;
-    if (!kIsWeb && Platform.isAndroid) return 'http://$_devHostLan:5080';
-    return 'http://localhost:5080';
+    if (!kIsWeb && Platform.isAndroid) return ApiEnvironment.resolve('http://$_devHostLan:5080');
+    return ApiEnvironment.resolve('http://localhost:5080');
   }
   static const Duration apiTimeout = Duration(seconds: 30);
 

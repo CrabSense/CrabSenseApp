@@ -16,30 +16,25 @@ abstract class AuthEvent extends Equatable {
 ///
 /// Requirements: 1.1, 1.2
 class LoginRequested extends AuthEvent {
-  const LoginRequested({required this.email, required this.password});
+  const LoginRequested({required this.email, required this.password, this.remember = true});
+  final bool remember;
 
   final String email;
   final String password;
 
   @override
-  List<Object?> get props => [email, password];
-}
-
-/// Event triggered when the user attempts Google OAuth login.
-class GoogleLoginRequested extends AuthEvent {
-  const GoogleLoginRequested({this.idToken});
-
-  final String? idToken;
-
-  @override
-  List<Object?> get props => [idToken];
+  List<Object?> get props => [email, password, remember];
 }
 
 /// Event triggered when the user attempts to logout.
 ///
 /// Requirements: 1.3
 class LogoutRequested extends AuthEvent {
-  const LogoutRequested();
+  const LogoutRequested({this.alreadyRevoked = false});
+  final bool alreadyRevoked;
+
+  @override
+  List<Object?> get props => [alreadyRevoked];
 }
 
 /// Event triggered when the app checks for existing authentication.

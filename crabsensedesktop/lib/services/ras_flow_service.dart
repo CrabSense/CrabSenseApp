@@ -486,7 +486,7 @@ class RasFlowService extends ChangeNotifier {
 
   Future<bool> _renew(int generation) async {
     if (!_current(generation)) return false;
-    final next = await CloudAuthService().refreshSession(LiveSession.current ?? _session);
+    final next = await CloudAuthService().refreshSession(_session);
     if (next == null || !_current(generation) || next.user.id != _session.user.id) return false;
     _session = _session.copyWith(token: next.token, refreshToken: next.refreshToken, user: next.user);
     return true;

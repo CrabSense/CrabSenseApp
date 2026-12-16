@@ -6,6 +6,7 @@ import 'dart:html' as html;
 import '../models/auth_models.dart';
 
 class AuthSessionStore {
+  static AuthSession? _session;
   static final _key = Uri.base.path.startsWith('/CrabSenseApp/')
       ? 'crabsense.desktop.pages.test.session' : 'crabsense.desktop.preview.session';
 
@@ -31,21 +32,26 @@ class AuthSessionStore {
   Future<bool> exists() async => _read() != null;
 
   Future<void> save(AuthSession session, {String? username}) async {
+    _session = session;
     _write({
-      ...session.toJson(),
       'username': username ?? session.user.username ?? session.user.email,
     });
   }
 
   Future<void> saveIfPersisted(AuthSession session) async {
-    if (await exists()) await save(session);
+    final stored = await load();
+    if (stored != null && stored.session.user.id == session.user.id) {
+      await save(session, username: stored.username);
+    }
   }
 
   Future<({AuthSession session, String? username})?> load() async {
     try {
       final map = _read();
       if (map == null) return null;
-      final session = AuthSession.fromJson(map);
+      final session = _session;
+      if (map.containsKey('token')) _write({'username': map['username']});
+      if (session == null) return null;
       if (session.token.trim().isEmpty) return null;
       final username = (map['username'] ?? session.user.username)?.toString();
       return (session: session, username: username == null || username.isEmpty ? null : username);
@@ -60,10 +66,11 @@ class AuthSessionStore {
   }
 
   Future<void> saveUsername(String username) async {
-    _write({...?_read(), 'username': username.trim()});
+    _write({'username': username.trim()});
   }
 
   Future<void> clear() async {
+    _session = null;
     try { html.window.sessionStorage.remove(_key); } catch (_) {}
   }
 

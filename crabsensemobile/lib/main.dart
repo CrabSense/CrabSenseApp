@@ -1,3 +1,4 @@
+import 'core/device_preferences.dart';
 import 'package:firebase_core/firebase_core.dart';
 import 'package:firebase_crashlytics/firebase_crashlytics.dart';
 import 'package:firebase_messaging/firebase_messaging.dart';
@@ -63,6 +64,7 @@ void main() async {
   // Initialize Hive for local storage
   try {
     await Hive.initFlutter();
+    await DevicePreferences.instance.initialize();
     await Hive.openBox(kNotifHistoryBoxName);
     await Hive.openBox(kNotifPrefsBoxName);
   } catch (e) {
@@ -101,7 +103,11 @@ void main() async {
   try {
     if (!kIsWeb && di.sl.isRegistered<BackgroundSyncService>()) {
       await di.sl<BackgroundSyncService>().initialize();
-      await di.sl<BackgroundSyncService>().schedulePeriodicSync();
+      if (DevicePreferences.instance.autoSync) {
+        await di.sl<BackgroundSyncService>().schedulePeriodicSync();
+      } else {
+        await di.sl<BackgroundSyncService>().cancelSync();
+      }
     }
   } catch (e) {
     debugPrint('BackgroundSyncService initialization warning: $e');

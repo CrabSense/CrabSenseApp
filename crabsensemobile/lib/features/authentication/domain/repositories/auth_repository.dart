@@ -30,9 +30,6 @@ abstract class AuthRepository {
   /// Requirements: 1.1, 1.2, 1.5
   Future<Either<Failure, User>> login({required String email, required String password});
 
-  /// Authenticates a user via Google OAuth ID token.
-  Future<Either<Failure, User>> loginWithGoogle({String? idToken});
-
   /// Logs out the current user and clears stored credentials.
   ///
   /// This operation:

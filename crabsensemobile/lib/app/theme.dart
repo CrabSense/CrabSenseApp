@@ -8,7 +8,15 @@ export '../core/theme/app_colors.dart';
 /// CrabSense Theme — Thân thiện với nông dân, sáng sủa, dễ dùng
 /// Light mode là mặc định theo thiết kế mới
 class CrabSenseTheme {
-  static ThemeData get darkTheme => lightTheme; // redirect về light
+  static ThemeData get darkTheme => ThemeData(
+    useMaterial3: true,
+    brightness: Brightness.dark,
+    colorSchemeSeed: const Color(0xff168b7e),
+    textTheme: GoogleFonts.nunitoTextTheme(ThemeData.dark().textTheme),
+    cardTheme: CardThemeData(
+      shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(20)),
+    ),
+  );
 
   static ThemeData get lightTheme {
     final base = GoogleFonts.nunitoTextTheme();

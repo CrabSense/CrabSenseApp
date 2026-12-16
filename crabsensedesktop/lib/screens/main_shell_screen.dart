@@ -66,6 +66,7 @@ import '../services/cloud_auth_service.dart';
 import '../services/connectivity_link_service.dart';
 import '../services/farm_dashboard_service.dart';
 import 'login_screen.dart';
+import 'account_dialog.dart';
 import '../services/harvest_assignment_service.dart';
 import 'harvest/harvest_assignment_page.dart';
 
@@ -143,6 +144,7 @@ class _MainShellScreenState extends State<MainShellScreen> with WidgetsBindingOb
     super.initState();
     WidgetsBinding.instance.addObserver(this);
     _session = widget.session;
+    LiveSession.current = _session;
     _crabService = CrabService(session: _session);
     _inboundLotService = CrabLotInboundService(session: _session);
     _farmDashboardService = FarmDashboardService(session: _session);
@@ -716,11 +718,28 @@ class _MainShellScreenState extends State<MainShellScreen> with WidgetsBindingOb
     });
   }
 
-  Future<void> _logout() async {
-    final token = _session.token;
+  Future<void> _openProfile() async {
+    final result = await showDialog<AccountResult>(
+      context: context,
+      barrierDismissible: false,
+      builder: (_) => AccountDialog(api: _cloudApi, token: LiveSession.tokenOf(_session)),
+    );
+    if (!mounted || result == null) return;
+    final updated = result.user;
+    if (updated == null) {
+      await _logout(revoked: true);
+      return;
+    }
+    setState(() => _session = _session.copyWith(user: updated));
+    _applySessionToServices();
+    await CloudAuthService().persistSessionIfRemembered(_session);
+  }
+
+  Future<void> _logout({bool revoked = false}) async {
+    final token = LiveSession.tokenOf(_session);
     final auth = CloudAuthService();
     await auth.clearSession(keepUsername: true);
-    await auth.logoutRemote(token);
+    if (!revoked) await auth.logoutRemote(token);
     if (!mounted) return;
     Navigator.of(context).pushAndRemoveUntil(
       MaterialPageRoute(builder: (_) => const LoginScreen()),
@@ -757,6 +776,7 @@ class _MainShellScreenState extends State<MainShellScreen> with WidgetsBindingOb
                 selected: sidebarRoute,
                 onSelect: _navigate,
                 onLogout: _logout,
+                onProfile: _openProfile,
                 onUpgradeSensorKit: () => _navigate(AppRoute.devices),
                 onOpenDeviceSetup: () => _navigate(AppRoute.devices),
               ),

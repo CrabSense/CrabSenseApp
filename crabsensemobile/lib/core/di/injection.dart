@@ -14,6 +14,7 @@ import '../constants/api_constants.dart';
 import '../database/database.dart';
 import '../network/api_client.dart';
 import '../network/interceptors/auth_interceptor.dart';
+import '../network/interceptors/logging_interceptor.dart';
 import '../network/interceptors/token_refresh_interceptor.dart';
 import '../network/network_info.dart';
 import '../../shared/bloc/sync/sync_bloc.dart';
@@ -71,7 +72,6 @@ import '../../shared/services/background_sync_service.dart';
 import '../../shared/services/bidirectional_sync_manager.dart';
 import '../../shared/services/notification_service.dart';
 import '../../shared/services/storage_service.dart';
-import '../../shared/services/sync_progress.dart';
 import '../../shared/services/sync_remote_data_source.dart';
 import '../../shared/services/sync_service.dart';
 import '../../shared/services/conflict_resolver.dart';
@@ -230,7 +230,7 @@ Future<void> init() async {
     );
     if (kDebugMode) {
       dio.interceptors.add(
-        LogInterceptor(requestHeader: false, requestBody: false, responseHeader: false, responseBody: false, logPrint: (obj) => sl<Logger>().d(obj)),
+        LoggingInterceptor(logger: sl()),
       );
     }
 
@@ -284,6 +284,7 @@ Future<void> init() async {
   // main.dart before init() is called.
   sl.registerLazySingleton<NotificationService>(
     () => NotificationServiceImpl(
+      readAccessToken: sl<AuthLocalDataSource>().getAccessToken,
       logger: sl(),
       apiClient: sl(),
       secureStorage: sl(),
@@ -355,14 +356,18 @@ Future<void> init() async {
 
   // Local data source uses FlutterSecureStorage for Keychain/Keystore storage.
   // JWT tokens are NEVER stored in SharedPreferences (req 1.6, 23.4).
-  sl.registerLazySingleton<AuthLocalDataSource>(() => AuthLocalDataSourceImpl(
+  sl.registerLazySingleton<AuthLocalDataSourceImpl>(() => AuthLocalDataSourceImpl(
     secureStorage: sl(),
     onCredentialsChanged: () => unawaited(sl<ScopedHistoryService>().invalidate()),
   ));
 
+  sl.registerLazySingleton<AuthLocalDataSource>(() => sl<AuthLocalDataSourceImpl>());
+
   // Repository - combines remote + local, maps exceptions to Failures
   sl.registerLazySingleton<AuthRepository>(
     () => AuthRepositoryImpl(
+      onSignedIn: () => sl<NotificationService>().bindSession(),
+      onSigningOut: () => sl<NotificationService>().unbindSession(),
       remoteDataSource: sl(),
       localDataSource: sl(),
       networkInfo: sl(),
@@ -386,6 +391,7 @@ Future<void> init() async {
   sl.registerFactory(
     () => AuthBloc(
       loginUseCase: sl(),
+      configurePersistence: sl<AuthLocalDataSourceImpl>().configurePersistence,
       logoutUseCase: sl(),
       refreshTokenUseCase: sl(),
       authRepository: sl(),

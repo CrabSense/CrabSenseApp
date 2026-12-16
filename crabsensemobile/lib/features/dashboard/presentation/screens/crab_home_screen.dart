@@ -10,6 +10,7 @@ import 'package:go_router/go_router.dart';
 import 'package:flutter/cupertino.dart';
 
 import '../../../../app/routes.dart';
+import '../../../../core/device_preferences.dart';
 import '../../../../core/di/injection.dart';
 import '../../../../core/theme/app_colors.dart';
 import '../../../../shared/widgets/backgrounds/fe_wave_background.dart';
@@ -47,7 +48,13 @@ class _CrabHomeScreenState extends ConsumerState<CrabHomeScreen> {
   @override
   void initState() {
     super.initState();
-    _activityPoll = Timer.periodic(const Duration(seconds: 15), (_) {
+    DevicePreferences.instance.addListener(_startPolling);
+    _startPolling();
+  }
+
+  void _startPolling() {
+    _activityPoll?.cancel();
+    _activityPoll = Timer.periodic(Duration(seconds: DevicePreferences.instance.refreshSeconds), (_) {
       if (!mounted) return;
       ref.read(homeStateProvider.notifier).refresh();
     });
@@ -55,6 +62,7 @@ class _CrabHomeScreenState extends ConsumerState<CrabHomeScreen> {
 
   @override
   void dispose() {
+    DevicePreferences.instance.removeListener(_startPolling);
     _activityPoll?.cancel();
     super.dispose();
   }

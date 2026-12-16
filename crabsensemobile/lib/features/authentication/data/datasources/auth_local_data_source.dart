@@ -133,6 +133,14 @@ class AuthLocalDataSourceImpl implements AuthLocalDataSource {
   String? _memAccessToken;
   String? _memRefreshToken;
 
+  bool _persist = true;
+  final _temporary = <String, String>{};
+
+  Future<void> configurePersistence(bool remember) async {
+    if (!_persist || !remember) await clearAuthData();
+    _persist = remember;
+  }
+
   // Storage keys
   static const String _keyUser = 'auth_user';
   static const String _keyAccessToken = 'auth_access_token';
@@ -149,14 +157,20 @@ class AuthLocalDataSourceImpl implements AuthLocalDataSource {
 
   // ── Web-safe storage helpers ─────────────────────────────────────────
   Future<void> _write(String key, String value) async {
+    if (!_persist && key != _keyBiometricEnabled) {
+      _temporary[key] = value;
+      return;
+    }
     await secureStorage.write(key: _storageKey(key), value: value);
   }
 
   Future<String?> _read(String key) async {
+    if (!_persist && key != _keyBiometricEnabled) return _temporary[key];
     return secureStorage.read(key: _storageKey(key));
   }
 
   Future<void> _delete(String key) async {
+    _temporary.remove(key);
     await secureStorage.delete(key: _storageKey(key));
   }
 

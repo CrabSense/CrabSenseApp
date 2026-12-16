@@ -169,6 +169,9 @@ class AuthResponse {
 
     final userJson = _asMap(payload['user']) ?? payload;
 
+    if (userJson['isActive'] == false) {
+      throw const FormatException('Inactive account');
+    }
     final user = UserModel.fromJson(userJson);
 
     final access = token.toString();

@@ -1,3 +1,4 @@
+import '../widgets/account_photo.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
@@ -387,7 +388,9 @@ class _ProfileHeaderCard extends StatelessWidget {
                 ),
               ],
             ),
-            child: CircleAvatar(
+            child: AccountPhoto(
+              version: profile.avatarUrl,
+              fallback: CircleAvatar(
               backgroundColor: kHomePrimaryBg,
               child: Text(
                 _initials(profile.fullName),
@@ -398,7 +401,7 @@ class _ProfileHeaderCard extends StatelessWidget {
                   letterSpacing: 0.4,
                 ),
               ),
-            ),
+            )),
           ),
           const SizedBox(width: 14),
           Expanded(
