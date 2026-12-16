@@ -262,6 +262,7 @@ class CrabLotStockingDetails {
     required this.lotCode,
     required this.lotStatus,
     required this.stockedAt,
+    this.registrationCompletedAt,
     required this.closedAt,
     required this.lotConcurrencyVersion,
     required this.registeredQuantity,
@@ -275,6 +276,7 @@ class CrabLotStockingDetails {
   final String lotCode;
   final String lotStatus;
   final DateTime? stockedAt;
+  final DateTime? registrationCompletedAt;
   final DateTime? closedAt;
   final int lotConcurrencyVersion;
   final int registeredQuantity;
@@ -289,6 +291,7 @@ class CrabLotStockingDetails {
       lotCode: _requiredString(json, 'lotCode'),
       lotStatus: _requiredLotStatus(json),
       stockedAt: _optionalDate(json, 'stockedAt'),
+      registrationCompletedAt: _optionalDate(json, 'registrationCompletedAt'),
       closedAt: _optionalDate(json, 'closedAt'),
       lotConcurrencyVersion: _lotVersion(json, 'lotConcurrencyVersion'),
       registeredQuantity: _quantity(json, 'registeredQuantity'),
