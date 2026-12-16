@@ -206,7 +206,7 @@ class _CrabLoginScreenState extends State<CrabLoginScreen> {
             controller: _account,
             hint: 'Tên đăng nhập',
             icon: Icons.person_outline_rounded,
-            validator: (value) => value == null || value.trim().length < 3
+            validator: (value) => value == null || value.trim().isEmpty
                 ? 'Nhập tên đăng nhập'
                 : null,
           ),
