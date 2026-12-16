@@ -6,11 +6,10 @@
 class CrabLotCreationValidator {
   CrabLotCreationValidator._();
 
-  static const int maxQuantity = 2147483647;
+  static const int maxQuantity = 999;
   static const int maxNameLength = 128;
 
-  static const double maxTotalWeightKg = 999999999.999;
-  static const double maxIndividualWeightGram = 99999999.99;
+  static const double maxIndividualWeightGram = 5000;
   static const double maxCostVnd = 999999999999.99;
 
   static const Set<String> supportedConditions = {
@@ -64,6 +63,12 @@ class CrabLotCreationValidator {
     return parsed;
   }
 
+  static String? _weightDecimal(String? raw) =>
+      raw?.replaceAll('.', '').replaceAll(',', '.');
+
+  static double? parseWeightDecimal(String? raw) =>
+      parseDecimal(_weightDecimal(raw));
+
   static String? validateName(String? raw) {
     final value = _text(raw);
 
@@ -78,13 +83,26 @@ class CrabLotCreationValidator {
     return null;
   }
 
-  static String? validateQuantity(String? raw) {
-    final quantity = parseInteger(raw);
-
-    if (quantity == null || quantity <= 0) {
-      return 'Số lượng phải là số nguyên từ 1 đến 2.147.483.647.';
+  static String? validateSupplier(String? raw) {
+    final value = _text(raw);
+    if (value.isEmpty) return 'Vui lòng nhập nhà cung cấp.';
+    if (value.length > maxNameLength) {
+      return 'Tên nhà cung cấp không được vượt quá 128 ký tự.';
     }
+    return null;
+  }
 
+  static String? validateQuantity(String? raw) {
+    final value = _text(raw);
+    if (value.isEmpty) return 'Vui lòng nhập số lượng cua.';
+    if (!_integerPattern.hasMatch(value)) {
+      return 'Số lượng cua phải là số nguyên dương.';
+    }
+    final quantity = int.tryParse(value);
+    if (quantity == null || quantity > maxQuantity) {
+      return 'Số lượng cua phải nhỏ hơn 1.000 con.';
+    }
+    if (quantity <= 0) return 'Số lượng cua phải lớn hơn 0.';
     return null;
   }
 
@@ -182,9 +200,17 @@ class CrabLotCreationValidator {
   }
 
   static String? validateTotalWeight(String? raw) {
+    final normalized = _weightDecimal(raw);
+    if (_text(raw).isEmpty || parseDecimal(normalized) == 0) {
+      return 'Tổng trọng lượng phải lớn hơn 0.';
+    }
+    final grams = parseDecimal(normalized);
+    if (grams != null && grams > maxQuantity * maxIndividualWeightGram) {
+      return 'Tổng trọng lượng vượt mức tối đa cho 999 con.';
+    }
     return _validateOptionalDecimal(
-      raw,
-      scale: 3,
+      normalized,
+      scale: 0,
       maximumUnits: '999999999999',
       zeroAsNull: true,
       fieldLabel: 'Tổng trọng lượng',
@@ -195,13 +221,56 @@ class CrabLotCreationValidator {
     String? raw, {
     String fieldLabel = 'Trọng lượng',
   }) {
+    final normalized = _weightDecimal(raw);
+    final grams = parseDecimal(normalized);
+    if (grams != null && grams > maxIndividualWeightGram) {
+      return '$fieldLabel không được vượt 5.000 g/con.';
+    }
+    if (_text(raw).isNotEmpty && parseDecimal(normalized) == 0) {
+      return '$fieldLabel phải lớn hơn 0 hoặc để trống.';
+    }
     return _validateOptionalDecimal(
-      raw,
+      normalized,
       scale: 2,
-      maximumUnits: '9999999999',
+      maximumUnits: '500000',
       zeroAsNull: true,
       fieldLabel: fieldLabel,
     );
+  }
+
+  static String? validateTotalForQuantity(int quantity, String totalGrams) {
+    if (quantity <= 0 || validateTotalWeight(totalGrams) != null) return null;
+    final grams = parseWeightDecimal(totalGrams)!;
+    if (grams > quantity * maxIndividualWeightGram) {
+      return 'Tổng trọng lượng không được vượt 5.000 g × số lượng cua.';
+    }
+    return null;
+  }
+
+  /// Checks the average against each supplied bound using the precision
+  /// supported by the backend (whole grams and hundredths of a gram).
+  static String? validateWeightConsistency(
+    int quantity, String totalGrams, String minimum, String maximum,
+  ) {
+    if (quantity <= 0 || validateTotalWeight(totalGrams) != null ||
+        validateWeightRange(minimum, maximum) != null) {
+      return null;
+    }
+    final totalHundredths = BigInt.from(parseWeightDecimal(totalGrams)!.round()) *
+        BigInt.from(100);
+    final min = parseWeightDecimal(minimum);
+    final max = parseWeightDecimal(maximum);
+    final minHundredths = min == null ? null : (min * 100).round();
+    final maxHundredths = max == null ? null : (max * 100).round();
+    if (minHundredths != null &&
+        totalHundredths < BigInt.from(quantity) * BigInt.from(minHundredths)) {
+      return 'Trọng lượng trung bình thấp hơn mức tối thiểu.';
+    }
+    if (maxHundredths != null &&
+        totalHundredths > BigInt.from(quantity) * BigInt.from(maxHundredths)) {
+      return 'Trọng lượng trung bình cao hơn mức tối đa.';
+    }
+    return null;
   }
 
   /// Compares original decimal values, before storage rounding,
@@ -228,8 +297,8 @@ class CrabLotCreationValidator {
       return maxError;
     }
 
-    final minValue = parseDecimal(minimum);
-    final maxValue = parseDecimal(maximum);
+    final minValue = parseWeightDecimal(minimum);
+    final maxValue = parseWeightDecimal(maximum);
 
     if (minValue != null &&
         maxValue != null &&
