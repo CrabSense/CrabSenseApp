@@ -22,7 +22,7 @@ class LoginUseCase {
   /// Executes the login use case with the provided credentials.
   ///
   /// Parameters:
-  /// - [email]: User's email address
+  /// - [email]: User's username or email address
   /// - [password]: User's password
   ///
   /// Returns:
@@ -34,13 +34,13 @@ class LoginUseCase {
   /// - Left(ServerFailure): Server error during authentication
   ///
   /// Validation rules:
-  /// - Email must not be empty and must be a valid email format
+  /// - Username or email must not be empty
   /// - Password must not be empty (complexity is validated server-side / at registration)
   Future<Either<Failure, User>> call({required String email, required String password}) async {
-    // Validate email
-    final emailValidation = _validateEmail(email);
-    if (emailValidation != null) {
-      return Left(emailValidation);
+    // BE xác thực tài khoản hiện có, kể cả tên ngắn như S1 hoặc S2.
+    final account = email.trim();
+    if (account.isEmpty) {
+      return const Left(ValidationFailure.required('Tài khoản / Email'));
     }
 
     // Validate password
@@ -50,26 +50,7 @@ class LoginUseCase {
     }
 
     // Delegate to repository for actual authentication
-    return _repository.login(email: email, password: password);
-  }
-
-  /// Validates the username or email format.
-  ///
-  /// Returns null if valid, or a ValidationFailure if invalid.
-  ValidationFailure? _validateEmail(String email) {
-    final trimmed = email.trim();
-    if (trimmed.isEmpty) {
-      return const ValidationFailure.required('Tài khoản / Email');
-    }
-
-    if (trimmed.length < 3) {
-      return const ValidationFailure(
-        'Tài khoản phải có ít nhất 3 ký tự.',
-        code: 'USERNAME_TOO_SHORT',
-      );
-    }
-
-    return null;
+    return _repository.login(email: account, password: password);
   }
 
   /// Validates the password is present at login (complexity is NOT checked here).
