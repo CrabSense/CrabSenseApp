@@ -1,5 +1,4 @@
 import 'package:flutter/material.dart';
-import 'package:flutter/services.dart';
 
 import '../../../../core/theme/app_colors.dart';
 import '../../domain/models/crab_lot_inspection_models.dart';
@@ -577,11 +576,12 @@ class _InspectionSubmissionFormState extends State<_InspectionSubmissionForm> {
   final _formKey = GlobalKey<FormState>();
 
   final _quantity = TextEditingController();
-  final _deadOnArrival = TextEditingController();
+  final _deadOnArrival = TextEditingController(text: '0');
   final _conditionNotes = TextEditingController();
 
   CrabLotInspectionResult? _result;
   bool _sending = false;
+  bool _submitted = false;
   String? _message;
 
   CrabLotInspectionProvider get _provider => widget.provider;
@@ -597,26 +597,34 @@ class _InspectionSubmissionFormState extends State<_InspectionSubmissionForm> {
       identical(_provider.details, widget.snapshot) &&
       _provider.canSubmitReport(widget.task);
 
-  int? get _actualQuantity =>
+  int? get _liveCount =>
       CrabLotInspectionValidator.parseQuantity(_quantity.text);
+
+  int? get _actualQuantity {
+    final live = _liveCount;
+    final dead = _actualDOA;
+    return live == null || dead == null ? null : live + dead;
+  }
 
   int? get _actualDOA =>
       CrabLotInspectionValidator.parseQuantity(_deadOnArrival.text);
 
   int? get _actualLiveQuantity {
-    final quantity = _actualQuantity;
+    final live = _liveCount;
     final doa = _actualDOA;
 
-    if (quantity == null || quantity <= 0 || doa == null || doa > quantity) {
+    if (CrabLotInspectionValidator.validateCountTotal(live, doa) != null ||
+        live == null || doa == null) {
       return null;
     }
 
-    return quantity - doa;
+    return live;
   }
 
   void _onInputChanged(String _) {
     setState(() {
       _message = null;
+      _submitted = false;
     });
   }
 
@@ -636,6 +644,7 @@ class _InspectionSubmissionFormState extends State<_InspectionSubmissionForm> {
       return;
     }
 
+    _submitted = true;
     if (!(_formKey.currentState?.validate() ?? false)) {
       return;
     }
@@ -900,7 +909,6 @@ class _InspectionSubmissionFormState extends State<_InspectionSubmissionForm> {
     controller: controller,
     enabled: enabled,
     keyboardType: TextInputType.number,
-    inputFormatters: [FilteringTextInputFormatter.digitsOnly],
     maxLength: 10,
     decoration: InputDecoration(
       labelText: label,
@@ -908,6 +916,7 @@ class _InspectionSubmissionFormState extends State<_InspectionSubmissionForm> {
       counterText: '',
     ),
     validator: validator,
+    autovalidateMode: AutovalidateMode.onUserInteraction,
     onChanged: _onInputChanged,
   );
 
@@ -998,21 +1007,25 @@ class _InspectionSubmissionFormState extends State<_InspectionSubmissionForm> {
                 _quantityField(
                   controller: _quantity,
                   label: 'Số lượng cua sống thực tế *',
-                  validator: CrabLotInspectionValidator.validateActualQuantity,
+                  validator: (value) => !_submitted && (value ?? '').trim().isEmpty
+                      ? null
+                      : CrabLotInspectionValidator.validateCountField(value, live: true),
                   enabled: enabled,
                 ),
                 const SizedBox(height: 14),
                 _quantityField(
                   controller: _deadOnArrival,
                   label: 'Số lượng cua chết thực tế *',
-                  validator: (value) =>
-                      CrabLotInspectionValidator.validateActualDeadOnArrival(
-                        value,
-                        _actualQuantity,
-                      ),
+                  validator: (value) => !_submitted && (value ?? '').trim().isEmpty
+                      ? null
+                      : CrabLotInspectionValidator.validateCountField(value, live: false),
                   enabled: enabled,
                 ),
-                if (_actualQuantity != null && _actualDOA != null) ...[
+                if (CrabLotInspectionValidator.validateCountTotal(_liveCount, _actualDOA) case final error?) ...[
+                  const SizedBox(height: 8),
+                  Text(error, style: TextStyle(color: Theme.of(context).colorScheme.error)),
+                ],
+                if (liveQuantity != null) ...[
                   const SizedBox(height: 14),
                   Container(
                     padding: const EdgeInsets.all(14),
@@ -1026,7 +1039,7 @@ class _InspectionSubmissionFormState extends State<_InspectionSubmissionForm> {
                         const Text('Tổng số cua sống thực tế'),
                         const SizedBox(height: 4),
                         Text(
-                          liveQuantity?.toString() ?? '—',
+                          liveQuantity.toString(),
                           style: Theme.of(context).textTheme.headlineSmall
                               ?.copyWith(
                                 color: CrabSenseColors.primary,
