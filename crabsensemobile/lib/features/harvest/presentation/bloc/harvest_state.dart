@@ -22,6 +22,7 @@ class HarvestFormState extends HarvestState {
   HarvestFormState({
     required this.boxId,
     required this.farmId,
+    this.farmLabel = '',
     required this.totalWeightText,
     required this.crabCountText,
     required this.qualityGrade,
@@ -50,6 +51,7 @@ class HarvestFormState extends HarvestState {
 
   final String boxId;
   final String farmId;
+  final String farmLabel;
   final String totalWeightText;
   final String crabCountText;
   final QualityGrade qualityGrade;
@@ -103,6 +105,7 @@ class HarvestFormState extends HarvestState {
   HarvestFormState copyWith({
     String? boxId,
     String? farmId,
+    String? farmLabel,
     String? totalWeightText,
     String? crabCountText,
     QualityGrade? qualityGrade,
@@ -136,6 +139,7 @@ class HarvestFormState extends HarvestState {
     return HarvestFormState(
       boxId: boxId ?? this.boxId,
       farmId: farmId ?? this.farmId,
+      farmLabel: farmLabel ?? this.farmLabel,
       totalWeightText: totalWeightText ?? this.totalWeightText,
       crabCountText: crabCountText ?? this.crabCountText,
       qualityGrade: qualityGrade ?? this.qualityGrade,
@@ -171,6 +175,7 @@ class HarvestFormState extends HarvestState {
   List<Object?> get props => [
     boxId,
     farmId,
+    farmLabel,
     totalWeightText,
     crabCountText,
     qualityGrade,

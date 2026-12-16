@@ -68,12 +68,13 @@ class HarvestBoxIdChanged extends HarvestEvent {
 
 /// Fired when the farm ID input changes.
 class HarvestFarmIdChanged extends HarvestEvent {
-  const HarvestFarmIdChanged({required this.farmId});
+  const HarvestFarmIdChanged({required this.farmId, this.farmLabel});
 
   final String farmId;
+  final String? farmLabel;
 
   @override
-  List<Object?> get props => [farmId];
+  List<Object?> get props => [farmId, farmLabel];
 }
 
 /// Fired when the total weight text changes.
@@ -175,14 +176,16 @@ class SubmitHarvest extends HarvestEvent {
     required this.operatorId,
     required this.operatorName,
     this.userRole,
+    this.sizeConfigVersion,
   });
 
+  final int? sizeConfigVersion;
   final String operatorId;
   final String operatorName;
   final UserRole? userRole;
 
   @override
-  List<Object?> get props => [operatorId, operatorName, userRole];
+  List<Object?> get props => [operatorId, operatorName, userRole, sizeConfigVersion];
 }
 
 /// Fired to reset the harvest form state.

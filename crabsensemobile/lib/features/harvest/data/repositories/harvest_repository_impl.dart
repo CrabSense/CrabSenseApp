@@ -52,6 +52,25 @@ class HarvestRepositoryImpl implements HarvestRepository {
     final harvestWithId = harvest.id.trim().isEmpty ? harvest.copyWith(id: _uuid.v4()) : harvest;
     final localModel = HarvestModel.fromEntity(harvestWithId, isDirty: true);
 
+    // Với bảng cỡ đã tải, xác nhận máy chủ trước khi cập nhật tồn hộp cục bộ.
+    if (harvest.sizeConfigVersion != null) {
+      try {
+        final remote = await remoteDataSource.recordHarvest(localModel);
+        try {
+          await localDataSource.createLocalHarvest(remote.copyWith(isDirty: false));
+        } on CacheException catch (error) {
+          logger.w('Đã ghi thu hoạch trên máy chủ nhưng chưa cập nhật cache: ${error.message}');
+        }
+        return Right(remote.toEntity());
+      } on ServerException catch (error) {
+        return Left(_mapServerException(error));
+      } on NetworkException catch (error) {
+        return Left(NetworkFailure(error.message, error.code));
+      } on ParseException catch (error) {
+        return Left(ParseFailure(error.message));
+      }
+    }
+
     try {
       // Persist locally first and update box inventory crab count atomically (Requirement 11.4)
       await localDataSource.createLocalHarvest(localModel);

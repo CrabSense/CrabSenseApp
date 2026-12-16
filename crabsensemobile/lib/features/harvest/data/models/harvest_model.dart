@@ -37,6 +37,7 @@ class HarvestModel extends Harvest {
     super.carapaceLengthMm,
     super.carapaceWidthMm,
     super.moltConfirmed = false,
+    super.sizeConfigVersion,
     this.isDirty = false,
     this.syncedAt,
   });
@@ -93,6 +94,7 @@ class HarvestModel extends Harvest {
     carapaceWidthMm:
         (json['carapaceWidthMm'] ?? json['carapace_width_mm'] as num?)
             ?.toDouble(),
+    sizeConfigVersion: json['sizeConfigVersion'] as int?,
     moltConfirmed:
         json['moltConfirmed'] as bool? ??
         json['molt_confirmed'] as bool? ??
@@ -145,6 +147,7 @@ class HarvestModel extends Harvest {
     carapaceLengthMm: entity.carapaceLengthMm,
     carapaceWidthMm: entity.carapaceWidthMm,
     moltConfirmed: entity.moltConfirmed,
+    sizeConfigVersion: entity.sizeConfigVersion,
     isDirty: isDirty,
     syncedAt: syncedAt,
   );
@@ -174,6 +177,7 @@ class HarvestModel extends Harvest {
     if (carapaceLengthMm != null) 'carapaceLengthMm': carapaceLengthMm,
     if (carapaceWidthMm != null) 'carapaceWidthMm': carapaceWidthMm,
     'moltConfirmed': moltConfirmed,
+    'sizeConfigVersion': sizeConfigVersion,
     if (notes != null) 'notes': notes,
     if (createdAt != null) 'createdAt': createdAt!.toIso8601String(),
     'isSynced': isSynced,
@@ -214,6 +218,7 @@ class HarvestModel extends Harvest {
     carapaceLengthMm: carapaceLengthMm,
     carapaceWidthMm: carapaceWidthMm,
     moltConfirmed: moltConfirmed,
+    sizeConfigVersion: sizeConfigVersion,
   );
 
   @override
@@ -237,6 +242,7 @@ class HarvestModel extends Harvest {
     double? carapaceLengthMm,
     double? carapaceWidthMm,
     bool? moltConfirmed,
+    int? sizeConfigVersion,
   }) => HarvestModel(
     id: id ?? this.id,
     boxId: boxId ?? this.boxId,
@@ -257,6 +263,7 @@ class HarvestModel extends Harvest {
     carapaceLengthMm: carapaceLengthMm ?? this.carapaceLengthMm,
     carapaceWidthMm: carapaceWidthMm ?? this.carapaceWidthMm,
     moltConfirmed: moltConfirmed ?? this.moltConfirmed,
+    sizeConfigVersion: sizeConfigVersion ?? this.sizeConfigVersion,
   );
 
   // ──────────────────────────────────────────────────────────────────────────

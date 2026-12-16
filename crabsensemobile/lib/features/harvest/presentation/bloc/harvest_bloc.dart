@@ -100,7 +100,7 @@ class HarvestBloc extends Bloc<HarvestEvent, HarvestState> {
   ) {
     final s = _formState;
     if (s == null) return;
-    emit(s.copyWith(farmId: event.farmId));
+    emit(s.copyWith(farmId: event.farmId, farmLabel: event.farmLabel));
   }
 
   void _onWeightChanged(
@@ -271,6 +271,7 @@ class HarvestBloc extends Bloc<HarvestEvent, HarvestState> {
       carapaceLengthMm: lengthMm,
       carapaceWidthMm: widthMm,
       moltConfirmed: s.moltConfirmed,
+      sizeConfigVersion: event.sizeConfigVersion,
     );
 
     emit(s.copyWith(isSubmitting: true, clearSubmissionError: true));
@@ -281,8 +282,8 @@ class HarvestBloc extends Bloc<HarvestEvent, HarvestState> {
 
     result.fold(
       (failure) {
-        if (failure is NetworkFailure) {
-          // Offline-first: saved to local queue
+        if (failure is NetworkFailure && event.sizeConfigVersion == null) {
+          // Bản ghi cũ có thể dùng hàng chờ ngoại tuyến.
           emit(
             s.copyWith(
               isSubmitting: false,
