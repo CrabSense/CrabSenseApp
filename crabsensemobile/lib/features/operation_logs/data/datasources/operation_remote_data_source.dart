@@ -42,7 +42,10 @@ abstract class OperationRemoteDataSource {
   /// if the log with [id] does not exist.
   ///
   /// Requirements: 10.9
-  Future<OperationLogModel> updateOperationLog(String id, OperationLogModel model);
+  Future<OperationLogModel> updateOperationLog(
+    String id,
+    OperationLogModel model,
+  );
 
   /// Fetches a paginated, optionally filtered operation history for a box.
   ///
@@ -77,7 +80,10 @@ abstract class OperationRemoteDataSource {
 /// re-raised as typed exceptions so the repository layer can handle them
 /// uniformly — matching the alert remote data source pattern.
 class OperationRemoteDataSourceImpl implements OperationRemoteDataSource {
-  OperationRemoteDataSourceImpl({required this.apiClient, required this.logger});
+  OperationRemoteDataSourceImpl({
+    required this.apiClient,
+    required this.logger,
+  });
 
   final ApiClient apiClient;
   final Logger logger;
@@ -127,7 +133,10 @@ class OperationRemoteDataSourceImpl implements OperationRemoteDataSource {
     return OperationLogModel.fromJson(_unwrapData(body));
   }
 
-  Future<List<String>> _uploadLocalPhotos(List<String> paths, List<String> boxIds) async {
+  Future<List<String>> _uploadLocalPhotos(
+    List<String> paths,
+    List<String> boxIds,
+  ) async {
     final urls = <String>[];
     for (final path in paths) {
       if (path.startsWith('http://') || path.startsWith('https://')) {
@@ -160,12 +169,18 @@ class OperationRemoteDataSourceImpl implements OperationRemoteDataSource {
   }
 
   @override
-  Future<OperationLogModel> updateOperationLog(String id, OperationLogModel model) async {
+  Future<OperationLogModel> updateOperationLog(
+    String id,
+    OperationLogModel model,
+  ) async {
     logger.d('OperationRemote: updateOperationLog id=$id');
+
+    final photoUrls = await _uploadLocalPhotos(model.photoUrls, model.boxIds);
+    final payload = model.copyWith(photoUrls: photoUrls);
 
     final result = await apiClient.safePut<Map<String, dynamic>>(
       ApiConstants.operationDetails(id),
-      data: model.toJson(),
+      data: payload.toJson(),
     );
 
     _checkFailure(result.failure, 'update operation log $id');
@@ -190,7 +205,9 @@ class OperationRemoteDataSourceImpl implements OperationRemoteDataSource {
     DateTime? endDate,
     OperationType? type,
   }) async {
-    logger.d('OperationRemote: getOperationHistory boxId=$boxId page=$page limit=$limit');
+    logger.d(
+      'OperationRemote: getOperationHistory boxId=$boxId page=$page limit=$limit',
+    );
 
     final queryParams = <String, dynamic>{'page': page, 'limit': limit};
 

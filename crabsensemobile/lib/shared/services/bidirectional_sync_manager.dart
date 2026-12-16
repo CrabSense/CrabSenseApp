@@ -7,6 +7,7 @@ import '../../core/network/network_info.dart';
 import '../../features/box/data/datasources/box_local_data_source.dart';
 import '../../features/box/data/models/box_model.dart';
 import '../../features/box/data/models/crab_model.dart';
+import '../../features/operation_logs/data/datasources/operation_local_data_source.dart';
 import 'conflict_resolver.dart';
 import 'sync_progress.dart';
 import 'sync_queue_item.dart';
@@ -82,6 +83,7 @@ class BidirectionalSyncManagerImpl implements BidirectionalSyncManager {
     this.conflictResolver,
     this.conflictStore,
     this.localDataSource,
+    this.operationLocalDataSource,
     this.batchSize = 10,
   }) {
     _initLastSyncTime();
@@ -96,6 +98,7 @@ class BidirectionalSyncManagerImpl implements BidirectionalSyncManager {
   final ConflictResolverService? conflictResolver;
   final SyncConflictStore? conflictStore;
   final BoxLocalDataSource? localDataSource;
+  final OperationLocalDataSource? operationLocalDataSource;
   final int batchSize;
 
   final StreamController<SyncProgress> _progressController =
@@ -311,6 +314,9 @@ class BidirectionalSyncManagerImpl implements BidirectionalSyncManager {
                   'Server did not accept sync item',
                 );
               } else {
+                if (item.entityType == SyncEntityType.operationLog) {
+                  await operationLocalDataSource?.markAsSynced(item.entityId);
+                }
                 await syncService.markCompleted(item.id);
               }
             }
