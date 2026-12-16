@@ -93,7 +93,6 @@ import '../../features/water_quality/data/datasources/water_quality_remote_data_
 import '../../features/water_quality/data/repositories/water_quality_repository_impl.dart';
 import '../../features/water_quality/domain/repositories/water_quality_repository.dart';
 import '../../features/water_quality/domain/usecases/get_current_readings_usecase.dart';
-import '../../features/water_quality/domain/usecases/get_historical_data_usecase.dart';
 import '../../features/water_quality/presentation/bloc/water_quality_bloc.dart';
 
 // Features - Alerts
@@ -655,13 +654,11 @@ Future<void> init() async {
 
   // Use Cases
   sl.registerLazySingleton(() => GetCurrentReadingsUseCase(sl()));
-  sl.registerLazySingleton(() => GetHistoricalDataUseCase(sl()));
 
   // BLoC — registered in task 13.3
   sl.registerFactory(
     () => WaterQualityBloc(
       getCurrentReadings: sl(),
-      getHistoricalData: sl(),
       repository: sl(),
     ),
   );

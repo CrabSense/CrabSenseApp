@@ -3,10 +3,9 @@ import 'dart:async';
 import 'package:flutter_bloc/flutter_bloc.dart';
 
 import '../../../../core/errors/failures.dart';
-import '../../domain/entities/water_quality_thresholds.dart';
+
 import '../../domain/repositories/water_quality_repository.dart';
 import '../../domain/usecases/get_current_readings_usecase.dart';
-import '../../domain/usecases/get_historical_data_usecase.dart';
 import 'water_quality_event.dart';
 import 'water_quality_state.dart';
 
@@ -26,22 +25,16 @@ import 'water_quality_state.dart';
 ///
 /// Requirements: 8.1, 8.7, 8.8, 8.9, 8.10
 class WaterQualityBloc extends Bloc<WaterQualityEvent, WaterQualityState> {
-  WaterQualityBloc({
-    required this.getCurrentReadings,
-    required this.getHistoricalData,
-    required this.repository,
-  }) : super(const WaterQualityInitial()) {
+  WaterQualityBloc({required this.getCurrentReadings, required this.repository})
+    : super(const WaterQualityInitial()) {
     on<WaterQualityLoadRequested>(_onLoadRequested);
     on<WaterQualityRefreshRequested>(_onRefreshRequested);
     on<WaterQualityFarmChanged>(_onFarmChanged);
   }
 
   final GetCurrentReadingsUseCase getCurrentReadings;
-  final GetHistoricalDataUseCase getHistoricalData;
   final WaterQualityRepository repository;
 
-  /// Default thresholds used for all readings (const, no network fetch).
-  static const _thresholds = WaterQualityThresholds();
   int _generation = 0;
   bool _inFlight = false;
   String _farmId = 'default';
@@ -55,17 +48,23 @@ class WaterQualityBloc extends Bloc<WaterQualityEvent, WaterQualityState> {
   ///
   /// Emits [WaterQualityLoading] first so the UI shows skeleton
   /// placeholders (Requirement 8.1), then fetches readings and checks
-  /// device status for the first sensor found (Requirement 8.8).
+  /// device status across all scoped readings (Requirement 8.8).
   ///
   /// Requirements: 8.1, 8.8, 8.10
   Future<void> _onLoadRequested(
     WaterQualityLoadRequested event,
     Emitter<WaterQualityState> emit,
   ) async {
-    _farmId = event.farmId; _pondId = event.pondId;
+    _farmId = event.farmId;
+    _pondId = event.pondId;
     final generation = ++_generation;
     emit(const WaterQualityLoading());
-    await _fetchAndEmit(emit, farmId: _farmId, pondId: _pondId, generation: generation);
+    await _fetchAndEmit(
+      emit,
+      farmId: _farmId,
+      pondId: _pondId,
+      generation: generation,
+    );
   }
 
   // ── WaterQualityRefreshRequested ───────────────────────────────────────
@@ -91,7 +90,12 @@ class WaterQualityBloc extends Bloc<WaterQualityEvent, WaterQualityState> {
     } else {
       emit(const WaterQualityLoading());
     }
-    await _fetchAndEmit(emit, farmId: _farmId, pondId: _pondId, generation: generation);
+    await _fetchAndEmit(
+      emit,
+      farmId: _farmId,
+      pondId: _pondId,
+      generation: generation,
+    );
   }
 
   // ── WaterQualityFarmChanged ────────────────────────────────────────────
@@ -106,15 +110,21 @@ class WaterQualityBloc extends Bloc<WaterQualityEvent, WaterQualityState> {
     WaterQualityFarmChanged event,
     Emitter<WaterQualityState> emit,
   ) async {
-    _farmId = event.farmId; _pondId = event.pondId;
+    _farmId = event.farmId;
+    _pondId = event.pondId;
     final generation = ++_generation;
     emit(const WaterQualityLoading());
-    await _fetchAndEmit(emit, farmId: _farmId, pondId: _pondId, generation: generation);
+    await _fetchAndEmit(
+      emit,
+      farmId: _farmId,
+      pondId: _pondId,
+      generation: generation,
+    );
   }
 
   // ── Shared fetch helper ────────────────────────────────────────────────
 
-  /// Fetches current + historical readings and checks device status.
+  /// Fetches live readings and aggregates device status. History is loaded separately.
   Future<void> _fetchAndEmit(
     Emitter<WaterQualityState> emit, {
     required String farmId,
@@ -127,30 +137,67 @@ class WaterQualityBloc extends Bloc<WaterQualityEvent, WaterQualityState> {
         // Row/pond is navigation context, never a measurement filter for RAS.
         GetCurrentReadingsParams(farmId: farmId),
       );
-      if (!_current(generation,emit)) return;
+      if (!_current(generation, emit)) return;
       await result.fold(
         (failure) async {
-          if (_current(generation,emit)) emit(WaterQualityError(
-            message: failure.message, isOffline: failure is NetworkFailure));
+          if (_current(generation, emit))
+            emit(
+              WaterQualityError(
+                message: failure.message,
+                isOffline: failure is NetworkFailure,
+              ),
+            );
         },
         (readings) async {
-          final scoped = readings.where((r)=>
-            (farmId=='default'||farmId.isEmpty||r.farmId==farmId)).toList();
-          bool? deviceOnline;
-          if (scoped.isNotEmpty && scoped.first.sensorId.isNotEmpty) {
-            final statusResult = await repository.checkDeviceStatus(sensorId:scoped.first.sensorId);
-            deviceOnline=statusResult.fold<bool?>((_)=>null,(v)=>v);
-          }
-          if (!_current(generation,emit)) return;
-          emit(WaterQualityLoaded(readings:scoped,thresholds:_thresholds,
-            farmId:farmId,pondId:pondId,isDeviceOffline:deviceOnline==false,
-            deviceStatusKnown:deviceOnline!=null,lastRefreshedAt:DateTime.now()));
+          final scoped = readings
+              .where(
+                (r) =>
+                    (farmId == 'default' ||
+                    farmId.isEmpty ||
+                    r.farmId == farmId),
+              )
+              .toList();
+          final statuses = await Future.wait(
+            scoped.map((reading) async {
+              final status = reading.liveMetric?.status;
+              if (status != null)
+                return switch (status) {
+                  'Online' => true,
+                  'Offline' || 'Error' || 'Disabled' => false,
+                  _ => null,
+                };
+              if (reading.sensorId.isEmpty) return null;
+              final result = await repository.checkDeviceStatus(
+                sensorId: reading.sensorId,
+              );
+              return result.fold<bool?>((_) => null, (v) => v);
+            }),
+          );
+          final deviceOnline = statuses.contains(false)
+              ? false
+              : statuses.isEmpty || statuses.contains(null)
+              ? null
+              : true;
+          if (!_current(generation, emit)) return;
+          emit(
+            WaterQualityLoaded(
+              readings: scoped,
+              farmId: farmId,
+              pondId: pondId,
+              isDeviceOffline: deviceOnline == false,
+              deviceStatusKnown: deviceOnline != null,
+              lastRefreshedAt: DateTime.now(),
+            ),
+          );
         },
       );
     } catch (_) {
-      if (_current(generation,emit)) emit(const WaterQualityError(message:'Không tải được dữ liệu cảm biến.'));
+      if (_current(generation, emit))
+        emit(
+          const WaterQualityError(message: 'Không tải được dữ liệu cảm biến.'),
+        );
     } finally {
-      if (generation==_generation) _inFlight=false;
+      if (generation == _generation) _inFlight = false;
     }
   }
 }

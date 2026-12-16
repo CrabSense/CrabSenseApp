@@ -63,7 +63,7 @@ class _WaterBenchScreenState extends State<WaterBenchScreen> {
       for(final b in overview.batches){if(b.key==previous)batch=b;}
       batch??=overview.batches.isEmpty?null:overview.batches.first;
       setState((){_overview=overview;_batch=batch;});
-      final detail=batch==null?null:await _service.detail(user,selected,batch!,current:()=>_current(n));
+      final detail=batch==null?null:await _service.detail(user,selected,batch,current:()=>_current(n));
       if(_current(n))setState(()=>_detail=detail);
     }catch(_){
       if(_current(n))setState((){_areas=[];_area=null;_overview=null;_detail=null;_batch=null;_error='Không tải được dữ liệu hoặc quyền truy cập đã thay đổi. Kiểm tra kết nối và đăng nhập.';});
@@ -95,6 +95,11 @@ class _WaterBenchScreenState extends State<WaterBenchScreen> {
     'inference_running'=>'AI đang xử lý',
     'not_attempted'=>'Chưa phân tích',
     'completed'=>'Đã xử lý',
+    'partial'=>'Hoàn tất một phần',
+    'failed'=>'Phân tích thất bại',
+    'assessment_rejected'=>'AI từ chối đánh giá',
+    'incomplete_evidence'=>'Thiếu bằng chứng',
+    'missing_session'=>'Thiếu phiên lấy mẫu',
     _=>v?.toString()??'Chưa có dữ liệu',
   };
   Widget _line(String name,Object? v)=>Padding(padding:const EdgeInsets.only(bottom:5),
@@ -107,6 +112,7 @@ class _WaterBenchScreenState extends State<WaterBenchScreen> {
   Widget _channel(BenchChannel c,bool stale){
     final retest=c.result?['status']=='needs_retest'||c.retry?['status']=='retest_recommended';
     return _card(c.analyte,[
+      _line('Đánh giá',c.assessmentLabel),
       _line('Firmware',stale?'Quan sát cũ – ${_label(c.observation?["status"])}':_label(c.observation?['status'])),
       _line('AI',_label(c.result?['status'])),_line('Ước tính',c.estimate==null?'—':'${c.estimate} ${c.unit}'),
       _line('Retry',_label(c.retry?['status'])),_line('Xét duyệt',c.reviewUnavailable?'Chưa đọc được':_label(c.review?['status'])),
@@ -138,7 +144,8 @@ class _WaterBenchScreenState extends State<WaterBenchScreen> {
           if(overview!=null)...[
             _card('Trạm và lịch',[
               if(station==null)const Text('Chưa đăng ký trạm.')else...[
-                _line('Lịch',station['enabled']==true?'Có hiệu lực':'Chưa có hiệu lực'),
+      _line('Hiệu chuẩn',station['profilesReady']==true?'Sẵn sàng':'Chưa xác nhận'),
+          _line('Lịch',station['enabled']==true?'Có hiệu lực':'Chưa có hiệu lực'),
                 _line('Giờ',station['times'] is List?(station['times'] as List).join(', '):null),
                 _line('Múi giờ',station['timezone']),
               ],
@@ -151,7 +158,7 @@ class _WaterBenchScreenState extends State<WaterBenchScreen> {
                 DropdownButtonFormField<String>(key:ValueKey(_batch?.key),value:_batch?.key,isExpanded:true,
                   decoration:const InputDecoration(labelText:'50 phiên gần nhất'),
                   items:overview.batches.map((b)=>DropdownMenuItem(value:b.key,
-                    child:Text('${b.batchId} · ${b.mode=="scheduled"?"Định kỳ":"Thủ công"}',overflow:TextOverflow.ellipsis))).toList(),
+                    child:Text('${b.batchId} · ${b.mode=="scheduled"?"Theo lịch":b.mode=="manual"?"Thủ công có giám sát":"Chưa xác định"}',overflow:TextOverflow.ellipsis))).toList(),
                   onChanged:_busy?null:(v){if(v!=null)unawaited(_refresh(batchKey:v));}),
             ]),
           ],

@@ -56,7 +56,17 @@ class BenchChannel {
   final BenchJson? observation, result, readiness, retry, review;
   final bool reviewUnavailable;
   BenchJson get assessment => benchMap(result?['assessment']);
+  bool get rejected => const {'failed','rejected','needs_retest','assessment_rejected'}.contains(result?['status']) ||
+      review?['status']=='rejected';
+  String get assessmentLabel {
+    if (rejected) return 'Không được chấp nhận';
+    if (reviewUnavailable) return 'Chưa xác minh xét duyệt';
+    if (publishedReference != null) return 'Đã công bố đối chứng';
+    if (review?['status']=='approved') return 'Đã duyệt, chưa công bố';
+    return estimate == null ? 'Chưa có ước tính' : 'Ước tính – chờ duyệt';
+  }
   num? get estimate {
+    if (rejected || reviewUnavailable) return null;
     final value = assessment['estimatedValue'];
     return assessment['status'] == 'estimate_review_required' &&
         benchUnit(analyte, assessment['unit']) &&
@@ -66,7 +76,7 @@ class BenchChannel {
   BenchJson get publication => benchMap(review?['publication']);
   num? get publishedReference {
     final v = publication['value'];
-    return review?['status'] == 'published' &&
+    return !rejected && !reviewUnavailable && estimate != null && review?['status'] == 'published' &&
         review?['publicationScope'] == 'water_bench_reviewed_record' &&
         review?['assessmentId'] == assessment['id'] &&
         publication['assessmentId'] == assessment['id'] &&

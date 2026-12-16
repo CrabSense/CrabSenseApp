@@ -48,7 +48,6 @@ enum WaterSensorType {
     WaterSensorType.tds,
     WaterSensorType.flow,
     WaterSensorType.waterLevel,
-    WaterSensorType.dissolvedOxygen,
     WaterSensorType.salinity,
     WaterSensorType.orp,
     WaterSensorType.nh3,
@@ -170,7 +169,7 @@ class WaterSensorReading {
     if (type == WaterSensorType.temperature) {
       return '${value.toStringAsFixed(1)}°C';
     }
-    if (type == WaterSensorType.waterLevel && value <= 1) {
+    if (type == WaterSensorType.waterLevel && unit.isEmpty && value <= 1) {
       return value >= 1 ? 'Có' : 'Cạn';
     }
     if (value == value.roundToDouble() && type != WaterSensorType.ph) {
