@@ -227,7 +227,7 @@ class _MonitorState extends State<CrabLotStockingSummaryMonitor> {
         ? Map<String, dynamic>.from(s.snapshot['measurements'] as Map)
         : <String, dynamic>{};
     final crabs = source['crabs'] is List ? source['crabs'] as List<dynamic> : const <dynamic>[];
-    return _panel('Thông tin tổng kết', Column(children: [
+    return _panel('Dữ liệu tổng kết', Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
       _info('Trạng thái', _status(s.status)),
       _info('Phiên bản', s.revision),
       _info('Người tạo', _person(s.generatedByUserId, r)),
@@ -235,29 +235,23 @@ class _MonitorState extends State<CrabLotStockingSummaryMonitor> {
       if (s.updatedAt != null) _info('Cập nhật lúc', _time(s.updatedAt)),
       if (s.invalidatedAt != null) _info('Vô hiệu hóa lúc', _time(s.invalidatedAt)),
       _info('Ghi chú', s.notes?.isNotEmpty == true ? s.notes : 'Không có'),
-      _info('Số hộp', s.boxCount),
+      const Divider(),
+      Text('Số liệu thả cua', style: Theme.of(context).textTheme.titleSmall?.copyWith(fontWeight: FontWeight.w700)),
+      _info('Số cua đã đăng ký', '${s.registeredCount} con'),
+      _info('Số hộp', '${s.boxCount} hộp'),
       _info('Tổng khối lượng', '${s.totalInitialWeightGram} g'),
       _info('Khối lượng trung bình', '${measurements['averageInitialWeightGram'] ?? '—'} g'),
       _info('Khối lượng nhỏ nhất', '${measurements['minimumInitialWeightGram'] ?? '—'} g'),
       _info('Khối lượng lớn nhất', '${measurements['maximumInitialWeightGram'] ?? '—'} g'),
       _info('Chiều rộng mai trung bình', '${measurements['averageInitialCarapaceWidthMm'] ?? '—'} mm'),
       _info('Chiều dài mai trung bình', '${measurements['averageInitialCarapaceLengthMm'] ?? '—'} mm'),
-      for (final key in ['genderDistribution', 'crabTypeDistribution'])
-        if (s.snapshot[key] is List)
-          ExpansionTile(
-            tilePadding: EdgeInsets.zero,
-            title: Text(switch (key) {
-              'genderDistribution' => 'Phân bố giới tính',
-              'crabTypeDistribution' => 'Phân bố loại cua',
-              _ => 'Phân bố loại cua',
-            }),
-            children: [for (final item in s.snapshot[key] as List<dynamic>) if (item is Map) _info('${item['value'] ?? 'Chưa phân loại'}', '${item['count'] ?? 0} con')],
-          ),
       ExpansionTile(
+        key: PageStorageKey('stocking-summary-${s.id}-crabs'),
         tilePadding: EdgeInsets.zero,
         title: Text('Danh sách cua (${crabs.length})'),
         children: [for (final crab in crabs) if (crab is Map)
           ExpansionTile(
+            key: PageStorageKey('stocking-summary-${s.id}-crab-${crab['crabId'] ?? crab['crabCode']}'),
             tilePadding: EdgeInsets.zero,
             title: Text('${crab['crabCode'] ?? 'Cua'}'),
             subtitle: Text('Mã QR: ${crab['qrCode'] ?? '—'}'),
@@ -329,15 +323,17 @@ class _MonitorState extends State<CrabLotStockingSummaryMonitor> {
         if (r.summary != null)
           _snapshot(r.summary!, r)
         else
-          _panel('Dữ liệu tổng kết', Text(r.hasSummary ? 'Chưa có bản chụp dữ liệu tổng kết.' : 'Chưa tạo tổng kết cho nhiệm vụ này.'), icon: Icons.summarize_outlined),
+          _panel('Dữ liệu tổng kết', Text(r.hasSummary ? 'Chưa có bản chụp dữ liệu tổng kết.' : 'Chưa tạo tổng kết cho nhiệm vụ này.', style: Theme.of(context).textTheme.bodyMedium), icon: Icons.summarize_outlined),
         if (widget.service.canReviewSummary(widget.lot, r, approve: true))
           Padding(padding: const EdgeInsets.only(top: 12), child: FilledButton.icon(onPressed: _reviewing ? null : () => _decide(r, true), icon: const Icon(Icons.check_circle_outline), label: const Text('Duyệt tổng kết'))),
         if (widget.service.canReviewSummary(widget.lot, r, approve: false))
           Padding(padding: const EdgeInsets.only(top: 8), child: OutlinedButton.icon(onPressed: _reviewing ? null : () => _decide(r, false), icon: const Icon(Icons.undo), label: const Text('Yêu cầu kiểm tra lại'))),
         ExpansionTile(
+          key: PageStorageKey('stocking-summary-${r.stockingAssignmentId}-history'),
           title: Text('Lịch sử phiên bản (${h.historyCount})'),
           children: [for (final revision in h.revisions)
             ExpansionTile(
+              key: PageStorageKey('stocking-summary-${r.stockingAssignmentId}-revision-${revision.revision}'),
               title: Text('Phiên bản ${revision.revision} · ${_status(revision.status)}'),
               childrenPadding: const EdgeInsets.symmetric(horizontal: 16),
               children: [
