@@ -36,7 +36,7 @@ abstract final class CrabLotInspectionValidator {
     if (raw.isEmpty) return 'Vui lòng nhập số lượng.';
     if (raw.startsWith('-')) {
       return live
-          ? 'Số lượng cua sống phải lớn hơn hoặc bằng 0.'
+          ? 'Số lượng thực nhận không được âm.'
           : 'Số lượng cua chết phải lớn hơn hoặc bằng 0.';
     }
     final value = parseQuantity(raw);
@@ -48,6 +48,17 @@ abstract final class CrabLotInspectionValidator {
   static String? validateCountTotal(int? live, int? dead) {
     if (live == null || dead == null) return null;
     return validateActualQuantity((live + dead).toString());
+  }
+
+  static String? validateReceivedCounts(int? received, int? dead) {
+    if (received == null || dead == null) return null;
+    if (received < 1 || received > maxActualQuantity) {
+      return 'Số lượng thực nhận phải từ 1 đến 999 con.';
+    }
+    if (dead < 0 || dead > received) {
+      return 'Số cua chết không được vượt quá số thực nhận.';
+    }
+    return null;
   }
 
   static String? validateActualDeadOnArrival(

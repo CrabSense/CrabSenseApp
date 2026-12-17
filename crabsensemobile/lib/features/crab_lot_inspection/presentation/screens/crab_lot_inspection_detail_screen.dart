@@ -600,28 +600,24 @@ class _InspectionSubmissionFormState extends State<_InspectionSubmissionForm> {
       identical(_provider.details, widget.snapshot) &&
       _provider.canSubmitReport(widget.task);
 
-  int? get _liveCount =>
+  int? get _receivedCount =>
       CrabLotInspectionValidator.parseQuantity(_quantity.text);
 
-  int? get _actualQuantity {
-    final live = _liveCount;
-    final dead = _actualDOA;
-    return live == null || dead == null ? null : live + dead;
-  }
+  int? get _actualQuantity => _receivedCount;
 
   int? get _actualDOA =>
       CrabLotInspectionValidator.parseQuantity(_deadOnArrival.text);
 
   int? get _actualLiveQuantity {
-    final live = _liveCount;
+    final received = _receivedCount;
     final doa = _actualDOA;
 
-    if (CrabLotInspectionValidator.validateCountTotal(live, doa) != null ||
-        live == null || doa == null) {
+    if (CrabLotInspectionValidator.validateReceivedCounts(received, doa) != null ||
+        received == null || doa == null) {
       return null;
     }
 
-    return live;
+    return received - doa;
   }
 
   void _onInputChanged(String _) {
@@ -723,7 +719,7 @@ class _InspectionSubmissionFormState extends State<_InspectionSubmissionForm> {
                 crossAxisAlignment: CrossAxisAlignment.start,
                 mainAxisAlignment: MainAxisAlignment.center,
                 children: [
-                  Text(label, maxLines: 2, overflow: TextOverflow.ellipsis, style: const TextStyle(color: CrabSenseColors.textSecondary, fontSize: 11)),
+                  Text(label, style: const TextStyle(color: CrabSenseColors.textSecondary, fontSize: 11)),
                   const SizedBox(height: 5),
                   Text('$value con', maxLines: 1, overflow: TextOverflow.ellipsis, style: const TextStyle(color: CrabSenseColors.textPrimary, fontWeight: FontWeight.w800, fontSize: 14)),
                 ],
@@ -793,11 +789,11 @@ class _InspectionSubmissionFormState extends State<_InspectionSubmissionForm> {
                     const SizedBox(height: 12),
                     Row(
                       children: [
-                        metric('Tổng số cua', quantity),
+                        metric('Số cua thực nhận', quantity),
                         const SizedBox(width: 8),
-                        metric('Cua chết', doa),
+                        metric('Số cua chết thực tế', doa),
                         const SizedBox(width: 8),
-                        metric('Cua sống', quantity - doa),
+                        metric('Số cua sống thực tế', quantity - doa),
                       ],
                     ),
                     const SizedBox(height: 10),
@@ -1009,7 +1005,7 @@ class _InspectionSubmissionFormState extends State<_InspectionSubmissionForm> {
               children: [
                 _quantityField(
                   controller: _quantity,
-                  label: 'Số lượng cua sống thực tế *',
+                  label: 'Số lượng cua thực nhận *',
                   validator: (value) => !_submitted && (value ?? '').trim().isEmpty
                       ? null
                       : CrabLotInspectionValidator.validateCountField(value, live: true),
@@ -1024,7 +1020,7 @@ class _InspectionSubmissionFormState extends State<_InspectionSubmissionForm> {
                       : CrabLotInspectionValidator.validateCountField(value, live: false),
                   enabled: enabled,
                 ),
-                if (CrabLotInspectionValidator.validateCountTotal(_liveCount, _actualDOA) case final error?) ...[
+                if (CrabLotInspectionValidator.validateReceivedCounts(_receivedCount, _actualDOA) case final error?) ...[
                   const SizedBox(height: 8),
                   Text(error, style: TextStyle(color: Theme.of(context).colorScheme.error)),
                 ],
@@ -1052,6 +1048,10 @@ class _InspectionSubmissionFormState extends State<_InspectionSubmissionForm> {
                       ],
                     ),
                   ),
+                ],
+                if (liveQuantity != null && _receivedCount != widget.snapshot.declaredQuantity) ...[
+                  const SizedBox(height: 8),
+                  Text('Chênh lệch so với khai báo: ${_receivedCount! - widget.snapshot.declaredQuantity > 0 ? '+' : ''}${_receivedCount! - widget.snapshot.declaredQuantity} con (khai báo ${widget.snapshot.declaredQuantity} con).'),
                 ],
                 const SizedBox(height: 16),
                 const Text(
