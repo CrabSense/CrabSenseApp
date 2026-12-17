@@ -38,6 +38,7 @@ class CrabLotInboundDetailPage extends StatefulWidget {
 
 class _CrabLotInboundDetailPageState extends State<CrabLotInboundDetailPage> {
   var _loading = false;
+  int _selectedTab = 0;
   bool _writing = false;
   Timer? _lotRefreshTimer;
   bool _refreshingInBackground = false;
@@ -245,267 +246,271 @@ class _CrabLotInboundDetailPageState extends State<CrabLotInboundDetailPage> {
                   ],
                 ],
               ),
+              const SizedBox(height: 12),
+              Wrap(
+                spacing: 8,
+                runSpacing: 8,
+                children: [
+                  for (final (index, label, icon) in const [
+                    (0, 'Tổng quan lô', Icons.inventory_2_outlined),
+                    (1, 'Phân công thả cua', Icons.assignment_outlined),
+                    (2, 'Cua đã phân hộp', Icons.grid_view_outlined),
+                  ])
+                    ChoiceChip(
+                      selected: _selectedTab == index,
+                      avatar: Icon(icon, size: 18),
+                      label: Text(label),
+                      onSelected: (_) => setState(() => _selectedTab = index),
+                    ),
+                ],
+              ),
             ],
           ),
         ),
         Expanded(
-          child: SingleChildScrollView(
-            key: ValueKey(lot.id),
-            primary: false,
-            padding: const EdgeInsets.fromLTRB(24, 16, 24, 32),
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.stretch,
-              children: [
-                if (lot.isPartialScope || lot.farmingAreaIds.length > 1)
-                  const Text(
-                      'Lô nhiều khu: chỉ số lô không phải tồn riêng của khu đang chọn.'),
-                if (lot.isClosed)
-                  GlassCard(
-                      padding: const EdgeInsets.all(16),
-                      child: Column(
-                          crossAxisAlignment: CrossAxisAlignment.start,
-                          children: [
-                            Text('Đã kết thúc: ${_date(lot.closedAt!)}'),
-                            Text('Phương án: ${lot.closeDisposition ?? "—"}'),
-                            for (final e in const {
-                              'registeredCountAtClose': 'Đã đăng ký',
-                              'aliveCountAtClose': 'Còn sống',
-                              'unmoltedCountAtClose': 'Chưa lột',
-                              'moltedCountAtClose': 'Đã lột',
-                              'harvestedCountAtClose': 'Thu hoạch',
-                              'deadCountAtClose': 'Chết',
-                              'missingCountAtClose': 'Thất lạc',
-                              'unstockedCountAtClose': 'Chưa thả'
-                            }.entries)
-                              Text(
-                                  '${e.value}: ${lot.closeCounts[e.key] ?? "—"}'),
-                          ])),
-                const SizedBox(height: 16),
-                LayoutBuilder(
-                  builder: (context, constraints) {
-                    final workflow = <Widget>[
-                      if (widget.service.canManageLot(lot)) ...[
-                        if (lot.workflowStatus ==
-                                CrabLotWorkflowStatus.allocating ||
-                            lot.stockedAt != null) ...[
-                          CrabLotStockingSection(
-                            key: ValueKey((
-                              widget.service,
-                              widget.crabService,
-                              widget.service.inspectionScopeGeneration,
-                              widget.crabService.scopeGeneration,
-                              lot.id
-                            )),
-                            inbound: widget.service,
-                            crabs: widget.crabService,
-                            lot: lot,
-                            enabled: !_writing,
-                          ),
-                          const SizedBox(height: 16),
+          child: LayoutBuilder(
+            builder: (context, constraints) {
+              final workflow = <Widget>[
+                if (widget.service.canManageLot(lot)) ...[
+                  if (lot.workflowStatus == CrabLotWorkflowStatus.allocating ||
+                      lot.stockedAt != null) ...[
+                    CrabLotStockingSection(
+                      key: ValueKey((
+                        widget.service,
+                        widget.crabService,
+                        widget.service.inspectionScopeGeneration,
+                        widget.crabService.scopeGeneration,
+                        lot.id
+                      )),
+                      inbound: widget.service,
+                      crabs: widget.crabService,
+                      lot: lot,
+                      enabled: !_writing,
+                    ),
+                    const SizedBox(height: 16),
+                  ],
+                ],
+                GlassCard(
+                  padding: const EdgeInsets.all(20),
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Text(
+                        'Tiến độ phân hộp  $placed / ${lot.initialQuantity} con',
+                        style: GoogleFonts.notoSans(
+                          color: DashboardColors.textPrimary,
+                          fontWeight: FontWeight.w700,
+                        ),
+                      ),
+                      const SizedBox(height: 10),
+                      ClipRRect(
+                        borderRadius: BorderRadius.circular(6),
+                        child: LinearProgressIndicator(
+                          value: progress,
+                          minHeight: 8,
+                          backgroundColor: DashboardColors.cardBorder,
+                          valueColor: AlwaysStoppedAnimation(lot.isClosed
+                              ? kLotSlate
+                              : lot.displayWorkflowStatus.color),
+                        ),
+                      ),
+                    ],
+                  ),
+                ),
+              ];
+              final details = <Widget>[
+                GlassCard(
+                  padding: const EdgeInsets.all(20),
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Row(
+                        children: [
+                          const Icon(Icons.inventory_2_outlined,
+                              color: DashboardColors.brand, size: 22),
+                          const SizedBox(width: 10),
+                          _section('Thông tin lô'),
                         ],
-                      ],
-                      GlassCard(
-                        padding: const EdgeInsets.all(20),
-                        child: Column(
-                          crossAxisAlignment: CrossAxisAlignment.start,
+                      ),
+                      LayoutBuilder(
+                        builder: (context, constraints) {
+                          const gap = 12.0;
+                          final columns = constraints.maxWidth >= 660
+                              ? 3
+                              : constraints.maxWidth >= 420
+                                  ? 2
+                                  : 1;
+                          final width =
+                              (constraints.maxWidth - gap * (columns - 1)) /
+                                  columns;
+                          return Wrap(
+                            spacing: gap,
+                            runSpacing: gap,
+                            children: [
+                              _infoGroup(width, 'Thông tin nhập',
+                                  Icons.local_shipping_outlined, [
+                                ('Ngày nhập', _date(lot.startDate)),
+                                (
+                                  'Nhà cung cấp',
+                                  lot.supplierName?.trim().isNotEmpty == true
+                                      ? lot.supplierName!
+                                      : '—'
+                                ),
+                                if (_transport(lot.notes) != null)
+                                  (
+                                    'Phương thức vận chuyển',
+                                    _transport(lot.notes)!
+                                  ),
+                                if (_userNotes(lot.notes) != null)
+                                  ('Ghi chú', _userNotes(lot.notes)!),
+                              ]),
+                              _infoGroup(
+                                  width, 'Số lượng', Icons.numbers_outlined, [
+                                ('Số lượng nhập', '${lot.initialQuantity} con'),
+                                ('Đã phân hộp', '$placed con'),
+                                (
+                                  'Cua chết khi nhập',
+                                  '${lot.deadOnArrival} con'
+                                ),
+                              ]),
+                              _infoGroup(
+                                  width, 'Khối lượng', Icons.scale_outlined, [
+                                (
+                                  'Tổng trọng lượng',
+                                  lot.totalWeightKg == null
+                                      ? '—'
+                                      : '${_grams(lot.totalWeightKg! * 1000)} g'
+                                ),
+                                (
+                                  'Trung bình / con',
+                                  lot.averageWeightGram == null
+                                      ? '—'
+                                      : '${lot.averageWeightGram!.toStringAsFixed(0)} g'
+                                ),
+                                (
+                                  'Khoảng trọng lượng',
+                                  lot.weightMinGram == null &&
+                                          lot.weightMaxGram == null
+                                      ? '—'
+                                      : '${lot.weightMinGram?.toStringAsFixed(0) ?? '—'} – ${lot.weightMaxGram?.toStringAsFixed(0) ?? '—'} g'
+                                ),
+                              ]),
+                            ],
+                          );
+                        },
+                      ),
+                    ],
+                  ),
+                ),
+                const SizedBox(height: 16),
+                GlassCard(
+                  padding: const EdgeInsets.all(20),
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      _section('Cua đã phân vào hộp'),
+                      if (crabs.isEmpty)
+                        Row(
                           children: [
-                            Text(
-                              'Tiến độ phân hộp  $placed / ${lot.initialQuantity} con',
-                              style: GoogleFonts.notoSans(
-                                color: DashboardColors.textPrimary,
-                                fontWeight: FontWeight.w700,
-                              ),
-                            ),
-                            const SizedBox(height: 10),
-                            ClipRRect(
-                              borderRadius: BorderRadius.circular(6),
-                              child: LinearProgressIndicator(
-                                value: progress,
-                                minHeight: 8,
-                                backgroundColor: DashboardColors.cardBorder,
-                                valueColor: AlwaysStoppedAnimation(lot.isClosed
-                                    ? kLotSlate
-                                    : lot.displayWorkflowStatus.color),
+                            const Icon(Icons.inventory_2_outlined,
+                                color: DashboardColors.brand, size: 20),
+                            const SizedBox(width: 10),
+                            Expanded(
+                              child: Text(
+                                'Chưa có cua được phân vào hộp.',
+                                style: GoogleFonts.notoSans(
+                                    color: DashboardColors.textMuted),
                               ),
                             ),
                           ],
-                        ),
-                      ),
-                    ];
-                    final details = <Widget>[
-                      GlassCard(
-                        padding: const EdgeInsets.all(20),
-                        child: Column(
-                          crossAxisAlignment: CrossAxisAlignment.start,
-                          children: [
-                            Row(
-                              children: [
-                                const Icon(Icons.inventory_2_outlined,
-                                    color: DashboardColors.brand, size: 22),
-                                const SizedBox(width: 10),
-                                _section('Thông tin lô'),
+                        )
+                        else
+                          SingleChildScrollView(
+                            scrollDirection: Axis.horizontal,
+                            child: DataTable(
+                              showCheckboxColumn: false,
+                              columns: const [
+                                DataColumn(label: Text('Mã cua')),
+                                DataColumn(label: Text('Khu vực')),
+                                DataColumn(label: Text('Dãy')),
+                                DataColumn(label: Text('Hộp')),
+                                DataColumn(label: Text('Khối lượng'), numeric: true),
+                              ],
+                              rows: [
+                                for (final c in crabs)
+                                  DataRow(
+                                    onSelectChanged: widget.onOpenCrab == null
+                                        ? null
+                                        : (_) => widget.onOpenCrab!(c.id),
+                                    cells: [
+                                      DataCell(Text(c.code)),
+                                      DataCell(Text(c.areaName)),
+                                      DataCell(Text(c.rowName)),
+                                      DataCell(Text(c.boxName ?? '—')),
+                                      DataCell(Text('${c.weightGram.toStringAsFixed(0)} g')),
+                                    ],
+                                  ),
                               ],
                             ),
-                            LayoutBuilder(
-                              builder: (context, constraints) {
-                                const gap = 12.0;
-                                final columns = constraints.maxWidth >= 660
-                                    ? 3
-                                    : constraints.maxWidth >= 420
-                                        ? 2
-                                        : 1;
-                                final width = (constraints.maxWidth -
-                                        gap * (columns - 1)) /
-                                    columns;
-                                return Wrap(
-                                  spacing: gap,
-                                  runSpacing: gap,
-                                  children: [
-                                    _infoGroup(width, 'Thông tin nhập',
-                                        Icons.local_shipping_outlined, [
-                                      ('Ngày nhập', _date(lot.startDate)),
-                                      (
-                                        'Nhà cung cấp',
-                                        lot.supplierName?.trim().isNotEmpty ==
-                                                true
-                                            ? lot.supplierName!
-                                            : '—'
-                                      ),
-                                      if (_transport(lot.notes) != null)
-                                        (
-                                          'Phương thức vận chuyển',
-                                          _transport(lot.notes)!
-                                        ),
-                                      if (_userNotes(lot.notes) != null)
-                                        ('Ghi chú', _userNotes(lot.notes)!),
-                                    ]),
-                                    _infoGroup(width, 'Số lượng',
-                                        Icons.numbers_outlined, [
-                                      (
-                                        'Số lượng nhập',
-                                        '${lot.initialQuantity} con'
-                                      ),
-                                      ('Đã phân hộp', '$placed con'),
-                                      (
-                                        'Cua chết khi nhập',
-                                        '${lot.deadOnArrival} con'
-                                      ),
-                                    ]),
-                                    _infoGroup(width, 'Khối lượng',
-                                        Icons.scale_outlined, [
-                                      (
-                                        'Tổng trọng lượng',
-                                        lot.totalWeightKg == null
-                                            ? '—'
-                                            : '${_grams(lot.totalWeightKg! * 1000)} g'
-                                      ),
-                                      (
-                                        'Trung bình / con',
-                                        lot.averageWeightGram == null
-                                            ? '—'
-                                            : '${lot.averageWeightGram!.toStringAsFixed(0)} g'
-                                      ),
-                                      (
-                                        'Khoảng trọng lượng',
-                                        lot.weightMinGram == null &&
-                                                lot.weightMaxGram == null
-                                            ? '—'
-                                            : '${lot.weightMinGram?.toStringAsFixed(0) ?? '—'} – ${lot.weightMaxGram?.toStringAsFixed(0) ?? '—'} g'
-                                      ),
-                                    ]),
-                                  ],
-                                );
-                              },
-                            ),
-                          ],
-                        ),
-                      ),
-                      const SizedBox(height: 16),
-                      GlassCard(
-                        padding: const EdgeInsets.all(20),
-                        child: Column(
-                          crossAxisAlignment: CrossAxisAlignment.start,
-                          children: [
-                            _section('Cua đã phân vào hộp'),
-                            if (crabs.isEmpty)
-                              Row(
-                                children: [
-                                  const Icon(Icons.inventory_2_outlined,
-                                      color: DashboardColors.brand, size: 20),
-                                  const SizedBox(width: 10),
-                                  Expanded(
-                                    child: Text(
-                                      'Chưa có cua được phân vào hộp.',
-                                      style: GoogleFonts.notoSans(
-                                          color: DashboardColors.textMuted),
-                                    ),
-                                  ),
-                                ],
-                              )
-                            else
-                              ...crabs.map(
-                                (c) => ListTile(
-                                  contentPadding: EdgeInsets.zero,
-                                  title: Text(
-                                    c.code,
-                                    style: GoogleFonts.notoSans(
-                                      color: DashboardColors.textPrimary,
-                                      fontWeight: FontWeight.w600,
-                                    ),
-                                  ),
-                                  subtitle: Text(
-                                    '${c.areaName} · ${c.rowName} · ${c.boxName ?? 'Chưa có tên hộp'}',
-                                    style: GoogleFonts.notoSans(
-                                        color: DashboardColors.textMuted,
-                                        fontSize: 12),
-                                  ),
-                                  trailing: Text(
-                                    '${c.weightGram.toStringAsFixed(0)} g',
-                                    style: GoogleFonts.notoSans(
-                                        color: DashboardColors.textPrimary),
-                                  ),
-                                  onTap: widget.onOpenCrab == null
-                                      ? null
-                                      : () => widget.onOpenCrab!(c.id),
-                                ),
-                              ),
-                          ],
-                        ),
-                      ),
-                    ];
-                    if (constraints.maxWidth < 1000) {
-                      return Column(
-                        crossAxisAlignment: CrossAxisAlignment.stretch,
-                        children: [
-                          ...workflow,
-                          const SizedBox(height: 16),
-                          ...details
-                        ],
-                      );
-                    }
-                    return Row(
-                      crossAxisAlignment: CrossAxisAlignment.start,
-                      children: [
-                        Expanded(
-                          child: Column(
-                            crossAxisAlignment: CrossAxisAlignment.stretch,
-                            children: details,
                           ),
-                        ),
-                        const SizedBox(width: 16),
-                        SizedBox(
-                          width: 360,
-                          child: Column(
-                            crossAxisAlignment: CrossAxisAlignment.stretch,
-                            children: workflow,
-                          ),
-                        ),
-                      ],
-                    );
-                  },
+                    ],
+                  ),
                 ),
-              ],
-            ),
+              ];
+              Widget tabPage(String id, List<Widget> children) =>
+                  SingleChildScrollView(
+                    key: PageStorageKey('${lot.id}-$id'),
+                    primary: false,
+                    padding: const EdgeInsets.fromLTRB(24, 16, 24, 32),
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.stretch,
+                      children: children,
+                    ),
+                  );
+              return IndexedStack(
+                index: _selectedTab,
+                children: [
+                  tabPage('overview', [
+                    if (lot.isPartialScope || lot.farmingAreaIds.length > 1)
+                      const Text(
+                          'Lô nhiều khu: chỉ số lô không phải tồn riêng của khu đang chọn.'),
+                    if (lot.isClosed)
+                      GlassCard(
+                          padding: const EdgeInsets.all(16),
+                          child: Column(
+                              crossAxisAlignment: CrossAxisAlignment.start,
+                              children: [
+                                Text('Đã kết thúc: ${_date(lot.closedAt!)}'),
+                                Text(
+                                    'Phương án: ${lot.closeDisposition ?? "—"}'),
+                                for (final e in const {
+                                  'registeredCountAtClose': 'Đã đăng ký',
+                                  'aliveCountAtClose': 'Còn sống',
+                                  'unmoltedCountAtClose': 'Chưa lột',
+                                  'moltedCountAtClose': 'Đã lột',
+                                  'harvestedCountAtClose': 'Thu hoạch',
+                                  'deadCountAtClose': 'Chết',
+                                  'missingCountAtClose': 'Thất lạc',
+                                  'unstockedCountAtClose': 'Chưa thả'
+                                }.entries)
+                                  Text(
+                                      '${e.value}: ${lot.closeCounts[e.key] ?? "—"}'),
+                              ])),
+                    const SizedBox(height: 16),
+                    details.first,
+                    const SizedBox(height: 16),
+                    workflow.last,
+                  ]),
+                  tabPage('assignment', [
+                    if (workflow.length > 1)
+                      ...workflow.take(workflow.length - 1)
+                    else
+                      const Text('Chưa có phân công thả cua.'),
+                  ]),
+                  tabPage('crabs', [details.last]),
+                ],
+              );
+            },
           ),
         ),
       ],
