@@ -2,7 +2,7 @@ import 'package:flutter/material.dart';
 
 import '../../../../../app/theme.dart';
 import '../../../../../shared/services/notification_service.dart';
-import '../../../../../shared/services/workflow_notification_route.dart';
+import '../../../../../shared/services/workflow_notification_labels.dart';
 import '../../domain/entities/notification_history_item.dart';
 
 /// Widget that displays a single notification history item.
@@ -83,9 +83,7 @@ class NotificationHistoryItemWidget extends StatelessWidget {
 
                     // Message body
                     Text(
-                      item.typeCode == 'assignment_assigned'
-                          ? 'Bạn được giao nhiệm vụ thu hoạch. Mở để xem danh sách cua cần xử lý.'
-                          : item.message,
+                      item.message,
                       style: theme.textTheme.bodySmall?.copyWith(
                         color: CrabSenseColors.textSecondary,
                       ),
@@ -153,18 +151,12 @@ class NotificationHistoryItemWidget extends StatelessWidget {
   }
 
   String get _localizedTitle {
-    final stocking = item.deepLink?.startsWith('/work/crab-lot-stocking?') == true ||
-        assignedStockingLocation({
-          'typeCode': item.typeCode,
-          'body': item.message,
-        }) != null;
-    if (stocking) return 'Phân công thả cua vào hộp';
-    return switch (item.typeCode) {
-    'assignment_assigned' => 'Nhiệm vụ thu hoạch',
-    'assignment_changed' => 'Phân công kiểm tra đã cập nhật',
-    'assignment_completed' => 'Đã hoàn thành kiểm tra',
-    _ => item.title,
-    };
+    return workflowNotificationTitle(
+      typeCode: item.typeCode,
+      message: item.message,
+      title: item.title,
+      deepLink: item.deepLink,
+    );
   }
 
   /// Formats [receivedAt] as a relative or absolute string.
