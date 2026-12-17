@@ -54,6 +54,17 @@ Map<String,dynamic> result(String status, String lot, String assignment) => {
 };
 
 void main() {
+  test('Approved snapshot is read separately from the working summary', () {
+    final data = fixture(submitted: true);
+    final approved = Map<String, dynamic>.from(data['summary'] as Map);
+    approved['status'] = 'Approved';
+    data['summary'] = null;
+    data['approvedSummary'] = approved;
+    final review = parse(data);
+    expect(review.summary, isNull);
+    expect(review.approvedSummary?.status, 'Approved');
+    expect(review.approvedSummary?.registeredCount, 1);
+  });
   test('CT09-04 approve validates readiness, payload, reviewer and completion', () {
     final r = parse(fixture(submitted: true));
     final req = StockingReviewRequest(r, approve: true, notes: '  verified  ');

@@ -256,7 +256,7 @@ class _MonitorState extends State<CrabLotStockingSummaryMonitor> {
         ? Map<String, dynamic>.from(s.snapshot['measurements'] as Map)
         : <String, dynamic>{};
     final crabs = source['crabs'] is List ? source['crabs'] as List<dynamic> : const <dynamic>[];
-    return _panel('Dữ liệu tổng kết', Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+    return _panel(s.status == 'Approved' ? 'Số liệu tổng kết đã duyệt' : 'Dữ liệu tổng kết', Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
       _metrics([
         ('Cua đã đăng ký', '${s.registeredCount} con'),
         ('Số hộp', '${s.boxCount} hộp'),
@@ -359,6 +359,7 @@ class _MonitorState extends State<CrabLotStockingSummaryMonitor> {
           _panel('Tổng kết bị từ chối gần nhất', Text(r.latestRejectedSummaryMetadata!.reviewNotes?.isNotEmpty == true
               ? r.latestRejectedSummaryMetadata!.reviewNotes!
               : 'Không có ghi chú từ chối.'), icon: Icons.history),
+        if (r.approvedSummary == null)
         _panel('Kiểm tra dữ liệu', Column(children: [
           _info('Kết quả', _status(r.validity.status)),
           for (final finding in r.validity.findings)
@@ -374,7 +375,9 @@ class _MonitorState extends State<CrabLotStockingSummaryMonitor> {
             ],
           ),
         ]), icon: Icons.fact_check_outlined),
-        if (r.summary != null)
+        if (r.approvedSummary != null)
+          _snapshot(r.approvedSummary!, r)
+        else if (r.summary != null)
           _snapshot(r.summary!, r)
         else
           _panel('Dữ liệu tổng kết', Text(r.hasSummary ? 'Chưa có bản chụp dữ liệu tổng kết.' : 'Chưa tạo tổng kết cho nhiệm vụ này.', style: Theme.of(context).textTheme.bodyMedium), icon: Icons.summarize_outlined),

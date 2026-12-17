@@ -462,6 +462,19 @@ class CrabLotStockingService extends ChangeNotifier {
         r.remainingQuantity != d.remainingQuantity) {
       throw StateError('Summary context changed. Refresh required.');
     }
+    final approved = r.approvedSummary;
+    if (approved != null &&
+        (approved.status != 'Approved' ||
+         r.currentSummaryMetadata?.status != 'Approved' ||
+         !_same(approved.id, r.currentSummaryMetadata!.summaryId) ||
+         approved.revision != r.currentSummaryMetadata!.revision ||
+         !_same(approved.crabLotId, lot.id) ||
+         !_same(approved.stockingAssignmentId, a.id) ||
+         !_same(approved.farmingAreaId, a.farmingAreaId) ||
+         !_same(approved.responsibleManagerId, manager) ||
+         !_same(approved.inspectionReportId, a.inspectionReportId))) {
+      throw StateError('Approved summary identity mismatch.');
+    }
     final s = r.summary;
     if (s != null && (!_same(s.crabLotId, lot.id) ||
         !_same(s.stockingAssignmentId, a.id) ||
