@@ -92,6 +92,7 @@ class CrabIndividual {
     required this.shellSizeCm,
     this.carapaceLengthMm = 0,
     required this.releaseDate,
+    this.registeredAt,
     required this.moltCount,
     required this.healthStatus,
     required this.lifeStatus,
@@ -142,6 +143,7 @@ class CrabIndividual {
   /// Bề ngang mai (mm).
   final double carapaceLengthMm;
   final DateTime releaseDate;
+  final DateTime? registeredAt;
   final int moltCount;
   final DateTime? lastMoltDate;
   final CrabHealthStatus healthStatus;
@@ -324,6 +326,7 @@ class CrabIndividual {
     double? shellSizeCm,
     double? carapaceLengthMm,
     DateTime? releaseDate,
+    DateTime? registeredAt,
     int? moltCount,
     DateTime? lastMoltDate,
     CrabHealthStatus? healthStatus,
@@ -361,6 +364,7 @@ class CrabIndividual {
       shellSizeCm: shellSizeCm ?? this.shellSizeCm,
       carapaceLengthMm: carapaceLengthMm ?? this.carapaceLengthMm,
       releaseDate: releaseDate ?? this.releaseDate,
+      registeredAt: registeredAt ?? this.registeredAt,
       moltCount: moltCount ?? this.moltCount,
       lastMoltDate: lastMoltDate ?? this.lastMoltDate,
       healthStatus: healthStatus ?? this.healthStatus,

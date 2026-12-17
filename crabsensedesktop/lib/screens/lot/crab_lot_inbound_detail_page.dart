@@ -4,6 +4,7 @@ import 'package:flutter/material.dart';
 import 'package:google_fonts/google_fonts.dart';
 
 import '../../models/crab_lot_status.dart';
+import '../../widgets/lot/assigned_crabs_panel.dart';
 import '../../navigation/app_route.dart';
 import '../../services/crab_lot_inbound_service.dart';
 import '../../services/crab_service.dart';
@@ -403,59 +404,7 @@ class _CrabLotInboundDetailPageState extends State<CrabLotInboundDetailPage> {
                   ),
                 ),
                 const SizedBox(height: 16),
-                GlassCard(
-                  padding: const EdgeInsets.all(20),
-                  child: Column(
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    children: [
-                      _section('Cua đã phân vào hộp'),
-                      if (crabs.isEmpty)
-                        Row(
-                          children: [
-                            const Icon(Icons.inventory_2_outlined,
-                                color: DashboardColors.brand, size: 20),
-                            const SizedBox(width: 10),
-                            Expanded(
-                              child: Text(
-                                'Chưa có cua được phân vào hộp.',
-                                style: GoogleFonts.notoSans(
-                                    color: DashboardColors.textMuted),
-                              ),
-                            ),
-                          ],
-                        )
-                        else
-                          SingleChildScrollView(
-                            scrollDirection: Axis.horizontal,
-                            child: DataTable(
-                              showCheckboxColumn: false,
-                              columns: const [
-                                DataColumn(label: Text('Mã cua')),
-                                DataColumn(label: Text('Khu vực')),
-                                DataColumn(label: Text('Dãy')),
-                                DataColumn(label: Text('Hộp')),
-                                DataColumn(label: Text('Khối lượng'), numeric: true),
-                              ],
-                              rows: [
-                                for (final c in crabs)
-                                  DataRow(
-                                    onSelectChanged: widget.onOpenCrab == null
-                                        ? null
-                                        : (_) => widget.onOpenCrab!(c.id),
-                                    cells: [
-                                      DataCell(Text(c.code)),
-                                      DataCell(Text(c.areaName)),
-                                      DataCell(Text(c.rowName)),
-                                      DataCell(Text(c.boxName ?? '—')),
-                                      DataCell(Text('${c.weightGram.toStringAsFixed(0)} g')),
-                                    ],
-                                  ),
-                              ],
-                            ),
-                          ),
-                    ],
-                  ),
-                ),
+                AssignedCrabsPanel(crabs: crabs, onOpenCrab: widget.onOpenCrab),
               ];
               Widget tabPage(String id, List<Widget> children) =>
                   SingleChildScrollView(
