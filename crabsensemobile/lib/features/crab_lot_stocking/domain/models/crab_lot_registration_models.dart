@@ -53,10 +53,13 @@ class RegistrationItem {
     this.crabType,
     this.initialCondition,
     this.notes,
+    this.imageUrls = const [],
   });
+  final List<String> imageUrls;
   final String? boxId, gender, crabType, initialCondition, notes;
   final double weightGram, carapaceWidthMm, carapaceLengthMm;
   Map<String, dynamic> toJson() => {
+    'imageUrls': imageUrls,
     if (boxId != null) 'boxId': boxId,
     'weightGram': weightGram,
     'carapaceWidthMm': carapaceWidthMm,
@@ -72,9 +75,11 @@ class RegistrationItem {
         v > 0 &&
         v <= max &&
         double.parse(v.toStringAsFixed(2)) == v;
-    if (!measurement(weightGram, 5000) ||
-        !measurement(carapaceWidthMm, 999999.99) ||
-        !measurement(carapaceLengthMm, 999999.99) ||
+    if (imageUrls.isEmpty || imageUrls.length > 5 ||
+        imageUrls.toSet().length != imageUrls.length ||
+        !measurement(weightGram, 5000) ||
+        !measurement(carapaceWidthMm, 500) ||
+        !measurement(carapaceLengthMm, 500) ||
         (crabType?.length ?? 0) > 100 ||
         (initialCondition?.length ?? 0) > 100 ||
         (notes?.length ?? 0) > 1000)

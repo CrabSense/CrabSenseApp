@@ -236,6 +236,14 @@ class _NotificationList extends StatelessWidget {
   }
 
   String? _destinationFor(NotificationHistoryItem item) {
+    final stocking = assignedStockingLocation({
+      'typeCode': item.typeCode,
+      'body': item.message,
+    });
+    if (stocking != null) return stocking;
+    if (item.deepLink?.startsWith('/work/crab-lot-stocking?') ?? false) {
+      return item.deepLink;
+    }
     if (item.typeCode == 'crab_lot_inspection_report_rejected') {
       return rejectedInspectionLocation({
         'typeCode': item.typeCode,

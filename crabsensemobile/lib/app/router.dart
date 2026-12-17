@@ -17,6 +17,7 @@ import '../features/authentication/domain/entities/user.dart' show UserRoleExten
 
 import '../features/crab_lot_inspection/presentation/screens/rejected_crab_inspection_screen.dart';
 import '../features/crab_lot_inspection/presentation/screens/assigned_crab_inspection_notification_screen.dart';
+import '../features/crab_lot_stocking/presentation/screens/assigned_crab_stocking_notification_screen.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
 import 'package:go_router/go_router.dart';
@@ -496,6 +497,13 @@ GoRouter createRouter(AuthBloc authBloc) {
       GoRoute(
         path: '/work/rejected-crab-inspection',
         builder: (context, state) => RejectedCrabInspectionScreen(
+          lotId: state.uri.queryParameters['lotId'],
+          lotCode: state.uri.queryParameters['lotCode'],
+        ),
+      ),
+      GoRoute(
+        path: '/work/crab-lot-stocking',
+        builder: (context, state) => AssignedCrabStockingNotificationScreen(
           lotId: state.uri.queryParameters['lotId'],
           lotCode: state.uri.queryParameters['lotCode'],
         ),
