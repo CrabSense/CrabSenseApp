@@ -326,6 +326,14 @@ class _CrabLotRegistrationDialogState extends State<CrabLotRegistrationDialog> {
 
   Widget _entryCard(int index) {
     final entry = entries[index];
+    final takenBoxIds = <String>{
+      for (var i = 0; i < entries.length; i++)
+        if (i != index && entries[i].box != null)
+          entries[i].box!.toLowerCase(),
+    };
+    final availableBoxes = boxes
+        .where((box) => !takenBoxIds.contains(box.id.toLowerCase()))
+        .toList();
     return Card(
       margin: const EdgeInsets.only(bottom: 12),
       elevation: 0,
@@ -449,7 +457,10 @@ class _CrabLotRegistrationDialogState extends State<CrabLotRegistrationDialog> {
             ),
             if (mode == RegistrationAllocationMode.manual)
               DropdownButtonFormField<String>(
-                value: entry.box,
+                key: ValueKey((entry, entry.box)),
+                initialValue: availableBoxes.any((box) => box.id == entry.box)
+                    ? entry.box
+                    : null,
                 isExpanded: true,
                 decoration: const InputDecoration(
                   labelText: 'Chọn hộp trống',
@@ -468,7 +479,10 @@ class _CrabLotRegistrationDialogState extends State<CrabLotRegistrationDialog> {
                   color: CrabSenseColors.textPrimary,
                   fontWeight: FontWeight.w600,
                 ),
-                items: boxes
+                hint: Text(availableBoxes.isEmpty
+                    ? 'Không còn hộp để chọn'
+                    : 'Chọn hộp trống'),
+                items: availableBoxes
                     .map(
                       (box) => DropdownMenuItem(
                         value: box.id,
@@ -476,9 +490,13 @@ class _CrabLotRegistrationDialogState extends State<CrabLotRegistrationDialog> {
                       ),
                     )
                     .toList(),
-                onChanged: loading
+                onChanged: loading || availableBoxes.isEmpty
                     ? null
-                    : (value) => setState(() => entry.box = value),
+                    : (value) => setState(() {
+                          entry.box = value;
+                          preview = null;
+                          error = null;
+                        }),
               ),
           ],
         ),
