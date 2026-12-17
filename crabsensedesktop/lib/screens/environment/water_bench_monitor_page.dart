@@ -64,7 +64,7 @@ class _WaterBenchMonitorPageState extends State<WaterBenchMonitorPage> {
       }
       selected ??= overview.batches.isEmpty ? null : overview.batches.first;
       setState(() { _overview = overview; _selected = selected; });
-      final detail = selected == null ? null : await _service.detail(session, selected!, current:()=>_current(generation));
+      final detail = selected == null ? null : await _service.detail(session, selected, current:()=>_current(generation));
       if (_current(generation)) setState(() { _detail = detail; });
     } catch (e) {
       if (_current(generation)) setState(() {
@@ -122,6 +122,9 @@ class _WaterBenchMonitorPageState extends State<WaterBenchMonitorPage> {
     'technical_review_required' => 'Cần kiểm tra kỹ thuật',
     'pending_review' => 'Chờ xét duyệt',
     'approved' => 'Đã duyệt, chưa công bố',
+    'partial' => 'Hoàn tất một phần',
+    'failed' => 'Phân tích thất bại',
+    'assessment_rejected' => 'AI từ chối đánh giá',
     'rejected' => 'Đã từ chối',
     'published' => 'Đã công bố hồ sơ',
     'missing_session' => 'Thiếu phiên',
@@ -153,6 +156,7 @@ class _WaterBenchMonitorPageState extends State<WaterBenchMonitorPage> {
       _line('Thời gian phản ứng (ms)', channel.observation?['reactionDurationMs']),
       _line('Capture ID', channel.observation?['captureId']),
       _line('Trạng thái kết quả', _label(channel.result?['status'])),
+      _line('Đánh giá', channel.assessmentLabel),
       _line('Ước tính AI', estimate == null ? '—' : '$estimate ${channel.unit}'),
       _note('Ước tính không phải kết quả hóa học chính thức.'),
       _line('Điều kiện AI', _label(channel.readiness?['status'])),
@@ -213,7 +217,7 @@ class _WaterBenchMonitorPageState extends State<WaterBenchMonitorPage> {
               isExpanded: true,
               decoration: const InputDecoration(labelText: 'Phiên phân tích'),
               items: overview.batches.map((b) => DropdownMenuItem(value: b.key,
-                child: Text('${b.batchId} · ${b.mode == "scheduled" ? "Định kỳ" : b.mode == "manual" ? "Thủ công" : "—"} · ${_time(b.createdAt)}',
+                child: Text('${b.batchId} · ${b.mode == "scheduled" ? "Định kỳ" : b.mode == "manual" ? "Thủ công có giám sát" : "—"} · ${_time(b.createdAt)}',
                   overflow: TextOverflow.ellipsis))).toList(),
               onChanged: _busy ? null : (key) {
                 if (key != null) unawaited(_select(overview.batches.firstWhere((b) => b.key == key)));

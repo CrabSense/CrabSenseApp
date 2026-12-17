@@ -56,28 +56,30 @@ void main() {
       expect(theme.useMaterial3, true);
     });
 
-    testWidgets('primary color is #6DC22E (Req 20.2)', (tester) async {
+    testWidgets('uses the dark scheme derived from the brand seed', (tester) async {
       final theme = CrabSenseTheme.darkTheme;
       await _pumpTheme(tester, theme);
-      expect(theme.colorScheme.primary, const Color(0xFF147E75));
+      expect(theme.colorScheme.primary, ColorScheme.fromSeed(seedColor: const Color(0xff168b7e), brightness: Brightness.dark).primary);
     });
 
-    testWidgets('scaffold background color is #F3F6EC (Req 20.2)', (tester) async {
+    testWidgets('scaffold uses the dark surface', (tester) async {
       final theme = CrabSenseTheme.darkTheme;
       await _pumpTheme(tester, theme);
-      expect(theme.scaffoldBackgroundColor, const Color(0xFFEDF6F5));
+      expect(theme.scaffoldBackgroundColor, theme.colorScheme.surface);
     });
 
-    testWidgets('surface color is #FFFFFF', (tester) async {
+    testWidgets('dark surface provides contrast for text', (tester) async {
       final theme = CrabSenseTheme.darkTheme;
       await _pumpTheme(tester, theme);
-      expect(theme.colorScheme.surface, const Color(0xFFFFFFFF));
+      final background = theme.colorScheme.surface.computeLuminance();
+      final foreground = theme.colorScheme.onSurface.computeLuminance();
+      expect((foreground + 0.05) / (background + 0.05), greaterThanOrEqualTo(4.5));
     });
 
-    testWidgets('legacy dark theme resolves to light', (tester) async {
+    testWidgets('dark theme respects dark mode', (tester) async {
       final theme = CrabSenseTheme.darkTheme;
       await _pumpTheme(tester, theme);
-      expect(theme.brightness, Brightness.light);
+      expect(theme.brightness, Brightness.dark);
     });
 
     testWidgets('card border radius is 20dp (Req 20.5)', (tester) async {

@@ -16,7 +16,6 @@ abstract final class _LoginInk {
   static const leaf = Color(0xFF147E75);
   static const fieldFill = Color(0xFFF3F6F5);
   static const fieldBorder = Color(0xFFD0DDD6);
-  static const card = Color(0xFFFFFFF8);
   static const onImage = Color(0xFF0F2A1C);
 
   static List<Shadow> get softGlow => [
@@ -628,6 +627,7 @@ class _LoginCard extends StatelessWidget {
                       const SizedBox(height: 7),
                       _AuthTextField(
                         controller: usernameController,
+                        username: true,
                         hint: 'Tên tài khoản quản trị',
                         icon: Icons.person_outline_rounded,
                         showAuthError: hasAuthError,
@@ -685,16 +685,34 @@ class _LoginCard extends StatelessWidget {
                             ),
                           ),
                           const SizedBox(width: 6),
-                          Text(
-                            'Ghi nhớ đăng nhập',
-                            style: GoogleFonts.beVietnamPro(
-                              fontSize: 12.5,
-                              color: _LoginInk.body,
+                          Expanded(
+                            child: Text(
+                              'Ghi nhớ đăng nhập',
+                              style: GoogleFonts.beVietnamPro(
+                                fontSize: 12.5,
+                                color: _LoginInk.body,
+                              ),
                             ),
                           ),
-                          const Spacer(),
+                          const SizedBox(width: 8),
                           TextButton(
-                            onPressed: () {},
+                            onPressed: () => showDialog<void>(
+                              context: context,
+                              builder: (ctx) => AlertDialog(
+                                scrollable: true,
+                                title: const Text('Đặt lại mật khẩu'),
+                                content: const Text(
+                                  '1. Liên hệ quản trị viên trang trại qua kênh nội bộ. Cung cấp tên đăng nhập để xác minh danh tính. Không gửi mật khẩu cũ.\n\n'
+                                  '2. Nhận mật khẩu mới từ quản trị viên qua kênh riêng.\n\n'
+                                  '3. Đăng nhập và chọn Hồ sơ → Đổi mật khẩu để đặt mật khẩu riêng.',
+                                ),
+                                actions: [
+                                  TextButton(
+                                      onPressed: () => Navigator.pop(ctx),
+                                      child: const Text('Đã hiểu')),
+                                ],
+                              ),
+                            ),
                             style: TextButton.styleFrom(
                               foregroundColor: const Color(0xFF147E75),
                               padding: EdgeInsets.zero,
@@ -742,7 +760,7 @@ class _LoginCard extends StatelessWidget {
                         ],
                       ),
                       const SizedBox(height: 14),
-                      _RegisterButton(onPressed: () {}),
+                      const Text('Liên hệ quản trị viên trang trại để được cấp tài khoản.'),
                     ],
                   ),
                 ),
@@ -852,6 +870,7 @@ class _AuthTextField extends StatelessWidget {
     required this.hint,
     required this.icon,
     this.obscureText = false,
+    this.username = false,
     this.suffix,
     this.validator,
     this.showAuthError = false,
@@ -863,6 +882,7 @@ class _AuthTextField extends StatelessWidget {
   final String hint;
   final IconData icon;
   final bool obscureText;
+  final bool username;
   final Widget? suffix;
   final String? Function(String?)? validator;
   final bool showAuthError;
@@ -881,9 +901,8 @@ class _AuthTextField extends StatelessWidget {
     return TextFormField(
       controller: controller,
       obscureText: obscureText,
-      // Tài khoản/mật khẩu là ASCII: bộ gõ Telex biến `ow` thành `ơ` (owner →
-      // ơner) và đăng nhập sai dù gõ đúng.
-      inputFormatters: const [AsciiTextInputFormatter()],
+      // Preserve the exact password, including UTF-8 characters, even when visible.
+      inputFormatters: username ? const [AsciiTextInputFormatter()] : null,
       validator: validator,
       onChanged: onChanged,
       onFieldSubmitted: onSubmitted,
@@ -993,45 +1012,6 @@ class _LoginButton extends StatelessWidget {
                     ),
             ),
           ),
-        ),
-      ),
-    );
-  }
-}
-
-class _RegisterButton extends StatelessWidget {
-  const _RegisterButton({required this.onPressed});
-
-  final VoidCallback onPressed;
-
-  @override
-  Widget build(BuildContext context) {
-    return SizedBox(
-      height: 48,
-      width: double.infinity,
-      child: OutlinedButton(
-        onPressed: onPressed,
-        style: OutlinedButton.styleFrom(
-          foregroundColor: _LoginInk.title,
-          backgroundColor: Colors.white,
-          side: const BorderSide(color: Color(0xFFC5D2CA)),
-          shape: RoundedRectangleBorder(
-            borderRadius: BorderRadius.circular(13),
-          ),
-        ),
-        child: Row(
-          mainAxisAlignment: MainAxisAlignment.center,
-          children: [
-            Text(
-              'Chưa có tài khoản? Đăng ký',
-              style: GoogleFonts.beVietnamPro(
-                fontSize: 13,
-                fontWeight: FontWeight.w600,
-              ),
-            ),
-            const SizedBox(width: 6),
-            const Icon(Icons.arrow_forward_rounded, size: 18),
-          ],
         ),
       ),
     );

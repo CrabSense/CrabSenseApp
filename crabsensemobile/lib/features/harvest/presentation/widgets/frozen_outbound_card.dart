@@ -21,6 +21,11 @@ class _FrozenOutboundCardState extends State<FrozenOutboundCard> {
 
   List<Map<String, dynamic>> _lots = [];
   List<Map<String, dynamic>> _transactions = [];
+  static const _pageSize = 20;
+  int _lotPage = 0;
+  int _transactionPage = 0;
+  bool _hasMoreLots = false;
+  bool _hasMoreTransactions = false;
   bool _loading = false;
   bool _busy = false;
   String? _error;
@@ -99,7 +104,7 @@ class _FrozenOutboundCardState extends State<FrozenOutboundCard> {
     'reserved' => 'Đã giữ cho phiếu xuất',
     'shipped' => 'Đã xuất hết',
     'expired' => 'Hết hạn',
-    'pendingapproval' => 'Chờ Manager duyệt',
+    'pendingapproval' => 'Chờ quản lý duyệt',
     'approved' => 'Đã duyệt · Chờ giao',
     'completed' => 'Đã giao',
     'rejected' => 'Bị từ chối',
@@ -108,9 +113,8 @@ class _FrozenOutboundCardState extends State<FrozenOutboundCard> {
   };
 
   Future<void> _refresh() async {
-    if (!mounted) {
-      return;
-    }
+    if (!mounted || _loading) return;
+    final area = widget.areaId;
 
     setState(() {
       _loading = true;
@@ -118,26 +122,18 @@ class _FrozenOutboundCardState extends State<FrozenOutboundCard> {
     });
 
     try {
-      final responses = await Future.wait([
-        _api.get<dynamic>('/frozen-lots'),
-        widget.initialTargetId == null
-            ? _api.get<dynamic>('/frozen-storage-transactions')
-            : _api.get<dynamic>('/frozen-storage-transactions/${widget.initialTargetId}'),
+      final pages = await Future.wait([
+        _fetchLots(1),
+        _fetchTransactions(1),
       ]);
-
-      final lots = _rows(
-        _data(responses[0].data),
-      ).where((row) => _text(row, 'farmingAreaId') == widget.areaId).toList();
-
-      final payload = _data(responses[1].data);
-      final transactions = _rows(widget.initialTargetId == null ? payload : [payload]).where((row) => _text(row, 'farmingAreaId') == widget.areaId).toList();
-
-      if (!mounted) {
-        return;
-      }
+      if (!mounted || area != widget.areaId) return;
       setState(() {
-        _lots = lots;
-        _transactions = transactions;
+        _lots = pages[0];
+        _transactions = pages[1];
+        _lotPage = 1;
+        _transactionPage = 1;
+        _hasMoreLots = pages[0].length == _pageSize;
+        _hasMoreTransactions = widget.initialTargetId == null && pages[1].length == _pageSize;
       });
     } on Object catch (error) {
       if (mounted) {
@@ -150,33 +146,72 @@ class _FrozenOutboundCardState extends State<FrozenOutboundCard> {
     }
   }
 
-  Future<Map<String, dynamic>> _loadLatestLot(String lotId) async {
-    final response = await _api.get<dynamic>('/frozen-lots');
-    final rows = _rows(_data(response.data));
+  Future<List<Map<String, dynamic>>> _fetchLots(int page) async {
+    final area = widget.areaId;
+    final response = await _api.get<dynamic>('/frozen-lots', queryParameters: {
+      'farmingAreaId': area, 'page': page, 'pageSize': _pageSize,
+    });
+    return _rows(_data(response.data))
+        .where((row) => _text(row, 'farmingAreaId') == area).toList();
+  }
 
-    for (final lot in rows) {
-      if (_text(lot, 'id') == lotId &&
-          _text(lot, 'farmingAreaId') == widget.areaId) {
-        return lot;
-      }
+  Future<List<Map<String, dynamic>>> _fetchTransactions(int page) async {
+    final area = widget.areaId;
+    final id = widget.initialTargetId;
+    final response = id == null
+        ? await _api.get<dynamic>('/frozen-storage-transactions', queryParameters: {
+            'farmingAreaId': area, 'type': 'Outbound', 'page': page, 'pageSize': _pageSize,
+          })
+        : await _api.get<dynamic>('/frozen-storage-transactions/$id');
+    final data = _data(response.data);
+    return _rows(id == null ? data : [data])
+        .where((row) => _text(row, 'farmingAreaId') == area).toList();
+  }
+
+  Future<void> _loadMore({required bool lots}) async {
+    if (!mounted || _loading || _busy || (lots ? !_hasMoreLots : !_hasMoreTransactions)) return;
+    final area = widget.areaId;
+    final page = (lots ? _lotPage : _transactionPage) + 1;
+    setState(() { _loading = true; _error = null; });
+    try {
+      final rows = await (lots ? _fetchLots(page) : _fetchTransactions(page));
+      if (!mounted || area != widget.areaId) return;
+      final existing = lots ? _lots : _transactions;
+      final seen = existing.map((row) => _text(row, 'id')).toSet();
+      final appended = [...existing, ...rows.where((row) => seen.add(_text(row, 'id')))];
+      setState(() {
+        if (lots) {
+          _lots = appended;
+          _lotPage = page;
+          _hasMoreLots = rows.length == _pageSize;
+        } else {
+          _transactions = appended;
+          _transactionPage = page;
+          _hasMoreTransactions = rows.length == _pageSize;
+        }
+      });
+    } on Object catch (error) {
+      if (mounted && area == widget.areaId) setState(() => _error = _errorMessage(error));
+    } finally {
+      if (mounted) setState(() => _loading = false);
     }
+  }
 
+  Future<Map<String, dynamic>> _loadLatestLot(String lotId) async {
+    final response = await _api.get<dynamic>('/frozen-lots/$lotId');
+    final lot = _data(response.data);
+    if (lot is Map && _text(lot, 'farmingAreaId') == widget.areaId) {
+      return Map<String, dynamic>.from(lot);
+    }
     throw StateError('Không tìm thấy lô trong khu nuôi hiện tại.');
   }
 
-  Future<Map<String, dynamic>> _loadLatestTransaction(
-    String transactionId,
-  ) async {
-    final response = await _api.get<dynamic>('/frozen-storage-transactions');
-    final rows = _rows(_data(response.data));
-
-    for (final row in rows) {
-      if (_text(row, 'id') == transactionId &&
-          _text(row, 'farmingAreaId') == widget.areaId) {
-        return row;
-      }
+  Future<Map<String, dynamic>> _loadLatestTransaction(String transactionId) async {
+    final response = await _api.get<dynamic>('/frozen-storage-transactions/$transactionId');
+    final transaction = _data(response.data);
+    if (transaction is Map && _text(transaction, 'farmingAreaId') == widget.areaId) {
+      return Map<String, dynamic>.from(transaction);
     }
-
     throw StateError('Không tìm thấy phiếu xuất trong khu nuôi hiện tại.');
   }
 
@@ -367,6 +402,10 @@ class _FrozenOutboundCardState extends State<FrozenOutboundCard> {
 
       final transactionResponse = await _api.get<dynamic>(
         '/frozen-storage-transactions',
+        queryParameters: {
+          'farmingAreaId': widget.areaId, 'frozenLotId': lotId,
+          'type': 'Outbound', 'openOnly': true, 'page': 1, 'pageSize': 1,
+        },
       );
       final latestTransactions = _rows(
         _data(transactionResponse.data),
@@ -409,10 +448,9 @@ class _FrozenOutboundCardState extends State<FrozenOutboundCard> {
       context: context,
       builder: (dialogContext) => AlertDialog(
         title: const Text('Xác nhận giao toàn bộ lô?'),
-        content: const Text(
-          'Ứng dụng sẽ tự gửi toàn bộ barcode Available trong lô. '
-          'Staff không cần chọn từng con.',
-        ),
+        content: Text(displayedTransaction['notes']?.toString().contains('[FC snapshot] ') == true
+            ? 'Giao toàn bộ cua có barcode trong lô. Không thể giao một phần.'
+            : 'Phiếu chưa có danh sách barcode. Lô tồn tổng hợp sẽ được xuất theo số lượng và khối lượng đã duyệt. Xác nhận đã đối soát toàn bộ lô?'),
         actions: [
           TextButton(
             onPressed: () => Navigator.pop(dialogContext, false),
@@ -534,6 +572,7 @@ class _FrozenOutboundCardState extends State<FrozenOutboundCard> {
     final canCreate =
         status.toLowerCase() == 'available' &&
         _number(lot, 'quantity') > 0 &&
+        lot['hasOpenOutbound'] != true &&
         !_hasOpenOutboundTransaction(lotId);
 
     return Card(
@@ -686,10 +725,10 @@ class _FrozenOutboundCardState extends State<FrozenOutboundCard> {
             ],
             const SizedBox(height: 12),
             Text(
-              'Phiếu xuất cần theo dõi (${actionable.length})',
+              'Phiếu xuất cần theo dõi',
               style: Theme.of(context).textTheme.titleSmall,
             ),
-            if (!_loading && actionable.isEmpty)
+            if (!_loading && !_hasMoreTransactions && actionable.isEmpty)
               const Text('Không có phiếu xuất đang chờ xử lý.'),
             for (final transaction in actionable) _transactionCard(transaction),
             if (closed.isNotEmpty)
@@ -697,17 +736,27 @@ class _FrozenOutboundCardState extends State<FrozenOutboundCard> {
                 title: Text('Phiếu đã kết thúc (${closed.length})'),
                 children: [for (final transaction in closed) _transactionCard(transaction)],
               ),
+            if (_hasMoreTransactions)
+              OutlinedButton(
+                onPressed: _loading || _busy ? null : () => _loadMore(lots: false),
+                child: const Text('Tải thêm phiếu xuất'),
+              ),
             const SizedBox(height: 12),
             Text(
-              'Lô sẵn sàng xuất (${readyLots.length})',
+              'Lô sẵn sàng xuất',
               style: Theme.of(context).textTheme.titleSmall,
             ),
-            if (!_loading && readyLots.isEmpty) const Text('Không có lô sẵn sàng xuất.'),
+            if (!_loading && !_hasMoreLots && readyLots.isEmpty) const Text('Không có lô sẵn sàng xuất.'),
             for (final lot in readyLots) _lotCard(lot),
             if (otherLots.isNotEmpty)
               ExpansionTile(
                 title: Text('Lô khác (${otherLots.length})'),
                 children: [for (final lot in otherLots) _lotCard(lot)],
+              ),
+            if (_hasMoreLots)
+              OutlinedButton(
+                onPressed: _loading || _busy ? null : () => _loadMore(lots: true),
+                child: const Text('Tải thêm lô đông'),
               ),
           ],
         ),

@@ -78,7 +78,7 @@ class RegistrationItem {
     if (imageUrls.isEmpty ||
         imageUrls.length > 5 ||
         imageUrls.toSet().length != imageUrls.length ||
-        !measurement(weightGram, 10000) ||
+        !measurement(weightGram, 5000) ||
         !measurement(carapaceWidthMm, 500) ||
         !measurement(carapaceLengthMm, 500) ||
         (crabType?.length ?? 0) > 100 ||

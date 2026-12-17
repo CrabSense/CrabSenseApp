@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 
 import '../../../models/box_list_item.dart';
+import '../../../models/box_status.dart';
 import '../../../models/crab_individual.dart';
 import '../../../models/crab_status.dart';
 import '../../../models/production_models.dart';
@@ -28,21 +29,16 @@ Color boxUiStatusColor(BoxUiStatus s) => switch (s) {
       BoxUiStatus.offline => _kRed,
     };
 
-String boxHealthLabel(BoxHealthUi h) => switch (h) {
-      BoxHealthUi.none => 'Không có cua',
-      BoxHealthUi.healthy => 'Khỏe mạnh',
-      BoxHealthUi.monitoring => 'Cần theo dõi',
-      BoxHealthUi.weak => 'Bệnh / Yếu',
-      BoxHealthUi.alert => 'Cảnh báo',
-    };
+BoxStatus _healthStatus(BoxHealthUi h) => switch (h) {
+  BoxHealthUi.none => BoxStatus.empty,
+  BoxHealthUi.healthy => BoxStatus.normal,
+  BoxHealthUi.monitoring => BoxStatus.watch,
+  BoxHealthUi.molting => BoxStatus.molting,
+  BoxHealthUi.alert => BoxStatus.alert,
+};
 
-Color boxHealthColor(BoxHealthUi h) => switch (h) {
-      BoxHealthUi.none => _kSlate,
-      BoxHealthUi.healthy => DashboardColors.brand,
-      BoxHealthUi.monitoring => _kAmber,
-      BoxHealthUi.weak => _kRed,
-      BoxHealthUi.alert => _kRed,
-    };
+String boxHealthLabel(BoxHealthUi h) => _healthStatus(h).label;
+Color boxHealthColor(BoxHealthUi h) => _healthStatus(h).color;
 
 String boxStatusFilterLabel(BoxStatusFilter f) => switch (f) {
       BoxStatusFilter.all => 'Tất cả',
@@ -55,11 +51,11 @@ String boxStatusFilterLabel(BoxStatusFilter f) => switch (f) {
 
 String boxHealthFilterLabel(BoxHealthFilter f) => switch (f) {
       BoxHealthFilter.all => 'Tất cả',
-      BoxHealthFilter.healthy => 'Khỏe mạnh',
-      BoxHealthFilter.monitoring => 'Theo dõi',
-      BoxHealthFilter.weak => 'Bệnh / Yếu',
-      BoxHealthFilter.alert => 'Cảnh báo',
-      BoxHealthFilter.empty => 'Không có cua',
+      BoxHealthFilter.healthy => BoxStatus.normal.label,
+      BoxHealthFilter.monitoring => BoxStatus.watch.label,
+      BoxHealthFilter.molting => BoxStatus.molting.label,
+      BoxHealthFilter.alert => BoxStatus.alert.label,
+      BoxHealthFilter.empty => BoxStatus.empty.label,
     };
 
 String boxListSortLabel(BoxListSort s) => switch (s) {

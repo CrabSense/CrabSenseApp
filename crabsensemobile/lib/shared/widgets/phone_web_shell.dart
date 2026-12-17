@@ -27,7 +27,7 @@ class PhoneWebShell extends StatelessWidget {
     final screen = MediaQuery.sizeOf(context);
     final maxH = math.max(480.0, screen.height - 32);
     final frameH = math.min(phoneHeight, maxH);
-    final frameW = math.min(phoneWidth, screen.width - 24);
+    final frameW = math.min(phoneWidth, math.max(0.0, screen.width - 24));
 
     return ColoredBox(
       color: const Color(0xFF0B1220),

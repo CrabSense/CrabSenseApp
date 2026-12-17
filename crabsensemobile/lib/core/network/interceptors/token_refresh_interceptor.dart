@@ -1,13 +1,13 @@
-import '../../../features/authentication/domain/entities/user.dart';
-import '../../../features/authentication/data/models/user_model.dart';
 import 'dart:async';
 
 import 'package:dio/dio.dart';
 import 'package:logger/logger.dart';
 
 import '../../../features/authentication/data/datasources/auth_local_data_source.dart';
-import '../../../features/authentication/presentation/bloc/auth_bloc.dart' show AuthBloc;
-import '../../../features/authentication/presentation/bloc/bloc.dart' show AuthBloc;
+import '../../../features/authentication/data/models/user_model.dart';
+import '../../../features/authentication/domain/entities/user.dart';
+import '../../../features/authentication/presentation/bloc/auth_bloc.dart'
+    show AuthBloc;
 import '../../constants/api_constants.dart';
 import '../../errors/exceptions.dart';
 import 'auth_interceptor.dart' show AuthInterceptor;
@@ -38,9 +38,9 @@ class TokenRefreshInterceptor extends Interceptor {
     required AuthLocalDataSource localDataSource,
     required Dio dio,
     required Logger logger,
-  })  : _localDataSource = localDataSource,
-        _dio = dio,
-        _logger = logger;
+  }) : _localDataSource = localDataSource,
+       _dio = dio,
+       _logger = logger;
 
   final AuthLocalDataSource _localDataSource;
 
@@ -51,89 +51,47 @@ class TokenRefreshInterceptor extends Interceptor {
 
   final Logger _logger;
 
-  /// Prevents multiple simultaneous token-refresh calls.
-  bool _isRefreshing = false;
-
-  /// Requests that arrived while a refresh was already in flight.
-  /// Each [Completer] is resolved with the new access token on success, or
-  /// completed with an error on refresh failure.
-  final List<Completer<String>> _pendingQueue = [];
-
-  // ─────────────────────────────────────────────────────────────────────────
-  // Interceptor override
-  // ─────────────────────────────────────────────────────────────────────────
+  // A retry must never join its own refresh. Share only the token exchange
+  // and only between requests that used the same access token.
+  final _pending = <String, Future<String>>{};
 
   @override
-  Future<void> onError(DioException err, ErrorInterceptorHandler handler) async {
-    final response = err.response;
+  Future<void> onError(
+    DioException err,
+    ErrorInterceptorHandler handler,
+  ) async {
     final request = err.requestOptions;
-
-    // Only handle 401 responses. Pass through anything else, and also
-    // pass through 401s on the refresh endpoint itself to avoid an
-    // infinite loop.
-    final isUnauthorized = response?.statusCode == 401;
-    final isRefreshEndpoint = request.path.contains(ApiConstants.refreshToken);
-
-    final authHeader =
+    final header =
         request.headers['Authorization'] ?? request.headers['authorization'];
-    final hasBearer = authHeader?.toString().startsWith('Bearer ') ?? false;
-
-    // No JWT was sent — refreshing cannot help (and CacheException here
-    // used to surface as a generic "Không thể thực hiện" on Boxes).
     if (request.extra['skipTokenRefresh'] == true ||
-        !isUnauthorized || isRefreshEndpoint || !hasBearer) {
+        err.response?.statusCode != 401 ||
+        request.path.contains(ApiConstants.refreshToken) ||
+        request.path.contains(ApiConstants.login) ||
+        header is! String ||
+        !header.startsWith('Bearer ')) {
       handler.next(err);
       return;
     }
-
-    if (_isRefreshing) {
-      // Queue this request — it will be retried once the in-flight
-      // refresh completes.
-      final completer = Completer<String>();
-      _pendingQueue.add(completer);
-
-      try {
-        final newToken = await completer.future;
-        final retried = await _retryWithToken(request, newToken);
-        handler.resolve(retried);
-      } on DioException catch (queuedErr) {
-        handler.next(queuedErr);
-      }
-      return;
-    }
-
-    // ── Kick off a fresh token refresh ────────────────────────────────────
-    _isRefreshing = true;
-
+    final access = header.substring(7);
     try {
-      final newAccessToken = await _doRefresh();
-
-      // Resolve queued requests.
-      for (final c in _pendingQueue) {
-        c.complete(newAccessToken);
+      final token = await _pending.putIfAbsent(
+        access,
+        () => _doRefresh(access).whenComplete(() {
+          _pending.remove(access);
+        }),
+      );
+      if (token != await _localDataSource.getAccessToken()) {
+        handler.next(err);
+        return;
       }
-      _pendingQueue.clear();
-
-      // Retry the original failing request.
-      final retried = await _retryWithToken(request, newAccessToken);
-      handler.resolve(retried);
-    } on DioException catch (refreshErr) {
-      // Refresh failed — reject every queued request.
-      for (final c in _pendingQueue) {
-        c.completeError(refreshErr);
-      }
-      _pendingQueue.clear();
-
-      // Propagate so the caller (e.g. AuthBloc) can react.
-      handler.next(refreshErr);
-    } finally {
-      _isRefreshing = false;
+      handler.resolve(await _retryWithToken(request, token));
+    } on DioException catch (error) {
+      handler.next(error);
+    } catch (_) {
+      // A missing session or invalid response must also complete the request.
+      handler.next(err);
     }
   }
-
-  // ─────────────────────────────────────────────────────────────────────────
-  // Private helpers
-  // ─────────────────────────────────────────────────────────────────────────
 
   /// Calls the refresh endpoint and persists the new tokens.
   ///
@@ -141,9 +99,14 @@ class TokenRefreshInterceptor extends Interceptor {
   ///   - No refresh token is stored (user must log in again).
   ///   - The server rejects the refresh token (expired / revoked).
   ///   - Network error occurs during the refresh request.
-  Future<String> _doRefresh() async {
+  Future<String> _doRefresh(String access) async {
     try {
       final refreshToken = await _localDataSource.getRefreshToken();
+      if (access != await _localDataSource.getAccessToken()) {
+        throw DioException(
+          requestOptions: RequestOptions(path: ApiConstants.refreshToken),
+        );
+      }
 
       if (refreshToken.startsWith('mock_')) {
         await _localDataSource.clearAuthData();
@@ -158,19 +121,32 @@ class TokenRefreshInterceptor extends Interceptor {
         );
       }
 
-      // Issue the refresh request directly on the shared Dio instance,
-      // bypassing the interceptor list to avoid triggering ourselves
-      // or re-attaching a (possibly stale) Authorization header.
-      final response = await _dio.post<Map<String, dynamic>>(
-        ApiConstants.refreshToken,
-        data: {'refreshToken': refreshToken},
-        options: Options(
-          // Signal to AuthInterceptor that this request should skip
-          // automatic header attachment.
-          extra: const {'skipAuthInterceptor': true},
-        ),
-      );
-
+      // Skip bearer injection on the shared Dio client during refresh.
+      late final Response<Map<String, dynamic>> response;
+      try {
+        response = await _dio.post<Map<String, dynamic>>(
+          ApiConstants.refreshToken,
+          data: {'refreshToken': refreshToken},
+          options: Options(
+            // Signal to AuthInterceptor that this request should skip
+            // automatic header attachment.
+            extra: const {'skipAuthInterceptor': true},
+          ),
+        );
+      } on DioException catch (error) {
+        if ((error.response?.statusCode == 401 ||
+                error.response?.statusCode == 403) &&
+            refreshToken == await _localDataSource.getRefreshToken()) {
+          await _localDataSource.clearAuthData();
+          _dio.options.headers.remove('Authorization');
+        }
+        rethrow;
+      }
+      if (refreshToken != await _localDataSource.getRefreshToken()) {
+        throw DioException(
+          requestOptions: RequestOptions(path: ApiConstants.refreshToken),
+        );
+      }
       final data = response.data;
       if (data == null) {
         throw DioException(
@@ -185,9 +161,11 @@ class TokenRefreshInterceptor extends Interceptor {
           : data;
 
       final newAccess =
-          payload['accessToken']?.toString() ?? payload['access_token']?.toString();
+          payload['accessToken']?.toString() ??
+          payload['access_token']?.toString();
       final newRefresh =
-          payload['refreshToken']?.toString() ?? payload['refresh_token']?.toString();
+          payload['refreshToken']?.toString() ??
+          payload['refresh_token']?.toString();
 
       if (newAccess == null || newAccess.isEmpty) {
         throw DioException(
@@ -200,7 +178,10 @@ class TokenRefreshInterceptor extends Interceptor {
       final user = rawUser is Map
           ? UserModel.fromJson(Map<String, dynamic>.from(rawUser))
           : null;
-      if (user == null || !user.role.canUseMobile) {
+      if (user == null ||
+          rawUser is! Map ||
+          rawUser['isActive'] == false ||
+          !user.role.canUseMobile) {
         await _localDataSource.clearAuthData();
         _dio.options.headers.remove('Authorization');
         throw DioException(
@@ -222,7 +203,8 @@ class TokenRefreshInterceptor extends Interceptor {
         await _localDataSource.saveRefreshToken(newRefresh);
       }
 
-      final expiresAtRaw = payload['expiresAt'] ?? payload['accessTokenExpiresAt'];
+      final expiresAtRaw =
+          payload['expiresAt'] ?? payload['accessTokenExpiresAt'];
       if (expiresAtRaw != null) {
         final expiry = DateTime.tryParse(expiresAtRaw.toString());
         if (expiry != null) {
@@ -248,8 +230,16 @@ class TokenRefreshInterceptor extends Interceptor {
   }
 
   /// Retries [original] with [newToken] in the Authorization header.
-  Future<Response<dynamic>> _retryWithToken(RequestOptions original, String newToken) {
+  Future<Response<dynamic>> _retryWithToken(
+    RequestOptions original,
+    String newToken,
+  ) {
     final updated = original.copyWith(
+      extra: {
+        ...original.extra,
+        'skipTokenRefresh': true,
+        'skipAuthInterceptor': true,
+      },
       headers: {...original.headers, 'Authorization': 'Bearer $newToken'},
     );
     return _dio.fetch<dynamic>(updated);

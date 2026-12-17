@@ -6,7 +6,9 @@ import '../../domain/entities/water_quality.dart';
 enum HistoryMetric {
   temperature('Nhiệt độ', '°C'),
   ph('pH', 'pH'),
-  oxygen('Oxy hòa tan', 'mg/L'),
+  levelCm('Mực nước','cm'), levelMm('Mực nước','mm'),
+  levelM('Mực nước','m'), levelPercent('Mực nước','%'),
+  tdsPpm('TDS','ppm'), tdsMg('TDS','mg/L'),
   salinity('Độ mặn', 'ppt');
 
   const HistoryMetric(this.label, this.unit);
@@ -16,8 +18,8 @@ enum HistoryMetric {
   bool matchesType(String type) => switch (this) {
     temperature => type.toLowerCase() == 'temperature',
     ph => type.toLowerCase() == 'ph',
-    oxygen => ['do', 'dissolvedoxygen', 'dissolved_oxygen']
-        .contains(type.toLowerCase()),
+    levelCm || levelMm || levelM || levelPercent => ['waterlevel','water_level'].contains(type.toLowerCase()),
+    tdsPpm || tdsMg => type.toLowerCase() == 'tds',
     salinity => type.toLowerCase() == 'salinity',
   };
 }
@@ -49,7 +51,9 @@ List<HistorySensor> historySensors(
     final metrics = [
       if (r.temperature?.isFinite == true) HistoryMetric.temperature,
       if (r.ph?.isFinite == true) HistoryMetric.ph,
-      if (r.dissolvedOxygen?.isFinite == true) HistoryMetric.oxygen,
+      if (r.liveMetric?.kind == LiveWaterKind.level || r.liveMetric?.kind == LiveWaterKind.tds)
+        ...HistoryMetric.values.where((metric)=>metric.unit==r.liveMetric!.unit &&
+            metric.matchesType(r.liveMetric!.kind==LiveWaterKind.level ? 'waterlevel':'tds')),
       if (r.salinity?.isFinite == true) HistoryMetric.salinity,
     ];
     if (metrics.length != 1) continue;

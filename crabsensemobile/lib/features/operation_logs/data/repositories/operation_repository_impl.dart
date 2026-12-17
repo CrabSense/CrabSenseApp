@@ -13,6 +13,7 @@ import '../../domain/repositories/operation_repository.dart';
 import '../datasources/operation_local_data_source.dart';
 import '../datasources/operation_remote_data_source.dart';
 import '../models/operation_log_model.dart';
+import '../operation_outbox.dart';
 
 /// Concrete implementation of [OperationRepository].
 ///
@@ -23,7 +24,7 @@ import '../models/operation_log_model.dart';
 /// - **Writes (online)**: save locally with isDirty=true, call remote,
 ///   mark as synced on success.
 /// - **Writes (offline)**: save locally with isDirty=true, queue in
-///   SyncQueue for deferred upload — returns [Right(OperationLog)] so
+///   SyncQueue for deferred upload — returns QUEUED_OFFLINE so
 ///   the UI reflects the change immediately (Requirements 10.6-10.7).
 ///
 /// The 24-hour edit window (Requirement 10.9) is enforced by checking
@@ -56,55 +57,17 @@ class OperationRepositoryImpl implements OperationRepository {
   // ──────────────────────────────────────────────────────────────────────────
 
   @override
-  Future<Either<Failure, OperationLog>> createOperationLog(OperationLog log) async {
+  Future<Either<Failure, OperationLog>> createOperationLog(
+    OperationLog log,
+  ) async {
     // Requirements: 10.1, 10.3, 10.6, 10.7, 10.10
 
     // Assign a client-side UUID if the caller did not provide one.
-    final logWithId = log.id.trim().isEmpty ? log.copyWith(id: _uuid.v4()) : log;
+    final logWithId = log.id.trim().isEmpty
+        ? log.copyWith(id: _uuid.v4())
+        : log;
 
-    // Always save locally first with isDirty=true (offline-first).
-    final localModel = OperationLogModel.fromEntity(logWithId, isDirty: true);
-
-    try {
-      await localDataSource.createLocalOperationLog(localModel);
-    } on CacheException catch (e) {
-      return Left(CacheFailure(e.message, e.code));
-    }
-
-    if (await networkInfo.isConnected) {
-      try {
-        // Sync immediately — within 10 seconds per Requirement 10.6.
-        final remoteModel = await remoteDataSource.createOperationLog(localModel);
-        // Update local record with the server's response.
-        await localDataSource.markAsSynced(remoteModel.id);
-        return Right(remoteModel.toEntity());
-      } on ServerException catch (e) {
-        // Local record is already saved; report failure but don't rollback.
-        logger.w('OperationRepo: remote create failed for ${logWithId.id} — ${e.message}');
-        return Left(_mapServerException(e));
-      } on NetworkException catch (e) {
-        logger.w('OperationRepo: network error on create — ${e.message}');
-        return Left(NetworkFailure(e.message, e.code));
-      } on ParseException catch (e) {
-        return Left(ParseFailure(e.message));
-      }
-    }
-
-    // Offline: queue for later sync (Requirement 10.7).
-    logger.d('OperationRepo: offline — queuing create for ${logWithId.id}');
-    try {
-      await localDataSource.queueOperationLogAction(
-        operationType: 'create_operation_log',
-        entityId: logWithId.id,
-        payload: localModel.toJson(),
-      );
-    } on CacheException catch (e) {
-      // Queuing is best-effort; the sync service can also pick up isDirty records.
-      logger.w('OperationRepo: failed to queue create — ${e.message}');
-    }
-
-    // Return the locally saved entity so the UI updates immediately.
-    return Right(localModel.toEntity());
+    return _save(logWithId, creating: true);
   }
 
   @override
@@ -119,6 +82,8 @@ class OperationRepositoryImpl implements OperationRepository {
     // Requirements: 10.4, 10.7, 10.8
     if (await networkInfo.isConnected) {
       try {
+        final before = await localDataSource.outbox.readAccess();
+        if (before == null) return const Left(ServerFailure.unauthorized());
         final models = await remoteDataSource.getOperationHistory(
           boxId: boxId,
           page: page,
@@ -127,20 +92,35 @@ class OperationRepositoryImpl implements OperationRepository {
           endDate: endDate,
           type: type,
         );
-        // Cache fresh data for offline access.
-        await localDataSource.cacheOperationLogs(models.map((m) => m.toEntity()).toList());
-        return Right(models.map((m) => m.toEntity()).toList());
+        if (!await localDataSource.outbox.stillSignedIn(before)) {
+          return const Left(ServerFailure.unauthorized());
+        }
+        await localDataSource.cacheOperationLogs(
+          models.map((m) => m.toEntity()).toList(),
+        );
+        final dirty = (await localDataSource.getUnsyncedOperationLogs()).where(
+          (log) =>
+              log.boxIds.contains(boxId) &&
+              (type == null || log.type == type) &&
+              (startDate == null || !log.timestamp.isBefore(startDate)) &&
+              (endDate == null || !log.timestamp.isAfter(endDate)),
+        );
+        return _merge(models, dirty, page);
       } on ServerException catch (e) {
         return Left(_mapServerException(e));
-      } on NetworkException catch (e) {
-        return Left(NetworkFailure(e.message, e.code));
+      } on CacheException catch (e) {
+        return Left(CacheFailure(e.message, e.code));
+      } on NetworkException {
+        // Use only scoped records when the connection drops during a request.
       } on ParseException catch (e) {
         return Left(ParseFailure(e.message));
       }
     }
 
     // Offline — serve from cache (Requirement 10.7).
-    logger.d('OperationRepo: offline — serving cached history for boxId=$boxId');
+    logger.d(
+      'OperationRepo: offline — serving cached history for boxId=$boxId',
+    );
     return _getCachedHistory(
       boxId: boxId,
       startDate: startDate,
@@ -160,21 +140,38 @@ class OperationRepositoryImpl implements OperationRepository {
     // remote error we still serve whatever is cached locally).
     if (await networkInfo.isConnected) {
       try {
+        final before = await localDataSource.outbox.readAccess();
+        if (before == null) return const Left(ServerFailure.unauthorized());
         final models = await remoteDataSource.getAllOperations(
           page: page,
           limit: pageSize,
         );
+        if (!await localDataSource.outbox.stillSignedIn(before)) {
+          return const Left(ServerFailure.unauthorized());
+        }
         await localDataSource.cacheOperationLogs(
           models.map((m) => m.toEntity()).toList(),
         );
+        final pending = await localDataSource.getUnsyncedOperationLogs();
+        return _merge(models, pending, page);
       } on ServerException catch (e) {
-        logger.w('OperationRepo: remote getAllOperations failed — ${e.message}');
+        if (e.statusCode == 401 || e.statusCode == 403)
+          return Left(_mapServerException(e));
+        logger.w(
+          'OperationRepo: remote getAllOperations failed — ${e.message}',
+        );
       } on NetworkException catch (e) {
-        logger.w('OperationRepo: network error on getAllOperations — ${e.message}');
+        logger.w(
+          'OperationRepo: network error on getAllOperations — ${e.message}',
+        );
       } on ParseException catch (e) {
-        logger.w('OperationRepo: parse error on getAllOperations — ${e.message}');
+        logger.w(
+          'OperationRepo: parse error on getAllOperations — ${e.message}',
+        );
       } on CacheException catch (e) {
-        logger.w('OperationRepo: failed to cache remote operations — ${e.message}');
+        logger.w(
+          'OperationRepo: failed to cache remote operations — ${e.message}',
+        );
       }
     }
 
@@ -192,7 +189,9 @@ class OperationRepositoryImpl implements OperationRepository {
   }
 
   @override
-  Future<Either<Failure, OperationLog>> updateOperationLog(OperationLog log) async {
+  Future<Either<Failure, OperationLog>> updateOperationLog(
+    OperationLog log,
+  ) async {
     // Requirements: 10.9
 
     // Enforce 24-hour editing window (Requirement 10.9).
@@ -205,44 +204,7 @@ class OperationRepositoryImpl implements OperationRepository {
       );
     }
 
-    // Save locally with isDirty=true first.
-    final localModel = OperationLogModel.fromEntity(log, isDirty: true);
-
-    try {
-      await localDataSource.updateLocalOperationLog(localModel);
-    } on CacheException catch (e) {
-      return Left(CacheFailure(e.message, e.code));
-    }
-
-    if (await networkInfo.isConnected) {
-      try {
-        final remoteModel = await remoteDataSource.updateOperationLog(log.id, localModel);
-        await localDataSource.markAsSynced(remoteModel.id);
-        return Right(remoteModel.toEntity());
-      } on ServerException catch (e) {
-        logger.w('OperationRepo: remote update failed for ${log.id} — ${e.message}');
-        return Left(_mapServerException(e));
-      } on NetworkException catch (e) {
-        logger.w('OperationRepo: network error on update — ${e.message}');
-        return Left(NetworkFailure(e.message, e.code));
-      } on ParseException catch (e) {
-        return Left(ParseFailure(e.message));
-      }
-    }
-
-    // Offline: queue for later sync (Requirement 10.7).
-    logger.d('OperationRepo: offline — queuing update for ${log.id}');
-    try {
-      await localDataSource.queueOperationLogAction(
-        operationType: 'update_operation_log',
-        entityId: log.id,
-        payload: localModel.toJson(),
-      );
-    } on CacheException catch (e) {
-      logger.w('OperationRepo: failed to queue update — ${e.message}');
-    }
-
-    return Right(localModel.toEntity());
+    return _save(log, creating: false);
   }
 
   @override
@@ -273,9 +235,77 @@ class OperationRepositoryImpl implements OperationRepository {
     }
   }
 
-  // ──────────────────────────────────────────────────────────────────────────
-  // Private helpers
-  // ──────────────────────────────────────────────────────────────────────────
+  Either<Failure, List<OperationLog>> _merge(
+    List<OperationLogModel> models,
+    Iterable<OperationLogModel> dirty,
+    int page,
+  ) {
+    final merged = {for (final model in models) model.id: model.toEntity()};
+    for (final model in dirty) {
+      if (page == 1 || merged.containsKey(model.id)) {
+        merged[model.id] = model.toEntity();
+      }
+    }
+    return Right(
+      merged.values.toList()
+        ..sort((a, b) => b.timestamp.compareTo(a.timestamp)),
+    );
+  }
+
+  Future<Either<Failure, OperationLog>> _save(
+    OperationLog log, {
+    required bool creating,
+  }) async {
+    const queued = Left<Failure, OperationLog>(
+      NetworkFailure(
+        'Đã lưu trên thiết bị và đưa vào hàng đợi đồng bộ.',
+        'QUEUED_OFFLINE',
+      ),
+    );
+    final outbox = localDataSource.outbox;
+    try {
+      final item = await outbox.stage(
+        OperationLogModel.fromEntity(log, isDirty: true),
+        creating: creating,
+      );
+      if (!await networkInfo.isConnected || !await outbox.claim(item))
+        return queued;
+      try {
+        final prepared = await outbox.prepare(item, remoteDataSource);
+        final model = OperationLogModel.fromJson(prepared.payload);
+        final response = item.operationType == OperationOutbox.create
+            ? await remoteDataSource.createOperationLog(model)
+            : await remoteDataSource.updateOperationLog(model.id, model);
+        await outbox.complete(prepared, server: response);
+        return Right(response.toEntity());
+      } on NetworkException catch (e) {
+        await outbox.defer(item, e.message);
+        return queued;
+      } on ServerException catch (e) {
+        final status = e.statusCode ?? 0;
+        final retry = status >= 500 || status == 408 || status == 429;
+        await outbox.defer(item, e.message, rejected: !retry);
+        if (retry) return queued;
+        return Left(_mapServerException(e));
+      } on Exception {
+        await outbox.defer(item, 'Chưa xác nhận kết quả ghi phiếu.');
+        return const Left(
+          ParseFailure(
+            'Chưa xác nhận kết quả ghi phiếu. Kiểm tra lịch sử đồng bộ.',
+          ),
+        );
+      }
+    } on CacheException catch (e) {
+      return Left(CacheFailure(e.message, e.code));
+    } on Exception catch (e) {
+      logger.w('Operation queue write failed: $e');
+      return const Left(
+        CacheFailure(
+          'Không thể xác nhận lưu phiếu. Kiểm tra lịch sử và thử lại.',
+        ),
+      );
+    }
+  }
 
   /// Reads cached operation history from the local data source.
   Future<Either<Failure, List<OperationLog>>> _getCachedHistory({

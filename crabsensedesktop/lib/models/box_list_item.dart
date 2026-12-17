@@ -1,13 +1,15 @@
+import '../utils/farm_layout_mapper.dart';
+import 'box_status.dart';
 import 'crab_condition.dart';
 import 'production_models.dart';
 
 enum BoxUiStatus { occupied, empty, maintenance, locked, offline }
 
-enum BoxHealthUi { none, healthy, monitoring, weak, alert }
+enum BoxHealthUi { none, healthy, monitoring, molting, alert }
 
 enum BoxStatusFilter { all, occupied, empty, maintenance, locked, offline }
 
-enum BoxHealthFilter { all, healthy, monitoring, weak, alert, empty }
+enum BoxHealthFilter { all, healthy, monitoring, molting, alert, empty }
 
 enum BoxListSort { newest, codeAz, codeZa, mostAlerts, watchFirst, emptyFirst }
 
@@ -48,7 +50,8 @@ class BoxListItem {
 
   bool get hasAlert => box.alertCount > 0;
 
-  DateTime? get updatedAt => box.aiUpdatedAt ?? box.crabInBoxSince ?? box.emptySince;
+  DateTime? get updatedAt =>
+      box.aiUpdatedAt ?? box.crabInBoxSince ?? box.emptySince;
 
   bool get isStale {
     final at = updatedAt;
@@ -66,7 +69,7 @@ class BoxListItem {
   BoxUiStatus get uiStatus {
     final s = box.status.trim().toLowerCase();
     if (s == 'offline' || s == 'disconnected') return BoxUiStatus.offline;
-    if (s == 'locked') return BoxUiStatus.locked;
+    if (s == 'locked' || (!hasCrab && s != 'empty' && s != 'maintenance')) return BoxUiStatus.locked;
     if (s == 'maintenance') return BoxUiStatus.maintenance;
     if (deviceTotal > 0 && deviceOnline == 0 && s != 'active' && !hasCrab) {
       if (s == 'offline') return BoxUiStatus.offline;
@@ -75,32 +78,15 @@ class BoxListItem {
     return BoxUiStatus.occupied;
   }
 
-  BoxHealthUi get healthUi {
-    if (!hasCrab) return BoxHealthUi.none;
-    final raw = '${box.crabCondition ?? ''} ${box.crabStatus ?? ''}'.toLowerCase();
-    if (raw.contains('alert') || raw.contains('crit') || raw.contains('danger')) {
-      return BoxHealthUi.alert;
-    }
-    if (raw.contains('weak') ||
-        raw.contains('disease') ||
-        raw.contains('stress') ||
-        raw.contains('problem') ||
-        raw.contains('atrisk') ||
-        raw.contains('at-risk')) {
-      return BoxHealthUi.weak;
-    }
-    if (raw.contains('monitor') || raw.contains('watch')) {
-      return BoxHealthUi.monitoring;
-    }
-    final cond = crabCondition;
-    if (cond == CrabCondition.weak || cond == CrabCondition.problem) {
-      return BoxHealthUi.weak;
-    }
-    return BoxHealthUi.healthy;
-  }
+  BoxHealthUi get healthUi => switch (boxUiStatus(box)) {
+        BoxStatus.empty || BoxStatus.deceased => BoxHealthUi.none,
+        BoxStatus.normal => BoxHealthUi.healthy,
+        BoxStatus.watch => BoxHealthUi.monitoring,
+        BoxStatus.molting => BoxHealthUi.molting,
+        BoxStatus.alert => BoxHealthUi.alert,
+      };
 
-  bool get canAddCrab =>
-      uiStatus == BoxUiStatus.empty && !hasCrab;
+  bool get canAddCrab => !hasCrab && box.status.trim().toLowerCase() == 'empty';
 
   BoxListItem withDevices({
     required int online,

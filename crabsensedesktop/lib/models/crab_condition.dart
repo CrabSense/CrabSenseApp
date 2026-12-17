@@ -1,11 +1,9 @@
 import 'crab_icon_kind.dart';
 import 'package:flutter/material.dart';
 
-import '../theme/dashboard_theme.dart';
+import 'box_status.dart';
 
-/// Trạng thái cua Owner trên card hộp.
-  /// Quy ước màu bản đồ: lột = tím, có vấn đề (yếu/ăn ít) = vàng,
-  /// bình thường = xanh, chết hoặc đã bán = hộp trống.
+/// Preserve raw lifecycle stages separately from the five display states.
 enum CrabCondition {
   empty,
   normal,
@@ -17,46 +15,21 @@ enum CrabCondition {
 }
 
 extension CrabConditionX on CrabCondition {
-  String get label => switch (this) {
-        CrabCondition.empty => 'Trống',
-        CrabCondition.normal => 'Bình thường',
-        CrabCondition.premolt => 'Sắp lột',
-        CrabCondition.molting => 'Đang lột',
-        CrabCondition.softshell => 'Cua lột mềm',
-        CrabCondition.problem => 'Có vấn đề',
-        CrabCondition.weak => 'Cua yếu',
-      };
-
-  String get emoji => switch (this) {
-        CrabCondition.empty => '⚪',
-        CrabCondition.normal => '🟢',
-        CrabCondition.premolt => '🟣',
-        CrabCondition.molting => '🟣',
-        CrabCondition.softshell => '🟣',
-        CrabCondition.problem => '🟡',
-        CrabCondition.weak => '🟡',
-      };
-
-  // 2026-12-05 12:25 (+07): icon vẽ bằng code thay cho PNG do AI tạo.
-  CrabIconKind get iconKind => switch (this) {
-        CrabCondition.empty => CrabIconKind.boxEmpty,
-        CrabCondition.problem || CrabCondition.weak => CrabIconKind.crabWarning,
+  BoxStatus get displayStatus => switch (this) {
+        CrabCondition.empty => BoxStatus.empty,
+        CrabCondition.normal => BoxStatus.normal,
+        CrabCondition.weak => BoxStatus.watch,
+        CrabCondition.problem => BoxStatus.alert,
         CrabCondition.premolt ||
         CrabCondition.molting ||
         CrabCondition.softshell =>
-          CrabIconKind.crabMolting,
-        CrabCondition.normal => CrabIconKind.crabNormal,
+          BoxStatus.molting,
       };
 
-  Color get color => switch (this) {
-        CrabCondition.empty => DashboardColors.textMuted,
-        CrabCondition.normal => DashboardColors.healthy,
-        CrabCondition.premolt => DashboardColors.moltPurple,
-        CrabCondition.molting => DashboardColors.moltPurple,
-        CrabCondition.softshell => DashboardColors.moltPurple,
-        CrabCondition.problem => DashboardColors.monitoring,
-        CrabCondition.weak => DashboardColors.monitoring,
-      };
+  String get label => displayStatus.label;
+  String get emoji => displayStatus.emoji;
+  CrabIconKind get iconKind => displayStatus.iconKind;
+  Color get color => displayStatus.color;
 
   static CrabCondition parse({
     String? condition,
@@ -64,37 +37,48 @@ extension CrabConditionX on CrabCondition {
     String? crabStatus,
     required bool hasCrab,
   }) {
-    final key = (condition ?? '').trim().toLowerCase();
-    switch (key) {
-      case 'empty':
-        return CrabCondition.empty;
-      case 'normal':
-        return CrabCondition.normal;
-      case 'premolt':
-        return CrabCondition.premolt;
-      case 'molting':
-        return CrabCondition.molting;
-      case 'softshell':
-        return CrabCondition.softshell;
-      case 'problem':
-        return CrabCondition.problem;
-      case 'weak':
-        return CrabCondition.weak;
-      // Cua chết / đã bán ⇒ BE trả hộp về trống.
-      case 'dead' || 'harvested' || 'sold':
-        return CrabCondition.empty;
-    }
     if (!hasCrab) return CrabCondition.empty;
-
-    final status = (crabStatus ?? '').trim().toLowerCase();
-    if (status == 'dead' || status == 'harvested' || status == 'sold') {
+    String normalize(String? raw) => (raw ?? '')
+        .trim()
+        .toLowerCase()
+        .replaceAll('_', '')
+        .replaceAll('-', '');
+    final keys = {normalize(condition), normalize(crabStatus)};
+    if (keys.any(const {
+      'empty',
+      'dead',
+      'deceased',
+      'harvested',
+      'sold',
+      'escaped'
+    }.contains)) {
       return CrabCondition.empty;
     }
-    if (status == 'missing' || status == 'quarantined' ||
-        status == 'pendingdeath' || status == 'pending_death') {
+    if (keys.any(const {
+      'problem',
+      'alert',
+      'attention',
+      'critical',
+      'danger',
+      'disease',
+      'atrisk',
+      'stress',
+      'missing',
+      'quarantined',
+      'pendingdeath'
+    }.contains)) {
       return CrabCondition.problem;
     }
-    if (status == 'molting') return CrabCondition.molting;
+    if (keys
+        .any(const {'weak', 'watch', 'monitoring', 'needswatch'}.contains)) {
+      return CrabCondition.weak;
+    }
+    if (keys.any(const {'softshell', 'soft', 'postmolt', 'post'}.contains))
+      return CrabCondition.softshell;
+    if (keys.contains('molting') || keys.contains('molt'))
+      return CrabCondition.molting;
+    if (keys.contains('premolt') || keys.contains('pre'))
+      return CrabCondition.premolt;
 
     final stage = (moltingStage ?? '')
         .trim()
@@ -121,33 +105,15 @@ extension BoxOccupancyFilterX on BoxOccupancyFilter {
       };
 }
 
-enum CrabConditionFilter {
-  all,
-  normal,
-  premolt,
-  molting,
-  softshell,
-  problem,
-  weak,
-}
+enum CrabConditionFilter { all, normal, molting, problem, weak }
 
 extension CrabConditionFilterX on CrabConditionFilter {
-  String get label => switch (this) {
-        CrabConditionFilter.all => 'Tất cả cua',
-        CrabConditionFilter.normal => 'Bình thường',
-        CrabConditionFilter.premolt => 'Sắp lột',
-        CrabConditionFilter.molting => 'Đang lột',
-        CrabConditionFilter.softshell => 'Cua lột mềm',
-        CrabConditionFilter.problem => 'Có vấn đề',
-        CrabConditionFilter.weak => 'Cua yếu',
-      };
+  String get label => condition?.label ?? 'Tất cả cua';
 
   CrabCondition? get condition => switch (this) {
         CrabConditionFilter.all => null,
         CrabConditionFilter.normal => CrabCondition.normal,
-        CrabConditionFilter.premolt => CrabCondition.premolt,
         CrabConditionFilter.molting => CrabCondition.molting,
-        CrabConditionFilter.softshell => CrabCondition.softshell,
         CrabConditionFilter.problem => CrabCondition.problem,
         CrabConditionFilter.weak => CrabCondition.weak,
       };

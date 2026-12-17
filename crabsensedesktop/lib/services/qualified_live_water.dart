@@ -25,7 +25,7 @@ List<WaterSensorReading> decodeQualifiedDesktopLive(
     final type = switch (row['sensorType']?.toString().toLowerCase()) {
       'temperature' => WaterSensorType.temperature,
       'ph' => WaterSensorType.ph,
-      'do' || 'dissolvedoxygen' || 'dissolved_oxygen' => WaterSensorType.dissolvedOxygen,
+      'waterlevel' || 'water_level' => WaterSensorType.waterLevel,
       'salinity' => WaterSensorType.salinity,
       'tds' => WaterSensorType.tds,
       'flow' => WaterSensorType.flow,
@@ -36,7 +36,7 @@ List<WaterSensorReading> decodeQualifiedDesktopLive(
     final validUnit = switch (type) {
       WaterSensorType.temperature => unit == '°C',
       WaterSensorType.ph => unit == null || unit == '' || unit == 'pH',
-      WaterSensorType.dissolvedOxygen => unit == 'mg/L',
+      WaterSensorType.waterLevel => value >= 0 && (unit == 'cm' || unit == 'mm' || unit == 'm' || (unit == '%' && value <= 100)),
       WaterSensorType.salinity => unit == 'ppt',
       WaterSensorType.tds => unit == 'ppm' || unit == 'mg/L',
       WaterSensorType.flow => unit == 'L/min',
@@ -44,6 +44,7 @@ List<WaterSensorReading> decodeQualifiedDesktopLive(
       _ => false,
     };
     if (type == null || !validUnit) continue;
+    if ((type == WaterSensorType.tds || type == WaterSensorType.salinity) && value < 0) continue;
     final displayUnit = type == WaterSensorType.ph ? 'pH' : unit as String;
     final lo = number(row['minThreshold']), hi = number(row['maxThreshold']);
     final rangeValid = (row['minThreshold'] == null || lo != null) &&

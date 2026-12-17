@@ -2,6 +2,7 @@ import 'package:dartz/dartz.dart';
 import '../../../../core/errors/failures.dart';
 import '../entities/scan_result.dart';
 import '../repositories/scanner_repository.dart';
+import 'validate_qr_code_usecase.dart';
 
 /// Use case for processing a scanned QR code.
 ///
@@ -56,11 +57,14 @@ class ScanQRCodeUseCase {
   Future<Either<Failure, ScanResult>> _handleOfflineScan(
     String rawValue,
   ) async {
-    final boxId = _extractBoxIdFromRaw(rawValue);
+    final boxId = ValidateQRCodeUseCase.boxCode(rawValue);
+    if (boxId == null) {
+      return const Left(ValidationFailure.invalidFormat('QR code'));
+    }
 
     final offlineScanResult = ScanResult(
       rawValue: rawValue,
-      boxId: boxId,
+      boxId: '', // Only the server can resolve the identifier.
       isValid: true,
       scannedAt: DateTime.now(),
     );
@@ -68,20 +72,5 @@ class ScanQRCodeUseCase {
     final queueResult = await _repository.queueScan(offlineScanResult);
 
     return queueResult.fold(Left.new, (_) => Right(offlineScanResult));
-  }
-
-  /// Attempts to extract a box ID from the raw QR value.
-  ///
-  /// Uses the `CRABSENSE:BOX:<boxId>` format. Returns the raw value
-  /// as fallback if the format does not match.
-  String _extractBoxIdFromRaw(String rawValue) {
-    final parts = rawValue.split(':');
-    if (parts.length == 3 &&
-        parts[0].toUpperCase() == 'CRABSENSE' &&
-        parts[1].toUpperCase() == 'BOX' &&
-        parts[2].isNotEmpty) {
-      return parts[2];
-    }
-    return rawValue;
   }
 }

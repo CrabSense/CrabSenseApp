@@ -15,13 +15,14 @@ import 'dart:async';
 
 import 'package:flutter/material.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart' show ProviderScope;
+import '../features/profile/presentation/providers/profile_provider.dart';
 import 'package:flutter_localizations/flutter_localizations.dart';
 import 'package:go_router/go_router.dart';
 import 'package:logger/logger.dart';
 
 import '../core/di/injection.dart';
 import '../features/authentication/presentation/bloc/auth_bloc.dart';
-import '../features/authentication/presentation/bloc/auth_event.dart';
 import '../features/authentication/presentation/bloc/auth_state.dart';
 import '../shared/bloc/sync/sync_bloc.dart';
 import '../shared/bloc/sync/sync_event.dart';
@@ -31,6 +32,7 @@ import '../shared/services/notification_service.dart';
 import '../shared/widgets/notifications/notification_listener_widget.dart';
 import '../shared/widgets/phone_web_shell.dart';
 import 'router.dart';
+import '../core/device_preferences.dart';
 import 'theme.dart';
 
 /// Root widget of the CrabSense application.
@@ -69,7 +71,10 @@ class _CrabSenseAppState extends State<CrabSenseApp> {
     _authBloc = sl<AuthBloc>();
     _syncBloc = sl<SyncBloc>()..add(const SyncStarted());
     _authSub = _authBloc.stream.listen((state) {
-      if (state is Authenticated) {
+      if (state is Unauthenticated && mounted) {
+        ProviderScope.containerOf(context, listen: false).invalidate(profileRepositoryProvider);
+      }
+      if (state is Authenticated && DevicePreferences.instance.autoSync) {
         _syncBloc.add(const SyncManualTriggered());
       }
     });
@@ -94,7 +99,9 @@ class _CrabSenseAppState extends State<CrabSenseApp> {
       BlocProvider<AuthBloc>.value(value: _authBloc),
       BlocProvider<SyncBloc>.value(value: _syncBloc),
     ],
-    child: MaterialApp.router(
+    child: ListenableBuilder(
+      listenable: DevicePreferences.instance,
+      builder: (context, _) => MaterialApp.router(
       // ── Identity ───────────────────────────────────────────────────
       title: 'CrabSense',
       debugShowCheckedModeBanner: false,
@@ -102,14 +109,15 @@ class _CrabSenseAppState extends State<CrabSenseApp> {
       // ── Theme (Req 20.1-20.3) ──────────────────────────────────────
       // Light theme is the default (friendly aquaculture design).
       theme: CrabSenseTheme.lightTheme,
-      themeMode: ThemeMode.light,
+      darkTheme: CrabSenseTheme.darkTheme,
+      themeMode: DevicePreferences.instance.dark ? ThemeMode.dark : ThemeMode.light,
 
       // ── Router ────────────────────────────────────────────────────
       routerConfig: _router,
 
       // ── Localisation (Req 18.5) ────────────────────────────────────
       // Supports English (en) and Vietnamese (vi).
-      locale: const Locale('en'),
+      locale: Locale(DevicePreferences.instance.english ? 'en' : 'vi'),
       supportedLocales: const [
         Locale('en'), // English
         Locale('vi'), // Vietnamese
@@ -136,6 +144,7 @@ class _CrabSenseAppState extends State<CrabSenseApp> {
           navigationService: _notificationNavService,
           child: child ?? const SizedBox.shrink(),
         ),
+      ),
       ),
     ),
   );

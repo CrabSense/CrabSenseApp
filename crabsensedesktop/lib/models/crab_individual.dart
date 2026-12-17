@@ -192,7 +192,7 @@ class CrabIndividual {
       case CrabHealthStatus.monitoring:
         return CrabDisplayHealth.monitoring;
       case CrabHealthStatus.atRisk:
-        return alertCount > 0 ? CrabDisplayHealth.alert : CrabDisplayHealth.weak;
+        return CrabDisplayHealth.alert;
       case CrabHealthStatus.molting:
         if (healthScore > 0 && healthScore < 70) {
           return CrabDisplayHealth.monitoring;
@@ -230,7 +230,7 @@ class CrabIndividual {
 
   bool get needsHealthWatch =>
       const {CrabLifecycleStatus.growing, CrabLifecycleStatus.molting, CrabLifecycleStatus.readyHarvest}.contains(lifecycleStatus) &&
-      const {CrabDisplayHealth.monitoring, CrabDisplayHealth.weak, CrabDisplayHealth.alert}.contains(displayHealth);
+      const {CrabDisplayHealth.monitoring, CrabDisplayHealth.alert}.contains(displayHealth);
 
   bool matchesStatusFilter(CrabManagementStatusFilter filter) {
     switch (filter) {

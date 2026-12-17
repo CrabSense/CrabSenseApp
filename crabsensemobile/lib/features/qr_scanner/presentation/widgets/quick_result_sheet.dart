@@ -147,7 +147,7 @@ class QuickResultSheet extends StatelessWidget {
           AlertSummaryCard(alerts: result.alerts),
         ],
         const SizedBox(height: 16),
-        QuickActionsGrid(onAction: onAction),
+        if (!result.isOffline) QuickActionsGrid(onAction: onAction),
         const SizedBox(height: 12),
         ScanHistoryList(entries: history, onRescan: onRescanHistory),
         const SizedBox(height: 16),
@@ -169,23 +169,25 @@ class QuickResultSheet extends StatelessWidget {
                     style: TextStyle(fontWeight: FontWeight.w700)),
               ),
             ),
-            const SizedBox(width: 12),
-            Expanded(
-              child: ElevatedButton(
-                onPressed: () => onAction(ScanQuickAction.details),
-                style: ElevatedButton.styleFrom(
-                  backgroundColor: kHomePrimary,
-                  foregroundColor: Colors.white,
-                  elevation: 0,
-                  shape: RoundedRectangleBorder(
-                      borderRadius: BorderRadius.circular(10)),
-                  padding: const EdgeInsets.symmetric(vertical: 12),
-                  minimumSize: Size.zero,
+            if (!result.isOffline) ...[
+              const SizedBox(width: 12),
+              Expanded(
+                child: ElevatedButton(
+                  onPressed: () => onAction(ScanQuickAction.details),
+                  style: ElevatedButton.styleFrom(
+                    backgroundColor: kHomePrimary,
+                    foregroundColor: Colors.white,
+                    elevation: 0,
+                    shape: RoundedRectangleBorder(
+                        borderRadius: BorderRadius.circular(10)),
+                    padding: const EdgeInsets.symmetric(vertical: 12),
+                    minimumSize: Size.zero,
+                  ),
+                  child: const Text('Chi tiết',
+                      style: TextStyle(fontWeight: FontWeight.w700)),
                 ),
-                child: const Text('Chi tiết',
-                    style: TextStyle(fontWeight: FontWeight.w700)),
               ),
-            ),
+            ],
           ],
         ),
         SizedBox(height: MediaQuery.of(context).padding.bottom + 8),

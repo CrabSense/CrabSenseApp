@@ -508,7 +508,8 @@ Future<void> showAlertDetailSheet({
                       _detailRow('Nguyên nhân có thể', alert.possibleCause!),
                     if (alert.impactLevel != null)
                       _detailRow('Tác động dự kiến', alert.impactLevel!),
-                    if (alert.aiRecommendation != null) ...[
+                    if (alert.status.isOpen &&
+                        alert.aiRecommendation != null) ...[
                       const SizedBox(height: 12),
                       AIRecommendedActionCard(
                         recommendation: alert.aiRecommendation!,
@@ -554,20 +555,26 @@ Future<void> showAlertDetailSheet({
                       spacing: 8,
                       runSpacing: 8,
                       children: [
-                        FilledButton(
-                          onPressed: () {
-                            Navigator.pop(ctx);
-                            onHandle();
-                          },
-                          child: const Text('Xử lý ngay'),
-                        ),
-                        OutlinedButton(
-                          onPressed: () {
-                            Navigator.pop(ctx);
-                            onAcknowledge();
-                          },
-                          child: const Text('Xác nhận đã xem'),
-                        ),
+                        if (alert.status.isOpen)
+                          FilledButton(
+                            onPressed: () {
+                              Navigator.pop(ctx);
+                              onHandle();
+                            },
+                            child: Text(
+                              alert.status == AlertLifecycleStatus.inProgress
+                                  ? 'Hoàn tất xử lý'
+                                  : 'Bắt đầu xử lý',
+                            ),
+                          ),
+                        if (alert.status == AlertLifecycleStatus.newly)
+                          OutlinedButton(
+                            onPressed: () {
+                              Navigator.pop(ctx);
+                              onAcknowledge();
+                            },
+                            child: const Text('Tiếp nhận'),
+                          ),
                         if (onViewBox != null)
                           OutlinedButton(
                             onPressed: () {

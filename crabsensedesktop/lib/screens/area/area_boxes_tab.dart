@@ -1,55 +1,19 @@
 import 'package:flutter/material.dart';
 
-import '../../models/crab_condition.dart';
+import '../../models/box_status.dart';
+import '../../utils/farm_layout_mapper.dart';
 import '../../models/production_models.dart';
 import '../../theme/dashboard_theme.dart';
 import '../../widgets/shared/mgmt_ui.dart';
 
 /// Màu tím chỉ dùng cho trạng thái "Lột xác".
-const kMoltPurple = Color(0xFF7C3AED);
+const kMoltPurple = DashboardColors.moltPurple;
 
 enum _BoxFilter { all, occupied, empty }
 
 enum _CrabFilter { all, normal, watch, alert, molting }
 
 enum _BoxSort { codeAsc, codeDesc, newest, alertFirst }
-
-/// Trạng thái cua trong hộp (đã gộp cho bảng): null = hộp trống.
-enum _CrabState { normal, watch, alert, molting }
-
-extension on _CrabState {
-  String get label => switch (this) {
-        _CrabState.normal => 'Bình thường',
-        _CrabState.watch => 'Theo dõi',
-        _CrabState.alert => 'Cảnh báo',
-        _CrabState.molting => 'Lột xác',
-      };
-  Color get color => switch (this) {
-        _CrabState.normal => DashboardColors.brandGreen,
-        _CrabState.watch => kMgmtAmber,
-        _CrabState.alert => DashboardColors.risk,
-        _CrabState.molting => kMoltPurple,
-      };
-}
-
-_CrabState? _crabStateOf(BoxRecord b) {
-  if (!b.hasCrab) return null;
-  final cond = CrabConditionX.parse(
-    condition: b.crabCondition,
-    moltingStage: b.crabMoltingStage,
-    crabStatus: b.crabStatus,
-    hasCrab: true,
-  );
-  if (b.alertCount > 0) return _CrabState.alert;
-  return switch (cond) {
-    CrabCondition.premolt ||
-    CrabCondition.molting ||
-    CrabCondition.softshell =>
-      _CrabState.molting,
-    CrabCondition.problem || CrabCondition.weak => _CrabState.watch,
-    _ => _CrabState.normal,
-  };
-}
 
 bool _aiAbnormal(BoxRecord b) {
   if (b.alertCount > 0) return true;
@@ -60,19 +24,7 @@ bool _aiAbnormal(BoxRecord b) {
       s.contains('cảnh báo');
 }
 
-String _crabSubtitle(BoxRecord b) {
-  final cond = CrabConditionX.parse(
-    condition: b.crabCondition,
-    moltingStage: b.crabMoltingStage,
-    crabStatus: b.crabStatus,
-    hasCrab: b.hasCrab,
-  );
-  return switch (cond) {
-    CrabCondition.normal => 'Khỏe mạnh',
-    CrabCondition.empty => 'Chưa có cua',
-    _ => cond.label,
-  };
-}
+String _crabSubtitle(BoxRecord b) => boxUiStatus(b).label;
 
 DateTime? _updatedAt(BoxRecord b) =>
     b.aiUpdatedAt ?? b.crabInBoxSince ?? b.emptySince;
@@ -143,13 +95,13 @@ class _AreaBoxesTabState extends State<AreaBoxesTab> {
     };
     if (_crabFilter != _CrabFilter.all) {
       final want = switch (_crabFilter) {
-        _CrabFilter.normal => _CrabState.normal,
-        _CrabFilter.watch => _CrabState.watch,
-        _CrabFilter.alert => _CrabState.alert,
-        _CrabFilter.molting => _CrabState.molting,
+        _CrabFilter.normal => BoxStatus.normal,
+        _CrabFilter.watch => BoxStatus.watch,
+        _CrabFilter.alert => BoxStatus.alert,
+        _CrabFilter.molting => BoxStatus.molting,
         _CrabFilter.all => null,
       };
-      list = list.where((b) => _crabStateOf(b) == want).toList();
+      list = list.where((b) => boxUiStatus(b) == want).toList();
     }
     final q = _search.text.trim().toLowerCase();
     if (q.isNotEmpty) {
@@ -176,12 +128,12 @@ class _AreaBoxesTabState extends State<AreaBoxesTab> {
           return y.compareTo(x);
         });
       case _BoxSort.alertFirst:
-        int rank(BoxRecord b) => switch (_crabStateOf(b)) {
-              _CrabState.alert => 0,
-              _CrabState.watch => 1,
-              _CrabState.molting => 2,
-              _CrabState.normal => 3,
-              null => 4,
+        int rank(BoxRecord b) => switch (boxUiStatus(b)) {
+              BoxStatus.alert => 0,
+              BoxStatus.watch => 1,
+              BoxStatus.molting => 2,
+              BoxStatus.normal => 3,
+              BoxStatus.empty || BoxStatus.deceased => 4,
             };
         list.sort((a, b) {
           final r = rank(a).compareTo(rank(b));
@@ -271,14 +223,14 @@ class _AreaBoxesTabState extends State<AreaBoxesTab> {
               valueLabel: switch (_crabFilter) {
                 _CrabFilter.all => 'Tất cả trạng thái cua',
                 _CrabFilter.normal => 'Bình thường',
-                _CrabFilter.watch => 'Theo dõi',
+                _CrabFilter.watch => 'Cần theo dõi',
                 _CrabFilter.alert => 'Cảnh báo',
                 _CrabFilter.molting => 'Lột xác',
               },
               items: const [
                 (_CrabFilter.all, 'Tất cả trạng thái cua'),
                 (_CrabFilter.normal, 'Bình thường'),
-                (_CrabFilter.watch, 'Theo dõi'),
+                (_CrabFilter.watch, 'Cần theo dõi'),
                 (_CrabFilter.alert, 'Cảnh báo'),
                 (_CrabFilter.molting, 'Lột xác'),
               ],
@@ -607,7 +559,7 @@ class _BoxLineState extends State<_BoxLine> {
   Widget build(BuildContext context) {
     final b = widget.box;
     final hasCrab = b.hasCrab;
-    final crab = _crabStateOf(b);
+    final crab = boxUiStatus(b);
     final abnormal = hasCrab && _aiAbnormal(b);
     final updated = _updatedAt(b);
     final crabTag = (b.crabTag?.trim().isNotEmpty ?? false)
@@ -671,14 +623,14 @@ class _BoxLineState extends State<_BoxLine> {
                     width: 26,
                     height: 26,
                     decoration: BoxDecoration(
-                      color: (crab?.color ?? kMgmtSlate).withValues(alpha: 0.12),
+                      color: (crab.color).withValues(alpha: 0.12),
                       borderRadius: BorderRadius.circular(8),
                     ),
                     alignment: Alignment.center,
                     child: Icon(
                       hasCrab ? Icons.set_meal_rounded : Icons.inventory_2_outlined,
                       size: 15,
-                      color: crab?.color ?? kMgmtSlate,
+                      color: crab.color,
                     ),
                   ),
                   const SizedBox(width: 8),
@@ -708,7 +660,7 @@ class _BoxLineState extends State<_BoxLine> {
                           overflow: TextOverflow.ellipsis,
                           style: bvText(
                             fontSize: 10.5,
-                            color: crab == _CrabState.molting
+                            color: crab == BoxStatus.molting
                                 ? kMoltPurple
                                 : DashboardColors.textMuted,
                           ),
@@ -735,9 +687,7 @@ class _BoxLineState extends State<_BoxLine> {
               flex: _kCols[4].$2,
               child: Align(
                 alignment: Alignment.centerLeft,
-                child: crab == null
-                    ? Text('—', style: dash)
-                    : _DotBadge(label: crab.label, color: crab.color),
+                child: _DotBadge(label: crab.label, color: crab.color),
               ),
             ),
             // AI giám sát

@@ -7,6 +7,7 @@ import '../../../../core/database/database.dart';
 import '../../../../core/errors/exceptions.dart';
 import '../../domain/entities/scan_quick_result.dart';
 import '../../domain/entities/scan_result.dart';
+import '../../domain/usecases/validate_qr_code_usecase.dart';
 
 /// Local data source for QR scanner offline queue operations.
 ///
@@ -42,7 +43,17 @@ abstract class ScannerLocalDataSource {
 
 /// Drift-backed implementation of [ScannerLocalDataSource].
 class ScannerLocalDataSourceImpl implements ScannerLocalDataSource {
-  ScannerLocalDataSourceImpl({required AppDatabase database}) : _db = database;
+  ScannerLocalDataSourceImpl({required AppDatabase database, required this.readOwner}) : _db = database;
+
+  final Future<String> Function() readOwner;
+  static int _epoch = 0;
+  static int get sessionEpoch => _epoch;
+
+  Future<String> _owner() async {
+    final id = (await readOwner()).trim();
+    if (id.isEmpty) throw CacheException(message: 'Missing scan owner');
+    return id;
+  }
 
   final AppDatabase _db;
 
@@ -76,8 +87,10 @@ class ScannerLocalDataSourceImpl implements ScannerLocalDataSource {
       final id = scanResult.id ?? _generateId();
 
       final payload = jsonEncode({
+        'owner_id': await _owner(),
         'raw_value': scanResult.rawValue,
-        'box_id': scanResult.boxId,
+        'box_id': scanResult.isSynced ? scanResult.boxId : null,
+        'box_code': ValidateQRCodeUseCase.boxCode(scanResult.rawValue),
         'scanned_at': scanResult.scannedAt.toIso8601String(),
         'is_valid': scanResult.isValid,
       });
@@ -112,18 +125,34 @@ class ScannerLocalDataSourceImpl implements ScannerLocalDataSource {
                 ..orderBy([(t) => OrderingTerm.asc(t.createdAt)]))
               .get();
 
-      return rows.map(_rowToScanResult).toList();
+      final owner = await _owner();
+      return rows.where((row) => _belongsTo(row, owner)).map(_rowToScanResult).toList();
     } on Exception catch (e) {
       throw CacheException(message: 'Failed to read pending scans: $e', code: 'QUEUE_READ_ERROR');
+    }
+  }
+
+  bool _belongsTo(SyncQueueData row, String owner) {
+    try {
+      final payload = jsonDecode(row.payload);
+      return payload is Map && payload['owner_id'] == owner;
+    } on FormatException {
+      return false;
     }
   }
 
   @override
   Future<void> markScanSynced(String scanId) async {
     try {
-      await (_db.update(_db.syncQueue)..where((t) => t.id.equals(scanId))).write(
-        const SyncQueueCompanion(status: Value(_statusCompleted)),
-      );
+      final row = await (_db.select(_db.syncQueue)
+            ..where((t) => t.id.equals(scanId) & t.operationType.equals(_operationType)))
+          .getSingleOrNull();
+      if (row == null || !_belongsTo(row, await _owner())) {
+        throw CacheException(message: 'Scan unavailable');
+      }
+      await (_db.update(_db.syncQueue)
+            ..where((t) => t.id.equals(scanId) & t.payload.equals(row.payload)))
+          .write(const SyncQueueCompanion(status: Value(_statusCompleted)));
     } on Exception catch (e) {
       throw CacheException(
         message: 'Failed to mark scan as synced: $e',
@@ -175,6 +204,14 @@ class ScannerLocalDataSourceImpl implements ScannerLocalDataSource {
   @override
   Future<void> cacheQuickResult(ScanQuickResult result) async {
     _quickCache[result.boxId] = result;
+    final code = ValidateQRCodeUseCase.boxCode(result.rawValue);
+    if (code != null) _quickCache[code] = result;
+  }
+
+  static void clearSession() {
+    _epoch++;
+    _quickCache.clear();
+    _history.clear();
   }
 
   @override

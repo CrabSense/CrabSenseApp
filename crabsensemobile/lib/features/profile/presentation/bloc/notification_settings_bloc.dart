@@ -1,3 +1,5 @@
+import 'dart:async';
+import '../../data/repositories/notification_preferences_repository_impl.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
 
 import '../../domain/repositories/notification_preferences_repository.dart';
@@ -15,7 +17,8 @@ import 'notification_settings_state.dart';
 ///     → [NotificationSettingsLoaded](isSaving: false) / error
 ///
 /// Requirements: 14.9-14.10
-class NotificationSettingsBloc extends Bloc<NotificationSettingsEvent, NotificationSettingsState> {
+class NotificationSettingsBloc
+    extends Bloc<NotificationSettingsEvent, NotificationSettingsState> {
   NotificationSettingsBloc({required this._repository})
     : super(const NotificationSettingsInitial()) {
     on<NotificationSettingsLoadRequested>(_onLoadRequested);
@@ -23,6 +26,24 @@ class NotificationSettingsBloc extends Bloc<NotificationSettingsEvent, Notificat
   }
 
   final NotificationPreferencesRepository _repository;
+  Timer? _retry;
+  bool _schedule() {
+    _retry?.cancel();
+    final pending =
+        _repository is NotificationPreferencesRepositoryImpl &&
+        _repository.pending;
+    if (pending && !isClosed)
+      _retry = Timer(const Duration(seconds: 30), () {
+        if (!isClosed) add(const NotificationSettingsLoadRequested());
+      });
+    return pending;
+  }
+
+  @override
+  Future<void> close() {
+    _retry?.cancel();
+    return super.close();
+  }
 
   // ── NotificationSettingsLoadRequested ────────────────────────────────────
 
@@ -36,9 +57,15 @@ class NotificationSettingsBloc extends Bloc<NotificationSettingsEvent, Notificat
     emit(const NotificationSettingsLoading());
     try {
       final prefs = await _repository.getPreferences();
-      emit(NotificationSettingsLoaded(preferences: prefs));
-    } on Exception catch (e) {
-      emit(NotificationSettingsError(message: 'Could not load notification settings: $e'));
+      emit(
+        NotificationSettingsLoaded(preferences: prefs, pending: _schedule()),
+      );
+    } on Exception {
+      emit(
+        NotificationSettingsError(
+          message: 'Không tải được cài đặt. Hãy thử lại.',
+        ),
+      );
     }
   }
 
@@ -55,7 +82,8 @@ class NotificationSettingsBloc extends Bloc<NotificationSettingsEvent, Notificat
     Emitter<NotificationSettingsState> emit,
   ) async {
     final current = state;
-    if (current is! NotificationSettingsLoaded) return;
+    if (current is! NotificationSettingsLoaded || current.isSaving) return;
+    _retry?.cancel();
 
     final updated = event.updater(current.preferences);
 
@@ -64,11 +92,21 @@ class NotificationSettingsBloc extends Bloc<NotificationSettingsEvent, Notificat
 
     try {
       await _repository.savePreferences(updated);
-      emit(current.copyWith(preferences: updated, isSaving: false));
-    } on Exception catch (e) {
+      emit(
+        current.copyWith(
+          preferences: updated,
+          isSaving: false,
+          pending: _schedule(),
+        ),
+      );
+    } on Exception {
       // Revert to previous preferences on failure.
       emit(current.copyWith(isSaving: false));
-      emit(NotificationSettingsError(message: 'Could not save notification settings: $e'));
+      emit(
+        NotificationSettingsError(
+          message: 'Chưa đồng bộ cài đặt. Hãy thử lại.',
+        ),
+      );
     }
   }
 }

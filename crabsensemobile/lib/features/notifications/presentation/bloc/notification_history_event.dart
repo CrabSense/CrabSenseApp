@@ -15,6 +15,19 @@ class NotificationHistoryLoadRequested extends NotificationHistoryEvent {
   const NotificationHistoryLoadRequested();
 }
 
+class NotificationHistoryMoreRequested extends NotificationHistoryEvent {
+  const NotificationHistoryMoreRequested();
+}
+
+class NotificationHistoryReadRequested extends NotificationHistoryEvent {
+  const NotificationHistoryReadRequested(this.id);
+
+  final String id;
+
+  @override
+  List<Object?> get props => [id];
+}
+
 /// Adds a newly received notification item to the history.
 ///
 /// Dispatched by the notification service whenever a new FCM message

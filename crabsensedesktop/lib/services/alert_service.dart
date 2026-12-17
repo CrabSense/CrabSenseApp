@@ -12,6 +12,13 @@ class AlertService extends ChangeNotifier {
         _api = api ?? CloudApiClient();
 
   AuthSession _session;
+  int _epoch = 0;
+  bool _disposed = false, _initialized = false, _batch = false;
+  Future<void>? _request;
+  String? historyError, batchResult;
+  DateTime? lastUpdated;
+  bool _current(int epoch) => !_disposed && epoch == _epoch;
+  bool get batching => _batch;
   final CloudApiClient _api;
 
   List<FarmAlert> _alerts = [];
@@ -38,6 +45,15 @@ class AlertService extends ChangeNotifier {
   Timer? _poll;
 
   void updateSession(AuthSession session) {
+    _epoch++;
+    _request = null;
+    _initialized = false;
+    _batch = false;
+    _newCount = 0;
+    page = 1;
+    loading = false;
+    lastUpdated = null;
+    historyError = batchResult = error = null;
     _session = session;
     _alerts = [];
     _history = [];
@@ -119,8 +135,8 @@ class AlertService extends ChangeNotifier {
       avgResponseMinutes: responses.isEmpty
           ? null
           : (responses.reduce((a, b) => a + b) / responses.length).round(),
-      activeDelta: createdOn(today, (a) => a.isOpen) -
-          createdOn(yday, (a) => a.isOpen),
+      activeDelta:
+          createdOn(today, (a) => a.isOpen) - createdOn(yday, (a) => a.isOpen),
       criticalDelta: createdOn(today, (a) => a.level == AlertLevel.critical) -
           createdOn(yday, (a) => a.level == AlertLevel.critical),
       warningDelta: createdOn(today, (a) => a.level == AlertLevel.warning) -
@@ -263,41 +279,80 @@ class AlertService extends ChangeNotifier {
 
   void stopPolling() => _poll?.cancel();
 
-  Future<void> load({bool silent = false}) async {
+  Future<void> load({bool silent = false}) {
+    if (_disposed) return Future.value();
+    if (_request != null) return _request!;
+    final epoch = _epoch;
+    final task =
+        Future<void>.microtask(() => _fetch(epoch, silent)).whenComplete(() {
+      if (_current(epoch)) _request = null;
+    });
+    _request = task;
+    return task;
+  }
+
+  void _forbidden() {
+    _alerts = [];
+    _history = [];
+    _checked.clear();
+    _selectedId = null;
+    _initialized = false;
+    _newCount = 0;
+    lastUpdated = null;
+  }
+
+  Future<void> _fetch(int epoch, bool silent) async {
+    if (!_current(epoch)) return;
+    final session = _session;
+    final area = session.selectedFarm.id;
     if (!silent) {
       loading = true;
-      error = null;
       notifyListeners();
     }
     try {
-      final farmId = _session.selectedFarm.id;
-      final active = await _api.fetchAlerts(
-        _session.token,
-        farmingAreaId: farmId,
-        activeOnly: false,
-      );
-      final mapped = active.map(_fromDto).toList();
-      final grouped = _groupIncidents(mapped);
-      if (silent && grouped.length > _alerts.length) {
-        _newCount += grouped.length - _alerts.length;
-      }
-      _alerts = grouped;
-      if (_alerts.isNotEmpty) _selectedId ??= _alerts.first.id;
-      try {
-        final hist = await _api.fetchAlertHistory(
-          _session.token,
-          farmingAreaId: farmId,
-        );
-        _history = hist.map(_historyFromDto).toList();
-      } catch (_) {}
+      final rows = await _api.fetchAlerts(session.token,
+          farmingAreaId: area, activeOnly: false);
+      if (!_current(epoch)) return;
+      // Molting decisions belong to the dedicated review inbox.
+      final next = _groupIncidents(rows
+          .where((r) => r['incidentType'] != 'crab_molting')
+          .map(_fromDto)
+          .toList());
+      final ids = _alerts.map((a) => a.id).toSet();
+      if (_initialized)
+        _newCount += next.where((a) => a.isOpen && !ids.contains(a.id)).length;
+      _initialized = true;
+      _alerts = next;
+      if (!next.any((a) => a.id == _selectedId))
+        _selectedId = next.firstOrNull?.id;
+      lastUpdated = DateTime.now();
       error = null;
-    } on CloudApiException catch (e) {
-      if (!silent) error = e.message;
+      try {
+        final history =
+            await _api.fetchAlertHistory(session.token, farmingAreaId: area);
+        if (!_current(epoch)) return;
+        _history = history
+            .where((r) => r['incidentType'] != 'crab_molting')
+            .map(_historyFromDto)
+            .toList();
+        historyError = null;
+      } catch (e) {
+        if (!_current(epoch)) return;
+        _history = [];
+        historyError = 'Không tải được lịch sử cảnh báo.';
+        if (e is CloudApiException && {401, 403}.contains(e.statusCode))
+          _forbidden();
+      }
     } catch (e) {
-      if (!silent) error = '$e';
+      if (!_current(epoch)) return;
+      if (e is CloudApiException && {401, 403}.contains(e.statusCode))
+        _forbidden();
+      error = 'Không cập nhật được cảnh báo. Dữ liệu hiển thị có thể đã cũ.';
     } finally {
-      loading = false;
-      notifyListeners();
+      if (_current(epoch)) {
+        loading = false;
+        notifyListeners();
+      }
     }
   }
 
@@ -435,83 +490,75 @@ class AlertService extends ChangeNotifier {
     notifyListeners();
   }
 
-  Future<void> markInProgress(String id, {String handler = 'Admin'}) async {
+  Future<bool> _act(String id, Future<void> Function(AuthSession) send) async {
+    final epoch = _epoch;
+    if (_disposed || !_alerts.any((a) => a.id == id && a.isOpen)) return false;
     try {
-      await _api.startAlertProcessing(
-        _session.token,
-        id,
-        userId: _session.user.id,
-      );
-      await load(silent: true);
+      await send(_session);
+      if (!_current(epoch)) return false;
+      if (!_batch) {
+        await _request;
+        if (_current(epoch)) await load(silent: true);
+      }
+      return _current(epoch);
     } catch (e) {
-      error = '$e';
-      notifyListeners();
-    }
-  }
-
-  Future<bool> acknowledge(String id) async {
-    try {
-      await _api.acknowledgeAlert(
-        _session.token,
-        id,
-        userId: _session.user.id,
-      );
-      await load(silent: true);
-      return true;
-    } catch (e) {
-      error = '$e';
-      notifyListeners();
+      if (_current(epoch)) {
+        if (e is CloudApiException && {401, 403}.contains(e.statusCode))
+          _forbidden();
+        error = 'Không thể cập nhật sự cố. Kiểm tra quyền và trạng thái.';
+        notifyListeners();
+      }
       return false;
     }
   }
 
-  Future<void> acknowledgeChecked() async {
-    for (final id in _checked.toList()) {
-      await acknowledge(id);
-    }
-    _checked.clear();
-  }
+  Future<bool> markInProgress(String id, {String handler = 'Admin'}) => _act(
+      id, (s) => _api.startAlertProcessing(s.token, id, userId: s.user.id));
+  Future<bool> acknowledge(String id) =>
+      _act(id, (s) => _api.acknowledgeAlert(s.token, id, userId: s.user.id));
+  Future<bool> resolve(String id,
+          {String? reason,
+          String? action,
+          String? note,
+          bool recovered = false}) =>
+      _act(
+          id,
+          (s) => _api.resolveAlert(s.token, id,
+              reason: reason,
+              action: action,
+              note: note,
+              recovered: recovered,
+              userId: s.user.id));
 
-  Future<void> processChecked() async {
-    for (final id in _checked.toList()) {
-      await markInProgress(id);
-    }
-    _checked.clear();
-  }
-
-  Future<void> markResolved(String id, {String handler = 'Admin'}) async {
-    await resolve(id);
-  }
-
-  Future<bool> resolve(
-    String id, {
-    String? reason,
-    String? action,
-    String? note,
-    bool recovered = false,
-  }) async {
+  Future<void> _bulk(Future<bool> Function(String) submit) async {
+    if (_batch || _disposed) return;
+    final epoch = _epoch;
+    _batch = true;
+    final ids = _checked.toList();
+    notifyListeners();
+    var ok = 0;
     try {
-      await _api.resolveAlert(
-        _session.token,
-        id,
-        reason: reason,
-        action: action,
-        note: note,
-        recovered: recovered,
-        userId: _session.user.id,
-      );
-      await load(silent: true);
-      return true;
-    } catch (e) {
-      error = '$e';
-      notifyListeners();
-      return false;
+      for (final id in ids) {
+        if (!_current(epoch)) return;
+        if (await submit(id)) {
+          ok++;
+          _checked.remove(id);
+        }
+      }
+      if (!_current(epoch)) return;
+      batchResult = 'Thành công: $ok · Thất bại: ${ids.length - ok}';
+      await _request;
+      if (_current(epoch)) await load(silent: true);
+    } finally {
+      if (_current(epoch)) {
+        _batch = false;
+        notifyListeners();
+      }
     }
   }
 
-  void markIgnored(String id) {
-    markResolved(id);
-  }
+  Future<void> acknowledgeChecked() => _bulk(acknowledge);
+  Future<void> processChecked() => _bulk(markInProgress);
 
   static List<FarmAlert> _groupIncidents(List<FarmAlert> raw) {
     final connection = raw.where((a) =>
@@ -553,7 +600,8 @@ class AlertService extends ChangeNotifier {
   static FarmAlert _fromDto(Map<String, dynamic> m) {
     final severity = (m['severity'] ?? '').toString().toLowerCase();
     final status = (m['status'] ?? '').toString().toLowerCase();
-    final created = DateTime.tryParse((m['createdAt'] ?? m['CreatedAt'] ?? '').toString());
+    final created =
+        DateTime.tryParse((m['createdAt'] ?? m['CreatedAt'] ?? '').toString());
     final acked = DateTime.tryParse(
         (m['acknowledgedAt'] ?? m['AcknowledgedAt'] ?? '').toString());
     final resolved = DateTime.tryParse(
@@ -562,13 +610,21 @@ class AlertService extends ChangeNotifier {
     final max = m['thresholdMax'] ?? m['ThresholdMax'];
     final trigger = m['triggerValue'] ?? m['TriggerValue'];
     final kindRaw = (m['kind'] ?? m['Kind'] ?? '').toString();
-    final title = (m['title'] ?? m['Title'] ?? m['message'] ?? m['Message'] ?? '')
-        .toString();
-    final message = (m['description'] ?? m['Description'] ?? m['message'] ?? m['Message'] ?? '')
-        .toString();
-    final deviceCode =
-        (m['deviceCode'] ?? m['DeviceCode'] ?? m['sensorCode'] ?? m['SensorCode'] ?? '')
+    final title =
+        (m['title'] ?? m['Title'] ?? m['message'] ?? m['Message'] ?? '')
             .toString();
+    final message = (m['description'] ??
+            m['Description'] ??
+            m['message'] ??
+            m['Message'] ??
+            '')
+        .toString();
+    final deviceCode = (m['deviceCode'] ??
+            m['DeviceCode'] ??
+            m['sensorCode'] ??
+            m['SensorCode'] ??
+            '')
+        .toString();
     final kind = _kindOf(kindRaw, title, message);
     return FarmAlert(
       id: (m['id'] ?? m['Id'] ?? '').toString(),
@@ -582,7 +638,11 @@ class AlertService extends ChangeNotifier {
       },
       type: AlertTypeCategory.other,
       title: _friendlyTitle(title, message),
-      location: (m['locationLabel'] ?? m['LocationLabel'] ?? m['farmingAreaName'] ?? m['FarmingAreaName'] ?? '')
+      location: (m['locationLabel'] ??
+              m['LocationLabel'] ??
+              m['farmingAreaName'] ??
+              m['FarmingAreaName'] ??
+              '')
           .toString(),
       device: deviceCode.isNotEmpty
           ? deviceCode
@@ -600,19 +660,23 @@ class AlertService extends ChangeNotifier {
       currentValue: trigger == null ? '' : '$trigger',
       threshold: (min == null && max == null) ? '' : '$min – $max',
       recommendations: [
-        if ((m['aiRecommendation'] ?? m['AiRecommendation'] ?? '').toString().isNotEmpty)
+        if ((m['aiRecommendation'] ?? m['AiRecommendation'] ?? '')
+            .toString()
+            .isNotEmpty)
           (m['aiRecommendation'] ?? m['AiRecommendation']).toString(),
       ],
       suggestedActions: const [],
       detectedAt: created?.toLocal().toString() ?? '',
-      note: (m['priorityExplanation'] ?? m['PriorityExplanation'] ?? '').toString(),
+      note: (m['priorityExplanation'] ?? m['PriorityExplanation'] ?? '')
+          .toString(),
       createdAt: created,
       acknowledgedAt: acked,
       resolvedAt: resolved,
       description: _friendlyTitle(message, title),
-      sourceLabel: (m['sourceLabel'] ?? m['SourceLabel'] ?? '').toString().isEmpty
-          ? _sourceOf(kind)
-          : (m['sourceLabel'] ?? m['SourceLabel']).toString(),
+      sourceLabel:
+          (m['sourceLabel'] ?? m['SourceLabel'] ?? '').toString().isEmpty
+              ? _sourceOf(kind)
+              : (m['sourceLabel'] ?? m['SourceLabel']).toString(),
       kind: kind,
       areaCode: (m['areaCode'] ?? m['AreaCode'] ?? '').toString(),
       areaName: (m['farmingAreaName'] ?? m['FarmingAreaName'] ?? '').toString(),
@@ -622,7 +686,8 @@ class AlertService extends ChangeNotifier {
       measuredValue: trigger is num ? trigger.toDouble() : null,
       thresholdMin: min is num ? min.toDouble() : null,
       thresholdMax: max is num ? max.toDouble() : null,
-      occurrenceCount: (m['occurrenceCount'] ?? m['OccurrenceCount'] as num?)?.toInt() ?? 1,
+      occurrenceCount:
+          (m['occurrenceCount'] ?? m['OccurrenceCount'] as num?)?.toInt() ?? 1,
       lastOccurredAt: DateTime.tryParse(
           (m['lastOccurredAt'] ?? m['LastOccurredAt'] ?? '').toString()),
       analysisTestId: _extractTestId(message),
@@ -636,7 +701,8 @@ class AlertService extends ChangeNotifier {
           ? null
           : (m['incidentId'] ?? m['IncidentId']).toString(),
       ruleKey: (m['category'] ?? m['Category'] ?? '').toString(),
-      farmingAreaId: (m['farmingAreaId'] ?? m['FarmingAreaId'] ?? '').toString(),
+      farmingAreaId:
+          (m['farmingAreaId'] ?? m['FarmingAreaId'] ?? '').toString(),
       aiRecommendation:
           (m['aiRecommendation'] ?? m['AiRecommendation'] ?? '').toString(),
     );
@@ -644,18 +710,31 @@ class AlertService extends ChangeNotifier {
 
   static AlertKind _kindOf(String raw, String title, String message) {
     final t = '$raw $title $message'.toLowerCase();
-    if (t.contains('wateranalysis') || t.contains('no2') || t.contains('nh3') || t.contains('phân tích')) {
+    if (t.contains('wateranalysis') ||
+        t.contains('no2') ||
+        t.contains('nh3') ||
+        t.contains('phân tích')) {
       return AlertKind.waterAnalysis;
     }
     if (t.contains('camera')) return AlertKind.camera;
-    if (t.contains('pump') || t.contains('bơm') || t.contains('ras') || t.contains('van')) {
+    if (t.contains('pump') ||
+        t.contains('bơm') ||
+        t.contains('ras') ||
+        t.contains('van')) {
       return AlertKind.ras;
     }
-    if (t.contains('crab') || t.contains('cua') || t.contains('hộp')) return AlertKind.crab;
-    if (t.contains('controller') || t.contains('esp32') || t.contains('heartbeat') || t.contains('crabsense-c')) {
+    if (t.contains('crab') || t.contains('cua') || t.contains('hộp'))
+      return AlertKind.crab;
+    if (t.contains('controller') ||
+        t.contains('esp32') ||
+        t.contains('heartbeat') ||
+        t.contains('crabsense-c')) {
       return AlertKind.controller;
     }
-    if (t.contains('sensor') || t.contains('nhiệt') || t.contains('pH') || t.contains('tds')) {
+    if (t.contains('sensor') ||
+        t.contains('nhiệt') ||
+        t.contains('pH') ||
+        t.contains('tds')) {
       return AlertKind.sensor;
     }
     switch (raw) {
@@ -707,7 +786,8 @@ class AlertService extends ChangeNotifier {
   }
 
   static AlertHistoryRow _historyFromDto(Map<String, dynamic> m) {
-    final created = DateTime.tryParse((m['createdAt'] ?? m['CreatedAt'] ?? '').toString());
+    final created =
+        DateTime.tryParse((m['createdAt'] ?? m['CreatedAt'] ?? '').toString());
     final severity = (m['severity'] ?? '').toString().toLowerCase();
     return AlertHistoryRow(
       date: created?.toLocal().toString() ?? '',
@@ -729,6 +809,7 @@ class AlertService extends ChangeNotifier {
   @override
   void dispose() {
     _poll?.cancel();
+    _disposed = true;
     super.dispose();
   }
 }

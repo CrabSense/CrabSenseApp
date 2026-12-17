@@ -241,7 +241,7 @@ class _CrabLotRegistrationDialogState extends State<CrabLotRegistrationDialog> {
         errorText:
             numeric && c.text.trim().isNotEmpty && !_validMeasure(c.text, label)
             ? (label.startsWith('Khối lượng')
-                  ? 'Nhập số > 0 đến 10.000 g.'
+                  ? 'Nhập số > 0 đến 5.000 g.'
                   : 'Nhập số > 0 đến 500 mm.')
             : null,
       ),
@@ -251,7 +251,7 @@ class _CrabLotRegistrationDialogState extends State<CrabLotRegistrationDialog> {
 
   bool _validMeasure(String text, String label) {
     final value = text.trim();
-    final max = label.startsWith('Khối lượng') ? 10000 : 500;
+    final max = label.startsWith('Khối lượng') ? 5000 : 500;
     final number = double.tryParse(value);
     return RegExp(r'^\d+(\.\d{1,2})?$').hasMatch(value) &&
         number != null &&
@@ -367,7 +367,7 @@ class _CrabLotRegistrationDialogState extends State<CrabLotRegistrationDialog> {
             ),
             const Divider(height: 24),
             _sectionLabel(Icons.straighten_rounded, 'Số đo'),
-            field(entry.weight, 'Khối lượng (g) *'),
+            field(entry.weight, 'Khối lượng (g, tối đa 5.000) *'),
             field(entry.width, 'Chiều rộng mai (mm) *'),
             field(entry.length, 'Chiều dài mai (mm) *'),
             const SizedBox(height: 2),

@@ -14,10 +14,10 @@ import '../constants/api_constants.dart';
 import '../database/database.dart';
 import '../network/api_client.dart';
 import '../network/interceptors/auth_interceptor.dart';
+import '../network/interceptors/logging_interceptor.dart';
 import '../network/interceptors/token_refresh_interceptor.dart';
 import '../network/network_info.dart';
 import '../../shared/bloc/sync/sync_bloc.dart';
-
 
 // Features - Authentication
 import '../../features/authentication/data/datasources/auth_local_data_source.dart';
@@ -71,7 +71,6 @@ import '../../shared/services/background_sync_service.dart';
 import '../../shared/services/bidirectional_sync_manager.dart';
 import '../../shared/services/notification_service.dart';
 import '../../shared/services/storage_service.dart';
-import '../../shared/services/sync_progress.dart';
 import '../../shared/services/sync_remote_data_source.dart';
 import '../../shared/services/sync_service.dart';
 import '../../shared/services/conflict_resolver.dart';
@@ -94,7 +93,6 @@ import '../../features/water_quality/data/datasources/water_quality_remote_data_
 import '../../features/water_quality/data/repositories/water_quality_repository_impl.dart';
 import '../../features/water_quality/domain/repositories/water_quality_repository.dart';
 import '../../features/water_quality/domain/usecases/get_current_readings_usecase.dart';
-import '../../features/water_quality/domain/usecases/get_historical_data_usecase.dart';
 import '../../features/water_quality/presentation/bloc/water_quality_bloc.dart';
 
 // Features - Alerts
@@ -121,6 +119,7 @@ import '../../features/notifications/domain/usecases/get_notification_history_us
 import '../../features/notifications/presentation/bloc/notification_history_bloc.dart';
 
 // Features - Operation Logs
+import '../../features/operation_logs/data/operation_outbox.dart';
 import '../../features/operation_logs/data/datasources/operation_local_data_source.dart';
 import '../../features/operation_logs/data/datasources/operation_remote_data_source.dart';
 import '../../features/operation_logs/data/repositories/operation_repository_impl.dart';
@@ -133,6 +132,7 @@ import '../../features/operation_logs/presentation/bloc/operation_bloc.dart';
 
 // Features - Harvest
 import '../../features/harvest/data/datasources/harvest_local_data_source.dart';
+import '../../features/harvest/data/harvest_store.dart';
 import '../../features/harvest/data/datasources/harvest_remote_data_source.dart';
 import '../../features/harvest/data/repositories/harvest_repository_impl.dart';
 import '../../features/harvest/domain/repositories/harvest_repository.dart';
@@ -141,7 +141,6 @@ import '../../features/harvest/domain/usecases/get_harvest_summary_usecase.dart'
 import '../../features/harvest/domain/usecases/record_harvest_usecase.dart';
 import '../../features/harvest/presentation/bloc/harvest_bloc.dart';
 import '../../features/harvest/presentation/bloc/harvest_history_bloc.dart';
-
 
 // Features - Sales
 import '../../features/sales/data/datasources/sales_local_data_source.dart';
@@ -216,22 +215,21 @@ Future<void> init() async {
         baseUrl: ApiConstants.apiBaseUrl,
         connectTimeout: ApiConstants.connectTimeout,
         receiveTimeout: ApiConstants.receiveTimeout,
-        headers: {'Content-Type': 'application/json', 'Accept': 'application/json'},
+        headers: {
+          'Content-Type': 'application/json',
+          'Accept': 'application/json',
+        },
       ),
     );
 
     // Auth + refresh — same JWT source as ApiClient / login persist.
     // AuthLocalDataSource is registered later in init(); factories stay lazy.
-    dio.interceptors.add(
-      AuthInterceptor(localDataSource: sl(), logger: sl()),
-    );
+    dio.interceptors.add(AuthInterceptor(localDataSource: sl(), logger: sl()));
     dio.interceptors.add(
       TokenRefreshInterceptor(localDataSource: sl(), dio: dio, logger: sl()),
     );
     if (kDebugMode) {
-      dio.interceptors.add(
-        LogInterceptor(requestHeader: false, requestBody: false, responseHeader: false, responseBody: false, logPrint: (obj) => sl<Logger>().d(obj)),
-      );
+      dio.interceptors.add(LoggingInterceptor(logger: sl()));
     }
 
     return dio;
@@ -240,7 +238,9 @@ Future<void> init() async {
   // ApiClient — Dio wrapper with auth interceptor, token refresh, cert pinning.
   // Registered after the raw Dio instance so AuthInterceptor can reference it.
   // Requirements: 1.1–1.10, 23.1–23.3
-  sl.registerLazySingleton<ApiClient>(() => ApiClient(logger: sl(), authLocalDataSource: sl()));
+  sl.registerLazySingleton<ApiClient>(
+    () => ApiClient(logger: sl(), authLocalDataSource: sl()),
+  );
 
   // Connectivity checker for network status monitoring
   sl.registerLazySingleton<Connectivity>(Connectivity.new);
@@ -255,7 +255,10 @@ Future<void> init() async {
       ),
       iOptions: IOSOptions(accessibility: KeychainAccessibility.first_unlock),
       // Web: dùng localStorage với encryption key (hoạt động trên Chrome)
-      webOptions: WebOptions(dbName: 'crabsense_secure', publicKey: 'CrabSenseWeb'),
+      webOptions: WebOptions(
+        dbName: 'crabsense_secure',
+        publicKey: 'CrabSenseWeb',
+      ),
     ),
   );
 
@@ -284,6 +287,7 @@ Future<void> init() async {
   // main.dart before init() is called.
   sl.registerLazySingleton<NotificationService>(
     () => NotificationServiceImpl(
+      readAccessToken: sl<AuthLocalDataSource>().getAccessToken,
       logger: sl(),
       apiClient: sl(),
       secureStorage: sl(),
@@ -294,19 +298,13 @@ Future<void> init() async {
   // Sync service — offline queue management and DB queue operations.
   // Requirements: 13.3-13.4
   sl.registerLazySingleton<SyncService>(
-    () => SyncServiceImpl(
-      database: sl(),
-      logger: sl(),
-    ),
+    () => SyncServiceImpl(database: sl(), logger: sl(), operationOutbox: sl()),
   );
 
   // Sync Remote Data Source — HTTP client wrapper for batch upload & server changes.
   // Requirements: 13.5
   sl.registerLazySingleton<SyncRemoteDataSource>(
-    () => SyncRemoteDataSourceImpl(
-      apiClient: sl(),
-      logger: sl(),
-    ),
+    () => SyncRemoteDataSourceImpl(apiClient: sl(), logger: sl()),
   );
 
   // Bidirectional Sync Manager — detects network restoration, batches uploads,
@@ -319,12 +317,16 @@ Future<void> init() async {
 
   sl.registerLazySingleton<BidirectionalSyncManager>(
     () => BidirectionalSyncManagerImpl(
+      readAccess: sl<OperationOutbox>().readAccess,
       syncService: sl(),
       remoteDataSource: sl(),
       networkInfo: sl(),
       secureStorage: sl(),
       logger: sl(),
       localDataSource: sl(),
+      operationLocalDataSource: sl(),
+      operationRemoteDataSource: sl(),
+      retryHarvestPhotos: () => sl<HarvestRemoteDataSourceImpl>().retryPhotos(),
       conflictResolver: sl(),
       conflictStore: sl(),
     ),
@@ -351,18 +353,35 @@ Future<void> init() async {
   //! ============================================================================
 
   // Data Sources
-  sl.registerLazySingleton<AuthRemoteDataSource>(() => AuthRemoteDataSourceImpl(dio: sl()));
+  sl.registerLazySingleton<AuthRemoteDataSource>(
+    () => AuthRemoteDataSourceImpl(dio: sl()),
+  );
 
   // Local data source uses FlutterSecureStorage for Keychain/Keystore storage.
   // JWT tokens are NEVER stored in SharedPreferences (req 1.6, 23.4).
-  sl.registerLazySingleton<AuthLocalDataSource>(() => AuthLocalDataSourceImpl(
-    secureStorage: sl(),
-    onCredentialsChanged: () => unawaited(sl<ScopedHistoryService>().invalidate()),
-  ));
+  sl.registerLazySingleton<AuthLocalDataSourceImpl>(
+    () => AuthLocalDataSourceImpl(
+      secureStorage: sl(),
+      onCredentialsChanged: () =>
+          unawaited(sl<ScopedHistoryService>().invalidate()),
+    ),
+  );
+
+  sl.registerLazySingleton<AuthLocalDataSource>(
+    () => sl<AuthLocalDataSourceImpl>(),
+  );
 
   // Repository - combines remote + local, maps exceptions to Failures
   sl.registerLazySingleton<AuthRepository>(
     () => AuthRepositoryImpl(
+      onSignedIn: () {
+        ScannerLocalDataSourceImpl.clearSession();
+        return sl<NotificationService>().bindSession();
+      },
+      onSigningOut: () {
+        ScannerLocalDataSourceImpl.clearSession();
+        return sl<NotificationService>().unbindSession();
+      },
       remoteDataSource: sl(),
       localDataSource: sl(),
       networkInfo: sl(),
@@ -386,10 +405,12 @@ Future<void> init() async {
   sl.registerFactory(
     () => AuthBloc(
       loginUseCase: sl(),
+      configurePersistence: sl<AuthLocalDataSourceImpl>().configurePersistence,
       logoutUseCase: sl(),
       refreshTokenUseCase: sl(),
       authRepository: sl(),
-      onHistorySessionChanged: (user) => unawaited(sl<ScopedHistoryService>().bindUser(user)),
+      onHistorySessionChanged: (user) =>
+          unawaited(sl<ScopedHistoryService>().bindUser(user)),
     ),
   );
 
@@ -412,7 +433,11 @@ Future<void> init() async {
 
   // Repository
   sl.registerLazySingleton<DashboardRepository>(
-    () => DashboardRepositoryImpl(remoteDataSource: sl(), localDataSource: sl(), logger: sl()),
+    () => DashboardRepositoryImpl(
+      remoteDataSource: sl(),
+      localDataSource: sl(),
+      logger: sl(),
+    ),
   );
 
   // Use Cases
@@ -431,12 +456,20 @@ Future<void> init() async {
   );
 
   sl.registerLazySingleton<ScannerLocalDataSource>(
-    () => ScannerLocalDataSourceImpl(database: sl()),
+    () => ScannerLocalDataSourceImpl(
+      database: sl(),
+      readOwner: () async =>
+          (await sl<AuthLocalDataSource>().getCachedUser()).id,
+    ),
   );
 
   // Repository
   sl.registerLazySingleton<ScannerRepository>(
-    () => ScannerRepositoryImpl(remoteDataSource: sl(), localDataSource: sl(), networkInfo: sl()),
+    () => ScannerRepositoryImpl(
+      remoteDataSource: sl(),
+      localDataSource: sl(),
+      networkInfo: sl(),
+    ),
   );
 
   // Use Cases
@@ -446,10 +479,7 @@ Future<void> init() async {
 
   // BLoC
   sl.registerFactory(
-    () => ScannerBloc(
-      scanQRQuickResultUseCase: sl(),
-      scannerRepository: sl(),
-    ),
+    () => ScannerBloc(scanQRQuickResultUseCase: sl(), scannerRepository: sl()),
   );
 
   //! ============================================================================
@@ -461,7 +491,9 @@ Future<void> init() async {
     () => BoxRemoteDataSourceImpl(apiClient: sl(), logger: sl()),
   );
 
-  sl.registerLazySingleton<BoxLocalDataSource>(() => BoxLocalDataSourceImpl(db: sl()));
+  sl.registerLazySingleton<BoxLocalDataSource>(
+    () => BoxLocalDataSourceImpl(db: sl()),
+  );
 
   // Repository
   sl.registerLazySingleton<BoxRepository>(
@@ -487,12 +519,16 @@ Future<void> init() async {
 
   // Video compression service (video_compress package, FFmpeg-based)
   // Targets <10 MB output and 70% file size reduction (Req 5.4, 22.7).
-  sl.registerLazySingleton<VideoCompressionService>(() => VideoCompressionService(logger: sl()));
+  sl.registerLazySingleton<VideoCompressionService>(
+    () => VideoCompressionService(logger: sl()),
+  );
 
   // Storage service — checks available disk space and offline queue usage
   // before a recording starts. Fail-open: if detection fails, recording
   // proceeds. Requirements: 5.9
-  sl.registerLazySingleton<StorageService>(() => StorageServiceImpl(logger: sl()));
+  sl.registerLazySingleton<StorageService>(
+    () => StorageServiceImpl(logger: sl()),
+  );
 
   // Remote data source — Dio multipart upload with onSendProgress (Req 5.5)
   sl.registerLazySingleton<VideoRemoteDataSource>(
@@ -500,7 +536,9 @@ Future<void> init() async {
   );
 
   // Local data source — Drift SQLite, queue / offline storage (Req 5.6)
-  sl.registerLazySingleton<VideoLocalDataSource>(() => VideoLocalDataSourceImpl(db: sl()));
+  sl.registerLazySingleton<VideoLocalDataSource>(
+    () => VideoLocalDataSourceImpl(db: sl()),
+  );
 
   // Repository — orchestrates compression, upload, offline queue,
   // and exponential back-off (delays: 1 s, 2 s, 4 s, 8 s, 16 s).
@@ -535,7 +573,11 @@ Future<void> init() async {
 
   // AI Results BLoC — factory for fresh instances per screen.
   sl.registerFactory(
-    () => AiResultsBloc(getAIResultsUseCase: sl(), videoRepository: sl(), logger: sl()),
+    () => AiResultsBloc(
+      getAIResultsUseCase: sl(),
+      videoRepository: sl(),
+      logger: sl(),
+    ),
   );
 
   //! ============================================================================
@@ -583,13 +625,15 @@ Future<void> init() async {
   // Data Sources
   // Requirements: 8.1-8.10
   sl.registerLazySingleton<ScopedHistoryCache>(() => ScopedHistoryCache(sl()));
-  sl.registerLazySingleton<ScopedHistoryService>(() => ScopedHistoryService(
-    cache: sl(),
-    identity: () => readHistoryIdentity(sl<AuthLocalDataSource>()),
-    loadPage: scopedHistoryHttpLoader(sl<ApiClient>()),
-    networkAvailable: () => historyNetworkAvailable(sl<NetworkInfo>()),
-    persist: !kIsWeb,
-  ));
+  sl.registerLazySingleton<ScopedHistoryService>(
+    () => ScopedHistoryService(
+      cache: sl(),
+      identity: () => readHistoryIdentity(sl<AuthLocalDataSource>()),
+      loadPage: scopedHistoryHttpLoader(sl<ApiClient>()),
+      networkAvailable: () => historyNetworkAvailable(sl<NetworkInfo>()),
+      persist: !kIsWeb,
+    ),
+  );
   sl.registerLazySingleton<WaterQualityRemoteDataSource>(
     () => WaterQualityRemoteDataSourceImpl(apiClient: sl(), logger: sl()),
   );
@@ -611,13 +655,11 @@ Future<void> init() async {
 
   // Use Cases
   sl.registerLazySingleton(() => GetCurrentReadingsUseCase(sl()));
-  sl.registerLazySingleton(() => GetHistoricalDataUseCase(sl()));
 
   // BLoC — registered in task 13.3
   sl.registerFactory(
     () => WaterQualityBloc(
       getCurrentReadings: sl(),
-      getHistoricalData: sl(),
       repository: sl(),
     ),
   );
@@ -632,7 +674,9 @@ Future<void> init() async {
     () => AlertRemoteDataSourceImpl(apiClient: sl(), logger: sl()),
   );
 
-  sl.registerLazySingleton<AlertLocalDataSource>(() => AlertLocalDataSourceImpl(database: sl()));
+  sl.registerLazySingleton<AlertLocalDataSource>(
+    () => AlertLocalDataSourceImpl(database: sl()),
+  );
 
   // Repository — offline-first, maps exceptions to Failures
   sl.registerLazySingleton<AlertRepository>(
@@ -651,7 +695,12 @@ Future<void> init() async {
 
   // BLoC — factory for fresh instances per screen
   sl.registerFactory(
-    () => AlertBloc(getAlerts: sl(), acknowledgeAlert: sl(), dismissAlert: sl(), repository: sl()),
+    () => AlertBloc(
+      getAlerts: sl(),
+      acknowledgeAlert: sl(),
+      dismissAlert: sl(),
+      repository: sl(),
+    ),
   );
 
   //! ============================================================================
@@ -663,11 +712,22 @@ Future<void> init() async {
     () => OperationRemoteDataSourceImpl(apiClient: sl(), logger: sl()),
   );
 
+  sl.registerLazySingleton<OperationOutbox>(
+    () => OperationOutbox(sl(), () async {
+      try {
+        final auth = sl<AuthLocalDataSource>();
+        if (!await auth.isAuthenticated()) return null;
+        final user = await auth.getCachedUser();
+        return (owner: user.id, areas: user.assignedFarmIds);
+      } catch (_) {
+        return null;
+      }
+    }),
+  );
   sl.registerLazySingleton<OperationLocalDataSource>(
-    () => OperationLocalDataSourceImpl(database: sl()),
+    () => OperationLocalDataSourceImpl(database: sl(), outbox: sl()),
   );
 
-  // Repository
   sl.registerLazySingleton<OperationRepository>(
     () => OperationRepositoryImpl(
       remoteDataSource: sl(),
@@ -684,19 +744,25 @@ Future<void> init() async {
   sl.registerLazySingleton(() => UpdateOperationLogUseCase(sl()));
 
   // BLoC
-  sl.registerFactory(() => OperationBloc(createOperationLog: sl(), updateOperationLog: sl()));
+  sl.registerFactory(
+    () => OperationBloc(createOperationLog: sl(), updateOperationLog: sl()),
+  );
 
   //! ============================================================================
   //! Features - Harvest Module
   //! ============================================================================
 
   // Data Sources
+  sl.registerLazySingleton<HarvestStore>(() => HarvestStore(sl(), sl()));
+  sl.registerLazySingleton<HarvestRemoteDataSourceImpl>(
+    () => HarvestRemoteDataSourceImpl(apiClient: sl(), logger: sl(),store: sl()),
+  );
   sl.registerLazySingleton<HarvestRemoteDataSource>(
-    () => HarvestRemoteDataSourceImpl(apiClient: sl(), logger: sl()),
+    () => sl<HarvestRemoteDataSourceImpl>(),
   );
 
   sl.registerLazySingleton<HarvestLocalDataSource>(
-    () => HarvestLocalDataSourceImpl(database: sl()),
+    () => HarvestLocalDataSourceImpl(database: sl(),store: sl()),
   );
 
   // Repository
@@ -715,19 +781,10 @@ Future<void> init() async {
   sl.registerLazySingleton(() => GetHarvestSummaryUseCase(sl()));
 
   // BLoC
+  sl.registerFactory(() => HarvestBloc(recordHarvest: sl(), api: sl()));
   sl.registerFactory(
-    () => HarvestBloc(
-      recordHarvest: sl(),
-      api: sl(),
-    ),
+    () => HarvestHistoryBloc(getHarvestHistory: sl(), getHarvestSummary: sl()),
   );
-  sl.registerFactory(
-    () => HarvestHistoryBloc(
-      getHarvestHistory: sl(),
-      getHarvestSummary: sl(),
-    ),
-  );
-
 
   //! ============================================================================
   //! Features - Sales Module
@@ -758,16 +815,9 @@ Future<void> init() async {
   sl.registerLazySingleton(() => GetSalesSummaryUseCase(sl()));
 
   // BLoC
+  sl.registerFactory(() => SalesBloc(createSale: sl()));
   sl.registerFactory(
-    () => SalesBloc(
-      createSale: sl(),
-    ),
-  );
-  sl.registerFactory(
-    () => SalesHistoryBloc(
-      getSalesHistory: sl(),
-      getSalesSummary: sl(),
-    ),
+    () => SalesHistoryBloc(getSalesHistory: sl(), getSalesSummary: sl()),
   );
 
   //! ============================================================================
@@ -795,13 +845,8 @@ Future<void> init() async {
 
   // BLoC - Sync & Offline Indicator (Req 13.2, 13.8)
   sl.registerFactory<SyncBloc>(
-    () => SyncBloc(
-      networkInfo: sl(),
-      syncManager: sl(),
-      syncService: sl(),
-    ),
+    () => SyncBloc(networkInfo: sl(), syncManager: sl(), syncService: sl()),
   );
-
 
   //! ============================================================================
   //! Features - Profile / Notification Preferences Module
@@ -811,11 +856,17 @@ Future<void> init() async {
   // The box must be opened before init() is called (see main.dart).
   // Requirements: 14.9-14.10
   sl.registerLazySingleton<NotificationPreferencesLocalDataSource>(
-    () => NotificationPreferencesLocalDataSourceImpl(box: Hive.box(kNotifPrefsBoxName)),
+    () => NotificationPreferencesLocalDataSourceImpl(
+      box: Hive.box(kNotifPrefsBoxName),
+    ),
   );
 
   sl.registerLazySingleton<NotificationPreferencesRepository>(
-    () => NotificationPreferencesRepositoryImpl(localDataSource: sl(), api: sl()),
+    () =>
+        NotificationPreferencesRepositoryImpl(
+          localDataSource: sl<NotificationPreferencesLocalDataSource>() as NotificationPreferencesLocalDataSourceImpl,
+          owner: () async => (await sl<AuthLocalDataSource>().getCachedUser()).id,
+          api: sl()),
   );
 
   //! ============================================================================
@@ -829,18 +880,28 @@ Future<void> init() async {
   // Requirements: 14.6
 
   sl.registerLazySingleton<NotificationHistoryLocalDataSource>(
-    () => NotificationHistoryLocalDataSourceImpl(box: Hive.box(kNotifHistoryBoxName)),
+    () => NotificationHistoryLocalDataSourceImpl(
+      box: Hive.box(kNotifHistoryBoxName),
+    ),
   );
 
   sl.registerLazySingleton<NotificationHistoryRepository>(
-    () => NotificationHistoryRepositoryImpl(localDataSource: sl(), api: sl(), logger: sl()),
+    () => NotificationHistoryRepositoryImpl(
+      localDataSource: sl(),
+      api: sl(),
+      logger: sl(),
+    ),
   );
 
   sl.registerLazySingleton(() => GetNotificationHistoryUseCase(sl()));
   sl.registerLazySingleton(() => ClearNotificationHistoryUseCase(sl()));
 
   sl.registerFactory(
-    () => NotificationHistoryBloc(getHistory: sl(), clearHistory: sl(), repository: sl()),
+    () => NotificationHistoryBloc(
+      getHistory: sl(),
+      clearHistory: sl(),
+      repository: sl(),
+    ),
   );
 
   //! ============================================================================

@@ -22,10 +22,8 @@ class BoxActionPanel extends StatelessWidget {
         authState is Authenticated ? authState.user.role : UserRole.unknown;
 
     final canField = role.canPerformFieldOperations;
-    final canSales = role.canManageSales;
 
     const fieldPermMsg = 'Cần quyền Field Operator trở lên';
-    const salesPermMsg = 'Cần quyền Sales trở lên';
 
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
@@ -82,16 +80,6 @@ class BoxActionPanel extends StatelessWidget {
               disabledMessage: fieldPermMsg,
               onTap: canField
                   ? () => context.go(RoutePaths.harvest, extra: boxId)
-                  : null,
-            ),
-            _ActionTile(
-              icon: Icons.point_of_sale_rounded,
-              label: 'Bán nhanh',
-              color: kHomeOrange,
-              enabled: canSales,
-              disabledMessage: salesPermMsg,
-              onTap: canSales
-                  ? () => context.go(RoutePaths.salesForBox(boxId))
                   : null,
             ),
           ],

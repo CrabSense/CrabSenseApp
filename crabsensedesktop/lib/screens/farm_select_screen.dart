@@ -12,14 +12,12 @@ import 'main_shell_screen.dart';
 abstract final class _FarmInk {
   static const primary = Color(0xFF087F5B);
   static const green = Color(0xFF12A87A);
-  static const mintBright = Color(0xFF35C997);
   static const mint = Color(0xFFDDF7EE);
   static const lightMint = Color(0xFFF1FBF7);
   static const darkText = Color(0xFF12332D);
   static const secondary = Color(0xFF66847C);
   static const warning = Color(0xFFF97316);
   static const muted = Color(0xFF94A8A2);
-  static const card = Color(0xF9F7FFFB);
   static const risk = Color(0xFFDC2626);
 }
 
@@ -63,6 +61,7 @@ class _FarmSelectScreenState extends State<FarmSelectScreen> {
     });
     try {
       final me = await _auth.fetchMe(widget.token);
+      if (!mounted) return;
       // Dùng cùng chính sách role với bước đăng nhập.
       if (!UserRoles.canUseDesktop(me.user.role)) {
         setState(() {
@@ -72,20 +71,25 @@ class _FarmSelectScreenState extends State<FarmSelectScreen> {
         return;
       }
 
-      final farms = me.farms;
-      final selected =
-          _auth.resolveDefaultFarm(farms, me) ?? FarmSummary.unassigned;
-      final payload = farms.isEmpty
-          ? AuthMePayload(
-              user: me.user,
-              farms: const [FarmSummary.unassigned],
-              isOrgAdmin: me.isOrgAdmin,
-              canViewAllFarms: me.canViewAllFarms,
-              defaultFarmId: me.defaultFarmId,
-            )
-          : me;
+      final farms = me.farms.where((farm) => !farm.isUnassigned).toList();
+      final selected = _auth.resolveDefaultFarm(farms, me);
+      if (selected == null || me.user.id != widget.user.id) {
+        await _auth.clearSession();
+        if (!mounted) return;
+        setState(() {
+          _loading = false;
+          _error = 'Chưa có khu nuôi được phân công. Vui lòng liên hệ quản trị viên trang trại.';
+        });
+        return;
+      }
       setState(() {
-        _me = payload;
+        _me = AuthMePayload(
+          user: me.user,
+          farms: farms,
+          isOrgAdmin: me.isOrgAdmin,
+          canViewAllFarms: me.canViewAllFarms,
+          defaultFarmId: me.defaultFarmId,
+        );
         _selected = selected;
         _loading = false;
       });
@@ -105,7 +109,7 @@ class _FarmSelectScreenState extends State<FarmSelectScreen> {
   Future<void> _continue() async {
     final me = _me;
     final farm = _selected;
-    if (me == null || farm == null) return;
+    if (me == null || farm == null || farm.isUnassigned || !me.farms.contains(farm)) return;
 
     final session = AuthSession(
       token: widget.token,

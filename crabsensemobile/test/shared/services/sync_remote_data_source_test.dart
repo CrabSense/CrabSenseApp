@@ -38,8 +38,10 @@ class FakeApiClient implements ApiClient {
     }
     return Response<T>(
       requestOptions: RequestOptions(path: path),
-      data: (postEnvelope ??
-          <String, dynamic>{'success': true, 'processedCount': 1}) as T,
+      data:
+          (postEnvelope ??
+                  <String, dynamic>{'success': true, 'processedCount': 1})
+              as T,
       statusCode: 200,
     );
   }
@@ -94,22 +96,28 @@ void main() {
   );
 
   group('SyncRemoteDataSource', () {
-    test('uploadBatch returns early success when items list is empty', () async {
-      final result = await remoteDataSource.uploadBatch([]);
-      expect(result['success'], isTrue);
-      expect(result['processedCount'], 0);
-      expect(fakeApiClient.postCalled, isFalse);
-    });
+    test(
+      'uploadBatch returns early success when items list is empty',
+      () async {
+        final result = await remoteDataSource.uploadBatch([]);
+        expect(result['success'], isTrue);
+        expect(result['processedCount'], 0);
+        expect(fakeApiClient.postCalled, isFalse);
+      },
+    );
 
-    test('uploadBatch posts items to ApiConstants.uploadBatch endpoint', () async {
-      final result = await remoteDataSource.uploadBatch([testItem]);
+    test(
+      'uploadBatch posts items to ApiConstants.uploadBatch endpoint',
+      () async {
+        final result = await remoteDataSource.uploadBatch([testItem]);
 
-      expect(result['success'], isTrue);
-      expect(fakeApiClient.postCalled, isTrue);
-      expect(fakeApiClient.lastPostPath, ApiConstants.uploadBatch);
-      expect(fakeApiClient.lastPostData, isNotNull);
-      expect(fakeApiClient.lastPostData!['items'], isA<List>());
-    });
+        expect(result['success'], isTrue);
+        expect(fakeApiClient.postCalled, isTrue);
+        expect(fakeApiClient.lastPostPath, ApiConstants.uploadBatch);
+        expect(fakeApiClient.lastPostData, isNotNull);
+        expect(fakeApiClient.lastPostData!['items'], isA<List>());
+      },
+    );
 
     test('uploadBatch unwraps ApiResponse data envelope', () async {
       fakeApiClient.postEnvelope = <String, dynamic>{
@@ -135,18 +143,32 @@ void main() {
       );
     });
 
-    test('downloadServerChanges passes since queryParam when provided', () async {
-      final since = DateTime(2026, 7, 20, 12, 0);
+    test(
+      'downloadServerChanges passes since queryParam when provided',
+      () async {
+        final since = DateTime(2026, 7, 20, 12, 0);
 
-      final result = await remoteDataSource.downloadServerChanges(since: since);
+        final result = await remoteDataSource.downloadServerChanges(
+          since: since,
+          cursor: 'next',
+          until: since,
+          farmingAreaId: 'a',
+        );
+        expect(fakeApiClient.lastGetQueryParams?['cursor'], 'next');
+        expect(fakeApiClient.lastGetQueryParams?['farmingAreaId'], 'a');
+        expect(
+          fakeApiClient.lastGetQueryParams?['until'],
+          since.toUtc().toIso8601String(),
+        );
 
-      expect(result['changes'], isNotNull);
-      expect(fakeApiClient.getCalled, isTrue);
-      expect(
-        fakeApiClient.lastGetQueryParams?['since'],
-        since.toIso8601String(),
-      );
-    });
+        expect(result['changes'], isNotNull);
+        expect(fakeApiClient.getCalled, isTrue);
+        expect(
+          fakeApiClient.lastGetQueryParams?['since'],
+          since.toUtc().toIso8601String(),
+        );
+      },
+    );
 
     test('downloadServerChanges throws ServerException on failure', () async {
       fakeApiClient.shouldThrowOnGet = true;

@@ -1,6 +1,7 @@
 import '../../../../shared/services/workflow_notification_route.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 
 import '../../../../../app/theme.dart';
@@ -14,6 +15,7 @@ import '../../domain/usecases/get_notification_history_usecase.dart';
 import '../bloc/notification_history_bloc.dart';
 import '../bloc/notification_history_event.dart';
 import '../bloc/notification_history_state.dart';
+import '../providers/unread_notifications_provider.dart';
 import '../widgets/notification_date_group_header.dart';
 import '../widgets/notification_history_item_widget.dart';
 
@@ -32,20 +34,20 @@ class NotificationHistoryScreen extends StatelessWidget {
   );
 }
 
-class _NotificationHistoryView extends StatelessWidget {
+class _NotificationHistoryView extends ConsumerWidget {
   const _NotificationHistoryView();
 
   @override
-  Widget build(BuildContext context) =>
-      BlocBuilder<NotificationHistoryBloc, NotificationHistoryState>(
+  Widget build(BuildContext context, WidgetRef ref) =>
+      BlocConsumer<NotificationHistoryBloc, NotificationHistoryState>(
+        listenWhen: (_, state) => state is NotificationHistoryLoaded,
+        listener: (_, _) => ref.invalidate(unreadNotificationsCountProvider),
         builder: (context, state) {
           final loaded = state is NotificationHistoryLoaded ? state : null;
-          final unreadCount = loaded?.items
-              .where((item) => !item.isRead)
-              .length;
+          final unreadCount = ref.watch(unreadNotificationsCountProvider).valueOrNull;
 
           return Scaffold(
-            backgroundColor: const Color(0xFFF1F7F5),
+            backgroundColor: CrabSenseColors.background,
             appBar: AppBar(
               toolbarHeight: 78,
               titleSpacing: 4,
@@ -98,7 +100,7 @@ class _NotificationHistoryView extends StatelessWidget {
                   ),
                 ],
               ),
-              backgroundColor: Colors.white,
+              backgroundColor: CrabSenseColors.background,
               foregroundColor: CrabSenseColors.textPrimary,
               iconTheme: const IconThemeData(
                 color: CrabSenseColors.primaryDark,
@@ -114,7 +116,7 @@ class _NotificationHistoryView extends StatelessWidget {
                 ),
               ),
               actions: [
-                if (loaded != null && loaded.items.any((item) => !item.isRead))
+                if (loaded != null && (unreadCount ?? 0) > 0)
                   IconButton(
                     tooltip: 'Đọc tất cả',
                     onPressed: () => context
@@ -209,15 +211,15 @@ class _NotificationList extends StatelessWidget {
                   item: item,
                   onTap: () async {
                     if (!item.isRead) {
-                      await sl<NotificationHistoryRepository>().markRead(
-                        item.id,
-                      );
+                      final result = await sl<NotificationHistoryRepository>().markRead(item.id);
+                      if (!ctx.mounted) return;
+                      if (result.isRight()) {
+                        context.read<NotificationHistoryBloc>().add(
+                          NotificationHistoryReadRequested(item.id),
+                        );
+                      }
                     }
                     if (!ctx.mounted) return;
-
-                    context.read<NotificationHistoryBloc>().add(
-                      const NotificationHistoryLoadRequested(),
-                    );
                     final destination = _destinationFor(item);
                     if (destination != null && context.mounted) {
                       await context.push(destination);
@@ -231,6 +233,21 @@ class _NotificationList extends StatelessWidget {
       );
     }
 
+    if (state.hasMore) {
+      slivers.add(SliverToBoxAdapter(
+        child: Padding(
+          padding: const EdgeInsets.fromLTRB(16, 4, 16, 16),
+          child: OutlinedButton(
+            onPressed: state.isLoadingMore ? null : () => context
+                .read<NotificationHistoryBloc>()
+                .add(const NotificationHistoryMoreRequested()),
+            child: Text(state.isLoadingMore
+                ? 'Đang tải…'
+                : state.loadMoreError == null ? 'Tải thêm thông báo' : 'Tải thêm thất bại · Thử lại'),
+          ),
+        ),
+      ));
+    }
     slivers.add(const SliverToBoxAdapter(child: SizedBox(height: 28)));
     return slivers;
   }

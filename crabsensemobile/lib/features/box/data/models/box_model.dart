@@ -35,6 +35,7 @@ class BoxModel extends Box {
     required super.status,
     required super.createdAt,
     super.pondId,
+    super.cachedAt,
     super.lastVideoAt,
   });
 
@@ -79,8 +80,9 @@ class BoxModel extends Box {
       currentCrabCount:
           (json['currentCrabCount'] as num?)?.toInt() ??
           (json['current_crab_count'] as num?)?.toInt() ??
-          0,
-      capacity: (json['capacity'] as num?)?.toInt() ?? 0,
+          (json['isOccupied'] == true ? 1 : 0),
+      capacity: (json['capacity'] as num?)?.toInt() ??
+          (json['isOccupied'] is bool ? 1 : 0),
       species: _speciesFromString(json['species'] as String? ?? ''),
       averageWeight:
           (json['averageWeight'] as num?)?.toDouble() ??
@@ -111,6 +113,7 @@ class BoxModel extends Box {
     required double averageWeight,
     required String status,
     required DateTime createdAt,
+    DateTime? cachedAt,
     required DateTime? lastVideoAt,
   }) => BoxModel(
     id: id,
@@ -124,6 +127,7 @@ class BoxModel extends Box {
     averageWeight: averageWeight,
     status: _statusFromString(status),
     createdAt: createdAt,
+    cachedAt: cachedAt,
     lastVideoAt: lastVideoAt,
   );
 
@@ -140,6 +144,7 @@ class BoxModel extends Box {
     averageWeight: box.averageWeight,
     status: box.status,
     createdAt: box.createdAt,
+    cachedAt: box.cachedAt,
     lastVideoAt: box.lastVideoAt,
   );
 
@@ -179,6 +184,7 @@ class BoxModel extends Box {
     averageWeight: Value(averageWeight),
     status: Value(_statusToString(status)),
     createdAt: Value(createdAt),
+    cachedAt: isDirty ? const Value.absent() : Value(DateTime.now()),
     lastVideoAt: Value(lastVideoAt),
     isDirty: Value(isDirty),
   );
@@ -196,6 +202,7 @@ class BoxModel extends Box {
     averageWeight: averageWeight,
     status: status,
     createdAt: createdAt,
+    cachedAt: cachedAt,
     lastVideoAt: lastVideoAt,
   );
 
@@ -212,6 +219,7 @@ class BoxModel extends Box {
     double? averageWeight,
     BoxStatus? status,
     DateTime? createdAt,
+    DateTime? cachedAt,
     DateTime? lastVideoAt,
   }) => BoxModel(
     id: id ?? this.id,
@@ -225,6 +233,7 @@ class BoxModel extends Box {
     averageWeight: averageWeight ?? this.averageWeight,
     status: status ?? this.status,
     createdAt: createdAt ?? this.createdAt,
+    cachedAt: cachedAt ?? this.cachedAt,
     lastVideoAt: lastVideoAt ?? this.lastVideoAt,
   );
 

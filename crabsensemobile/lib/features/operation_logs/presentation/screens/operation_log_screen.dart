@@ -1,7 +1,5 @@
 // ignore_for_file: lines_longer_than_80_chars
 
-import 'package:crabsensemobile/core/platform/io_export.dart';
-
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
@@ -73,10 +71,16 @@ class OperationLogScreen extends StatelessWidget {
     }
 
     return BlocProvider<OperationBloc>(
-      create: (_) => OperationBloc(
-        createOperationLog: sl<CreateOperationLogUseCase>(),
-        updateOperationLog: sl<UpdateOperationLogUseCase>(),
-      )..add(LoadOperationForm(existingLog: existingLog, initialBoxId: initialBoxId)),
+      create: (_) =>
+          OperationBloc(
+            createOperationLog: sl<CreateOperationLogUseCase>(),
+            updateOperationLog: sl<UpdateOperationLogUseCase>(),
+          )..add(
+            LoadOperationForm(
+              existingLog: existingLog,
+              initialBoxId: initialBoxId,
+            ),
+          ),
       child: _OperationLogView(
         operatorId: operatorId,
         operatorName: operatorName,
@@ -116,9 +120,7 @@ class _OperationLogView extends StatelessWidget {
             colors: [kHomeSurface, kHomeBg, kHomeBg],
           ),
           border: Border(
-            bottom: BorderSide(
-              color: kHomeBorderBlue.withValues(alpha: 0.45),
-            ),
+            bottom: BorderSide(color: kHomeBorderBlue.withValues(alpha: 0.45)),
           ),
         ),
       ),
@@ -277,7 +279,10 @@ class _ErrorBody extends StatelessWidget {
           const SizedBox(height: 16),
           Text(
             message,
-            style: const TextStyle(color: CrabSenseColors.textPrimary, fontSize: 16),
+            style: const TextStyle(
+              color: CrabSenseColors.textPrimary,
+              fontSize: 16,
+            ),
             textAlign: TextAlign.center,
           ),
           const SizedBox(height: 24),
@@ -285,9 +290,7 @@ class _ErrorBody extends StatelessWidget {
             onPressed: () => context.pop(),
             style: OutlinedButton.styleFrom(
               foregroundColor: kHomeBlueLight,
-              side: BorderSide(
-                color: kHomeBorderBlue.withValues(alpha: 0.7),
-              ),
+              side: BorderSide(color: kHomeBorderBlue.withValues(alpha: 0.7)),
             ),
             child: const Text('Quay lại'),
           ),
@@ -322,7 +325,11 @@ class _PermissionBanner extends StatelessWidget {
     ),
     child: const Row(
       children: [
-        Icon(Icons.lock_outline_rounded, color: CrabSenseColors.error, size: 18),
+        Icon(
+          Icons.lock_outline_rounded,
+          color: CrabSenseColors.error,
+          size: 18,
+        ),
         SizedBox(width: 10),
         Expanded(
           child: Text(
@@ -431,8 +438,16 @@ class _OperationLogFormState extends State<_OperationLogForm> {
     );
     if (time == null || !context.mounted) return;
 
-    final combined = DateTime(date.year, date.month, date.day, time.hour, time.minute);
-    context.read<OperationBloc>().add(OperationTimestampChanged(timestamp: combined));
+    final combined = DateTime(
+      date.year,
+      date.month,
+      date.day,
+      time.hour,
+      time.minute,
+    );
+    context.read<OperationBloc>().add(
+      OperationTimestampChanged(timestamp: combined),
+    );
   }
 
   @override
@@ -453,7 +468,10 @@ class _OperationLogFormState extends State<_OperationLogForm> {
           ],
 
           // 1. Offline banner
-          if (state.isOffline) ...[_OfflineBanner(), const SizedBox(height: 16)],
+          if (state.isOffline) ...[
+            _OfflineBanner(),
+            const SizedBox(height: 16),
+          ],
 
           // 2. Operation type
           const _SectionLabel(label: 'LOẠI THAO TÁC *'),
@@ -476,14 +494,18 @@ class _OperationLogFormState extends State<_OperationLogForm> {
                         value: t,
                         child: Text(
                           t.displayName,
-                          style: const TextStyle(color: CrabSenseColors.textPrimary),
+                          style: const TextStyle(
+                            color: CrabSenseColors.textPrimary,
+                          ),
                         ),
                       ),
                     )
                     .toList(),
                 onChanged: (value) {
                   if (value != null) {
-                    context.read<OperationBloc>().add(OperationTypeChanged(type: value));
+                    context.read<OperationBloc>().add(
+                      OperationTypeChanged(type: value),
+                    );
                   }
                 },
               ),
@@ -496,13 +518,15 @@ class _OperationLogFormState extends State<_OperationLogForm> {
           const SizedBox(height: 8),
           TextFormField(
             controller: _boxController,
+            readOnly: state.isEditMode,
             style: const TextStyle(color: CrabSenseColors.textPrimary),
             decoration: _fieldDecoration(
               hint: 'VD: BOX-001, BOX-002',
               errorText: state.boxIdsError,
             ),
-            onChanged: (value) =>
-                context.read<OperationBloc>().add(OperationBoxIdsChanged(rawInput: value)),
+            onChanged: (value) => context.read<OperationBloc>().add(
+              OperationBoxIdsChanged(rawInput: value),
+            ),
           ),
           const SizedBox(height: 16),
 
@@ -520,7 +544,7 @@ class _OperationLogFormState extends State<_OperationLogForm> {
                 size: 18,
               ),
             ),
-            onTap: () => _pickDateTime(context),
+            onTap: state.isEditMode ? null : () => _pickDateTime(context),
           ),
           const SizedBox(height: 16),
 
@@ -534,15 +558,20 @@ class _OperationLogFormState extends State<_OperationLogForm> {
                   flex: 3,
                   child: TextFormField(
                     controller: _quantityController,
-                    keyboardType: const TextInputType.numberWithOptions(decimal: true),
-                    inputFormatters: [FilteringTextInputFormatter.allow(RegExp(r'^\d*\.?\d*'))],
+                    keyboardType: const TextInputType.numberWithOptions(
+                      decimal: true,
+                    ),
+                    inputFormatters: [
+                      FilteringTextInputFormatter.allow(RegExp(r'^\d*\.?\d*')),
+                    ],
                     style: const TextStyle(color: CrabSenseColors.textPrimary),
                     decoration: _fieldDecoration(
                       hint: 'VD: 5.5',
                       errorText: state.quantityError,
                     ),
-                    onChanged: (value) =>
-                        context.read<OperationBloc>().add(OperationQuantityChanged(value: value)),
+                    onChanged: (value) => context.read<OperationBloc>().add(
+                      OperationQuantityChanged(value: value),
+                    ),
                   ),
                 ),
                 const SizedBox(width: 12),
@@ -552,8 +581,9 @@ class _OperationLogFormState extends State<_OperationLogForm> {
                     controller: _unitController,
                     style: const TextStyle(color: CrabSenseColors.textPrimary),
                     decoration: _fieldDecoration(hint: 'kg / L'),
-                    onChanged: (value) =>
-                        context.read<OperationBloc>().add(OperationUnitChanged(unit: value)),
+                    onChanged: (value) => context.read<OperationBloc>().add(
+                      OperationUnitChanged(unit: value),
+                    ),
                   ),
                 ),
               ],
@@ -568,18 +598,20 @@ class _OperationLogFormState extends State<_OperationLogForm> {
             controller: _notesController,
             maxLines: 4,
             style: const TextStyle(color: CrabSenseColors.textPrimary),
-            decoration: _fieldDecoration(
-              hint: 'Thêm quan sát hoặc ghi chú...',
+            decoration: _fieldDecoration(hint: 'Thêm quan sát hoặc ghi chú...'),
+            onChanged: (value) => context.read<OperationBloc>().add(
+              OperationNotesChanged(notes: value),
             ),
-            onChanged: (value) =>
-                context.read<OperationBloc>().add(OperationNotesChanged(notes: value)),
           ),
           const SizedBox(height: 16),
 
           // 8. Photo attachments
           const _SectionLabel(label: 'HÌNH ẢNH (TUỲ CHỌN, TỐI ĐA 5)'),
           const SizedBox(height: 8),
-          _PhotoSection(photoPaths: state.photoPaths, atLimit: state.photosAtLimit),
+          _PhotoSection(
+            photoPaths: state.photoPaths,
+            atLimit: state.photosAtLimit,
+          ),
           const SizedBox(height: 24),
 
           // 9. Submit button
@@ -612,7 +644,10 @@ InputDecoration _fieldDecoration({
   return InputDecoration(
     hintText: hint,
     errorText: errorText,
-    hintStyle: const TextStyle(color: CrabSenseColors.textDisabled, fontSize: 13),
+    hintStyle: const TextStyle(
+      color: CrabSenseColors.textDisabled,
+      fontSize: 13,
+    ),
     filled: true,
     fillColor: kHomeBg.withValues(alpha: 0.75),
     suffixIcon: suffixIcon,
@@ -708,9 +743,14 @@ class _PhotoSection extends StatelessWidget {
 
   Future<void> _pickPhoto(BuildContext context) async {
     final picker = ImagePicker();
-    final picked = await picker.pickImage(source: ImageSource.camera, imageQuality: 80);
+    final picked = await picker.pickImage(
+      source: ImageSource.camera,
+      imageQuality: 80,
+    );
     if (picked != null && context.mounted) {
-      context.read<OperationBloc>().add(AddOperationPhoto(photoPath: picked.path));
+      context.read<OperationBloc>().add(
+        AddOperationPhoto(photoPath: picked.path),
+      );
     }
   }
 
@@ -745,7 +785,11 @@ class _PhotoSection extends StatelessWidget {
                 child: const Column(
                   mainAxisAlignment: MainAxisAlignment.center,
                   children: [
-                    Icon(Icons.add_a_photo_outlined, color: kHomeBlueLight, size: 24),
+                    Icon(
+                      Icons.add_a_photo_outlined,
+                      color: kHomeBlueLight,
+                      size: 24,
+                    ),
                     SizedBox(height: 4),
                     Text(
                       'Thêm ảnh',
@@ -774,28 +818,48 @@ class _PhotoThumbnail extends StatelessWidget {
       children: [
         ClipRRect(
           borderRadius: BorderRadius.circular(12),
-          child: LocalFileImage(
-            path: path,
-            width: 80,
-            height: 80,
-            fit: BoxFit.cover,
-            errorBuilder: (_, _, _) => Container(
-              width: 80,
-              height: 80,
-              color: kHomeSurface,
-              child: const Icon(Icons.broken_image_outlined, color: CrabSenseColors.textSecondary),
-            ),
-          ),
+          child:
+              path.startsWith('/api/media/') ||
+                  path.startsWith('https://') ||
+                  path.startsWith('http://')
+              ? const SizedBox(
+                  width: 80,
+                  height: 80,
+                  child: Tooltip(
+                    message: 'Ảnh đã tải lên',
+                    child: Icon(Icons.cloud_done_outlined),
+                  ),
+                )
+              : LocalFileImage(
+                  path: path,
+                  width: 80,
+                  height: 80,
+                  fit: BoxFit.cover,
+                  errorBuilder: (_, _, _) => Container(
+                    width: 80,
+                    height: 80,
+                    color: kHomeSurface,
+                    child: const Icon(
+                      Icons.broken_image_outlined,
+                      color: CrabSenseColors.textSecondary,
+                    ),
+                  ),
+                ),
         ),
         Positioned(
           top: 4,
           right: 4,
           child: GestureDetector(
-            onTap: () => context.read<OperationBloc>().add(RemoveOperationPhoto(index: index)),
+            onTap: () => context.read<OperationBloc>().add(
+              RemoveOperationPhoto(index: index),
+            ),
             child: Container(
               width: 20,
               height: 20,
-              decoration: const BoxDecoration(color: CrabSenseColors.error, shape: BoxShape.circle),
+              decoration: const BoxDecoration(
+                color: CrabSenseColors.error,
+                shape: BoxShape.circle,
+              ),
               child: const Icon(Icons.close, color: Colors.white, size: 12),
             ),
           ),
@@ -832,18 +896,16 @@ class _SubmitButton extends StatelessWidget {
       width: double.infinity,
       height: 52,
       child: Tooltip(
-        message: !hasPermission
-            ? 'Cần vai trò Field Operator trở lên'
-            : '',
+        message: !hasPermission ? 'Cần vai trò Field Operator trở lên' : '',
         child: ElevatedButton(
           onPressed: canSubmit
               ? () => context.read<OperationBloc>().add(
-                    SubmitOperationLog(
-                      operatorId: operatorId,
-                      operatorName: operatorName,
-                      userRole: userRole,
-                    ),
-                  )
+                  SubmitOperationLog(
+                    operatorId: operatorId,
+                    operatorName: operatorName,
+                    userRole: userRole,
+                  ),
+                )
               : null,
           style: ElevatedButton.styleFrom(
             backgroundColor: kHomeBlue,
@@ -860,7 +922,10 @@ class _SubmitButton extends StatelessWidget {
               ? const SizedBox(
                   width: 22,
                   height: 22,
-                  child: CircularProgressIndicator(color: Colors.white, strokeWidth: 2.5),
+                  child: CircularProgressIndicator(
+                    color: Colors.white,
+                    strokeWidth: 2.5,
+                  ),
                 )
               : const Text(
                   'Lưu nhật ký vận hành',

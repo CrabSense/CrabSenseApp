@@ -1,3 +1,4 @@
+import 'outbound_snapshot.dart';
 import 'dart:typed_data';
 
 import 'package:flutter/material.dart';
@@ -249,6 +250,12 @@ class _FrozenManagerTabState extends State<FrozenManagerTab> {
     Map<String, dynamic> transaction,
     List<Map<String, dynamic>> lots,
   ) {
+    final codes = outboundSnapshot(_value(transaction, 'notes'));
+    if (_value(transaction, 'status').toLowerCase() == 'rejected') {
+      return SelectableText(codes.isEmpty
+          ? 'Phiếu bị từ chối, không có dữ liệu barcode tại thời điểm lập phiếu.'
+          : 'Barcode khi lập phiếu (đã từ chối):\n${codes.join("\n")}');
+    }
     final lotId = _value(transaction, 'frozenLotId');
     final transactionId = _value(transaction, 'id');
     Map<String, dynamic>? matchingLot;
@@ -301,12 +308,6 @@ class _FrozenManagerTabState extends State<FrozenManagerTab> {
           _ => <Map<String, dynamic>>[],
         };
 
-        if (status == 'rejected') {
-          return const Text(
-            'Phiếu đã bị từ chối; hệ thống không lưu danh sách barcode '
-            'tại thời điểm lập phiếu.',
-          );
-        }
         if (items.isEmpty) {
           return const Text('Không có barcode cua phù hợp với phiếu xuất.');
         }

@@ -83,7 +83,9 @@ class NotificationHistoryItemWidget extends StatelessWidget {
 
                     // Message body
                     Text(
-                      item.message,
+                      item.typeCode == 'assignment_assigned'
+                          ? 'Bạn được giao nhiệm vụ thu hoạch. Mở để xem danh sách cua cần xử lý.'
+                          : item.message,
                       style: theme.textTheme.bodySmall?.copyWith(
                         color: CrabSenseColors.textSecondary,
                       ),
@@ -102,7 +104,7 @@ class NotificationHistoryItemWidget extends StatelessWidget {
                         ),
                         const SizedBox(width: 4),
                         Text(
-                          _formatTimestamp(item.receivedAt),
+                          'Gửi ${_formatTimestamp(item.receivedAt)}',
                           style: theme.textTheme.labelSmall?.copyWith(
                             color: CrabSenseColors.textSecondary,
                             fontWeight: FontWeight.w500,
@@ -158,7 +160,7 @@ class NotificationHistoryItemWidget extends StatelessWidget {
         }) != null;
     if (stocking) return 'Phân công thả cua vào hộp';
     return switch (item.typeCode) {
-    'assignment_assigned' => 'Yêu cầu kiểm tra lô cua',
+    'assignment_assigned' => 'Nhiệm vụ thu hoạch',
     'assignment_changed' => 'Phân công kiểm tra đã cập nhật',
     'assignment_completed' => 'Đã hoàn thành kiểm tra',
     _ => item.title,

@@ -195,7 +195,7 @@ class _EditCrabModalState extends State<EditCrabModal> {
       healthStatus: switch (_health) {
         CrabDisplayHealth.healthy => CrabHealthStatus.healthy,
         CrabDisplayHealth.monitoring => CrabHealthStatus.monitoring,
-        CrabDisplayHealth.weak || CrabDisplayHealth.alert => CrabHealthStatus.atRisk,
+        CrabDisplayHealth.alert => CrabHealthStatus.atRisk,
       },
       lifecycleStatus: _life,
       lifeStatus: CrabLifeStatus.raising,

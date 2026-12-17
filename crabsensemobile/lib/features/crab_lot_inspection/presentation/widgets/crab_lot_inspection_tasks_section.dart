@@ -14,11 +14,15 @@ class CrabLotInspectionTasksSection extends StatelessWidget {
     required this.provider,
     required this.selectedDate,
     required this.onOpenTask,
+    this.visibleLimit,
+    this.onLoadMore,
   });
 
   final CrabLotInspectionProvider provider;
   final DateTime? selectedDate;
   final ValueChanged<CrabLotInspectionTask> onOpenTask;
+  final int? visibleLimit;
+  final VoidCallback? onLoadMore;
 
   @override
   Widget build(BuildContext context) {
@@ -70,7 +74,7 @@ class CrabLotInspectionTasksSection extends StatelessWidget {
                       : 'Không có nhiệm vụ kiểm tra được phân công trong ngày này.',
                 )
               else
-                for (final task in tasks)
+                for (final task in tasks.take(visibleLimit ?? tasks.length))
                   Padding(
                     key: ValueKey(task.inspectionAssignmentId),
                     padding: const EdgeInsets.only(bottom: 10),
@@ -85,6 +89,12 @@ class CrabLotInspectionTasksSection extends StatelessWidget {
                           : null,
                     ),
                   ),
+              if (!loading && error == null &&
+                  onLoadMore != null && tasks.length > (visibleLimit ?? tasks.length))
+                OutlinedButton(
+                  onPressed: onLoadMore,
+                  child: const Text('Xem thêm nhiệm vụ kiểm tra'),
+                ),
             ],
           ),
         );

@@ -38,10 +38,6 @@ class MockAuthRepository implements AuthRepository {
       onLogin != null ? onLogin!(email: email, password: password) : Right(_testUser());
 
   @override
-  Future<Either<Failure, User>> loginWithGoogle({String? idToken}) async =>
-      onLoginWithGoogle != null ? onLoginWithGoogle!(idToken: idToken) : Right(_testUser());
-
-  @override
   Future<Either<Failure, void>> logout() async =>
       onLogout != null ? onLogout!() : const Right(null);
 
@@ -395,6 +391,19 @@ void main() {
         },
         act: (bloc) => bloc.add(const AuthenticationStatusRequested()),
         expect: () => [Authenticated(_testUser())],
+      );
+
+      blocTest<AuthBloc, AuthState>(
+        'expired credentials cannot reopen a cached profile offline',
+        build: () {
+          final repo = MockAuthRepository()
+            ..onIsAuthenticated = (() async => const Right(false))
+            ..onGetCurrentUser = (() async => Right(_testUser()))
+            ..onRefreshToken = (() async => const Left(NetworkFailure()));
+          return _buildBloc(repo);
+        },
+        act: (bloc) => bloc.add(const AuthenticationStatusRequested()),
+        expect: () => [const Unauthenticated()],
       );
 
       blocTest<AuthBloc, AuthState>(

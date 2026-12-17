@@ -17,7 +17,7 @@ const _kTypes = ['Cua biển', 'Cua xanh', 'Khác'];
 const _kHealth = [
   CrabDisplayHealth.healthy,
   CrabDisplayHealth.monitoring,
-  CrabDisplayHealth.weak,
+  CrabDisplayHealth.alert,
 ];
 
 bool _boxUnusable(BoxRecord b) {

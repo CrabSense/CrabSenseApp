@@ -1,4 +1,5 @@
 import 'dart:async';
+import '../../data/repositories/alert_delivery.dart';
 
 import 'package:flutter/material.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
@@ -31,6 +32,7 @@ class _AlertsScreenState extends ConsumerState<AlertsScreen>
   late final TabController _tabController;
   Timer? _poll;
   UserRole? _lastRole;
+  String? _lastUser;
 
   @override
   void initState() {
@@ -53,7 +55,8 @@ class _AlertsScreenState extends ConsumerState<AlertsScreen>
 
   void _syncPermissions(User user) {
     final role = user.role;
-    if (_lastRole == role) return;
+    if (_lastRole == role && _lastUser == user.id) return;
+    _lastUser = user.id;
     _lastRole = role;
     final flags = AlertsPermissionFlags.fromRoleFlags(
       isAdmin: role.isAdmin,
@@ -70,6 +73,7 @@ class _AlertsScreenState extends ConsumerState<AlertsScreen>
   }
 
   void _snack(String message) {
+    if (!mounted) return;
     ScaffoldMessenger.of(context).showSnackBar(
       SnackBar(
         content: Text(message),
@@ -92,7 +96,10 @@ class _AlertsScreenState extends ConsumerState<AlertsScreen>
           _snack('Bạn không có quyền xác nhận cảnh báo');
           return;
         }
-        ref.read(alertsStateProvider.notifier).acknowledge(alert.id);
+        _submit(
+          () => ref.read(alertsStateProvider.notifier).acknowledge(alert.id),
+          'Đã tiếp nhận',
+        );
       },
       onAssign: data.canAssign ? () => _assign(alert) : null,
       onViewBox: alert.boxId == null
@@ -107,11 +114,101 @@ class _AlertsScreenState extends ConsumerState<AlertsScreen>
       return;
     }
     final notifier = ref.read(alertsStateProvider.notifier);
-    if (alert.status == AlertLifecycleStatus.newly) {
-      await notifier.acknowledge(alert.id);
+    if (!alert.status.isOpen) return;
+    if (alert.status != AlertLifecycleStatus.inProgress) {
+      await _submit(() => notifier.startProgress(alert.id), 'Đã bắt đầu xử lý');
+      return;
     }
-    await notifier.startProgress(alert.id);
-    _snack('Đã bắt đầu xử lý: ${alert.title}');
+    var note = '', reason = '', action = '';
+    final confirmed = await showDialog<bool>(
+      context: context,
+      builder: (ctx) => AlertDialog(
+        title: const Text('Hoàn tất xử lý'),
+        scrollable: true,
+        content: Column(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            const Text('Nhập ít nhất một thông tin xử lý.'),
+            TextField(
+              maxLength: 250,
+              onChanged: (v) => reason = v.trim(),
+              decoration: const InputDecoration(labelText: 'Nguyên nhân'),
+            ),
+            TextField(
+              maxLength: 250,
+              onChanged: (v) => action = v.trim(),
+              decoration: const InputDecoration(labelText: 'Biện pháp xử lý'),
+            ),
+            TextField(
+              maxLength: 500,
+              onChanged: (v) => note = v.trim(),
+              decoration: const InputDecoration(labelText: 'Ghi chú'),
+            ),
+          ],
+        ),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.pop(ctx),
+            child: const Text('Hủy'),
+          ),
+          FilledButton(
+            onPressed: () => Navigator.pop(ctx, true),
+            child: const Text('Hoàn tất'),
+          ),
+        ],
+      ),
+    );
+    if (confirmed != true || !mounted) return;
+    if (note.isEmpty && reason.isEmpty && action.isEmpty) {
+      _snack('Cần nhập thông tin xử lý');
+      return;
+    }
+    await _submit(
+      () => notifier.resolve(
+        alert.id,
+        reason: reason,
+        action: action,
+        note: note,
+      ),
+      'Đã xử lý',
+    );
+  }
+
+  Future<void> _submit(Future<void> Function() command, String success) async {
+    try {
+      await command();
+      if (mounted) _snack(success);
+    } on AlertQueued {
+      if (mounted) _snack('Đã lưu trên máy, chờ đồng bộ');
+    } catch (_) {
+      if (mounted)
+        _snack('Không thể cập nhật. Kiểm tra quyền và trạng thái cảnh báo.');
+    }
+    if (mounted) await ref.read(alertsStateProvider.notifier).refresh();
+  }
+
+  Future<void> _period(String value) async {
+    final notifier = ref.read(alertsStateProvider.notifier);
+    if (value == 'active') {
+      notifier.setShowingHistory(false);
+      return;
+    }
+    final range = AlertHistoryRange.values.byName(value);
+    DateTimeRange? dates;
+    if (range == AlertHistoryRange.custom) {
+      final now = DateTime.now().toUtc().add(const Duration(hours: 7));
+      dates = await showDateRangePicker(
+        context: context,
+        firstDate: DateTime(2020),
+        lastDate: now,
+      );
+      if (!mounted || dates == null) return;
+      if (dates.duration.inDays >= 90) {
+        _snack('Chọn tối đa 90 ngày');
+        return;
+      }
+    }
+    notifier.setHistoryRange(range, dates: dates);
   }
 
   Future<void> _assign(AlertItem alert) async {
@@ -170,14 +267,58 @@ class _AlertsScreenState extends ConsumerState<AlertsScreen>
           children: [
             Padding(
               padding: const EdgeInsets.fromLTRB(16, 12, 16, 0),
-              child: _header(data),
+              child: Row(
+                children: [
+                  Expanded(child: _header(data)),
+                  PopupMenuButton<String>(
+                    tooltip: 'Khoảng thời gian',
+                    onSelected: _period,
+                    icon: Icon(
+                      data?.showingHistory == true
+                          ? Icons.history
+                          : Icons.date_range,
+                    ),
+                    itemBuilder: (_) => const [
+                      PopupMenuItem(value: 'active', child: Text('Đang mở')),
+                      PopupMenuItem(
+                        value: 'today',
+                        child: Text('Đã đóng hôm nay'),
+                      ),
+                      PopupMenuItem(
+                        value: 'days7',
+                        child: Text('Đã đóng trong 7 ngày'),
+                      ),
+                      PopupMenuItem(
+                        value: 'days30',
+                        child: Text('Đã đóng trong 30 ngày'),
+                      ),
+                      PopupMenuItem(
+                        value: 'custom',
+                        child: Text('Chọn khoảng ngày'),
+                      ),
+                    ],
+                  ),
+                ],
+              ),
             ),
+            if (data?.showingHistory == true)
+              Text(
+                'Lịch sử đã đóng · ${switch (data!.historyRange) {
+                  AlertHistoryRange.today => 'Hôm nay',
+                  AlertHistoryRange.days7 => '7 ngày',
+                  AlertHistoryRange.days30 => '30 ngày',
+                  AlertHistoryRange.custom => 'Tùy chọn',
+                }}',
+              ),
+            if ((data?.pendingSyncCount ?? 0) > 0)
+              Text('Chờ đồng bộ: ${data!.pendingSyncCount}'),
             if (data != null)
               Padding(
                 padding: const EdgeInsets.fromLTRB(12, 10, 12, 0),
                 child: _AlertFilterPills(
                   controller: _tabController,
                   alerts: data.visibleAlerts,
+                  hasMore: data.hasMore,
                 ),
               ),
             Expanded(
@@ -202,6 +343,7 @@ class _AlertsScreenState extends ConsumerState<AlertsScreen>
                       data: data,
                       onRefresh: () =>
                           ref.read(alertsStateProvider.notifier).refresh(),
+                      onLoadMore: () => ref.read(alertsStateProvider.notifier).loadMore(),
                       onTap: (a) => _openDetail(a, data),
                       onDismiss: (a) {
                         ref.read(alertsStateProvider.notifier).hideAlert(a.id);
@@ -245,12 +387,11 @@ class _AlertsScreenState extends ConsumerState<AlertsScreen>
                 fit: BoxFit.scaleDown,
                 alignment: Alignment.centerLeft,
                 child: Text(
-                  'CẢNH BÁO',
+                  'Cảnh báo',
                   style: TextStyle(
                     color: kHomePrimaryDark,
-                    fontSize: 22,
-                    fontWeight: FontWeight.w800,
-                    letterSpacing: 1.2,
+                    fontSize: 18,
+                    fontWeight: FontWeight.w700,
                   ),
                 ),
               ),
@@ -285,6 +426,8 @@ class _AlertsScreenState extends ConsumerState<AlertsScreen>
         Text(
           data == null
               ? 'Đang tải cảnh báo…'
+              : data.hasMore && !data.showingHistory
+              ? 'Đã tải $open cảnh báo chưa xử lý · ${data.selectedFarmName}'
               : '$open cảnh báo chưa xử lý · ${data.selectedFarmName}',
           maxLines: 1,
           overflow: TextOverflow.ellipsis,
@@ -322,7 +465,7 @@ class _OnlineChip extends StatelessWidget {
           ),
           const SizedBox(width: 4),
           Text(
-            online ? 'Online' : 'Offline',
+            online ? 'Có mạng' : 'Mất mạng',
             style: TextStyle(
               color: color,
               fontSize: 10,
@@ -337,10 +480,15 @@ class _OnlineChip extends StatelessWidget {
 
 /// Pill lọc theo nhóm cảnh báo — thay [TabBar] gạch chân cũ.
 class _AlertFilterPills extends StatelessWidget {
-  const _AlertFilterPills({required this.controller, required this.alerts});
+  const _AlertFilterPills({
+    required this.controller,
+    required this.alerts,
+    required this.hasMore,
+  });
 
   final TabController controller;
   final List<AlertItem> alerts;
+  final bool hasMore;
 
   static const _labels = ['Tất cả', 'Nước', 'Thiết bị & bể'];
   static const _colors = [kHomePrimaryDark, kHomeInfo, kHomeWarning];
@@ -386,7 +534,7 @@ class _AlertFilterPills extends StatelessWidget {
                         border: Border.all(color: _colors[i], width: 1.2),
                       ),
                       child: Text(
-                        '${_labels[i]} ${_countFor(i)}',
+                        hasMore ? _labels[i] : '${_labels[i]} ${_countFor(i)}',
                         maxLines: 1,
                         overflow: TextOverflow.ellipsis,
                         style: TextStyle(
@@ -414,6 +562,7 @@ class _AlertListView extends StatelessWidget {
     required this.alerts,
     required this.data,
     required this.onRefresh,
+    required this.onLoadMore,
     required this.onTap,
     required this.onDismiss,
   });
@@ -421,22 +570,38 @@ class _AlertListView extends StatelessWidget {
   final List<AlertItem> alerts;
   final AlertsStateData data;
   final Future<void> Function() onRefresh;
+  final VoidCallback onLoadMore;
   final void Function(AlertItem) onTap;
   final void Function(AlertItem) onDismiss;
 
   @override
   Widget build(BuildContext context) {
-    if (alerts.isEmpty) {
+    final canLoadMore = data.hasMore && !data.isOfflineCached;
+    if (alerts.isEmpty && !canLoadMore) {
       return const _EmptyAlertsState();
     }
     return RefreshIndicator(
       color: kHomePrimary,
       onRefresh: onRefresh,
       child: ListView.separated(
+        physics: const AlwaysScrollableScrollPhysics(),
         padding: const EdgeInsets.all(16),
-        itemCount: alerts.length,
+        itemCount: alerts.length + (canLoadMore ? 1 : 0),
         separatorBuilder: (_, __) => const SizedBox(height: 10),
         itemBuilder: (context, i) {
+          if (i == alerts.length) {
+            return Column(
+              children: [
+                if (alerts.isEmpty)
+                  const Text('Chưa có cảnh báo thuộc nhóm này trong các trang đã tải.'),
+                if (data.sectionError != null) Text(data.sectionError!),
+                OutlinedButton(
+                  onPressed: data.isPaginating || data.isRefreshing ? null : onLoadMore,
+                  child: Text(data.isPaginating ? 'Đang tải…' : 'Tải thêm cảnh báo'),
+                ),
+              ],
+            );
+          }
           final alert = alerts[i];
           return Dismissible(
             key: Key(alert.id),
@@ -611,7 +776,7 @@ class _AlertCard extends StatelessWidget {
                                 const SizedBox(width: 4),
                                 Flexible(
                                   child: Text(
-                                    _timestamp(),
+                                    'Ghi nhận ${_timestamp()}',
                                     maxLines: 1,
                                     overflow: TextOverflow.ellipsis,
                                     style: const TextStyle(

@@ -25,6 +25,8 @@ class WaterAnalysisService extends ChangeNotifier {
   String? _historyError;
   String? _systemError;
   Timer? _poll;
+  int _epoch = 0;
+  bool get _writing => _starting || _stopping || _savingSample;
 
   WaterAnalysisSnapshot? get snapshot => _snapshot;
   bool get loading => _loading;
@@ -41,14 +43,20 @@ class WaterAnalysisService extends ChangeNotifier {
       _snapshot?.blockers ?? const <WaterAnalysisBlocker>[];
 
   void updateSession(AuthSession session) {
+    ++_epoch;
+    _poll?.cancel();
+    _error = _systemError = _historyError = null;
+    _loading = _starting = _stopping = _savingSample = false;
     _session = session;
     _snapshot = null;
     notifyListeners();
   }
 
   Future<void> load({bool silent = false}) async {
+    if (_loading || _writing) return;
+    final epoch = _epoch;
+    _loading = true;
     if (!silent) {
-      _loading = true;
       _error = null;
       _historyError = null;
       _systemError = null;
@@ -59,18 +67,27 @@ class WaterAnalysisService extends ChangeNotifier {
         _session.token,
         _session.selectedFarm.id,
       );
+      if (epoch != _epoch) return;
       _snapshot = WaterAnalysisSnapshot.fromJson(raw);
       _error = null;
       _historyError = null;
       _systemError = _snapshot?.systemError;
-      _syncPoll();
+      if (!silent || !isRunning) _syncPoll();
     } on CloudApiException catch (e) {
+      if (epoch != _epoch) return;
+      if (e.statusCode == 401 || e.statusCode == 403) {
+        _poll?.cancel();
+        _snapshot = null;
+      }
       _error = e.message;
     } catch (e) {
+      if (epoch != _epoch) return;
       _error = '$e';
     } finally {
-      _loading = false;
-      notifyListeners();
+      if (epoch == _epoch) {
+        _loading = false;
+        notifyListeners();
+      }
     }
   }
 
@@ -80,7 +97,7 @@ class WaterAnalysisService extends ChangeNotifier {
     String? sampleLocation,
     String? notes,
   }) async {
-    if (_starting || isRunning) return false;
+    if (_loading || _writing || isRunning) return false;
     if (_snapshot?.canStart != true) {
       _error = _snapshot?.blockers.isNotEmpty == true
           ? 'Chưa thể bắt đầu: ${_snapshot!.blockers.map((b) => '${b.label}: ${b.reason}').join(' • ')}'
@@ -88,6 +105,7 @@ class WaterAnalysisService extends ChangeNotifier {
       notifyListeners();
       return false;
     }
+    final epoch = _epoch;
     _starting = true;
     _error = null;
     notifyListeners();
@@ -100,23 +118,29 @@ class WaterAnalysisService extends ChangeNotifier {
         sampleLocation: sampleLocation,
         notes: notes,
       );
+      if (epoch != _epoch) return false;
       _snapshot = WaterAnalysisSnapshot.fromJson(raw);
       _syncPoll();
       return true;
     } on CloudApiException catch (e) {
+      if (epoch != _epoch) return false;
       _error = e.message;
       return false;
     } catch (e) {
+      if (epoch != _epoch) return false;
       _error = '$e';
       return false;
     } finally {
-      _starting = false;
-      notifyListeners();
+      if (epoch == _epoch) {
+        _starting = false;
+        notifyListeners();
+      }
     }
   }
 
   Future<bool> stop() async {
-    if (_stopping || !isRunning) return false;
+    if (_loading || _writing || !isRunning) return false;
+    final epoch = _epoch;
     _stopping = true;
     _error = null;
     notifyListeners();
@@ -125,27 +149,34 @@ class WaterAnalysisService extends ChangeNotifier {
         _session.token,
         _session.selectedFarm.id,
       );
+      if (epoch != _epoch) return false;
       _snapshot = WaterAnalysisSnapshot.fromJson(raw);
       _syncPoll();
       return true;
     } on CloudApiException catch (e) {
+      if (epoch != _epoch) return false;
       _error = e.message;
       return false;
     } catch (e) {
+      if (epoch != _epoch) return false;
       _error = '$e';
       return false;
     } finally {
-      _stopping = false;
-      notifyListeners();
+      if (epoch == _epoch) {
+        _stopping = false;
+        notifyListeners();
+      }
     }
   }
 
   Future<WaterAnalysisDetail> fetchDetail(String runId) async {
+    final epoch = _epoch;
     final raw = await _api.fetchWaterAnalysisDetail(
       _session.token,
       _session.selectedFarm.id,
       runId,
     );
+    if (epoch != _epoch) throw StateError('Khu nuôi đã thay đổi.');
     return WaterAnalysisDetail.fromJson(raw);
   }
 
@@ -154,6 +185,8 @@ class WaterAnalysisService extends ChangeNotifier {
     String? sampleLocation,
     String? notes,
   }) async {
+    if (_loading || _writing) return false;
+    final epoch = _epoch;
     _savingSample = true;
     _error = null;
     notifyListeners();
@@ -165,17 +198,22 @@ class WaterAnalysisService extends ChangeNotifier {
         sampleLocation: sampleLocation,
         notes: notes,
       );
+      if (epoch != _epoch) return false;
       _snapshot = WaterAnalysisSnapshot.fromJson(raw);
       return true;
     } on CloudApiException catch (e) {
+      if (epoch != _epoch) return false;
       _error = e.message;
       return false;
     } catch (e) {
+      if (epoch != _epoch) return false;
       _error = '$e';
       return false;
     } finally {
-      _savingSample = false;
-      notifyListeners();
+      if (epoch == _epoch) {
+        _savingSample = false;
+        notifyListeners();
+      }
     }
   }
 
@@ -187,26 +225,11 @@ class WaterAnalysisService extends ChangeNotifier {
     });
   }
 
-  Future<void> _tick() async {
-    try {
-      final raw = await _api.fetchWaterAnalysis(
-        _session.token,
-        _session.selectedFarm.id,
-      );
-      _snapshot = WaterAnalysisSnapshot.fromJson(raw);
-      if (!isRunning) _poll?.cancel();
-      notifyListeners();
-    } catch (e) {
-      if (e is CloudApiException && e.statusCode == 401) {
-        _poll?.cancel();
-        _error = 'Phiên đăng nhập hết hạn';
-        notifyListeners();
-      }
-    }
-  }
+  Future<void> _tick() => load(silent:true);
 
   @override
   void dispose() {
+    ++_epoch;
     _poll?.cancel();
     super.dispose();
   }

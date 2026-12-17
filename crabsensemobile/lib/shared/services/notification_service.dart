@@ -1,7 +1,11 @@
 import 'workflow_notification_route.dart';
 import 'dart:async';
+import 'dart:convert';
+import 'dart:math';
+import 'package:crypto/crypto.dart';
 import 'package:crabsensemobile/core/platform/io_export.dart';
 
+import 'package:dio/dio.dart' show Options;
 import 'package:firebase_core/firebase_core.dart';
 import 'package:firebase_messaging/firebase_messaging.dart';
 import 'package:flutter/foundation.dart' show kIsWeb;
@@ -34,6 +38,7 @@ Future<void> firebaseMessagingBackgroundHandler(RemoteMessage message) async {
   // Firebase must be initialised before using any Firebase plugin in an
   // isolate.  If already initialised this is a no-op.
   await Firebase.initializeApp();
+  if (!await acceptsPush(const FlutterSecureStorage(), message.data['binding'])) return;
 
   // Show a local notification so the user sees the message in the
   // system tray even when the app is not running.
@@ -57,8 +62,8 @@ Future<void> firebaseMessagingBackgroundHandler(RemoteMessage message) async {
 
   await flutterLocalNotifications.show(
     message.hashCode,
-    message.notification?.title ?? '',
-    message.notification?.body ?? '',
+    message.notification?.title ?? message.data['title']?.toString() ?? '',
+    message.notification?.body ?? message.data['body']?.toString() ?? '',
     notifDetails,
     payload: workflowNotificationLocation(message.data) ?? message.data['deepLink'] as String?,
   );
@@ -108,6 +113,10 @@ abstract class NotificationService {
   ///
   /// Requirements: 14.1, 14.2
   Future<void> initialize();
+
+  /// Rebind after login because Firebase may have started before authentication.
+  Future<void> bindSession();
+  Future<void> unbindSession();
 
   /// Stream of [RemoteMessage] objects for foreground messages.
   ///
@@ -188,6 +197,19 @@ abstract class NotificationService {
 
 /// Secure-storage key used to persist the FCM token for offline access.
 const String _kFcmTokenKey = 'fcm_device_token';
+const _bindingKey = 'push_active_key_v1';
+const _releaseKey = 'push_pending_release_v1';
+
+Future<bool> acceptsPush(FlutterSecureStorage storage, Object? binding) async {
+  try {
+    final key = await storage.read(key: _bindingKey);
+    if (key == null || await storage.read(key: _releaseKey) != null) return false;
+    final digest = sha256.convert(ascii.encode(key)).toString().toUpperCase();
+    return binding == 'push-v1:$digest';
+  } catch (_) {
+    return false;
+  }
+}
 
 // ─────────────────────────────────────────────────────────────────────────────
 // Concrete implementation
@@ -214,11 +236,13 @@ class NotificationServiceImpl implements NotificationService {
     required this._apiClient,
     required this._secureStorage,
     required this._historyDataSource,
+    required this.readAccessToken,
     FirebaseMessaging? firebaseMessaging,
     FlutterLocalNotificationsPlugin? localNotifications,
   }) : _firebaseMessagingOverride = firebaseMessaging,
        _localNotifications = localNotifications ?? FlutterLocalNotificationsPlugin();
 
+  final Future<String> Function() readAccessToken;
   final Logger _logger;
   final ApiClient _apiClient;
   final FlutterSecureStorage _secureStorage;
@@ -242,6 +266,13 @@ class NotificationServiceImpl implements NotificationService {
   final _tapController = StreamController<RemoteMessage>.broadcast();
 
   bool _initialized = false;
+  StreamSubscription<String>? _tokenSubscription;
+  bool _pushGranted = false;
+  bool _signedOut = true;
+  bool _disposed = false;
+  Timer? _retry;
+  int _generation = 0;
+  Future<void> _pending = Future.value();
 
   // ───────────────────────────────────────────────────────────────────────────
   // NotificationService
@@ -272,15 +303,23 @@ class NotificationServiceImpl implements NotificationService {
     _initialized = true;
 
     _logger.i('NotificationService: initialising');
+    try {
+      _signedOut = (await readAccessToken()).isEmpty;
+    } catch (_) {
+      _signedOut = true;
+    }
+    unawaited(_scheduleSync(detach: _signedOut));
 
-    if (Firebase.apps.isEmpty || _messaging == null) {
+    if (_messaging == null) {
       _logger.w('NotificationService: Firebase not initialized – running in local notification mode');
       await _initLocalNotifications();
       return;
     }
 
     try {
-      FirebaseMessaging.onBackgroundMessage(firebaseMessagingBackgroundHandler);
+      if (_firebaseMessagingOverride == null) {
+        FirebaseMessaging.onBackgroundMessage(firebaseMessagingBackgroundHandler);
+      }
     } catch (e) {
       _logger.w('NotificationService: onBackgroundMessage setup skipped: $e');
     }
@@ -296,10 +335,11 @@ class NotificationServiceImpl implements NotificationService {
       return;
     }
 
-    await _fetchAndRegisterToken();
+    _pushGranted = true;
+    if (!_signedOut) await _fetchAndRegisterToken();
 
     try {
-      _messaging?.onTokenRefresh.listen(
+      _tokenSubscription = _messaging?.onTokenRefresh.listen(
         _onTokenRefresh,
         onError: (Object e) {
           _logger.w('NotificationService: onTokenRefresh error: $e');
@@ -309,7 +349,7 @@ class NotificationServiceImpl implements NotificationService {
       _logger.w('NotificationService: onTokenRefresh setup failed: $e');
     }
 
-    initForegroundHandlers();
+    if (_firebaseMessagingOverride == null) initForegroundHandlers();
 
     _logger.i('NotificationService: initialised successfully');
   }
@@ -338,6 +378,9 @@ class NotificationServiceImpl implements NotificationService {
 
   @override
   void dispose() {
+    _disposed = true;
+    _retry?.cancel();
+    _tokenSubscription?.cancel();
     _foregroundController.close();
     _tapController.close();
   }
@@ -433,7 +476,8 @@ class NotificationServiceImpl implements NotificationService {
   ///
   /// Requirements: 14.2
   Future<void> _fetchAndRegisterToken() async {
-    if (_messaging == null) return;
+    if (_messaging == null || _signedOut) return;
+    final generation = _generation;
     try {
       // iOS: ensure APNS token is available before requesting FCM token.
       if (!kIsWeb && Platform.isIOS) {
@@ -446,10 +490,12 @@ class NotificationServiceImpl implements NotificationService {
 
       final token = await _messaging!.getToken();
       if (token == null) {
+        _retryLater();
         _logger.w('NotificationService: FCM token is null');
         return;
       }
 
+      if (_signedOut || generation != _generation) return;
       _logger.d('NotificationService: FCM token obtained');
 
       // Persist for offline access.
@@ -458,50 +504,116 @@ class NotificationServiceImpl implements NotificationService {
       // Register with server.
       await _registerTokenWithServer(token);
     } catch (e) {
-      _logger.e('NotificationService: _fetchAndRegisterToken error', error: e);
+      _retryLater();
+      _logger.w('FCM registration unavailable');
     }
   }
 
-  /// POSTs the device token to [ApiConstants.registerDevice].
-  ///
-  /// Failures are logged but do not crash the app – the token is still
-  /// persisted locally and will be re-sent on the next cold start or
-  /// when the token refreshes.
-  ///
-  /// Requirements: 14.2
-  Future<void> _registerTokenWithServer(String token) async {
+  @override
+  Future<void> bindSession() async {
+    _generation++;
+    _signedOut = false;
+    // A fresh login must not inherit a binding from an expired session.
+    await _scheduleSync(detach: true);
+    if (_pushGranted && !_signedOut) await _fetchAndRegisterToken();
+  }
+
+  @override
+  Future<void> unbindSession() async {
+    _generation++;
+    _signedOut = true;
+    // Block display immediately, even if a registration request is in flight.
     try {
-      final platform = (!kIsWeb && Platform.isIOS) ? 'ios' : 'android';
-      final body = {'token': token, 'platform': platform};
-
-      final result = await _apiClient.safePost<Map<String, dynamic>>(
-        ApiConstants.registerDevice,
-        data: body,
-      );
-
-      if (result.failure != null) {
-        _logger.w(
-          'NotificationService: token registration failed – '
-          '${result.failure}',
-        );
-      } else {
-        _logger.i('NotificationService: device token registered');
-      }
-    } on Exception catch (e) {
-      // Non-fatal: log and continue.
-      _logger.w('NotificationService: _registerTokenWithServer error: $e');
+      await _markForRelease();
+    } finally {
+      await _scheduleSync(detach: true);
     }
   }
 
-  /// Called when FCM rotates the token.
+  Future<void> _markForRelease() async {
+    final key = await _secureStorage.read(key: _bindingKey);
+    if (key != null) {
+      await _secureStorage.write(key: _releaseKey, value: key);
+      await _secureStorage.delete(key: _bindingKey);
+    }
+  }
+
+  Future<void> _registerTokenWithServer(String token) =>
+      _scheduleSync(token: token);
+
+  void _retryLater() {
+    if (_disposed || _retry?.isActive == true) return;
+    _retry = Timer(const Duration(seconds: 30), () async {
+      if (_disposed) return;
+      await _scheduleSync(detach: _signedOut);
+      if (!_signedOut && _pushGranted && !_disposed) await _fetchAndRegisterToken();
+    });
+  }
+
+  // Persist only a revocation capability, never the prior account's JWT.
+  // Do not register the next user while release of a previous binding is pending.
+  Future<void> _scheduleSync({String? token, bool detach = false}) {
+    final generation = _generation;
+    _pending = _pending.then((_) async {
+      try {
+        if (detach) await _markForRelease();
+        final pending = await _secureStorage.read(key: _releaseKey);
+        if (pending != null) {
+          final result = await _apiClient.safePost<Map<String, dynamic>>(
+            '${ApiConstants.registerDevice}/release',
+            data: {'removalKey': pending}, options: _pushOptions(),
+          );
+          if (result.failure != null || result.data.data?['success'] != true) {
+            _retryLater();
+            return;
+          }
+          if (await _secureStorage.read(key: _releaseKey) == pending) {
+            await _secureStorage.delete(key: _releaseKey);
+          }
+        }
+        if (token == null || _signedOut || _disposed || generation != _generation) return;
+        final access = await readAccessToken();
+        if (access.isEmpty || _signedOut || generation != _generation) return;
+        var key = await _secureStorage.read(key: _bindingKey);
+        if (key == null) {
+          final random = Random.secure();
+          key = List.generate(32, (_) => random.nextInt(256).toRadixString(16).padLeft(2, '0')).join();
+          await _secureStorage.write(key: _bindingKey, value: key);
+        }
+        if (_signedOut || generation != _generation) return;
+        final result = await _apiClient.safePost<Map<String, dynamic>>(
+          ApiConstants.registerDevice,
+          data: {'token': token, 'platform': !kIsWeb && Platform.isIOS ? 'ios' : 'android', 'removalKey': key},
+          options: _pushOptions(access),
+        );
+        if (result.failure != null) _retryLater();
+      } catch (_) {
+        _retryLater();
+      }
+    });
+    return _pending;
+  }
+
+  Options _pushOptions([String? access]) => Options(
+    headers: {if (access != null) 'Authorization': 'Bearer $access'},
+    extra: const {
+      'skipSensitiveLogging': true,
+      'skipAuthInterceptor': true,
+      'skipTokenRefresh': true,
+    },
+    sendTimeout: const Duration(seconds: 4),
+    receiveTimeout: const Duration(seconds: 4),
+  );
+
   Future<void> _onTokenRefresh(String newToken) async {
-    _logger.i('NotificationService: token refreshed');
+    if (_signedOut) return;
     await _secureStorage.write(key: _kFcmTokenKey, value: newToken);
     await _registerTokenWithServer(newToken);
   }
 
   /// Handles a tap on a local notification shown while the app is open.
   void _onLocalNotificationTap(NotificationResponse response) {
+    if (_signedOut) return;
     // Emit as a synthetic RemoteMessage via the tap stream so UI layers
     // can perform deep-link navigation using a single listener.
     // The payload carries the deep-link URI set when the notification
@@ -533,6 +645,7 @@ class NotificationServiceImpl implements NotificationService {
       // Foreground messages.
       FirebaseMessaging.onMessage.listen(
         (message) async {
+          if (_signedOut || !await acceptsPush(_secureStorage, message.data['binding'])) return;
           _logger.d(
             'NotificationService: foreground message received '
             '(messageId=${message.messageId})',
@@ -553,7 +666,8 @@ class NotificationServiceImpl implements NotificationService {
 
       // Notification tap when app is in background (not terminated).
       FirebaseMessaging.onMessageOpenedApp.listen(
-        (message) {
+        (message) async {
+          if (_signedOut || !await acceptsPush(_secureStorage, message.data['binding'])) return;
           _logger.d(
             'NotificationService: notification opened app '
             '(messageId=${message.messageId})',
@@ -571,10 +685,9 @@ class NotificationServiceImpl implements NotificationService {
 
   /// Displays a local notification for a foreground [RemoteMessage].
   Future<void> _showLocalNotification(RemoteMessage message) async {
-    final notification = message.notification;
-    if (notification == null) {
-      return;
-    }
+    final title = message.notification?.title ?? message.data['title']?.toString();
+    final body = message.notification?.body ?? message.data['body']?.toString();
+    if (title == null && body == null) return;
 
     final category = message.data['category'] as String? ?? '';
     final importance = NotificationService.importanceForCategory(category);
@@ -586,7 +699,7 @@ class NotificationServiceImpl implements NotificationService {
       channelName,
       importance: importance,
       priority: importance == Importance.max ? Priority.high : Priority.defaultPriority,
-      styleInformation: BigTextStyleInformation(notification.body ?? ''),
+      styleInformation: BigTextStyleInformation(body ?? ''),
     );
 
     final iosDetails = DarwinNotificationDetails(
@@ -602,8 +715,8 @@ class NotificationServiceImpl implements NotificationService {
 
     await _localNotifications.show(
       message.hashCode,
-      notification.title,
-      notification.body,
+      title,
+      body,
       details,
       payload: workflowNotificationLocation(message.data) ?? message.data['deepLink'] as String?,
     );
@@ -618,12 +731,10 @@ class NotificationServiceImpl implements NotificationService {
   Future<void> _persistToHistory(RemoteMessage message) async {
     try {
       final notification = message.notification;
-      if (notification == null) return;
-
       final item = NotificationHistoryItemModel(
         id: message.messageId ?? DateTime.now().toIso8601String(),
-        title: notification.title ?? '',
-        message: notification.body ?? '',
+        title: notification?.title ?? message.data['title']?.toString() ?? '',
+        message: notification?.body ?? message.data['body']?.toString() ?? '',
         category: message.data['category'] as String? ?? '',
         receivedAt: message.sentTime ?? DateTime.now(),
         deepLink: workflowNotificationLocation(message.data) ?? message.data['deepLink'] as String?,

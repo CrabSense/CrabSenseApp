@@ -971,7 +971,7 @@ class _AreaCard extends StatelessWidget {
             final row2 = <_MiniStatData>[
               _MiniStatData(Icons.check_circle_outline_rounded, 'Bình thường',
                   '$normal', pct(normal), DashboardColors.healthy),
-              _MiniStatData(Icons.visibility_outlined, 'Theo dõi',
+              _MiniStatData(Icons.visibility_outlined, 'Cần theo dõi',
                   '${area.watchBoxCount}', pct(area.watchBoxCount), _kAmber),
               _MiniStatData(Icons.warning_amber_rounded, 'Cảnh báo',
                   '${area.alertBoxCount}', pct(area.alertBoxCount),

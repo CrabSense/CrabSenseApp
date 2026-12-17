@@ -62,6 +62,7 @@ class Box {
     required this.status,
     required this.createdAt,
     this.pondId,
+    this.cachedAt,
     this.lastVideoAt,
   });
 
@@ -98,6 +99,9 @@ class Box {
   /// Timestamp when this box was created
   final DateTime createdAt;
 
+  /// Last successful cache refresh, independent of box age and media.
+  final DateTime? cachedAt;
+
   /// Timestamp of the last video capture for this box (null if none)
   final DateTime? lastVideoAt;
 
@@ -107,7 +111,7 @@ class Box {
   /// Requirement 4.10.
   bool get isDataStale {
     final threshold = DateTime.now().subtract(const Duration(minutes: 30));
-    return lastVideoAt?.toLocal().isBefore(threshold) ?? false;
+    return cachedAt?.isBefore(threshold) ?? false;
   }
 
   /// Returns true if the box has remaining capacity for more crabs.
@@ -129,6 +133,7 @@ class Box {
     double? averageWeight,
     BoxStatus? status,
     DateTime? createdAt,
+    DateTime? cachedAt,
     DateTime? lastVideoAt,
   }) => Box(
     id: id ?? this.id,
@@ -142,6 +147,7 @@ class Box {
     averageWeight: averageWeight ?? this.averageWeight,
     status: status ?? this.status,
     createdAt: createdAt ?? this.createdAt,
+    cachedAt: cachedAt ?? this.cachedAt,
     lastVideoAt: lastVideoAt ?? this.lastVideoAt,
   );
 
@@ -160,6 +166,7 @@ class Box {
         other.averageWeight == averageWeight &&
         other.status == status &&
         other.createdAt == createdAt &&
+        other.cachedAt == cachedAt &&
         other.lastVideoAt == lastVideoAt;
   }
 
@@ -176,6 +183,7 @@ class Box {
     averageWeight,
     status,
     createdAt,
+    cachedAt,
     lastVideoAt,
   );
 

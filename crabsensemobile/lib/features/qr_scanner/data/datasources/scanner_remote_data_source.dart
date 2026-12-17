@@ -3,6 +3,7 @@ import '../../../../core/errors/exceptions.dart';
 import '../../../../core/errors/failures.dart';
 import '../../../../core/network/api_client.dart';
 import '../../domain/entities/scan_quick_result.dart';
+import '../../domain/usecases/validate_qr_code_usecase.dart';
 
 /// Remote data source for QR scanner operations.
 abstract class ScannerRemoteDataSource {
@@ -23,32 +24,9 @@ class ScannerRemoteDataSourceImpl implements ScannerRemoteDataSource {
 
   final ApiClient _apiClient;
 
-  String _lookupCode(String qrCode) {
-    final sanitized = qrCode.trim();
-
-    // QR mới: https://.../visit/box/BOX-0055
-    final uri = Uri.tryParse(sanitized);
-    if (uri != null &&
-        (uri.scheme == 'http' || uri.scheme == 'https') &&
-        uri.host.isNotEmpty) {
-      final segments = uri.pathSegments;
-      if (segments.length == 3 &&
-          segments[0] == 'visit' &&
-          segments[1] == 'box' &&
-          segments[2].isNotEmpty) {
-        return segments[2];
-      }
-    }
-
-    // Giữ tương thích QR format cũ: CRABSENSE:BOX:<boxCode>
-    const legacyPrefix = 'CRABSENSE:BOX:';
-    if (sanitized.toUpperCase().startsWith(legacyPrefix)) {
-      return sanitized.substring(legacyPrefix.length);
-    }
-
-    // QR chứa trực tiếp mã hộp vẫn được xử lý như trước.
-    return sanitized;
-  }
+  String _lookupCode(String qrCode) =>
+      ValidateQRCodeUseCase.boxCode(qrCode) ??
+      (throw const FormatException('Invalid box QR code'));
 
   Map<String, dynamic> _unwrap(Map<String, dynamic>? responseData) {
     if (responseData == null) {

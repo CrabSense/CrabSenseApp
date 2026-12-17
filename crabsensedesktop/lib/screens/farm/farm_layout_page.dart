@@ -17,7 +17,7 @@ import '../../widgets/farm/box_detail_drawer.dart';
 import '../../widgets/farm/farm_map_box_tile.dart';
 
 const _kMapAsset = 'assets/images/maps.png';
-const _kSlate = Color(0xFF94A3B8);
+const _kSlate = Color(0xFF64748B);
 
 TextStyle _bv({
   double fontSize = 13,
@@ -81,10 +81,7 @@ class _FarmLayoutPageState extends State<FarmLayoutPage> {
 
   static const _statusOptions = <BoxStatus?>[
     null,
-    BoxStatus.normal,
-    BoxStatus.watch,
-    BoxStatus.alert,
-    BoxStatus.empty,
+    ...BoxStatus.displayable,
   ];
 
   /// Slot dự phòng cho khu chưa được đặt khung trên ảnh (BE `mapX1..mapY2`
@@ -682,9 +679,15 @@ class _FarmLayoutPageState extends State<FarmLayoutPage> {
                 ),
                 _InfoRow(
                   icon: Icons.visibility_outlined,
-                  label: 'Theo dõi',
+                  label: 'Cần theo dõi',
                   value: _withPct(summary.watch, summary.total),
                   color: DashboardColors.monitoring,
+                ),
+                _InfoRow(
+                  icon: Icons.change_circle_outlined,
+                  label: 'Lột xác',
+                  value: _withPct(summary.molting, summary.total),
+                  color: DashboardColors.moltPurple,
                 ),
                 _InfoRow(
                   icon: Icons.warning_amber_rounded,
@@ -826,15 +829,17 @@ class _KpiRow extends StatelessWidget {
           Icons.crop_square_outlined, _kSlate),
       _KpiSpec('Bình thường', '${summary.normal}', pct(summary.normal),
           Icons.check_circle_outline, DashboardColors.healthy),
-      _KpiSpec('Theo dõi', '${summary.watch}', pct(summary.watch),
+      _KpiSpec('Cần theo dõi', '${summary.watch}', pct(summary.watch),
           Icons.visibility_outlined, DashboardColors.monitoring),
+      _KpiSpec('Lột xác', '${summary.molting}', pct(summary.molting),
+          Icons.change_circle_outlined, DashboardColors.moltPurple),
       _KpiSpec('Cảnh báo', '${summary.alert}', pct(summary.alert),
           Icons.warning_amber_rounded, DashboardColors.risk),
     ];
 
     return LayoutBuilder(
       builder: (context, c) {
-        final cols = c.maxWidth > 1180 ? 8 : (c.maxWidth > 720 ? 4 : 2);
+        final cols = c.maxWidth > 1380 ? 9 : (c.maxWidth > 720 ? 3 : 2);
         const gap = 10.0;
         final w = (c.maxWidth - gap * (cols - 1)) / cols;
         return Wrap(
@@ -1236,7 +1241,8 @@ class _AreaInfoCard extends StatelessWidget {
             runSpacing: 6,
             children: [
               _Count(DashboardColors.healthy, summary.normal, 'bình thường'),
-              _Count(DashboardColors.monitoring, summary.watch, 'theo dõi'),
+              _Count(DashboardColors.monitoring, summary.watch, 'cần theo dõi'),
+              _Count(DashboardColors.moltPurple, summary.molting, 'lột xác'),
               _Count(DashboardColors.risk, summary.alert, 'cảnh báo'),
               _Count(_kSlate, summary.empty, 'hộp trống'),
             ],
@@ -1309,10 +1315,7 @@ class _LegendCard extends StatelessWidget {
         crossAxisAlignment: CrossAxisAlignment.start,
         mainAxisSize: MainAxisSize.min,
         children: [
-          row(DashboardColors.healthy, 'Bình thường'),
-          row(DashboardColors.monitoring, 'Theo dõi'),
-          row(DashboardColors.risk, 'Cảnh báo'),
-          row(_kSlate, 'Hộp trống'),
+          for (final status in BoxStatus.displayable) row(status.color, status.label),
         ],
       ),
     );

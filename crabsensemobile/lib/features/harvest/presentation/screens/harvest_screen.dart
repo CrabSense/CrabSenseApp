@@ -1,6 +1,5 @@
-import 'dart:convert';
-
-import 'package:crabsensemobile/core/platform/io_export.dart';
+import 'package:go_router/go_router.dart';
+import '../../../../app/routes.dart';
 
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
@@ -23,6 +22,8 @@ import '../bloc/harvest_event.dart';
 import '../bloc/harvest_state.dart';
 import '../utils/harvest_size.dart';
 import '../widgets/harvest_assignments_screen.dart';
+
+part 'harvest_attachments.dart';
 
 /// Screen for recording harvest data in CrabSense.
 ///
@@ -89,15 +90,13 @@ class HarvestScreen extends StatelessWidget {
           ..add(
             LoadHarvestForm(
               boxId: initialBoxId,
-              farmId: initialFarmId,
-              crabId: initialCrabId,
-              boxGuid: initialBoxGuid,
+              boxGuid: initialBoxGuid ?? initialBoxId,
               weightBefore: initialWeightBefore,
               lengthBefore: initialLengthBefore,
               widthBefore: initialWidthBefore,
             ),
           );
-        _resolveFarmCode(bloc, initialFarmId, initialBoxGuid ?? initialBoxId);
+        _resolveHarvestBox(bloc, initialBoxGuid ?? initialBoxId, initialCrabId);
         return bloc;
       },
       child: _HarvestView(
@@ -109,55 +108,45 @@ class HarvestScreen extends StatelessWidget {
   }
 }
 
-Future<void> _resolveFarmCode(
+Future<void> _resolveHarvestBox(
   HarvestBloc bloc,
-  String? farmId,
-  String? boxId,
+  String? box,
+  String? expected,
 ) async {
+  if (box == null || box.isEmpty) return;
   try {
     final api = sl<ApiClient>();
-    var farm = (farmId ?? '').trim();
-    final uuid = RegExp(
-      r'^[0-9a-fA-F]{8}-([0-9a-fA-F]{4}-){3}[0-9a-fA-F]{12}$',
-    );
-    final emptyGuid = farm.replaceAll('0', '').replaceAll('-', '').isEmpty;
-    if ((!uuid.hasMatch(farm) || emptyGuid) && boxId != null && uuid.hasMatch(boxId)) {
-      final res = await api.get<dynamic>(ApiConstants.boxDetails(boxId));
-      final decoded = jsonDecode(jsonEncode(res.data));
-      dynamic raw = decoded;
-      if (decoded is Map) {
-        raw = decoded['data'] ?? decoded['Data'] ?? decoded;
-      }
-      if (raw is Map) {
-        farm =
-            (raw['farmId'] ??
-                    raw['FarmId'] ??
-                    raw['farmingAreaId'] ??
-                    raw['FarmingAreaId'] ??
-                    '')
-                .toString()
-                .trim();
-      }
+    final details = (await api.get<dynamic>(ApiConstants.boxDetails(box))).data;
+    final raw = details['data'] ?? details;
+    final farm = raw['farmingAreaId']?.toString() ?? '';
+    final occupants = (await api.get<dynamic>(ApiConstants.boxCrabs(box))).data;
+    final rows = occupants is Map ? occupants['data'] : occupants;
+    if (rows is! List || rows.length != 1 || farm.isEmpty)
+      throw const FormatException();
+    final crab = rows.single['id']?.toString() ?? '';
+    if (crab.isEmpty ||
+        rows.single['boxId'] != box ||
+        (expected != null && expected.isNotEmpty && crab != expected)) {
+      throw const FormatException();
     }
-    if (!uuid.hasMatch(farm) ||
-        farm.replaceAll('0', '').replaceAll('-', '').isEmpty) return;
     if (bloc.isClosed) return;
-    bloc.add(HarvestFarmIdChanged(farmId: farm));
-    final res = await api.get<dynamic>(ApiConstants.farmDetails(farm));
-    final decoded = jsonDecode(jsonEncode(res.data));
-    dynamic raw = decoded;
-    if (decoded is Map) raw = decoded['data'] ?? decoded['Data'] ?? decoded;
-    if (raw is Map) {
-      final code = (raw['code'] ?? raw['Code'])?.toString().trim();
-      final name = (raw['name'] ?? raw['Name'])?.toString().trim();
-      if (!bloc.isClosed) {
-        bloc.add(HarvestFarmIdChanged(
-          farmId: farm,
-          farmLabel: code != null && code.isNotEmpty ? code : name,
-        ));
-      }
-    }
-  } catch (_) {}
+    bloc.add(
+      HarvestFarmIdChanged(
+        farmId: farm,
+        farmLabel: raw['areaName']?.toString() ?? farm,
+        crabId: crab,
+        boxCode: raw['code']?.toString(),
+      ),
+    );
+  } catch (_) {
+    if (!bloc.isClosed)
+      bloc.add(
+        const HarvestFarmIdChanged(
+          farmId: '',
+          farmLabel: 'Không xác minh được cua trong hộp. Vui lòng chọn lại.',
+        ),
+      );
+  }
 }
 
 // ─────────────────────────────────────────────────────────────────────────────
@@ -225,7 +214,9 @@ class _HarvestViewState extends State<_HarvestView> {
   Future<FarmHarvestSizeConfig>? _configFor(String farmId) {
     if (farmId != _farmId) {
       _farmId = farmId;
-      _sizeConfig = farmId.isEmpty ? null : FarmHarvestSizeConfig.load(sl<ApiClient>(), farmId);
+      _sizeConfig = farmId.isEmpty
+          ? null
+          : FarmHarvestSizeConfig.load(sl<ApiClient>(), farmId);
     }
     return _sizeConfig;
   }
@@ -296,17 +287,17 @@ class _HarvestViewState extends State<_HarvestView> {
         listener: (context, state) {
           if (state is HarvestFormState) {
             if (state.isSubmitted) {
+              final pending =
+                  !state.keepRaising && state.createdHarvest?.isSynced == false;
               final message = state.keepRaising
-                  ? (state.isOffline
-                        ? 'Đã lưu nuôi tiếp ngoại tuyến.'
-                        : 'Đã ghi nhận lột — cua ở lại hộp nuôi tiếp.')
-                  : (state.isOffline
-                        ? 'Đã lưu thu hoạch ngoại tuyến, sẽ đồng bộ khi có mạng.'
-                        : 'Đã ghi nhận thu hoạch.');
+                  ? 'Đã ghi nhận lột — cua ở lại hộp nuôi tiếp.'
+                  : pending
+                  ? 'Đã ghi phiếu. Ảnh chưa đồng bộ, cần kiểm tra lại.'
+                  : 'Đã ghi nhận thu hoạch.';
               ScaffoldMessenger.of(context).showSnackBar(
                 SnackBar(
                   content: Text(message),
-                  backgroundColor: state.isOffline
+                  backgroundColor: pending
                       ? CrabSenseColors.warning
                       : CrabSenseColors.success,
                 ),
@@ -332,109 +323,138 @@ class _HarvestViewState extends State<_HarvestView> {
             );
           }
 
+          if (state.crabId == null) {
+            return Center(
+              child: Column(
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  Text(
+                    state.farmLabel.isNotEmpty
+                        ? state.farmLabel
+                        : state.boxGuid == null
+                        ? 'Chọn hộp có cua để ghi thu hoạch.'
+                        : 'Đang kiểm tra cua trong hộp…',
+                  ),
+                  TextButton(
+                    onPressed: () => context.push(RoutePaths.boxes),
+                    child: const Text('Chọn hộp nuôi'),
+                  ),
+                ],
+              ),
+            );
+          }
           return FutureBuilder<FarmHarvestSizeConfig>(
             future: _configFor(state.farmId),
             builder: (context, snapshot) {
-              final config = snapshot.connectionState == ConnectionState.done ? snapshot.data : null;
+              final config = snapshot.connectionState == ConnectionState.done
+                  ? snapshot.data
+                  : null;
               return Stack(
-            children: [
-              // Họa tiết lưới khay nuôi + cua (đồng bộ trang home)
-              Positioned.fill(
-                child: IgnorePointer(
-                  child: CustomPaint(
-                    painter: CrabHologramPainter(
-                      color: kHomeBlueLight.withValues(alpha: 0.05),
-                      trayExtent: 30,
+                children: [
+                  // Họa tiết lưới khay nuôi + cua (đồng bộ trang home)
+                  Positioned.fill(
+                    child: IgnorePointer(
+                      child: CustomPaint(
+                        painter: CrabHologramPainter(
+                          color: kHomeBlueLight.withValues(alpha: 0.05),
+                          trayExtent: 30,
+                        ),
+                      ),
                     ),
                   ),
-                ),
-              ),
-              SingleChildScrollView(
-                padding: const EdgeInsets.all(16.0),
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    _buildSectionHeader('HỘP & VỊ TRÍ'),
-                    const SizedBox(height: 8),
-                    _buildBoxAndFarmInputs(context, state),
-                    if (_beforeLabel(state) != null) ...[
-                      const SizedBox(height: 8),
-                      Text(
-                        _beforeLabel(state)!,
-                        style: const TextStyle(
-                          color: CrabSenseColors.textSecondary,
-                          fontSize: 12,
+                  SingleChildScrollView(
+                    padding: const EdgeInsets.all(16.0),
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        _buildSectionHeader('HỘP & VỊ TRÍ'),
+                        const SizedBox(height: 8),
+                        _buildBoxAndFarmInputs(context, state),
+                        if (_beforeLabel(state) != null) ...[
+                          const SizedBox(height: 8),
+                          Text(
+                            _beforeLabel(state)!,
+                            style: const TextStyle(
+                              color: CrabSenseColors.textSecondary,
+                              fontSize: 12,
+                            ),
+                          ),
+                        ],
+                        const SizedBox(height: 20),
+
+                        _buildSectionHeader('CHỈ SỐ SAU LỘT (1 CON)'),
+                        const SizedBox(height: 8),
+                        _buildMetricsInputs(context, state),
+                        const SizedBox(height: 20),
+
+                        if (!state.keepRaising) ...[
+                          InputDecorator(
+                            decoration: const InputDecoration(labelText: 'Cỡ'),
+                            child: Text(
+                              config == null
+                                  ? ''
+                                  : harvestSizeCode(
+                                          state.parsedTotalWeight,
+                                          config.limits,
+                                        ) ??
+                                        '',
+                            ),
+                          ),
+                          const SizedBox(height: 20),
+                        ],
+
+                        _buildSectionHeader('NGÀY & GIỜ THU HOẠCH'),
+                        const SizedBox(height: 8),
+                        _buildDatePickerButton(context, state),
+                        const SizedBox(height: 20),
+
+                        _buildSectionHeader('HÌNH ẢNH MINH CHỨNG'),
+                        const SizedBox(height: 8),
+                        _PhotoSection(state: state),
+                        const SizedBox(height: 20),
+
+                        _buildSectionHeader('GHI CHÚ & QUAN SÁT'),
+                        const SizedBox(height: 8),
+                        _buildNotesInput(context, state),
+                        const SizedBox(height: 20),
+
+                        _buildSectionHeader('SAU LỘT'),
+                        const SizedBox(height: 8),
+                        _buildOutcomeSelector(context, state),
+                        if (!state.keepRaising)
+                          SwitchListTile(
+                            contentPadding: EdgeInsets.zero,
+                            title: const Text('Xác nhận cua đã lột'),
+                            subtitle: const Text(
+                              'Ghi nhận sự kiện lột xác trong hồ sơ cua.',
+                            ),
+                            value: state.moltConfirmed,
+                            onChanged: (value) =>
+                                context.read<HarvestBloc>().add(
+                                  HarvestMoltConfirmedChanged(
+                                    moltConfirmed: value,
+                                  ),
+                                ),
+                          ),
+                        const SizedBox(height: 16),
+
+                        if (!state.keepRaising && snapshot.hasError)
+                          TextButton(
+                            onPressed: () => setState(() => _farmId = null),
+                            child: const Text('Tải lại bảng cỡ'),
+                          ),
+                        _SubmitButton(
+                          state: state,
+                          sizeConfigVersion: config?.version,
+                          operatorId: operatorId,
+                          operatorName: operatorName,
+                          userRole: userRole,
                         ),
-                      ),
-                    ],
-                    const SizedBox(height: 20),
-
-                    _buildSectionHeader('CHỈ SỐ SAU LỘT (1 CON)'),
-                    const SizedBox(height: 8),
-                    _buildMetricsInputs(context, state),
-                    const SizedBox(height: 20),
-
-                    if (!state.keepRaising) ...[
-                      InputDecorator(
-                        decoration: const InputDecoration(labelText: 'Cỡ'),
-                        child: Text(
-                          config == null
-                              ? ''
-                              : harvestSizeCode(state.parsedTotalWeight, config.limits) ?? '',
-                        ),
-                      ),
-                      const SizedBox(height: 20),
-                    ],
-
-                    _buildSectionHeader('NGÀY & GIỜ THU HOẠCH'),
-                    const SizedBox(height: 8),
-                    _buildDatePickerButton(context, state),
-                    const SizedBox(height: 20),
-
-                    _buildSectionHeader('HÌNH ẢNH MINH CHỨNG'),
-                    const SizedBox(height: 8),
-                    _PhotoSection(state: state),
-                    const SizedBox(height: 20),
-
-                    _buildSectionHeader('GHI CHÚ & QUAN SÁT'),
-                    const SizedBox(height: 8),
-                    _buildNotesInput(context, state),
-                    const SizedBox(height: 20),
-
-                    _buildSectionHeader('SAU LỘT'),
-                    const SizedBox(height: 8),
-                    _buildOutcomeSelector(context, state),
-                    if (!state.keepRaising)
-                      SwitchListTile(
-                        contentPadding: EdgeInsets.zero,
-                        title: const Text('Xác nhận cua đã lột'),
-                        subtitle: const Text(
-                          'Ghi nhận sự kiện lột xác trong hồ sơ cua.',
-                        ),
-                        value: state.moltConfirmed,
-                        onChanged: (value) => context.read<HarvestBloc>().add(
-                          HarvestMoltConfirmedChanged(moltConfirmed: value),
-                        ),
-                      ),
-                    const SizedBox(height: 16),
-
-                    if (!state.keepRaising && snapshot.hasError)
-                      TextButton(
-                        onPressed: () => setState(() => _farmId = null),
-                        child: const Text('Tải lại bảng cỡ'),
-                      ),
-                    _SubmitButton(
-                      state: state,
-                      sizeConfigVersion: config?.version,
-                      operatorId: operatorId,
-                      operatorName: operatorName,
-                      userRole: userRole,
+                        const SizedBox(height: 24),
+                      ],
                     ),
-                    const SizedBox(height: 24),
-                  ],
-                ),
-              ),
-            ],
+                  ),
+                ],
               );
             },
           );
@@ -483,8 +503,7 @@ class _HarvestViewState extends State<_HarvestView> {
               color: kHomeBlueLight,
             ),
           ),
-          onChanged: (val) =>
-              context.read<HarvestBloc>().add(HarvestBoxIdChanged(boxId: val)),
+          readOnly: true,
         ),
         const SizedBox(height: 12),
         TextFormField(
@@ -493,7 +512,7 @@ class _HarvestViewState extends State<_HarvestView> {
           readOnly: true,
           style: const TextStyle(color: CrabSenseColors.textPrimary),
           decoration: _fieldDecoration(
-            label: 'Mã trang trại',
+            label: 'Khu nuôi',
             hint: state.farmLabel.isEmpty ? 'Đang lấy từ hộp…' : null,
             prefixIcon: const Icon(
               Icons.agriculture_rounded,
@@ -653,54 +672,6 @@ class _HarvestViewState extends State<_HarvestView> {
     );
   }
 
-  Widget _buildAverageWeightCard(HarvestFormState state) {
-    final avgWeight = state.averageWeightPerCrab;
-    return Container(
-      width: double.infinity,
-      padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 12),
-      decoration: BoxDecoration(
-        color: kHomeBg.withValues(alpha: 0.75),
-        borderRadius: BorderRadius.circular(12),
-        border: Border.all(color: kHomeBorderBlue.withValues(alpha: 0.4)),
-      ),
-      child: Row(
-        mainAxisAlignment: MainAxisAlignment.spaceBetween,
-        children: [
-          const Row(
-            children: [
-              Icon(
-                Icons.functions_rounded,
-                color: CrabSenseColors.textSecondary,
-                size: 20,
-              ),
-              SizedBox(width: 8),
-              Text(
-                'KL trung bình mỗi con',
-                style: TextStyle(
-                  color: CrabSenseColors.textSecondary,
-                  fontSize: 13,
-                ),
-              ),
-            ],
-          ),
-          Text(
-            avgWeight > 0
-                ? '${avgWeight.toStringAsFixed(2)} kg / con'
-                : '-- kg / con',
-            style: TextStyle(
-              color: kHomePrimaryDark,
-              fontSize: 14,
-              fontWeight: FontWeight.bold,
-              shadows: [
-                Shadow(color: kHomeBlue.withValues(alpha: 0.6), blurRadius: 8),
-              ],
-            ),
-          ),
-        ],
-      ),
-    );
-  }
-
   Widget _buildDatePickerButton(BuildContext context, HarvestFormState state) {
     final dateFormat = DateFormat('yyyy-MM-dd  HH:mm');
     final formattedDate = dateFormat.format(state.harvestDate);
@@ -821,275 +792,3 @@ class _HarvestViewState extends State<_HarvestView> {
 // ─────────────────────────────────────────────────────────────────────────────
 // Photo Section
 // ─────────────────────────────────────────────────────────────────────────────
-
-class _PhotoSection extends StatelessWidget {
-  const _PhotoSection({required this.state});
-
-  final HarvestFormState state;
-
-  Future<void> _pickPhoto(BuildContext context, ImageSource source) async {
-    final picker = ImagePicker();
-    final pickedFile = await picker.pickImage(
-      source: source,
-      imageQuality: 80,
-      maxWidth: 1920,
-    );
-    if (pickedFile != null && context.mounted) {
-      context.read<HarvestBloc>().add(
-        AddHarvestPhoto(photoPath: pickedFile.path),
-      );
-    }
-  }
-
-  void _showSourceSheet(BuildContext context) {
-    showModalBottomSheet(
-      context: context,
-      backgroundColor: Colors.transparent,
-      builder: (bottomSheetContext) {
-        return Container(
-          decoration: BoxDecoration(
-            gradient: const LinearGradient(
-              begin: Alignment.topLeft,
-              end: Alignment.bottomRight,
-              colors: [kHomeSurface, kHomeBg, kHomeBg],
-            ),
-            borderRadius: const BorderRadius.vertical(top: Radius.circular(20)),
-            border: Border.all(color: kHomeBorderBlue.withValues(alpha: 0.5)),
-          ),
-          child: SafeArea(
-            child: Column(
-              mainAxisSize: MainAxisSize.min,
-              children: [
-                const SizedBox(height: 10),
-                Container(
-                  width: 42,
-                  height: 4,
-                  decoration: BoxDecoration(
-                    color: kHomeBorderBlue.withValues(alpha: 0.6),
-                    borderRadius: BorderRadius.circular(2),
-                  ),
-                ),
-                const SizedBox(height: 6),
-                ListTile(
-                  leading: const Icon(
-                    Icons.camera_alt_rounded,
-                    color: kHomeBlueLight,
-                  ),
-                  title: const Text(
-                    'Chụp ảnh',
-                    style: TextStyle(color: CrabSenseColors.textPrimary),
-                  ),
-                  onTap: () {
-                    Navigator.pop(bottomSheetContext);
-                    _pickPhoto(context, ImageSource.camera);
-                  },
-                ),
-                ListTile(
-                  leading: const Icon(
-                    Icons.photo_library_rounded,
-                    color: kHomeBlueLight,
-                  ),
-                  title: const Text(
-                    'Chọn từ thư viện',
-                    style: TextStyle(color: CrabSenseColors.textPrimary),
-                  ),
-                  onTap: () {
-                    Navigator.pop(bottomSheetContext);
-                    _pickPhoto(context, ImageSource.gallery);
-                  },
-                ),
-              ],
-            ),
-          ),
-        );
-      },
-    );
-  }
-
-  @override
-  Widget build(BuildContext context) {
-    return Column(
-      crossAxisAlignment: CrossAxisAlignment.start,
-      children: [
-        SizedBox(
-          height: 84,
-          child: ListView.builder(
-            scrollDirection: Axis.horizontal,
-            itemCount: state.photoPaths.length + (state.photosAtLimit ? 0 : 1),
-            itemBuilder: (context, index) {
-              if (index < state.photoPaths.length) {
-                return _PhotoThumbnail(
-                  path: state.photoPaths[index],
-                  index: index,
-                );
-              }
-
-              return InkWell(
-                onTap: () => _showSourceSheet(context),
-                borderRadius: BorderRadius.circular(12),
-                child: Container(
-                  width: 80,
-                  height: 80,
-                  decoration: BoxDecoration(
-                    color: kHomeBg.withValues(alpha: 0.75),
-                    borderRadius: BorderRadius.circular(12),
-                    border: Border.all(color: kHomeBlue.withValues(alpha: 0.5)),
-                    boxShadow: [
-                      BoxShadow(
-                        color: kHomeBlue.withValues(alpha: 0.2),
-                        blurRadius: 10,
-                      ),
-                    ],
-                  ),
-                  child: const Column(
-                    mainAxisAlignment: MainAxisAlignment.center,
-                    children: [
-                      Icon(
-                        Icons.add_a_photo_outlined,
-                        color: kHomeBlueLight,
-                        size: 24,
-                      ),
-                      SizedBox(height: 4),
-                      Text(
-                        'Thêm ảnh',
-                        style: TextStyle(color: kHomePrimaryDark, fontSize: 10),
-                      ),
-                    ],
-                  ),
-                ),
-              );
-            },
-          ),
-        ),
-      ],
-    );
-  }
-}
-
-class _PhotoThumbnail extends StatelessWidget {
-  const _PhotoThumbnail({required this.path, required this.index});
-
-  final String path;
-  final int index;
-
-  @override
-  Widget build(BuildContext context) {
-    return Padding(
-      padding: const EdgeInsets.only(right: 8.0),
-      child: Stack(
-        children: [
-          ClipRRect(
-            borderRadius: BorderRadius.circular(12),
-            child: LocalFileImage(
-              path: path,
-              width: 80,
-              height: 80,
-              fit: BoxFit.cover,
-              errorBuilder: (_, __, ___) => Container(
-                width: 80,
-                height: 80,
-                color: kHomeSurface,
-                child: const Icon(
-                  Icons.broken_image_outlined,
-                  color: CrabSenseColors.textSecondary,
-                ),
-              ),
-            ),
-          ),
-          Positioned(
-            top: 4,
-            right: 4,
-            child: GestureDetector(
-              onTap: () => context.read<HarvestBloc>().add(
-                RemoveHarvestPhoto(index: index),
-              ),
-              child: Container(
-                width: 22,
-                height: 22,
-                decoration: const BoxDecoration(
-                  color: CrabSenseColors.error,
-                  shape: BoxShape.circle,
-                ),
-                child: const Icon(
-                  Icons.close_rounded,
-                  color: Colors.white,
-                  size: 14,
-                ),
-              ),
-            ),
-          ),
-        ],
-      ),
-    );
-  }
-}
-
-// ─────────────────────────────────────────────────────────────────────────────
-// Submit Button
-// ─────────────────────────────────────────────────────────────────────────────
-
-class _SubmitButton extends StatelessWidget {
-  const _SubmitButton({
-    required this.state,
-    required this.sizeConfigVersion,
-    required this.operatorId,
-    required this.operatorName,
-    this.userRole,
-  });
-
-  final HarvestFormState state;
-  final int? sizeConfigVersion;
-  final String operatorId;
-  final String operatorName;
-  final UserRole? userRole;
-
-  @override
-  Widget build(BuildContext context) {
-    final hasPermission =
-        userRole == null || userRole!.canPerformFieldOperations;
-
-    return SizedBox(
-      width: double.infinity,
-      height: 52,
-      child: ElevatedButton(
-        onPressed: (!hasPermission || state.isSubmitting ||
-            (!state.keepRaising && sizeConfigVersion == null))
-            ? null
-            : () {
-                context.read<HarvestBloc>().add(
-                  SubmitHarvest(
-                    sizeConfigVersion: sizeConfigVersion,
-                    operatorId: operatorId,
-                    operatorName: operatorName,
-                    userRole: userRole,
-                  ),
-                );
-              },
-        style: ElevatedButton.styleFrom(
-          backgroundColor: kHomeBlue,
-          foregroundColor: Colors.white,
-          disabledBackgroundColor: kHomeSurface,
-          disabledForegroundColor: CrabSenseColors.textDisabled,
-          shape: RoundedRectangleBorder(
-            borderRadius: BorderRadius.circular(14),
-          ),
-          elevation: 6,
-          shadowColor: kHomeBlue.withValues(alpha: 0.6),
-        ),
-        child: state.isSubmitting
-            ? const SizedBox(
-                width: 24,
-                height: 24,
-                child: CircularProgressIndicator(
-                  color: Colors.white,
-                  strokeWidth: 2.5,
-                ),
-              )
-            : Text(
-                state.keepRaising ? 'Ghi nhận nuôi tiếp' : 'Ghi nhận thu hoạch',
-                style: TextStyle(fontSize: 16, fontWeight: FontWeight.w700),
-              ),
-      ),
-    );
-  }
-}

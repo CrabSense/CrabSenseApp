@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import 'password_recovery.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
 
 import '../bloc/auth_bloc.dart';
@@ -279,7 +280,7 @@ class _SpecLoginScreenState extends State<SpecLoginScreen>
                 Align(
                   alignment: Alignment.centerRight,
                   child: TextButton(
-                    onPressed: () => _message('Tính năng khôi phục mật khẩu'),
+                    onPressed: () => showPasswordRecovery(context),
                     child: const Text('Quên mật khẩu?'),
                   ),
                 ),
@@ -313,45 +314,6 @@ class _SpecLoginScreenState extends State<SpecLoginScreen>
                               fontWeight: FontWeight.w700,
                             ),
                           ),
-                  ),
-                ),
-                const Padding(
-                  padding: EdgeInsets.symmetric(vertical: 14),
-                  child: Row(
-                    children: [
-                      Expanded(child: Divider()),
-                      Padding(
-                        padding: EdgeInsets.symmetric(horizontal: 12),
-                        child: Text('hoặc'),
-                      ),
-                      Expanded(child: Divider()),
-                    ],
-                  ),
-                ),
-                SizedBox(
-                  width: double.infinity,
-                  child: OutlinedButton.icon(
-                    onPressed: () => context.read<AuthBloc>().add(
-                      const GoogleLoginRequested(),
-                    ),
-                    icon: const Text(
-                      'G',
-                      style: TextStyle(
-                        color: Color(0xFF4285F4),
-                        fontSize: 22,
-                        fontWeight: FontWeight.w800,
-                      ),
-                    ),
-                    label: const Text('Đăng nhập bằng Google'),
-                    style: OutlinedButton.styleFrom(
-                      foregroundColor: const Color(0xFF1298EA),
-                      minimumSize: Size.zero,
-                      fixedSize: const Size.fromHeight(48),
-                      padding: EdgeInsets.zero,
-                      shape: RoundedRectangleBorder(
-                        borderRadius: BorderRadius.circular(22),
-                      ),
-                    ),
                   ),
                 ),
               ],

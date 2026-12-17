@@ -1,4 +1,5 @@
 import 'dart:async';
+import 'package:crabsensemobile/features/box/data/datasources/box_local_data_source.dart';
 
 import 'package:crabsensemobile/core/network/network_info.dart';
 import 'package:crabsensemobile/shared/services/bidirectional_sync_manager.dart';
@@ -10,6 +11,11 @@ import 'package:crabsensemobile/shared/services/sync_service.dart';
 import 'package:flutter_secure_storage/flutter_secure_storage.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:logger/logger.dart';
+
+class EmptyCache implements BoxLocalDataSource {
+  @override
+  dynamic noSuchMethod(Invocation invocation) => super.noSuchMethod(invocation);
+}
 
 class FakeSyncService implements SyncService {
   final List<SyncQueueItem> items = [];
@@ -41,7 +47,11 @@ class FakeSyncService implements SyncService {
   @override
   Future<List<SyncQueueItem>> getPendingItems({int limit = 50}) async {
     return items
-        .where((i) => i.status == SyncItemStatus.pending || i.status == SyncItemStatus.failed)
+        .where(
+          (i) =>
+              i.status == SyncItemStatus.pending ||
+              i.status == SyncItemStatus.failed,
+        )
         .take(limit)
         .toList();
   }
@@ -102,10 +112,19 @@ class FakeSyncRemoteDataSource implements SyncRemoteDataSource {
   }
 
   @override
-  Future<Map<String, dynamic>> downloadServerChanges({DateTime? since}) async {
+  Future<Map<String, dynamic>> downloadServerChanges({
+    DateTime? since,
+    String? cursor,
+    DateTime? until,
+    String? farmingAreaId,
+  }) async {
     downloadServerChangesCalled = true;
     downloadSince = since;
-    return <String, dynamic>{'changes': <String, dynamic>{}};
+    return {
+      'syncUntil': '2026-12-16T00:00:00Z',
+      'hasMore': false,
+      'changes': {'box': [], 'crab': []},
+    };
   }
 }
 
@@ -182,6 +201,8 @@ void main() {
     logger = Logger(level: Level.off);
 
     syncManager = BidirectionalSyncManagerImpl(
+      localDataSource: EmptyCache(),
+      readAccess: () async => (owner: 'u', areas: ['a']),
       syncService: fakeSyncService,
       remoteDataSource: fakeRemoteDataSource,
       networkInfo: fakeNetworkInfo,
@@ -270,66 +291,77 @@ void main() {
       expect(fakeRemoteDataSource.uploadBatchCalled, isFalse);
     });
 
-    test('syncNow processes pending items and downloads server changes when online', () async {
-      await fakeSyncService.enqueue(
-        entityType: SyncEntityType.harvest,
-        operationType: 'create_harvest',
-        entityId: 'h-1',
-        payload: const {'weight': 10},
-      );
-
-      final result = await syncManager.syncNow();
-
-      expect(result.status, SyncStatusEnum.completed);
-      expect(fakeSyncService.processingIds, contains('id-1'));
-      expect(fakeSyncService.completedIds, contains('id-1'));
-      expect(fakeRemoteDataSource.uploadBatchCalled, isTrue);
-      expect(fakeRemoteDataSource.downloadServerChangesCalled, isTrue);
-
-      final savedTimestamp = await fakeSecureStorage.read(key: kLastSyncTimestampKey);
-      expect(savedTimestamp, isNotNull);
-    });
-
-    test('startAutoSyncListener triggers syncNow on network restoration', () async {
-      syncManager.startAutoSyncListener();
-
-      // Emit network offline then network online
-      fakeNetworkInfo.setOnline(false);
-      await Future<void>.delayed(const Duration(milliseconds: 20));
-
-      fakeNetworkInfo.setOnline(true);
-      await Future<void>.delayed(const Duration(milliseconds: 50));
-
-      expect(fakeRemoteDataSource.downloadServerChangesCalled, isTrue);
-    });
-
-    test('syncNow passes server changes to conflictResolver when present', () async {
-      final conflictResolver = ConflictResolverServiceImpl(logger: logger);
-      final managerWithResolver = BidirectionalSyncManagerImpl(
-        syncService: fakeSyncService,
-        remoteDataSource: fakeRemoteDataSource,
-        networkInfo: fakeNetworkInfo,
-        secureStorage: fakeSecureStorage,
-        logger: logger,
-        conflictResolver: conflictResolver,
-      );
-
-      final now = DateTime.now();
-      fakeSyncService.items.add(
-        SyncQueueItem(
-          id: 'id-conflict',
-          operationType: 'update_harvest',
-          entityId: 'h-conflict',
+    test(
+      'syncNow processes pending items and downloads server changes when online',
+      () async {
+        await fakeSyncService.enqueue(
           entityType: SyncEntityType.harvest,
-          payload: const {'weight': 12.0},
-          createdAt: now,
-        ),
-      );
+          operationType: 'create_harvest',
+          entityId: 'h-1',
+          payload: const {'weight': 10},
+        );
 
-      final result = await managerWithResolver.syncNow();
-      expect(result.status, SyncStatusEnum.completed);
-      managerWithResolver.dispose();
-      conflictResolver.dispose();
-    });
+        final result = await syncManager.syncNow();
+
+        expect(result.status, SyncStatusEnum.completed);
+        expect(fakeSyncService.processingIds, contains('id-1'));
+        expect(fakeSyncService.completedIds, contains('id-1'));
+        expect(fakeRemoteDataSource.uploadBatchCalled, isTrue);
+        expect(fakeRemoteDataSource.downloadServerChangesCalled, isTrue);
+
+        final savedTimestamp = await syncManager.getLastSyncTimestamp();
+        expect(savedTimestamp, isNotNull);
+      },
+    );
+
+    test(
+      'startAutoSyncListener triggers syncNow on network restoration',
+      () async {
+        syncManager.startAutoSyncListener();
+
+        // Emit network offline then network online
+        fakeNetworkInfo.setOnline(false);
+        await Future<void>.delayed(const Duration(milliseconds: 20));
+
+        fakeNetworkInfo.setOnline(true);
+        await Future<void>.delayed(const Duration(milliseconds: 50));
+
+        expect(fakeRemoteDataSource.downloadServerChangesCalled, isTrue);
+      },
+    );
+
+    test(
+      'syncNow passes server changes to conflictResolver when present',
+      () async {
+        final conflictResolver = ConflictResolverServiceImpl(logger: logger);
+        final managerWithResolver = BidirectionalSyncManagerImpl(
+          localDataSource: EmptyCache(),
+          readAccess: () async => (owner: 'u', areas: ['a']),
+          syncService: fakeSyncService,
+          remoteDataSource: fakeRemoteDataSource,
+          networkInfo: fakeNetworkInfo,
+          secureStorage: fakeSecureStorage,
+          logger: logger,
+          conflictResolver: conflictResolver,
+        );
+
+        final now = DateTime.now();
+        fakeSyncService.items.add(
+          SyncQueueItem(
+            id: 'id-conflict',
+            operationType: 'update_harvest',
+            entityId: 'h-conflict',
+            entityType: SyncEntityType.harvest,
+            payload: const {'weight': 12.0},
+            createdAt: now,
+          ),
+        );
+
+        final result = await managerWithResolver.syncNow();
+        expect(result.status, SyncStatusEnum.completed);
+        managerWithResolver.dispose();
+        conflictResolver.dispose();
+      },
+    );
   });
 }

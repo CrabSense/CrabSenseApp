@@ -310,6 +310,7 @@ class HarvestSummaryCard extends StatelessWidget {
         return CrabSenseColors.primary;
       case QualityGrade.gradeC:
         return CrabSenseColors.warning;
+      default: return CrabSenseColors.primary;
     }
   }
 }

@@ -220,13 +220,13 @@ class _DashboardContentState extends State<DashboardContent> {
                 progress: ratio(summary.normal),
               ),
               OwnerKpiItem(
-                label: 'Theo dõi',
+                label: 'Cần theo dõi',
                 value: count(summary.watch),
                 caption: percent(summary.watch),
                 color: DashboardColors.monitoring,
                 fill: const Color(0xFFF8EDC4),
                 icon: Icons.visibility_outlined,
-                crabKind: CrabIconKind.crabMolting,
+                crabKind: CrabIconKind.crabWarning,
                 progress: ratio(summary.watch),
               ),
               OwnerKpiItem(

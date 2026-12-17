@@ -26,9 +26,6 @@ abstract class AuthRemoteDataSource {
   /// Requirements: 1.1, 1.2, 1.5
   Future<AuthResponse> login({required String email, required String password});
 
-  /// Authenticates a user via Google OAuth ID token.
-  Future<AuthResponse> loginWithGoogle({String? idToken});
-
   /// Logs out the current user and invalidates the JWT token on the server.
   ///
   /// [accessToken] — the current access token to invalidate.
@@ -78,7 +75,8 @@ class AuthRemoteDataSourceImpl implements AuthRemoteDataSource {
     try {
       final response = await dio.post(
         ApiConstants.login,
-        data: {'email': email, 'username': email, 'password': password},
+        data: {'username': email, 'password': password},
+        options: Options(extra: const {'skipAuthInterceptor': true, 'skipTokenRefresh': true}),
       );
 
       if (response.statusCode == 200 && response.data != null) {
@@ -88,23 +86,6 @@ class AuthRemoteDataSourceImpl implements AuthRemoteDataSource {
     } on DioException catch (e) {
       // Do NOT mock login on connection failures — that hides real BE outages
       // and leaves fake tokens that make Home show "Chưa có trang trại".
-      throw _handleDioException(e);
-    }
-  }
-
-  @override
-  Future<AuthResponse> loginWithGoogle({String? idToken}) async {
-    try {
-      final response = await dio.post(
-        '${ApiConstants.apiBaseUrl}${ApiConstants.googleLogin}',
-        data: {'idToken': idToken},
-      );
-
-      if (response.statusCode == 200 && response.data != null) {
-        return AuthResponse.fromJson(response.data as Map<String, dynamic>);
-      }
-      throw ServerException(message: 'Unexpected response format', statusCode: response.statusCode);
-    } on DioException catch (e) {
       throw _handleDioException(e);
     }
   }
@@ -132,7 +113,8 @@ class AuthRemoteDataSourceImpl implements AuthRemoteDataSource {
     try {
       final response = await dio.post(
         '${ApiConstants.apiBaseUrl}${ApiConstants.refreshToken}',
-        data: {'refreshToken': refreshToken, 'refresh_token': refreshToken},
+        data: {'refreshToken': refreshToken},
+        options: Options(extra: const {'skipAuthInterceptor': true, 'skipTokenRefresh': true}),
       );
 
       if (response.statusCode == 200 && response.data != null) {

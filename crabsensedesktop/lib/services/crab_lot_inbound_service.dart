@@ -222,20 +222,13 @@ class CrabLotInboundService extends ChangeNotifier {
 
   /// Metadata editing does not perform a workflow transition.
   /// Backend validation remains responsible for protected fields.
-  bool canEditLot(FarmingBatchRecord lot) {
-    if (!canManageLot(lot) ||
-        lot.isClosed ||
-        lot.stockedAt != null ||
-        lot.workflowStatus != CrabLotWorkflowStatus.pending) {
-      return false;
-    }
-    final state = _inspectionStates[lot.id];
-    if (state == null ||
-        state.status == CrabLotInspectionLoadStatus.notLoaded) {
-      return true;
-    }
-    return state.isVerifiedEmpty;
-  }
+  bool canEditLot(FarmingBatchRecord lot) =>
+      canManageLot(lot) &&
+      !lot.isClosed &&
+      lot.workflowStatus == CrabLotWorkflowStatus.pending &&
+      lot.stockedAt == null &&
+      lot.registeredQuantity == 0 &&
+      (_inspectionStates[lot.id]?.isVerifiedEmpty ?? false);
 
   /// Generic lot photos are separate from inspection evidence.
   bool canUploadLotPhotos(FarmingBatchRecord lot) => canEditLot(lot);
@@ -268,11 +261,8 @@ class CrabLotInboundService extends ChangeNotifier {
   /// A zero registered count is necessary but does not prove
   /// that the lot has no inspection assignment.
   /// Backend performs the final deletion authorization.
-  bool canDeleteLot(FarmingBatchRecord lot) =>
-      canManageLot(lot) &&
-      !lot.isClosed &&
-      lot.hasKnownWorkflowStatus &&
-      lot.registeredQuantity == 0;
+  bool canDeleteLot(FarmingBatchRecord lot) => canEditLot(lot);
+
   bool _guard(String id) {
     final lot = findById(id);
     if (lot != null && canManageLot(lot) && !lot.isClosed) return true;

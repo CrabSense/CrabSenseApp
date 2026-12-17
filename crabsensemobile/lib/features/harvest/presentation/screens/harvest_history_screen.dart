@@ -83,7 +83,9 @@ class _HarvestHistoryViewState extends State<_HarvestHistoryView> {
                   ScaffoldMessenger.of(context).showSnackBar(
                     SnackBar(
                       content: Text(state.exportMessage!),
-                      backgroundColor: isError ? CrabSenseColors.error : CrabSenseColors.success,
+                      backgroundColor: isError
+                          ? CrabSenseColors.error
+                          : CrabSenseColors.success,
                       duration: const Duration(seconds: 4),
                       action: state.exportedFilePath != null
                           ? SnackBarAction(
@@ -98,7 +100,8 @@ class _HarvestHistoryViewState extends State<_HarvestHistoryView> {
               }
             },
             builder: (context, state) {
-              final isExporting = state is HarvestHistoryLoaded && state.isExporting;
+              final isExporting =
+                  state is HarvestHistoryLoaded && state.isExporting;
               return IconButton(
                 icon: isExporting
                     ? const SizedBox(
@@ -109,12 +112,17 @@ class _HarvestHistoryViewState extends State<_HarvestHistoryView> {
                           color: CrabSenseColors.primary,
                         ),
                       )
-                    : const Icon(Icons.download_rounded, color: CrabSenseColors.primary),
+                    : const Icon(
+                        Icons.download_rounded,
+                        color: CrabSenseColors.primary,
+                      ),
                 tooltip: 'Export CSV',
                 onPressed: isExporting
                     ? null
                     : () {
-                        context.read<HarvestHistoryBloc>().add(const ExportHarvestHistoryToCsv());
+                        context.read<HarvestHistoryBloc>().add(
+                          const ExportHarvestHistoryToCsv(),
+                        );
                       },
               );
             },
@@ -123,7 +131,8 @@ class _HarvestHistoryViewState extends State<_HarvestHistoryView> {
       ),
       body: BlocBuilder<HarvestHistoryBloc, HarvestHistoryState>(
         builder: (context, state) {
-          if (state is HarvestHistoryLoading || state is HarvestHistoryInitial) {
+          if (state is HarvestHistoryLoading ||
+              state is HarvestHistoryInitial) {
             return const Center(
               child: CircularProgressIndicator(color: CrabSenseColors.primary),
             );
@@ -141,13 +150,13 @@ class _HarvestHistoryViewState extends State<_HarvestHistoryView> {
                   child: RefreshIndicator(
                     onRefresh: () async {
                       context.read<HarvestHistoryBloc>().add(
-                            LoadHarvestHistory(
-                              startDate: state.startDate,
-                              endDate: state.endDate,
-                              farmId: state.farmId,
-                              qualityGrade: state.qualityGrade,
-                            ),
-                          );
+                        LoadHarvestHistory(
+                          startDate: state.startDate,
+                          endDate: state.endDate,
+                          farmId: state.farmId,
+                          qualityGrade: state.qualityGrade,
+                        ),
+                      );
                     },
                     color: CrabSenseColors.primary,
                     child: SingleChildScrollView(
@@ -176,13 +185,19 @@ class _HarvestHistoryViewState extends State<_HarvestHistoryView> {
                                     });
                                   },
                                   icon: Icon(
-                                    _showSummary ? Icons.expand_less : Icons.expand_more,
+                                    _showSummary
+                                        ? Icons.expand_less
+                                        : Icons.expand_more,
                                     size: 18,
                                     color: CrabSenseColors.primary,
                                   ),
                                   label: Text(
-                                    _showSummary ? 'Hide Summary' : 'Show Summary',
-                                    style: const TextStyle(color: CrabSenseColors.primary),
+                                    _showSummary
+                                        ? 'Hide Summary'
+                                        : 'Show Summary',
+                                    style: const TextStyle(
+                                      color: CrabSenseColors.primary,
+                                    ),
                                   ),
                                 ),
                               ],
@@ -191,7 +206,8 @@ class _HarvestHistoryViewState extends State<_HarvestHistoryView> {
                               const SizedBox(height: 8),
                               HarvestSummaryCard(
                                 summary: state.summary!,
-                                weeklyCumulativeWeights: state.weeklyCumulativeWeights,
+                                weeklyCumulativeWeights:
+                                    state.weeklyCumulativeWeights,
                               ),
                               const SizedBox(height: 20),
                             ],
@@ -228,9 +244,13 @@ class _HarvestHistoryViewState extends State<_HarvestHistoryView> {
                               shrinkWrap: true,
                               physics: const NeverScrollableScrollPhysics(),
                               itemCount: state.harvests.length,
-                              separatorBuilder: (_, __) => const SizedBox(height: 10),
+                              separatorBuilder: (_, __) =>
+                                  const SizedBox(height: 10),
                               itemBuilder: (context, index) {
-                                return _buildHarvestCard(context, state.harvests[index]);
+                                return _buildHarvestCard(
+                                  context,
+                                  state.harvests[index],
+                                );
                               },
                             ),
                         ],
@@ -254,7 +274,7 @@ class _HarvestHistoryViewState extends State<_HarvestHistoryView> {
     final dateFormat = DateFormat('MMM dd, yyyy');
     final hasDateFilter = state.startDate != null || state.endDate != null;
     final dateRangeLabel = hasDateFilter
-        ? '${state.startDate != null ? dateFormat.format(state.startDate!) : "Start"} - ${state.endDate != null ? dateFormat.format(state.endDate!) : "Now"}'
+        ? '${state.startDate != null ? dateFormat.format(state.startDate!) : "Start"} - ${state.endDate != null ? dateFormat.format(state.endDate!.subtract(const Duration(microseconds: 1))) : "Now"}'
         : 'Filter Date Range';
 
     return Container(
@@ -269,21 +289,29 @@ class _HarvestHistoryViewState extends State<_HarvestHistoryView> {
               avatar: Icon(
                 Icons.date_range_rounded,
                 size: 16,
-                color: hasDateFilter ? CrabSenseColors.primary : CrabSenseColors.textSecondary,
+                color: hasDateFilter
+                    ? CrabSenseColors.primary
+                    : CrabSenseColors.textSecondary,
               ),
               label: Text(
                 dateRangeLabel,
                 style: TextStyle(
-                  color: hasDateFilter ? CrabSenseColors.primary : CrabSenseColors.textPrimary,
+                  color: hasDateFilter
+                      ? CrabSenseColors.primary
+                      : CrabSenseColors.textPrimary,
                   fontSize: 12,
-                  fontWeight: hasDateFilter ? FontWeight.bold : FontWeight.normal,
+                  fontWeight: hasDateFilter
+                      ? FontWeight.bold
+                      : FontWeight.normal,
                 ),
               ),
               backgroundColor: hasDateFilter
                   ? CrabSenseColors.primary.withValues(alpha: 0.1)
                   : const Color(0xFFF5F7FA),
               side: BorderSide(
-                color: hasDateFilter ? CrabSenseColors.primary : CrabSenseColors.border,
+                color: hasDateFilter
+                    ? CrabSenseColors.primary
+                    : CrabSenseColors.border,
               ),
               onPressed: () => _selectDateRange(context, state),
             ),
@@ -294,36 +322,61 @@ class _HarvestHistoryViewState extends State<_HarvestHistoryView> {
               value: state.qualityGrade,
               hint: const Text(
                 'All Grades',
-                style: TextStyle(color: CrabSenseColors.textSecondary, fontSize: 12),
+                style: TextStyle(
+                  color: CrabSenseColors.textSecondary,
+                  fontSize: 12,
+                ),
               ),
               dropdownColor: const Color(0xFFFFFFFF),
               underline: const SizedBox(),
-              icon: const Icon(Icons.arrow_drop_down, color: CrabSenseColors.textSecondary),
+              icon: const Icon(
+                Icons.arrow_drop_down,
+                color: CrabSenseColors.textSecondary,
+              ),
               items: [
                 const DropdownMenuItem<QualityGrade?>(
                   value: null,
-                  child: Text('All Grades', style: TextStyle(color: CrabSenseColors.textPrimary, fontSize: 12)),
-                ),
-                ...QualityGrade.values.map(
-                  (grade) => DropdownMenuItem<QualityGrade?>(
-                    value: grade,
-                    child: Text(
-                      grade.displayName,
-                      style: const TextStyle(color: CrabSenseColors.textPrimary, fontSize: 12),
+                  child: Text(
+                    'All Grades',
+                    style: TextStyle(
+                      color: CrabSenseColors.textPrimary,
+                      fontSize: 12,
                     ),
                   ),
                 ),
+                ...QualityGrade.values
+                    .where((g) => g != QualityGrade.unspecified)
+                    .map(
+                      (grade) => DropdownMenuItem<QualityGrade?>(
+                        value: grade,
+                        child: Text(
+                          grade.displayName,
+                          style: const TextStyle(
+                            color: CrabSenseColors.textPrimary,
+                            fontSize: 12,
+                          ),
+                        ),
+                      ),
+                    ),
               ],
               onChanged: (grade) {
-                context.read<HarvestHistoryBloc>().add(FilterQualityGradeChanged(qualityGrade: grade));
+                context.read<HarvestHistoryBloc>().add(
+                  FilterQualityGradeChanged(qualityGrade: grade),
+                );
               },
             ),
             const SizedBox(width: 8),
 
             // Reset Filters Chip
-            if (hasDateFilter || state.qualityGrade != null || state.farmId != null)
+            if (hasDateFilter ||
+                state.qualityGrade != null ||
+                state.farmId != null)
               ActionChip(
-                avatar: const Icon(Icons.close_rounded, size: 14, color: CrabSenseColors.error),
+                avatar: const Icon(
+                  Icons.close_rounded,
+                  size: 14,
+                  color: CrabSenseColors.error,
+                ),
                 label: const Text(
                   'Reset',
                   style: TextStyle(color: CrabSenseColors.error, fontSize: 12),
@@ -331,7 +384,9 @@ class _HarvestHistoryViewState extends State<_HarvestHistoryView> {
                 backgroundColor: CrabSenseColors.error.withValues(alpha: 0.1),
                 side: const BorderSide(color: CrabSenseColors.error),
                 onPressed: () {
-                  context.read<HarvestHistoryBloc>().add(const LoadHarvestHistory());
+                  context.read<HarvestHistoryBloc>().add(
+                    const LoadHarvestHistory(),
+                  );
                 },
               ),
           ],
@@ -340,11 +395,17 @@ class _HarvestHistoryViewState extends State<_HarvestHistoryView> {
     );
   }
 
-  Future<void> _selectDateRange(BuildContext context, HarvestHistoryLoaded state) async {
+  Future<void> _selectDateRange(
+    BuildContext context,
+    HarvestHistoryLoaded state,
+  ) async {
     final picked = await showDateRangePicker(
       context: context,
       initialDateRange: state.startDate != null && state.endDate != null
-          ? DateTimeRange(start: state.startDate!, end: state.endDate!)
+          ? DateTimeRange(
+              start: state.startDate!,
+              end: state.endDate!.subtract(const Duration(microseconds: 1)),
+            )
           : DateTimeRange(
               start: DateTime.now().subtract(const Duration(days: 30)),
               end: DateTime.now(),
@@ -368,11 +429,15 @@ class _HarvestHistoryViewState extends State<_HarvestHistoryView> {
 
     if (picked != null && context.mounted) {
       context.read<HarvestHistoryBloc>().add(
-            FilterDateRangeChanged(
-              startDate: picked.start,
-              endDate: picked.end,
-            ),
-          );
+        FilterDateRangeChanged(
+          startDate: picked.start,
+          endDate: DateTime(
+            picked.end.year,
+            picked.end.month,
+            picked.end.day + 1,
+          ),
+        ),
+      );
     }
   }
 
@@ -398,7 +463,11 @@ class _HarvestHistoryViewState extends State<_HarvestHistoryView> {
             children: [
               Row(
                 children: [
-                  const Icon(Icons.widgets_rounded, size: 18, color: CrabSenseColors.primary),
+                  const Icon(
+                    Icons.widgets_rounded,
+                    size: 18,
+                    color: CrabSenseColors.primary,
+                  ),
                   const SizedBox(width: 6),
                   Text(
                     'Box ${harvest.boxId}',
@@ -442,10 +511,16 @@ class _HarvestHistoryViewState extends State<_HarvestHistoryView> {
           Row(
             children: [
               Expanded(
-                child: _buildMiniDetail('Weight', '${harvest.totalWeight.toStringAsFixed(2)} kg'),
+                child: _buildMiniDetail(
+                  'Weight',
+                  '${harvest.totalWeight.toStringAsFixed(2)} kg',
+                ),
               ),
               Expanded(
-                child: _buildMiniDetail('Crab Count', '${harvest.crabCount} crabs'),
+                child: _buildMiniDetail(
+                  'Crab Count',
+                  '${harvest.crabCount} crabs',
+                ),
               ),
               Expanded(
                 child: _buildMiniDetail('Operator', harvest.operatorName),
@@ -468,11 +543,18 @@ class _HarvestHistoryViewState extends State<_HarvestHistoryView> {
               if (harvest.photoUrls.isNotEmpty)
                 Row(
                   children: [
-                    const Icon(Icons.photo_camera_rounded, size: 14, color: CrabSenseColors.accent),
+                    const Icon(
+                      Icons.photo_camera_rounded,
+                      size: 14,
+                      color: CrabSenseColors.accent,
+                    ),
                     const SizedBox(width: 4),
                     Text(
                       '${harvest.photoUrls.length}',
-                      style: const TextStyle(color: CrabSenseColors.accent, fontSize: 11),
+                      style: const TextStyle(
+                        color: CrabSenseColors.accent,
+                        fontSize: 11,
+                      ),
                     ),
                   ],
                 ),
@@ -530,6 +612,8 @@ class _HarvestHistoryViewState extends State<_HarvestHistoryView> {
         return CrabSenseColors.primary;
       case QualityGrade.gradeC:
         return CrabSenseColors.warning;
+      default:
+        return CrabSenseColors.primary;
     }
   }
 
@@ -545,7 +629,11 @@ class _HarvestHistoryViewState extends State<_HarvestHistoryView> {
       ),
       child: Column(
         children: [
-          const Icon(Icons.inbox_rounded, size: 48, color: CrabSenseColors.textSecondary),
+          const Icon(
+            Icons.inbox_rounded,
+            size: 48,
+            color: CrabSenseColors.textSecondary,
+          ),
           const SizedBox(height: 12),
           const Text(
             'No Harvest Records Found',
@@ -558,13 +646,18 @@ class _HarvestHistoryViewState extends State<_HarvestHistoryView> {
           const SizedBox(height: 6),
           const Text(
             'Try adjusting your date range or filters.',
-            style: TextStyle(color: CrabSenseColors.textSecondary, fontSize: 12),
+            style: TextStyle(
+              color: CrabSenseColors.textSecondary,
+              fontSize: 12,
+            ),
             textAlign: TextAlign.center,
           ),
           const SizedBox(height: 16),
           ElevatedButton.icon(
             onPressed: () {
-              context.read<HarvestHistoryBloc>().add(const LoadHarvestHistory());
+              context.read<HarvestHistoryBloc>().add(
+                const LoadHarvestHistory(),
+              );
             },
             icon: const Icon(Icons.refresh_rounded, size: 16),
             label: const Text('Reset Filters'),
@@ -585,17 +678,26 @@ class _HarvestHistoryViewState extends State<_HarvestHistoryView> {
         child: Column(
           mainAxisAlignment: MainAxisAlignment.center,
           children: [
-            const Icon(Icons.error_outline_rounded, size: 48, color: CrabSenseColors.error),
+            const Icon(
+              Icons.error_outline_rounded,
+              size: 48,
+              color: CrabSenseColors.error,
+            ),
             const SizedBox(height: 12),
             Text(
               message,
-              style: const TextStyle(color: CrabSenseColors.textPrimary, fontSize: 14),
+              style: const TextStyle(
+                color: CrabSenseColors.textPrimary,
+                fontSize: 14,
+              ),
               textAlign: TextAlign.center,
             ),
             const SizedBox(height: 16),
             ElevatedButton(
               onPressed: () {
-                context.read<HarvestHistoryBloc>().add(const LoadHarvestHistory());
+                context.read<HarvestHistoryBloc>().add(
+                  const LoadHarvestHistory(),
+                );
               },
               style: ElevatedButton.styleFrom(
                 backgroundColor: CrabSenseColors.primary,

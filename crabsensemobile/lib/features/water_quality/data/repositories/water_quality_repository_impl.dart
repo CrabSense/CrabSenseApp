@@ -61,36 +61,6 @@ class WaterQualityRepositoryImpl implements WaterQualityRepository {
     return const Left(NetworkFailure('No verified offline sensor readings.'));
   }
 
-  @override
-  Future<Either<Failure, List<WaterQuality>>> getHistoricalData({
-    required String farmId,
-    required HistoricalPeriod period,
-    String? pondId,
-  }) async {
-    if (await networkInfo.isConnected) {
-      try {
-        final readings = await remoteDataSource.getHistoricalData(
-          farmId: farmId,
-          period: period,
-          pondId: pondId,
-        );
-        // Never cache unqualified historical data.
-        return Right(readings.map((r) => r.toEntity()).toList());
-      } on ServerException catch (e) {
-        return Left(_mapServerException(e));
-      } on NetworkException catch (e) {
-        // Fall through to cached data on network failure.
-        logger.w(
-          'WaterQualityRepo: network error fetching historical data, '
-          'serving cache — ${e.message}',
-        );
-      } on ParseException catch (e) {
-        return Left(ParseFailure(e.message));
-      }
-    }
-
-    return const Left(NetworkFailure('No verified offline sensor history.'));
-  }
 
   @override
   Stream<List<WaterQuality>> watchCurrentReadings({required String farmId, String? pondId}) =>

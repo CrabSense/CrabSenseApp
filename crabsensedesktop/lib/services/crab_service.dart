@@ -1475,7 +1475,6 @@ class CrabService extends ChangeNotifier {
     final mapped = switch (health) {
       CrabDisplayHealth.healthy => CrabHealthStatus.healthy,
       CrabDisplayHealth.monitoring => CrabHealthStatus.monitoring,
-      CrabDisplayHealth.weak => CrabHealthStatus.atRisk,
       CrabDisplayHealth.alert => CrabHealthStatus.atRisk,
     };
     var ok = true;

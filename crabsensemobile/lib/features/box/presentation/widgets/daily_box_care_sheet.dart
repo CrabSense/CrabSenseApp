@@ -1,6 +1,7 @@
 import 'package:dio/dio.dart';
 import 'package:flutter/foundation.dart' show kIsWeb;
 import 'package:flutter/material.dart';
+import '../../../../core/device_preferences.dart';
 import 'package:flutter/services.dart';
 import 'package:image_picker/image_picker.dart';
 import 'package:go_router/go_router.dart';
@@ -113,7 +114,7 @@ class _DailyBoxCareSheetState extends State<DailyBoxCareSheet> {
       final shot = await picker.pickImage(
         source: ImageSource.camera,
         imageQuality: 85,
-        maxWidth: 1920,
+        maxWidth: DevicePreferences.instance.photoWidth.toDouble(),
       );
       if (shot != null) return shot;
     } catch (_) {}
@@ -121,13 +122,13 @@ class _DailyBoxCareSheetState extends State<DailyBoxCareSheet> {
       return picker.pickImage(
         source: ImageSource.gallery,
         imageQuality: 85,
-        maxWidth: 1920,
+        maxWidth: DevicePreferences.instance.photoWidth.toDouble(),
       );
     }
     return picker.pickImage(
       source: ImageSource.gallery,
       imageQuality: 85,
-      maxWidth: 1920,
+      maxWidth: DevicePreferences.instance.photoWidth.toDouble(),
     );
   }
 

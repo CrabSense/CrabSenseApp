@@ -269,7 +269,7 @@ class _CrabLotInboundDetailPageState extends State<CrabLotInboundDetailPage> {
                         ),
                       ),
                       subtitle: Text(
-                        '${c.areaName} · ${c.rowName} · ${c.boxName ?? c.boxId}',
+                        '${c.areaName} · ${c.rowName} · ${c.boxName ?? 'Chưa có tên hộp'}',
                         style: GoogleFonts.notoSans(color: DashboardColors.textMuted, fontSize: 12),
                       ),
                       trailing: Text(

@@ -332,6 +332,13 @@ Future<void> editFrozenLotDialog(
   required VoidCallback onChanged,
 }) async {
   final area = service.areaId;
+  var datesLocked = true;
+  try {
+    datesLocked = (await service.loadFrozenItems(lot)).isNotEmpty;
+  } catch (_) {
+    // Metadata remains editable when the barcode check is unavailable.
+  }
+  if (!context.mounted || area != service.areaId) return;
   final location = TextEditingController(text: _text(lot, 'storageLocation'));
   DateTime? frozen = DateTime.tryParse(_text(lot, 'frozenDate'));
   DateTime? expiry = DateTime.tryParse(_text(lot, 'expiryDate'));
@@ -361,8 +368,9 @@ Future<void> editFrozenLotDialog(
                             child: Text(_text(lot, 'lotCode')),
                           ),
                           const SizedBox(height: 12),
+                          if (datesLocked) const Text('Ngày cấp đông và hạn sử dụng bị khóa khi lô có barcode hoặc chưa kiểm tra được barcode.'),
                           OutlinedButton(
-                              onPressed: busy
+                              onPressed: busy || datesLocked
                                   ? null
                                   : () async {
                                       final picked = await showDatePicker(
@@ -376,7 +384,7 @@ Future<void> editFrozenLotDialog(
                               child: Text(
                                   'Ngày cấp đông: ${frozen == null ? "Chọn ngày" : _date(frozen!)}')),
                           OutlinedButton(
-                              onPressed: busy
+                              onPressed: busy || datesLocked
                                   ? null
                                   : () async {
                                       final picked = await showDatePicker(
@@ -739,7 +747,10 @@ class _LotDetailState extends State<_LotDetail> {
                 if (_legacy)
                   const Text(
                       'Chỉ tích các barcode thực tế còn trong kho; xác nhận một lần và không thể ghi đè.'),
-                if (widget.items.isEmpty) const Text('Chưa có barcode.'),
+                  if (widget.items.isEmpty)
+                    Text((int.tryParse(_text(lot, 'quantity')) ?? 0) > 0
+                      ? 'Tồn tổng hợp chưa có barcode từng con. Cần đối soát nguồn gốc.'
+                      : 'Lô trống, chưa có barcode.'),
                 for (final row in widget.items)
                   CheckboxListTile(
                     value: _legacy

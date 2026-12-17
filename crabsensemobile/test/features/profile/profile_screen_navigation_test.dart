@@ -189,10 +189,6 @@ class _FakeAuthRepository implements AuthRepository {
   }) => throw UnimplementedError();
 
   @override
-  Future<Either<Failure, User>> loginWithGoogle({String? idToken}) =>
-      throw UnimplementedError();
-
-  @override
   Future<Either<Failure, User>> refreshToken() => throw UnimplementedError();
 
   @override

@@ -9,6 +9,11 @@ import '../../data/models/scoped_history_snapshot.dart';
 import '../../domain/entities/water_quality.dart';
 import '../models/scoped_history_series.dart';
 
+String historyTimestamp(DateTime value) {
+  final local = value.toUtc().add(const Duration(hours: 7));
+  return "${DateFormat('dd/MM HH:mm:ss').format(local)} UTC+7";
+}
+
 /// Explicit online request; history is never sourced from the legacy cache.
 /// Only one sensor is plotted at a time, using measured points without
 /// interpolation or invented values. Invalidation clears visible data.
@@ -260,8 +265,7 @@ class _MeasuredPlot extends StatelessWidget {
     final lo = points.map((p) => p.value).reduce(math.min);
     final hi = points.map((p) => p.value).reduce(math.max);
     final latest = points.last;
-    final date = DateFormat('dd/MM HH:mm:ss');
-    String stamp(DateTime d) => date.format(d.toLocal());
+    final stamp = historyTimestamp;
     String val(double v) => v.toStringAsPrecision(6);
     return Column(
       key: const Key('history-measured-plot'),
