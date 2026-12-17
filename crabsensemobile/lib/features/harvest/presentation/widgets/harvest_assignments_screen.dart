@@ -5,6 +5,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
 import 'package:image_picker/image_picker.dart';
 import 'package:share_plus/share_plus.dart';
+import '../../../../app/theme.dart';
 import '../../../../core/di/injection.dart';
 import '../../../../core/network/api_client.dart';
 import '../../../../shared/models/crab_condition.dart';
@@ -446,7 +447,10 @@ class _HarvestAssignmentsScreenState extends State<HarvestAssignmentsScreen> {
         _timeField(voucher, 'harvestDate', 'Thu hoạch');
     final quantity =
         voucher['totalQuantity'] ?? voucher['TotalQuantity'] ?? '—';
-    final weight = voucher['totalWeightKg'] ?? voucher['TotalWeightKg'] ?? '—';
+    final rawWeight = voucher['totalWeightKg'] ?? voucher['TotalWeightKg'];
+    final kg = double.tryParse('$rawWeight');
+    final grams = kg == null ? null : kg * 1000;
+    final weight = grams == null ? '—' : '${grams.toStringAsFixed(grams % 1 == 0 ? 0 : 1).replaceAll(".", ",")} g';
 
     return Card(
       child: Padding(
@@ -458,7 +462,7 @@ class _HarvestAssignmentsScreenState extends State<HarvestAssignmentsScreen> {
               'Phiếu $code',
               style: const TextStyle(fontWeight: FontWeight.w600),
             ),
-            Text('$status · $quantity cua · $weight kg'),
+            Text('$status · $quantity cua · $weight'),
             if (time != null) Text(time),
             if (detail == null)
               Text(
@@ -596,8 +600,21 @@ class _HarvestAssignmentsScreenState extends State<HarvestAssignmentsScreen> {
     final finished = allowed.where(_isFinished).toList();
     final visible = _showFinished ? finished : todo;
     return Scaffold(
+      backgroundColor: CrabSenseColors.background,
       appBar: AppBar(
-        title: const Text('Nhiệm vụ thu hoạch'),
+        backgroundColor: CrabSenseColors.background,
+        foregroundColor: CrabSenseColors.textPrimary,
+        iconTheme: const IconThemeData(color: CrabSenseColors.textPrimary),
+        actionsIconTheme: const IconThemeData(color: CrabSenseColors.primary),
+        surfaceTintColor: Colors.transparent,
+        elevation: 0,
+        scrolledUnderElevation: 0,
+        leading: detail == null ? null : BackButton(
+          onPressed: _busy ? () {} : () => setState(() => _detail = null),
+        ),
+        title: const Text('Nhiệm vụ thu hoạch',
+          style: TextStyle(color: CrabSenseColors.textPrimary, fontSize: 18, fontWeight: FontWeight.w700),
+        ),
         actions: [
           IconButton(
             onPressed: _busy ? null : _refresh,
@@ -669,18 +686,13 @@ class _HarvestAssignmentsScreenState extends State<HarvestAssignmentsScreen> {
                 ),
               ),
           ] else if (_allowed(detail)) ...[
-            TextButton.icon(
-              onPressed: _busy ? null : () => setState(() => _detail = null),
-              icon: const Icon(Icons.arrow_back),
-              label: const Text('Danh sách nhiệm vụ'),
-            ),
             Text(
-              detail['assignmentCode'].toString(),
+              _assignmentStatusLabel(detail),
               style: Theme.of(context).textTheme.titleLarge,
             ),
+            const SizedBox(height: 8),
             Text(
-              'Khu: ${_areaLabel(detail['farmingAreaId']?.toString())} · '
-              '${_assignmentStatusLabel(detail)}',
+              'Khu: ${detail['farmingAreaName'] ?? _areaLabel(detail['farmingAreaId']?.toString())}',
             ),
             for (final (key, title) in const [
               ('createdAt', 'Giao nhiệm vụ'),
@@ -688,11 +700,16 @@ class _HarvestAssignmentsScreenState extends State<HarvestAssignmentsScreen> {
               ('completedAt', 'Hoàn tất'),
             ])
               if (_timeField(detail, key, title) case final time?) Text(time),
-            if (_areaNameError != null)
+            if (_areaNameError != null && detail['farmingAreaName'] == null)
               Text(
                 _areaNameError!,
                 style: TextStyle(color: Theme.of(context).colorScheme.error),
               ),
+            if (detail['assignmentCode'] case final String code)
+              SelectableText('Mã nhiệm vụ: $code',
+                style: Theme.of(context).textTheme.bodySmall,
+              ),
+            const SizedBox(height: 16),
             if (detail['notes'] != null) Text(detail['notes'].toString()),
             if (detail['reviewNotes'] != null)
               Text('Phản hồi Manager: ${detail['reviewNotes']}'),
@@ -725,7 +742,7 @@ class _HarvestAssignmentsScreenState extends State<HarvestAssignmentsScreen> {
                 child: ListTile(
                   title: Text('${line['crabCode']} · ${line['boxCode']}'),
                   subtitle: Text(
-                    '${_lineStatusLabel(line)} · ${_outcomeLabel(line)} · ${line['pendingWeightGram'] ?? "—"} g'
+                    '${_outcome(line) == 'harvested' ? 'Đã thu hoạch' : '${_lineStatusLabel(line)} · ${_outcomeLabel(line)}'} · ${line['pendingWeightGram'] ?? "—"} g'
                     '${_lineTimes(line)}'
                     '${_completedCrabSummary(line)}'
                     '${_outcome(line) == 'died' ? '\nĐã ghi nhận tử vong; không thể đổi sang thu hoạch.' : ''}',

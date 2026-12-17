@@ -467,7 +467,7 @@ class _RealtimeMonitorPageState extends State<RealtimeMonitorPage> with WidgetsB
                 value: _svc.historySensorId,
                 items: [(null,'Chọn cảm biến'),
                   for (final r in _svc.historySensors)
-                    (r.sensorId,'${r.type.label} · ${r.sensorCode} · ${r.sensorId}'),
+                    (r.sensorId,'${r.type.label} · ${r.sensorCode}'),
                 ],
                 onChanged: _svc.selectHistorySensor,
               ),
@@ -553,16 +553,18 @@ class _RealtimeMonitorPageState extends State<RealtimeMonitorPage> with WidgetsB
         if(table==null)
           const Text('Chọn cảm biến và tải lịch sử đã xác minh.')
         else ...[
-          Text('${table.sensorType} · ${table.sensorId} · ${table.unit}'),
-          Text('Khu: ${table.areaId} · Dãy: ${table.rowId ?? 'Không gán dãy'}'),
-          Text('Từ ${table.from} đến ${table.to} · asOf ${table.asOf}',style:bvText(fontSize:11.5)),
+          Text('${_svc.chartReading?.sensorCode ?? table.sensorType} · ${table.unit}'),
+          if (table.rowId == null) const Text('Không gán dãy'),
+          Text('Từ ${fmtDateTimeVn(DateTime.tryParse(table.from))} đến ${fmtDateTimeVn(DateTime.tryParse(table.to))}', style: bvText(fontSize:11.5)),
+          Text('Cập nhật lúc ${fmtDateTimeVn(DateTime.tryParse(table.asOf))}', style: bvText(fontSize:11.5)),
           if(rows.isEmpty) const Text('Không có phép đo trong khoảng đã tải.')
           else ...[
             SingleChildScrollView(scrollDirection:Axis.horizontal,child:DataTable(
-              columns:const [DataColumn(label:Text('ĐO')),DataColumn(label:Text('NHẬN')),
+              columns:const [DataColumn(label:Text('GIỜ ĐO')),DataColumn(label:Text('GIỜ NHẬN')),
                 DataColumn(label:Text('GIÁ TRỊ')),DataColumn(label:Text('NGUỒN'))],
               rows:[for(final r in rows)DataRow(cells:[
-                DataCell(Text(r.measuredAt)),DataCell(Text(r.receivedAt)),
+                DataCell(Text(fmtDateTimeVn(DateTime.tryParse(r.measuredAt)))),
+                DataCell(Text(fmtDateTimeVn(DateTime.tryParse(r.receivedAt)))),
                 DataCell(Text('${r.value} ${table.unit}')),DataCell(Text(r.source)),
               ])])),
             Row(children:[

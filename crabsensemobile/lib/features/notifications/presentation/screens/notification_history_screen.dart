@@ -45,7 +45,7 @@ class _NotificationHistoryView extends StatelessWidget {
               .length;
 
           return Scaffold(
-            backgroundColor: const Color(0xFFF1F7F5),
+            backgroundColor: CrabSenseColors.background,
             appBar: AppBar(
               toolbarHeight: 78,
               titleSpacing: 4,
@@ -98,7 +98,7 @@ class _NotificationHistoryView extends StatelessWidget {
                   ),
                 ],
               ),
-              backgroundColor: Colors.white,
+              backgroundColor: CrabSenseColors.background,
               foregroundColor: CrabSenseColors.textPrimary,
               iconTheme: const IconThemeData(
                 color: CrabSenseColors.primaryDark,

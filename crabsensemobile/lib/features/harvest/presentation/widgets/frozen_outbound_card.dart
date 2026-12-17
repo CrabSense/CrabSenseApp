@@ -99,7 +99,7 @@ class _FrozenOutboundCardState extends State<FrozenOutboundCard> {
     'reserved' => 'Đã giữ cho phiếu xuất',
     'shipped' => 'Đã xuất hết',
     'expired' => 'Hết hạn',
-    'pendingapproval' => 'Chờ Manager duyệt',
+    'pendingapproval' => 'Chờ quản lý duyệt',
     'approved' => 'Đã duyệt · Chờ giao',
     'completed' => 'Đã giao',
     'rejected' => 'Bị từ chối',

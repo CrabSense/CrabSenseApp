@@ -385,12 +385,11 @@ class _AlertsScreenState extends ConsumerState<AlertsScreen>
                 fit: BoxFit.scaleDown,
                 alignment: Alignment.centerLeft,
                 child: Text(
-                  'CẢNH BÁO',
+                  'Cảnh báo',
                   style: TextStyle(
                     color: kHomePrimaryDark,
-                    fontSize: 22,
-                    fontWeight: FontWeight.w800,
-                    letterSpacing: 1.2,
+                    fontSize: 18,
+                    fontWeight: FontWeight.w700,
                   ),
                 ),
               ),
@@ -462,7 +461,7 @@ class _OnlineChip extends StatelessWidget {
           ),
           const SizedBox(width: 4),
           Text(
-            online ? 'Online' : 'Offline',
+            online ? 'Có mạng' : 'Mất mạng',
             style: TextStyle(
               color: color,
               fontSize: 10,
@@ -751,7 +750,7 @@ class _AlertCard extends StatelessWidget {
                                 const SizedBox(width: 4),
                                 Flexible(
                                   child: Text(
-                                    _timestamp(),
+                                    'Ghi nhận ${_timestamp()}',
                                     maxLines: 1,
                                     overflow: TextOverflow.ellipsis,
                                     style: const TextStyle(

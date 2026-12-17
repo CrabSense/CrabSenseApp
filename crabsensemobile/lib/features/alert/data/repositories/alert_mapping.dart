@@ -4,9 +4,14 @@ extension _AlertMapping on AlertsCommandRepositoryImpl {
   AlertItem _mapAlert(Map<String, dynamic> map) {
     final id = map['id']?.toString() ?? '';
     final message = map['message']?.toString() ?? '';
-    final title = map['title']?.toString().trim().isNotEmpty == true
+    final title = switch (map['incidentType']) {
+      'device_disconnect' => 'Controller mất kết nối',
+      'kiosk_disconnect' => 'Kiosk mất kết nối',
+      'sensor_disconnect' => 'Cảm biến mất kết nối',
+      _ => map['title']?.toString().trim().isNotEmpty == true
         ? map['title'].toString()
-        : (message.isEmpty ? 'Cảnh báo hệ thống' : message);
+        : (message.isEmpty ? 'Cảnh báo hệ thống' : message),
+    };
     final severity = _mapSeverity(
       map['severity']?.toString(),
       map['priorityScore'] as int? ?? map['priority_score'] as int?,
@@ -111,7 +116,7 @@ extension _AlertMapping on AlertsCommandRepositoryImpl {
       id: id,
       code: 'ALT-${id.length >= 8 ? id.substring(0, 8).toUpperCase() : id}',
       title: title,
-      description: message,
+      description: title == message ? '' : message,
       severity: !status.isOpen ? AlertItemSeverity.resolved : severity,
       category: category,
       status: status,

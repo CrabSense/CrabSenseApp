@@ -258,6 +258,7 @@ class _FarmStructureManageSheetState
     final nameController = TextEditingController(text: initialName);
     final capacityController = TextEditingController(text: '$initialCapacity');
     var areaId = selectedFarmId;
+    var submitted = false;
     final result = await showDialog<({String areaId, String name, int capacity})>(
       context: context,
       builder: (ctx) => StatefulBuilder(
@@ -276,14 +277,21 @@ class _FarmStructureManageSheetState
               ),
               TextField(
                 controller: nameController,
-                decoration: const InputDecoration(labelText: 'Tên dãy'),
+                onChanged: (_) => setDialog(() {}),
+                decoration: InputDecoration(labelText: 'Tên dãy',
+                  errorText: submitted && nameController.text.trim().isEmpty ? 'Nhập tên dãy.' : null,
+                ),
               ),
               TextField(
                 controller: capacityController,
                 keyboardType: TextInputType.number,
                 inputFormatters: [FilteringTextInputFormatter.digitsOnly],
-                decoration: const InputDecoration(
+                onChanged: (_) => setDialog(() {}),
+                decoration: InputDecoration(
                   labelText: 'Số hộp trong dãy',
+                  errorText: submitted && !RegExp(r'^(?:[1-9][0-9]{0,2})$').hasMatch(capacityController.text)
+                    || submitted && (int.tryParse(capacityController.text) ?? 0) > 500
+                      ? 'Nhập số từ 1 đến 500.' : null,
                   helperText: 'Tạo dãy mới sẽ tạo sẵn đúng số hộp này',
                 ),
               ),
@@ -295,7 +303,10 @@ class _FarmStructureManageSheetState
               onPressed: () {
                 final name = nameController.text.trim();
                 final capacity = int.tryParse(capacityController.text.trim()) ?? 0;
-                if (name.isEmpty || capacity < 1 || capacity > 500) return;
+                if (name.isEmpty || capacity < 1 || capacity > 500) {
+                  setDialog(() => submitted = true);
+                  return;
+                }
                 Navigator.pop(ctx, (areaId: areaId, name: name, capacity: capacity));
               },
               child: const Text('Lưu'),

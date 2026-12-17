@@ -297,7 +297,7 @@ class _HarvestInboundConfirmationCardState
                 '${_text(transaction, 'transactionCode')} · '
                 '${_text(transaction, 'requestedQuantity')} cua · '
                 '${_text(transaction, 'requestedWeightKg')} kg · '
-                '${_text(transaction, 'status').toLowerCase() == 'pendingapproval' ? 'Chờ Manager duyệt' : _text(transaction, 'status')}'
+                '${_text(transaction, 'status').toLowerCase() == 'pendingapproval' ? 'Chờ quản lý duyệt' : _text(transaction, 'status')}'
                 '${parseHarvestInstant(_text(transaction, "createdAt")) == null ? "" : "\nGửi: ${harvestTimeLabel(_text(transaction, "createdAt"), relative: true)}"}',
               ),
             ],
