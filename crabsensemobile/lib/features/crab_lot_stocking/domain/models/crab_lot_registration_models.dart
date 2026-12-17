@@ -75,7 +75,8 @@ class RegistrationItem {
         v > 0 &&
         v <= max &&
         double.parse(v.toStringAsFixed(2)) == v;
-    if (imageUrls.isEmpty || imageUrls.length > 5 ||
+    if (imageUrls.isEmpty ||
+        imageUrls.length > 5 ||
         imageUrls.toSet().length != imageUrls.length ||
         !measurement(weightGram, 5000) ||
         !measurement(carapaceWidthMm, 500) ||
@@ -296,4 +297,9 @@ class RegistrationResult {
     }
     return result;
   }
+}
+
+class RegistrationPhotoUploadException implements Exception {
+  const RegistrationPhotoUploadException(this.message);
+  final String message;
 }

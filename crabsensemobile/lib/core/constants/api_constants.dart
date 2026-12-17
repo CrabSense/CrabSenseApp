@@ -12,8 +12,6 @@ class ApiConstants {
   // Base URL Configuration
   // ===========================================================================
 
-  /// Override full base, e.g. --dart-define=API_BASE_URL=http://10.33.248.225:5080
-
   /// PC LAN IP for physical Android devices (same Wi‑Fi as the phone).
   /// Update when your Wi‑Fi IP changes, or pass via --dart-define=DEV_HOST_LAN=x.x.x.x
   static const String _devHostLan = String.fromEnvironment(
@@ -26,6 +24,9 @@ class ApiConstants {
   /// - Android emulator → pass --dart-define=API_BASE_URL=http://10.0.2.2:5080
   /// - iOS Simulator / desktop / web → http://localhost:5080
   static String get baseUrl {
+    if (kIsWeb && const {'localhost', '127.0.0.1', '[::1]'}.contains(Uri.base.host)) {
+      return ApiEnvironment.resolve('http://localhost:5080');
+    }
     if (kIsWeb || (!kIsWeb && Platform.isAndroid)) {
       return ApiEnvironment.resolve('http://$_devHostLan:5080');
     }

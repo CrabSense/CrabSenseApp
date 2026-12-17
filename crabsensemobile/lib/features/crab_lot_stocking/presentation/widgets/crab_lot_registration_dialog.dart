@@ -46,8 +46,13 @@ class _Entry {
 }
 
 class _RegistrationPhotoPreview extends StatefulWidget {
-  const _RegistrationPhotoPreview({super.key, required this.photo});
+  const _RegistrationPhotoPreview({
+    super.key,
+    required this.photo,
+    this.expanded = false,
+  });
   final XFile photo;
+  final bool expanded;
 
   @override
   State<_RegistrationPhotoPreview> createState() =>
@@ -69,8 +74,8 @@ class _RegistrationPhotoPreviewState extends State<_RegistrationPhotoPreview> {
         );
       return Image.memory(
         snapshot.data!,
-        fit: BoxFit.cover,
-        cacheWidth: 152,
+        fit: widget.expanded ? BoxFit.contain : BoxFit.cover,
+        cacheWidth: widget.expanded ? null : 152,
         errorBuilder: (_, __, ___) => const Icon(Icons.broken_image_outlined),
       );
     },
@@ -515,6 +520,8 @@ class _CrabLotRegistrationDialogState extends State<CrabLotRegistrationDialog> {
         items: items,
       );
       Navigator.of(context).pop(request);
+    } on RegistrationPhotoUploadException catch (e) {
+      if (mounted) setState(() => error = e.message);
     } catch (_) {
       if (mounted)
         setState(() => error = 'Không tải được ảnh cua. Vui lòng thử lại.');
@@ -529,6 +536,37 @@ class _CrabLotRegistrationDialogState extends State<CrabLotRegistrationDialog> {
       if (registrationSame(box.id, id)) return box.code;
     }
     return 'Hộp đã chọn';
+  }
+
+  void _showRegistrationPhoto(XFile photo, int number) {
+    showDialog<void>(
+      context: context,
+      builder: (dialogContext) => Dialog(
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            Row(
+              children: [
+                const SizedBox(width: 16),
+                Expanded(child: Text('Ảnh $number')),
+                IconButton(
+                  tooltip: 'Đóng',
+                  onPressed: () => Navigator.of(dialogContext).pop(),
+                  icon: const Icon(Icons.close),
+                ),
+              ],
+            ),
+            SizedBox(
+              height: MediaQuery.sizeOf(dialogContext).height * 0.55,
+              width: double.infinity,
+              child: InteractiveViewer(
+                child: _RegistrationPhotoPreview(photo: photo, expanded: true),
+              ),
+            ),
+          ],
+        ),
+      ),
+    );
   }
 
   Widget _previewCrabCard(int index, RegistrationItem item) => Container(
@@ -587,6 +625,42 @@ class _CrabLotRegistrationDialogState extends State<CrabLotRegistrationDialog> {
                 Text('Tình trạng: ${item.initialCondition}'),
               if (item.notes?.isNotEmpty == true)
                 Text('Ghi chú: ${item.notes}'),
+              if (entries[index].photos.isNotEmpty) ...[
+                const SizedBox(height: 10),
+                Text(
+                  'Ảnh cua (${entries[index].photos.length})',
+                  style: const TextStyle(fontWeight: FontWeight.w600),
+                ),
+                const SizedBox(height: 6),
+                Wrap(
+                  spacing: 8,
+                  runSpacing: 8,
+                  children: [
+                    for (var i = 0; i < entries[index].photos.length; i++)
+                      Semantics(
+                        button: true,
+                        label: 'Xem ảnh ${i + 1} của cua ${index + 1}',
+                        child: InkWell(
+                          onTap: () => _showRegistrationPhoto(
+                            entries[index].photos[i],
+                            i + 1,
+                          ),
+                          borderRadius: BorderRadius.circular(10),
+                          child: ClipRRect(
+                            borderRadius: BorderRadius.circular(10),
+                            child: SizedBox.square(
+                              dimension: 64,
+                              child: _RegistrationPhotoPreview(
+                                key: ObjectKey(entries[index].photos[i]),
+                                photo: entries[index].photos[i],
+                              ),
+                            ),
+                          ),
+                        ),
+                      ),
+                  ],
+                ),
+              ],
             ],
           ),
         ),

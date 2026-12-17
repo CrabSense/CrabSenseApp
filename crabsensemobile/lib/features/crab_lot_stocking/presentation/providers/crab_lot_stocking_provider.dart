@@ -67,6 +67,8 @@ class CrabLotStockingProvider extends ChangeNotifier {
 
   final Set<String> _registrationLocks = {};
   final Set<String> _uncertainRegistrations = {};
+  final Map<String, String> _registrationErrors = {};
+  String? registrationError(CrabLotStockingTask task) => _registrationErrors[_startKey(task)];
   final Map<String, RegistrationResult> _registrationFloors = {};
   bool registering(CrabLotStockingTask task) =>
       _registrationLocks.contains(_startKey(task));
@@ -151,6 +153,7 @@ class CrabLotStockingProvider extends ChangeNotifier {
       return null;
     final key = _startKey(task);
     if (!_registrationLocks.add(key)) return null;
+    _registrationErrors.remove(key);
     final revision = _session.revision;
     final version = ++_detailVersion;
     final listVersion = _listVersion;
@@ -206,6 +209,12 @@ class CrabLotStockingProvider extends ChangeNotifier {
       _uncertainRegistrations.remove(key);
       if (current()) _applyRegistrationResult(task, fresh, result);
       return current() ? result : null;
+    } on RegistrationRejectedException catch (e) {
+      if (isScopeCurrent(generation)) {
+        _uncertainRegistrations.remove(key);
+        _registrationErrors[key] = e.message;
+      }
+      return null;
     } catch (_) {
       return null;
     } finally {
