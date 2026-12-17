@@ -1,26 +1,18 @@
 /**
- * CrabSense — lưu báo cáo CSV/JSON vào folder Drive cố định.
- *
- * Folder: https://drive.google.com/drive/folders/1ChLUTQOsr_h4LuNEO5QqyEeoybWVfKan
- *
- * Cách deploy (một lần):
- * 1. Mở https://script.google.com → New project
- * 2. Dán toàn bộ file này vào Code.gs
- * 3. Đặt UPLOAD_SECRET trùng với --dart-define=DRIVE_UPLOAD_SECRET=...
- * 4. Deploy → New deployment → Type: Web app
- *    - Execute as: Me
- *    - Who has access: Anyone  (bảo vệ bằng secret, không để trống UPLOAD_SECRET)
- * 5. flutter run --dart-define=DRIVE_UPLOAD_WEBHOOK=<URL> --dart-define=DRIVE_UPLOAD_SECRET=<secret>
- *
- * Body POST JSON:
- *   { "secret": "...", "filename": "x.csv", "mimeType": "text/csv", "dataBase64": "..." }
+ * CrabSense — upload media vào một folder Google Drive do tài khoản Gmail sở hữu.
+ * Apps Script chạy dưới tài khoản Gmail của chủ folder nên không bị quota 0
+ * của service account. Body POST từ BE gồm secret, filename, mimeType,
+ * dataBase64, folderPath và shareAnyone.
  */
-var FOLDER_ID = '1ChLUTQOsr_h4LuNEO5QqyEeoybWVfKan';
-/** BẮT BUỘC đổi trước khi deploy — secret dài, ngẫu nhiên. */
+var FOLDER_ID = '1mgGZM-vmWg_Hqv3EOGtAiNKzS54nb5zR';
 var UPLOAD_SECRET = 'CHANGE_ME_TO_A_LONG_RANDOM_SECRET';
 
-var MAX_BYTES = 2 * 1024 * 1024; // 2 MB
+var MAX_BYTES = 10 * 1024 * 1024;
 var ALLOWED_MIME = {
+  'image/jpeg': true,
+  'image/png': true,
+  'image/webp': true,
+  'image/gif': true,
   'text/csv': true,
   'application/json': true,
   'text/plain': true
@@ -28,7 +20,7 @@ var ALLOWED_MIME = {
 
 function doPost(e) {
   try {
-    var body = JSON.parse(e.postData.contents);
+    var body = JSON.parse(e.postData.contents || '{}');
     if (!UPLOAD_SECRET || UPLOAD_SECRET === 'CHANGE_ME_TO_A_LONG_RANDOM_SECRET') {
       return _json({ success: false, message: 'Server secret chưa cấu hình' });
     }
@@ -39,20 +31,24 @@ function doPost(e) {
       return _json({ success: false, message: 'Thiếu dataBase64' });
     }
 
-    var filename = _safeFilename(body.filename);
-    var mimeType = body.mimeType || 'text/csv';
+    var mimeType = body.mimeType || 'application/octet-stream';
     if (!ALLOWED_MIME[mimeType]) {
       return _json({ success: false, message: 'MIME không cho phép' });
     }
 
     var bytes = Utilities.base64Decode(body.dataBase64);
     if (bytes.length > MAX_BYTES) {
-      return _json({ success: false, message: 'File quá lớn' });
+      return _json({ success: false, message: 'File quá lớn (tối đa 10 MB)' });
     }
 
-    var blob = Utilities.newBlob(bytes, mimeType, filename);
-    var folder = DriveApp.getFolderById(FOLDER_ID);
-    var file = folder.createFile(blob);
+    var filename = _safeFilename(body.filename);
+    var folder = _folderForPath(body.folderPath);
+    var file = folder.createFile(Utilities.newBlob(bytes, mimeType, filename));
+    // Restricted uploads stay private. Public access is opt-in for legacy
+    // public media only.
+    if (body.shareAnyone === true) {
+      file.setSharing(DriveApp.Access.ANYONE, DriveApp.Permission.VIEW);
+    }
     return _json({
       success: true,
       fileId: file.getId(),
@@ -72,11 +68,25 @@ function doGet() {
   });
 }
 
+function _folderForPath(path) {
+  var folder = DriveApp.getFolderById(FOLDER_ID);
+  var parts = (path || '').toString().split('/');
+  for (var i = 0; i < parts.length; i++) {
+    var name = parts[i].trim();
+    if (!name) continue;
+    if (!/^[A-Za-z0-9._ -]{1,100}$/.test(name)) {
+      throw new Error('Đường dẫn folder không hợp lệ');
+    }
+    var matches = folder.getFoldersByName(name);
+    folder = matches.hasNext() ? matches.next() : folder.createFolder(name);
+  }
+  return folder;
+}
+
 function _safeFilename(name) {
   var raw = (name || ('report_' + Date.now() + '.csv')).toString();
   raw = raw.replace(/[\\\/\?\*\|<>":]/g, '_');
   if (raw.length > 120) raw = raw.substring(0, 120);
-  if (!/\.(csv|json|txt)$/i.test(raw)) raw = raw + '.csv';
   return raw;
 }
 
