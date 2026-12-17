@@ -27,6 +27,9 @@ class ApiConstants {
   /// - iOS Simulator / desktop / web → http://localhost:5080
   static String get baseUrl {
     if (_envBaseUrl.isNotEmpty) return _envBaseUrl;
+    if (kIsWeb && const {'localhost', '127.0.0.1', '[::1]'}.contains(Uri.base.host)) {
+      return 'http://localhost:5080';
+    }
     if (kIsWeb || (!kIsWeb && Platform.isAndroid)) {
       return 'http://$_devHostLan:5080';
     }

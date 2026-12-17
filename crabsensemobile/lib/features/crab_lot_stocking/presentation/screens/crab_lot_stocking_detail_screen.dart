@@ -246,7 +246,7 @@ class CrabLotStockingDetailScreen extends ConsumerWidget {
           content: Text(
             provider.registrationUncertain(task)
                 ? 'Chưa xác định kết quả. Không gửi lại.'
-                : 'Không thể đăng ký. Hãy tải lại.',
+                : provider.registrationError(task) ?? 'Không thể đăng ký. Hãy tải lại.',
           ),
         ),
       );
@@ -352,7 +352,7 @@ class CrabLotStockingDetailScreen extends ConsumerWidget {
                                       ),
                                       const SizedBox(height: 3),
                                       Text('QR: ${crab.qrCode}'),
-                                      Text('Hộp: ${crab.boxCode}'),
+                                      Text('Hộp dự kiến: ${crab.boxCode}'),
                                     ],
                                   ),
                                 ),
@@ -672,9 +672,7 @@ class CrabLotStockingDetailScreen extends ConsumerWidget {
                             _infoRow(
                               icon: Icons.check_circle_outline,
                               label: 'Hoàn tất thả',
-                              value: _time(details.remainingQuantity == 0
-                                  ? details.registrationCompletedAt
-                                  : null),
+                              value: _time(details.stockingApprovedAt),
                             ),
                           ],
                         ),
