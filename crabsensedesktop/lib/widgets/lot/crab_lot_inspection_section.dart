@@ -913,11 +913,11 @@ class _CrabLotInspectionSectionState extends State<CrabLotInspectionSection> {
           const SizedBox(height: 12),
           Row(
             children: [
-              _inspectionMetric('Tổng số cua', report.actualQuantity),
+              _inspectionMetric('Số cua thực nhận', report.actualQuantity),
               const SizedBox(width: 8),
-              _inspectionMetric('Cua chết', report.actualDeadOnArrival),
+              _inspectionMetric('Số cua chết thực tế', report.actualDeadOnArrival),
               const SizedBox(width: 8),
-              _inspectionMetric('Cua sống', report.actualLiveQuantity),
+              _inspectionMetric('Số cua sống thực tế', report.actualLiveQuantity),
             ],
           ),
           const SizedBox(height: 12),
@@ -955,8 +955,6 @@ class _CrabLotInspectionSectionState extends State<CrabLotInspectionSection> {
             children: [
               Text(
                 label,
-                maxLines: 1,
-                overflow: TextOverflow.ellipsis,
                 style: TextStyle(
                   color: DashboardColors.textMuted,
                   fontSize: 11,
