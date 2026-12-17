@@ -219,6 +219,35 @@ class _MonitorState extends State<CrabLotStockingSummaryMonitor> {
         ),
       );
 
+  Widget _metrics(List<(String, String)> values) => LayoutBuilder(
+    builder: (context, constraints) {
+      final columns = constraints.maxWidth >= 720 ? 3 : constraints.maxWidth >= 360 ? 2 : 1;
+      final width = (constraints.maxWidth - (columns - 1) * 10) / columns;
+      return Wrap(
+        spacing: 10,
+        runSpacing: 10,
+        children: [
+          for (final (label, value) in values)
+            Container(
+              width: width,
+              padding: const EdgeInsets.all(12),
+              decoration: BoxDecoration(
+                color: Theme.of(context).colorScheme.surfaceContainerHighest.withValues(alpha: .45),
+                borderRadius: BorderRadius.circular(12),
+              ),
+              child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+                Text(label, style: Theme.of(context).textTheme.bodySmall?.copyWith(
+                  color: Theme.of(context).colorScheme.onSurfaceVariant,
+                )),
+                const SizedBox(height: 4),
+                Text(value, style: Theme.of(context).textTheme.titleMedium?.copyWith(fontWeight: FontWeight.w700)),
+              ]),
+            ),
+        ],
+      );
+    },
+  );
+
   Widget _snapshot(CrabLotStockingSummaryDto s, CrabLotStockingSummaryReviewDto r) {
     final source = s.snapshot['source'] is Map
         ? Map<String, dynamic>.from(s.snapshot['source'] as Map)
@@ -228,23 +257,38 @@ class _MonitorState extends State<CrabLotStockingSummaryMonitor> {
         : <String, dynamic>{};
     final crabs = source['crabs'] is List ? source['crabs'] as List<dynamic> : const <dynamic>[];
     return _panel('Dữ liệu tổng kết', Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
-      _info('Trạng thái', _status(s.status)),
-      _info('Phiên bản', s.revision),
-      _info('Người tạo', _person(s.generatedByUserId, r)),
-      _info('Tạo lúc', _time(s.generatedAt)),
-      if (s.updatedAt != null) _info('Cập nhật lúc', _time(s.updatedAt)),
-      if (s.invalidatedAt != null) _info('Vô hiệu hóa lúc', _time(s.invalidatedAt)),
-      _info('Ghi chú', s.notes?.isNotEmpty == true ? s.notes : 'Không có'),
-      const Divider(),
-      Text('Số liệu thả cua', style: Theme.of(context).textTheme.titleSmall?.copyWith(fontWeight: FontWeight.w700)),
-      _info('Số cua đã đăng ký', '${s.registeredCount} con'),
-      _info('Số hộp', '${s.boxCount} hộp'),
-      _info('Tổng khối lượng', '${s.totalInitialWeightGram} g'),
+      _metrics([
+        ('Cua đã đăng ký', '${s.registeredCount} con'),
+        ('Số hộp', '${s.boxCount} hộp'),
+        ('Tổng khối lượng', '${s.totalInitialWeightGram} g'),
+      ]),
+      const SizedBox(height: 12),
+      ExpansionTile(
+        key: PageStorageKey('stocking-summary-${s.id}-measurements'),
+        tilePadding: EdgeInsets.zero,
+        title: const Text('Khối lượng và kích thước'),
+        children: [
       _info('Khối lượng trung bình', '${measurements['averageInitialWeightGram'] ?? '—'} g'),
       _info('Khối lượng nhỏ nhất', '${measurements['minimumInitialWeightGram'] ?? '—'} g'),
       _info('Khối lượng lớn nhất', '${measurements['maximumInitialWeightGram'] ?? '—'} g'),
       _info('Chiều rộng mai trung bình', '${measurements['averageInitialCarapaceWidthMm'] ?? '—'} mm'),
       _info('Chiều dài mai trung bình', '${measurements['averageInitialCarapaceLengthMm'] ?? '—'} mm'),
+        ],
+      ),
+      ExpansionTile(
+        key: PageStorageKey('stocking-summary-${s.id}-metadata'),
+        tilePadding: EdgeInsets.zero,
+        title: const Text('Thông tin bản tổng kết'),
+        children: [
+          _info('Trạng thái', _status(s.status)),
+          _info('Phiên bản', s.revision),
+          _info('Người tạo', _person(s.generatedByUserId, r)),
+          _info('Tạo lúc', _time(s.generatedAt)),
+          if (s.updatedAt != null) _info('Cập nhật lúc', _time(s.updatedAt)),
+          if (s.invalidatedAt != null) _info('Vô hiệu hóa lúc', _time(s.invalidatedAt)),
+          if (s.notes?.isNotEmpty == true) _info('Ghi chú', s.notes),
+        ],
+      ),
       ExpansionTile(
         key: PageStorageKey('stocking-summary-${s.id}-crabs'),
         tilePadding: EdgeInsets.zero,
@@ -286,14 +330,17 @@ class _MonitorState extends State<CrabLotStockingSummaryMonitor> {
       if (_reviewMessage != null) Text(_reviewMessage!),
       if (r != null && h != null) ...[
         _panel('Thông tin nhiệm vụ', Column(children: [
+          _metrics([
+            ('Mục tiêu', '${r.targetQuantity} con'),
+            ('Đã đăng ký', '${r.registeredQuantity} con'),
+            ('Còn lại', '${r.remainingQuantity} con'),
+          ]),
+          const SizedBox(height: 12),
           _info('Khu vực', widget.areaName),
           _info('Nhân viên phụ trách', widget.staffName),
           _info('Quản lý phụ trách', widget.managerName),
           _info('Trạng thái lô', _status(r.lotStatus)),
           _info('Trạng thái phân công', _status(r.assignmentStatus)),
-          _info('Mục tiêu', '${r.targetQuantity} con'),
-          _info('Đã đăng ký', '${r.registeredQuantity} con'),
-          _info('Còn lại', '${r.remainingQuantity} con'),
           _info('Thả cua lúc', _time(r.stockedAt)),
           if (r.closedAt != null) _info('Hoàn tất lúc', _time(r.closedAt)),
         ]), icon: Icons.assignment_outlined),
@@ -314,11 +361,18 @@ class _MonitorState extends State<CrabLotStockingSummaryMonitor> {
               : 'Không có ghi chú từ chối.'), icon: Icons.history),
         _panel('Kiểm tra dữ liệu', Column(children: [
           _info('Kết quả', _status(r.validity.status)),
-          _info('Hợp lệ', r.validity.isValid ? 'Có' : 'Không'),
-          _info('Cần tạo lại', r.validity.requiresRegeneration ? 'Có' : 'Không'),
-          _info('Kiểm tra lúc', _time(r.validity.evaluatedAt)),
           for (final finding in r.validity.findings)
             ListTile(dense: true, contentPadding: EdgeInsets.zero, leading: const Icon(Icons.info_outline), title: Text(_finding(finding.code))),
+          ExpansionTile(
+            key: PageStorageKey('stocking-summary-${r.stockingAssignmentId}-validity'),
+            tilePadding: EdgeInsets.zero,
+            title: const Text('Chi tiết kiểm tra'),
+            children: [
+              _info('Hợp lệ', r.validity.isValid ? 'Có' : 'Không'),
+              _info('Cần tạo lại', r.validity.requiresRegeneration ? 'Có' : 'Không'),
+              _info('Kiểm tra lúc', _time(r.validity.evaluatedAt)),
+            ],
+          ),
         ]), icon: Icons.fact_check_outlined),
         if (r.summary != null)
           _snapshot(r.summary!, r)
