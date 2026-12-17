@@ -1,4 +1,5 @@
 import 'dart:async';
+import '../../data/repositories/alert_delivery.dart';
 
 import 'package:flutter/material.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
@@ -31,6 +32,7 @@ class _AlertsScreenState extends ConsumerState<AlertsScreen>
   late final TabController _tabController;
   Timer? _poll;
   UserRole? _lastRole;
+  String? _lastUser;
 
   @override
   void initState() {
@@ -53,7 +55,8 @@ class _AlertsScreenState extends ConsumerState<AlertsScreen>
 
   void _syncPermissions(User user) {
     final role = user.role;
-    if (_lastRole == role) return;
+    if (_lastRole == role && _lastUser == user.id) return;
+    _lastUser = user.id;
     _lastRole = role;
     final flags = AlertsPermissionFlags.fromRoleFlags(
       isAdmin: role.isAdmin,
@@ -70,6 +73,7 @@ class _AlertsScreenState extends ConsumerState<AlertsScreen>
   }
 
   void _snack(String message) {
+    if (!mounted) return;
     ScaffoldMessenger.of(context).showSnackBar(
       SnackBar(
         content: Text(message),
@@ -92,7 +96,10 @@ class _AlertsScreenState extends ConsumerState<AlertsScreen>
           _snack('Bạn không có quyền xác nhận cảnh báo');
           return;
         }
-        ref.read(alertsStateProvider.notifier).acknowledge(alert.id);
+        _submit(
+          () => ref.read(alertsStateProvider.notifier).acknowledge(alert.id),
+          'Đã tiếp nhận',
+        );
       },
       onAssign: data.canAssign ? () => _assign(alert) : null,
       onViewBox: alert.boxId == null
@@ -107,11 +114,101 @@ class _AlertsScreenState extends ConsumerState<AlertsScreen>
       return;
     }
     final notifier = ref.read(alertsStateProvider.notifier);
-    if (alert.status == AlertLifecycleStatus.newly) {
-      await notifier.acknowledge(alert.id);
+    if (!alert.status.isOpen) return;
+    if (alert.status != AlertLifecycleStatus.inProgress) {
+      await _submit(() => notifier.startProgress(alert.id), 'Đã bắt đầu xử lý');
+      return;
     }
-    await notifier.startProgress(alert.id);
-    _snack('Đã bắt đầu xử lý: ${alert.title}');
+    var note = '', reason = '', action = '';
+    final confirmed = await showDialog<bool>(
+      context: context,
+      builder: (ctx) => AlertDialog(
+        title: const Text('Hoàn tất xử lý'),
+        scrollable: true,
+        content: Column(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            const Text('Nhập ít nhất một thông tin xử lý.'),
+            TextField(
+              maxLength: 250,
+              onChanged: (v) => reason = v.trim(),
+              decoration: const InputDecoration(labelText: 'Nguyên nhân'),
+            ),
+            TextField(
+              maxLength: 250,
+              onChanged: (v) => action = v.trim(),
+              decoration: const InputDecoration(labelText: 'Biện pháp xử lý'),
+            ),
+            TextField(
+              maxLength: 500,
+              onChanged: (v) => note = v.trim(),
+              decoration: const InputDecoration(labelText: 'Ghi chú'),
+            ),
+          ],
+        ),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.pop(ctx),
+            child: const Text('Hủy'),
+          ),
+          FilledButton(
+            onPressed: () => Navigator.pop(ctx, true),
+            child: const Text('Hoàn tất'),
+          ),
+        ],
+      ),
+    );
+    if (confirmed != true || !mounted) return;
+    if (note.isEmpty && reason.isEmpty && action.isEmpty) {
+      _snack('Cần nhập thông tin xử lý');
+      return;
+    }
+    await _submit(
+      () => notifier.resolve(
+        alert.id,
+        reason: reason,
+        action: action,
+        note: note,
+      ),
+      'Đã xử lý',
+    );
+  }
+
+  Future<void> _submit(Future<void> Function() command, String success) async {
+    try {
+      await command();
+      if (mounted) _snack(success);
+    } on AlertQueued {
+      if (mounted) _snack('Đã lưu trên máy, chờ đồng bộ');
+    } catch (_) {
+      if (mounted)
+        _snack('Không thể cập nhật. Kiểm tra quyền và trạng thái cảnh báo.');
+    }
+    if (mounted) await ref.read(alertsStateProvider.notifier).refresh();
+  }
+
+  Future<void> _period(String value) async {
+    final notifier = ref.read(alertsStateProvider.notifier);
+    if (value == 'active') {
+      notifier.setShowingHistory(false);
+      return;
+    }
+    final range = AlertHistoryRange.values.byName(value);
+    DateTimeRange? dates;
+    if (range == AlertHistoryRange.custom) {
+      final now = DateTime.now().toUtc().add(const Duration(hours: 7));
+      dates = await showDateRangePicker(
+        context: context,
+        firstDate: DateTime(2020),
+        lastDate: now,
+      );
+      if (!mounted || dates == null) return;
+      if (dates.duration.inDays >= 90) {
+        _snack('Chọn tối đa 90 ngày');
+        return;
+      }
+    }
+    notifier.setHistoryRange(range, dates: dates);
   }
 
   Future<void> _assign(AlertItem alert) async {
@@ -170,8 +267,51 @@ class _AlertsScreenState extends ConsumerState<AlertsScreen>
           children: [
             Padding(
               padding: const EdgeInsets.fromLTRB(16, 12, 16, 0),
-              child: _header(data),
+              child: Row(
+                children: [
+                  Expanded(child: _header(data)),
+                  PopupMenuButton<String>(
+                    tooltip: 'Khoảng thời gian',
+                    onSelected: _period,
+                    icon: Icon(
+                      data?.showingHistory == true
+                          ? Icons.history
+                          : Icons.date_range,
+                    ),
+                    itemBuilder: (_) => const [
+                      PopupMenuItem(value: 'active', child: Text('Đang mở')),
+                      PopupMenuItem(
+                        value: 'today',
+                        child: Text('Đã đóng hôm nay'),
+                      ),
+                      PopupMenuItem(
+                        value: 'days7',
+                        child: Text('Đã đóng trong 7 ngày'),
+                      ),
+                      PopupMenuItem(
+                        value: 'days30',
+                        child: Text('Đã đóng trong 30 ngày'),
+                      ),
+                      PopupMenuItem(
+                        value: 'custom',
+                        child: Text('Chọn khoảng ngày'),
+                      ),
+                    ],
+                  ),
+                ],
+              ),
             ),
+            if (data?.showingHistory == true)
+              Text(
+                'Lịch sử đã đóng · ${switch (data!.historyRange) {
+                  AlertHistoryRange.today => 'Hôm nay',
+                  AlertHistoryRange.days7 => '7 ngày',
+                  AlertHistoryRange.days30 => '30 ngày',
+                  AlertHistoryRange.custom => 'Tùy chọn',
+                }}',
+              ),
+            if ((data?.pendingSyncCount ?? 0) > 0)
+              Text('Chờ đồng bộ: ${data!.pendingSyncCount}'),
             if (data != null)
               Padding(
                 padding: const EdgeInsets.fromLTRB(12, 10, 12, 0),

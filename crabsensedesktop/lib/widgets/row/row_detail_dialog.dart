@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 
-import '../../models/crab_condition.dart';
+import '../../models/box_status.dart';
+import '../../utils/farm_layout_mapper.dart';
 import '../../models/farm_record.dart';
 import '../../models/production_models.dart';
 import '../../models/row_list_item.dart';
@@ -64,13 +65,15 @@ class _CrabBuckets {
   const _CrabBuckets({
     this.normal = 0,
     this.monitoring = 0,
+    this.molting = 0,
     this.warning = 0,
   });
 
   final int normal;
   final int monitoring;
+  final int molting;
   final int warning;
-  int get total => normal + monitoring + warning;
+  int get total => normal + monitoring + molting + warning;
 }
 
 class _RowDetailDialogState extends State<_RowDetailDialog> {
@@ -148,31 +151,24 @@ class _RowDetailDialogState extends State<_RowDetailDialog> {
 
   _CrabBuckets get _crabs {
     if (_boxes.isEmpty) return const _CrabBuckets();
-    var normal = 0, monitoring = 0, warning = 0;
+    var normal = 0, monitoring = 0, molting = 0, warning = 0;
     for (final b in _boxes) {
       if (!b.hasCrab) continue;
       final n = b.crabCount > 0 ? b.crabCount : 1;
-      final c = CrabConditionX.parse(
-        condition: b.crabCondition,
-        moltingStage: b.crabMoltingStage,
-        crabStatus: b.crabStatus,
-        hasCrab: true,
-      );
-      switch (c) {
-        case CrabCondition.problem:
-        case CrabCondition.weak:
+      switch (boxUiStatus(b)) {
+        case BoxStatus.alert:
           warning += n;
-        case CrabCondition.premolt:
-        case CrabCondition.molting:
-        case CrabCondition.softshell:
+        case BoxStatus.watch:
           monitoring += n;
-        case CrabCondition.normal:
+        case BoxStatus.molting:
+          molting += n;
+        case BoxStatus.normal:
           normal += n;
-        case CrabCondition.empty:
+        case BoxStatus.empty || BoxStatus.deceased:
           break;
       }
     }
-    return _CrabBuckets(normal: normal, monitoring: monitoring, warning: warning);
+    return _CrabBuckets(normal: normal, monitoring: monitoring, molting: molting, warning: warning);
   }
 
   String _pct(int n, int den) {
@@ -868,8 +864,9 @@ class _CrabStats extends StatelessWidget {
     }
     final den = buckets.total;
     final items = [
-      (Icons.pets_rounded, 'Bình thường', '${buckets.normal}', pct(buckets.normal, den), DashboardColors.brand),
-      (Icons.visibility_outlined, 'Theo dõi', '${buckets.monitoring}', pct(buckets.monitoring, den), _kAmber),
+      (Icons.pets_rounded, 'Bình thường', '${buckets.normal}', pct(buckets.normal, den), DashboardColors.healthy),
+      (Icons.visibility_outlined, 'Cần theo dõi', '${buckets.monitoring}', pct(buckets.monitoring, den), DashboardColors.monitoring),
+      (Icons.change_circle_outlined, 'Lột xác', '${buckets.molting}', pct(buckets.molting, den), DashboardColors.moltPurple),
       (
         Icons.warning_amber_rounded,
         'Cảnh báo',
@@ -878,7 +875,7 @@ class _CrabStats extends StatelessWidget {
         DashboardColors.risk
       ),
     ];
-    return _StatGrid(items: items, columnsAtWide: 3);
+    return _StatGrid(items: items, columnsAtWide: 4);
   }
 }
 

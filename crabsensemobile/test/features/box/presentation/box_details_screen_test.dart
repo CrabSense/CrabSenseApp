@@ -45,7 +45,7 @@ class _CountingStub implements GetBoxDetailsUseCase {
 // Test fixture
 // ---------------------------------------------------------------------------
 
-Box _makeBox({String id = 'box-001', BoxStatus status = BoxStatus.active, DateTime? createdAt}) =>
+Box _makeBox({String id = 'box-001', BoxStatus status = BoxStatus.active, DateTime? cachedAt}) =>
     Box(
       id: id,
       qrCode: 'CRABSENSE:BOX:$id',
@@ -56,7 +56,8 @@ Box _makeBox({String id = 'box-001', BoxStatus status = BoxStatus.active, DateTi
       species: CrabSpecies.mudCrab,
       averageWeight: 150,
       status: status,
-      createdAt: createdAt ?? DateTime.now(),
+      createdAt: DateTime(2020),
+      cachedAt: cachedAt ?? DateTime.now(),
     );
 
 // ---------------------------------------------------------------------------
@@ -152,8 +153,8 @@ void main() {
     });
 
     testWidgets('shows stale data warning banner when box.isDataStale is true', (tester) async {
-      // createdAt 2 hours ago → isDataStale returns true.
-      final staleBox = _makeBox(createdAt: DateTime.now().subtract(const Duration(hours: 2)));
+      // cachedAt 2 hours ago → isDataStale returns true.
+      final staleBox = _makeBox(cachedAt: DateTime.now().subtract(const Duration(hours: 2)));
       final bloc = BoxBloc(getBoxDetails: _StubGetBoxDetails(Right(staleBox)));
       addTearDown(bloc.close);
 
@@ -164,7 +165,7 @@ void main() {
       expect(
         find.byKey(const Key('staleness_banner')),
         findsOneWidget,
-        reason: 'Expected stale data banner for a 2-hour-old box',
+        reason: 'Expected stale data banner for a 2-hour-old cache entry',
       );
     });
 

@@ -206,7 +206,7 @@ class BoxManagementService extends ChangeNotifier {
     list = switch (healthFilter) {
       BoxHealthFilter.healthy => list.where((i) => i.healthUi == BoxHealthUi.healthy).toList(),
       BoxHealthFilter.monitoring => list.where((i) => i.healthUi == BoxHealthUi.monitoring).toList(),
-      BoxHealthFilter.weak => list.where((i) => i.healthUi == BoxHealthUi.weak).toList(),
+      BoxHealthFilter.molting => list.where((i) => i.healthUi == BoxHealthUi.molting).toList(),
       BoxHealthFilter.alert => list.where((i) => i.healthUi == BoxHealthUi.alert).toList(),
       BoxHealthFilter.empty => list.where((i) => i.healthUi == BoxHealthUi.none).toList(),
       BoxHealthFilter.all => list,
@@ -236,8 +236,8 @@ class BoxManagementService extends ChangeNotifier {
         });
       case BoxListSort.watchFirst:
         list.sort((a, b) {
-          final aw = a.healthUi == BoxHealthUi.monitoring || a.healthUi == BoxHealthUi.weak || a.healthUi == BoxHealthUi.alert ? 1 : 0;
-          final bw = b.healthUi == BoxHealthUi.monitoring || b.healthUi == BoxHealthUi.weak || b.healthUi == BoxHealthUi.alert ? 1 : 0;
+          final aw = a.healthUi == BoxHealthUi.monitoring || a.healthUi == BoxHealthUi.alert ? 1 : 0;
+          final bw = b.healthUi == BoxHealthUi.monitoring || b.healthUi == BoxHealthUi.alert ? 1 : 0;
           final c = bw.compareTo(aw);
           return c != 0 ? c : byCode(a, b);
         });

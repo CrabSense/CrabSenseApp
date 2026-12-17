@@ -15,7 +15,12 @@ abstract class SyncRemoteDataSource {
   /// Downloads server changes since [since] timestamp.
   ///
   /// Requirements: 13.5
-  Future<Map<String, dynamic>> downloadServerChanges({DateTime? since});
+  Future<Map<String, dynamic>> downloadServerChanges({
+    DateTime? since,
+    String? cursor,
+    DateTime? until,
+    String? farmingAreaId,
+  });
 }
 
 /// Implementation of [SyncRemoteDataSource] using [ApiClient].
@@ -68,18 +73,28 @@ class SyncRemoteDataSourceImpl implements SyncRemoteDataSource {
   }
 
   @override
-  Future<Map<String, dynamic>> downloadServerChanges({DateTime? since}) async {
+  Future<Map<String, dynamic>> downloadServerChanges({
+    DateTime? since,
+    String? cursor,
+    DateTime? until,
+    String? farmingAreaId,
+  }) async {
     try {
       final queryParams = <String, dynamic>{};
       if (since != null) {
-        queryParams['since'] = since.toIso8601String();
+        queryParams['since'] = since.toUtc().toIso8601String();
       }
 
+      if (cursor != null) queryParams['cursor'] = cursor;
+      if (until != null) queryParams['until'] = until.toUtc().toIso8601String();
+      if (farmingAreaId != null) queryParams['farmingAreaId'] = farmingAreaId;
       final response = await apiClient.get<Map<String, dynamic>>(
         ApiConstants.syncPull,
         queryParameters: queryParams,
       );
 
+      if (response.data?['success'] == false)
+        throw const FormatException('Sync pull rejected');
       return _unwrap(response.data);
     } on Exception catch (e) {
       logger.e('SyncRemoteDataSource: Download server changes failed: $e');

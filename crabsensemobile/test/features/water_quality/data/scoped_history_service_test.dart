@@ -72,7 +72,7 @@ void main() {
     expect(await db.customSelect('SELECT * FROM scoped_sensor_history_cache').get(), isEmpty);
   });
 
-  test('v3 database upgrades to v4 without copying legacy cache', () async {
+  test('v3 database upgrades to the current schema without copying legacy cache', () async {
     final dir = await Directory.systemTemp.createTemp('history-migration-');
     addTearDown(() => dir.delete(recursive: true));
     final file = File('${dir.path}/app.sqlite');
@@ -86,7 +86,7 @@ void main() {
     final upgraded = AppDatabase.forTesting(NativeDatabase(file));
     addTearDown(upgraded.close);
     final version = await upgraded.customSelect('PRAGMA user_version').getSingle();
-    expect(version.read<int>('user_version'), 4);
+    expect(version.read<int>('user_version'), upgraded.schemaVersion);
     expect(await upgraded.customSelect('SELECT * FROM scoped_sensor_history_cache').get(), isEmpty);
     expect(await upgraded.customSelect('SELECT * FROM water_quality_readings').get(), hasLength(1));
   });

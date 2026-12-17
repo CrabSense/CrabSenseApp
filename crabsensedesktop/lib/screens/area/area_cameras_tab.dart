@@ -304,7 +304,7 @@ class AreaCamerasTab extends StatefulWidget {
     this.onOpenBox,
     this.onOpenCrab,
     this.onOpenAlerts,
-    this.onAddCamera,
+    required this.canManageDevices,
   });
 
   final String token;
@@ -315,7 +315,7 @@ class AreaCamerasTab extends StatefulWidget {
   final void Function(BoxRecord box)? onOpenBox;
   final void Function(BoxRecord box)? onOpenCrab;
   final VoidCallback? onOpenAlerts;
-  final VoidCallback? onAddCamera;
+  final bool canManageDevices;
 
   @override
   State<AreaCamerasTab> createState() => _AreaCamerasTabState();
@@ -682,6 +682,7 @@ class _AreaCamerasTabState extends State<AreaCamerasTab> {
   }
 
   Future<void> _addCam() async {
+    if (!widget.canManageDevices) return;
     final saved = await showCameraLinkDialog(
       context,
       api: _api,
@@ -692,6 +693,7 @@ class _AreaCamerasTabState extends State<AreaCamerasTab> {
   }
 
   Future<void> _editCam(_Cam c) async {
+    if (!widget.canManageDevices) return;
     final saved = await showCameraLinkDialog(
       context,
       api: _api,
@@ -708,6 +710,7 @@ class _AreaCamerasTabState extends State<AreaCamerasTab> {
   }
 
   Future<void> _deleteCam(_Cam c) async {
+    if (!widget.canManageDevices) return;
     final label = c.name.trim().isEmpty ? c.code : '${c.code} · ${c.name}';
     if (!await confirmDelete(
       context,
@@ -728,6 +731,7 @@ class _AreaCamerasTabState extends State<AreaCamerasTab> {
 
   /// Cấu hình camera: gán dãy, URL stream/snapshot, độ phân giải (PUT /api/devices/{id}).
   Future<void> _configureCam(_Cam c) async {
+    if (!widget.canManageDevices) return;
     const emptyGuid = '00000000-0000-0000-0000-000000000000';
     final rawStream = (c.raw['streamUrl'] ?? c.raw['StreamUrl'])?.toString() ?? '';
     final rawSnapshot = (c.raw['snapshotUrl'] ?? c.raw['SnapshotUrl'])?.toString() ?? '';
@@ -984,28 +988,30 @@ class _AreaCamerasTabState extends State<AreaCamerasTab> {
               active: _view == _ViewMode.list,
               onTap: () => setState(() => _view = _ViewMode.list),
             ),
-            const SizedBox(width: 6),
-            MgmtOutlineButton(
-              icon: Icons.edit_outlined,
-              tooltip: 'Sửa camera đang xem',
-              height: 38,
-              onTap: main == null ? null : () => _editCam(main),
-            ),
-            const SizedBox(width: 6),
-            MgmtOutlineButton(
-              icon: Icons.delete_outline_rounded,
-              tooltip: 'Xóa camera đang xem',
-              height: 38,
-              color: DashboardColors.risk,
-              onTap: main == null ? null : () => _deleteCam(main),
-            ),
-            const SizedBox(width: 6),
-            MgmtPrimaryButton(
-              icon: Icons.add_rounded,
-              label: 'Thêm camera',
-              height: 38,
-              onTap: _addCam,
-            ),
+            if (widget.canManageDevices) ...[
+              const SizedBox(width: 6),
+              MgmtOutlineButton(
+                icon: Icons.edit_outlined,
+                tooltip: 'Sửa camera đang xem',
+                height: 38,
+                onTap: main == null ? null : () => _editCam(main),
+              ),
+              const SizedBox(width: 6),
+              MgmtOutlineButton(
+                icon: Icons.delete_outline_rounded,
+                tooltip: 'Xóa camera đang xem',
+                height: 38,
+                color: DashboardColors.risk,
+                onTap: main == null ? null : () => _deleteCam(main),
+              ),
+              const SizedBox(width: 6),
+              MgmtPrimaryButton(
+                icon: Icons.add_rounded,
+                label: 'Thêm camera',
+                height: 38,
+                onTap: _addCam,
+              ),
+            ],
             const SizedBox(width: 6),
             MgmtOutlineButton(
               icon: Icons.fullscreen_rounded,
@@ -1022,7 +1028,7 @@ class _AreaCamerasTabState extends State<AreaCamerasTab> {
             icon: Icons.videocam_outlined,
             title: 'Chưa có camera giám sát',
             message: 'Khu ${widget.areaName} hiện chưa được cấu hình camera.',
-            action: MgmtPrimaryButton(
+            action: !widget.canManageDevices ? null : MgmtPrimaryButton(
                     icon: Icons.add_rounded,
                     label: 'Thêm camera',
                     onTap: _addCam,
@@ -1108,7 +1114,7 @@ class _AreaCamerasTabState extends State<AreaCamerasTab> {
                 latest: _eventsFor(main).firstOrNull,
                 rows: widget.rows,
                 onOpenEvent: _showEvent,
-                onConfigure: _configureCam,
+                onConfigure: widget.canManageDevices ? _configureCam : null,
               );
               final ai = _AiEventsCard(
                 events: _events,

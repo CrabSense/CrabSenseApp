@@ -19,10 +19,11 @@ class NotificationSettingsWidget extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) => BlocProvider<NotificationSettingsBloc>(
-        create: (_) => NotificationSettingsBloc(repository: repository)
+    create: (_) =>
+        NotificationSettingsBloc(repository: repository)
           ..add(const NotificationSettingsLoadRequested()),
-        child: const _NotificationSettingsView(),
-      );
+    child: const _NotificationSettingsView(),
+  );
 }
 
 class _NotificationSettingsView extends StatelessWidget {
@@ -48,8 +49,8 @@ class _NotificationSettingsView extends StatelessWidget {
               title: 'Không tải được cài đặt',
               message: state.message,
               onRetry: () => context.read<NotificationSettingsBloc>().add(
-                    const NotificationSettingsLoadRequested(),
-                  ),
+                const NotificationSettingsLoadRequested(),
+              ),
             );
           }
 
@@ -76,6 +77,13 @@ class _SettingsBody extends StatelessWidget {
     return ListView(
       padding: const EdgeInsets.symmetric(vertical: 8),
       children: [
+        if (state.pending)
+          const ListTile(
+            leading: Icon(Icons.sync),
+            title: Text(
+              'Đã lưu trên máy, chờ đồng bộ. Tự thử lại sau 30 giây.',
+            ),
+          ),
         _SectionHeader(
           title: 'Loại thông báo',
           subtitle: 'Chọn loại cảnh báo bạn muốn nhận',
@@ -83,8 +91,7 @@ class _SettingsBody extends StatelessWidget {
         ),
         const _CategoryTile(
           title: 'Cảnh báo nghiêm trọng',
-          subtitle:
-              'Khẩn cấp chất lượng nước / thiết bị. Không thể tắt.',
+          subtitle: 'Khẩn cấp chất lượng nước / thiết bị. Không thể tắt.',
           icon: Icons.warning_amber_rounded,
           iconColor: kHomeDanger,
           value: true,
@@ -156,8 +163,10 @@ class _SettingsBody extends StatelessWidget {
           value: prefs.ledIndicatorEnabled,
           enabled: Platform.isAndroid,
           onChanged: Platform.isAndroid
-              ? (value) =>
-                  _toggle(context, (p) => p.copyWith(ledIndicatorEnabled: value))
+              ? (value) => _toggle(
+                  context,
+                  (p) => p.copyWith(ledIndicatorEnabled: value),
+                )
               : null,
         ),
         const SizedBox(height: 16),
@@ -169,9 +178,9 @@ class _SettingsBody extends StatelessWidget {
     BuildContext context,
     NotificationPreferences Function(NotificationPreferences) updater,
   ) {
-    context
-        .read<NotificationSettingsBloc>()
-        .add(NotificationSettingToggled(updater));
+    context.read<NotificationSettingsBloc>().add(
+      NotificationSettingToggled(updater),
+    );
   }
 }
 
@@ -188,47 +197,44 @@ class _SectionHeader extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) => Padding(
-        padding: const EdgeInsets.fromLTRB(16, 10, 16, 6),
-        child: Row(
-          children: [
-            Expanded(
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  Text(
-                    title.toUpperCase(),
-                    style: const TextStyle(
-                      color: kHomeTextHint,
-                      fontWeight: FontWeight.w700,
-                      fontSize: 10.5,
-                      letterSpacing: 0.8,
-                    ),
-                  ),
-                  const SizedBox(height: 2),
-                  Text(
-                    subtitle,
-                    style: const TextStyle(
-                      color: kHomeTextSub,
-                      fontSize: 11.5,
-                    ),
-                  ),
-                ],
-              ),
-            ),
-            if (isSaving) ...[
-              const SizedBox(width: 8),
-              const SizedBox(
-                width: 16,
-                height: 16,
-                child: CircularProgressIndicator(
-                  strokeWidth: 2,
-                  color: kHomePrimary,
+    padding: const EdgeInsets.fromLTRB(16, 10, 16, 6),
+    child: Row(
+      children: [
+        Expanded(
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Text(
+                title.toUpperCase(),
+                style: const TextStyle(
+                  color: kHomeTextHint,
+                  fontWeight: FontWeight.w700,
+                  fontSize: 10.5,
+                  letterSpacing: 0.8,
                 ),
               ),
+              const SizedBox(height: 2),
+              Text(
+                subtitle,
+                style: const TextStyle(color: kHomeTextSub, fontSize: 11.5),
+              ),
             ],
-          ],
+          ),
         ),
-      );
+        if (isSaving) ...[
+          const SizedBox(width: 8),
+          const SizedBox(
+            width: 16,
+            height: 16,
+            child: CircularProgressIndicator(
+              strokeWidth: 2,
+              color: kHomePrimary,
+            ),
+          ),
+        ],
+      ],
+    ),
+  );
 }
 
 class _CategoryTile extends StatelessWidget {

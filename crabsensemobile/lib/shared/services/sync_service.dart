@@ -121,6 +121,15 @@ class SyncServiceImpl implements SyncService {
     }
   }
 
+  // Protect every outstanding edit, including in-flight rows excluded from upload retries.
+  Future<List<SyncQueueItem>> pendingEntityWrites() async {
+    final rows = await (database.select(database.syncQueue)
+        ..where((t) => t.entityType.isIn(['box', 'crab', 'transfer']) &
+            t.status.isNotIn(['completed'])))
+        .get();
+    return rows.map(SyncQueueItem.fromDrift).toList();
+  }
+
   @override
   Future<List<SyncQueueItem>> getPendingItems({int limit = 50}) async {
     try {

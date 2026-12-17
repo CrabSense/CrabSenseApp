@@ -87,7 +87,7 @@ void main() {
     expect(find.text('Sales Summary & Reports'), findsOneWidget);
     expect(find.byType(SalesSummaryCard), findsOneWidget);
     expect(find.text('Global Crab Exporters'), findsOneWidget);
-    expect(find.text('Filter Date Range'), findsOneWidget);
+    expect(find.widgetWithText(ActionChip, 'Jul 01, 2026 - Jul 21, 2026'), findsOneWidget);
     expect(find.byIcon(Icons.download_rounded), findsOneWidget);
   });
 }

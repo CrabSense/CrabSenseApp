@@ -5,6 +5,8 @@ import 'package:drift/native.dart';
 import 'package:flutter_test/flutter_test.dart';
 
 import 'package:crabsensemobile/core/database/database.dart';
+import 'package:crabsensemobile/core/database/migrations/database_migration_manager.dart';
+import 'package:crabsensemobile/features/box/data/datasources/box_local_data_source.dart';
 
 void main() {
   late AppDatabase db;
@@ -129,7 +131,10 @@ void main() {
     });
 
     test('idx_operation_logs_operator_id_timestamp exists', () async {
-      expect(await indexExists('idx_operation_logs_operator_id_timestamp'), isTrue);
+      expect(
+        await indexExists('idx_operation_logs_operator_id_timestamp'),
+        isTrue,
+      );
     });
 
     test('idx_operation_logs_is_dirty exists', () async {
@@ -153,7 +158,10 @@ void main() {
     });
 
     test('idx_sync_queue_status_priority_created_at exists', () async {
-      expect(await indexExists('idx_sync_queue_status_priority_created_at'), isTrue);
+      expect(
+        await indexExists('idx_sync_queue_status_priority_created_at'),
+        isTrue,
+      );
     });
   });
 
@@ -172,6 +180,107 @@ void main() {
   // ---------------------------------------------------------------------------
   // Foreign key constraint enforcement (crabs → boxes)
   // ---------------------------------------------------------------------------
+
+  test(
+    'v4 upgrade restores missing foreign keys and preserves dirty rows and indexes',
+    () async {
+      // Recreate the legacy child tables from their current column definitions.
+      const children = [
+        'crabs',
+        'harvests',
+        'inspections',
+        'videos',
+        'ai_detections',
+      ];
+      await db.customStatement('PRAGMA foreign_keys = OFF');
+      for (final name in children) {
+        final schema = await db
+            .customSelect(
+              "SELECT sql FROM sqlite_master WHERE type='table' AND name='$name'",
+            )
+            .getSingle();
+        final legacy = schema
+            .read<String>('sql')
+            .replaceAll(RegExp(r'REFERENCES (boxes|videos) \(id\)'), '');
+        await db.customStatement('DROP TABLE $name');
+        await db.customStatement(legacy);
+        expect(
+          await db.customSelect('PRAGMA foreign_key_list($name)').get(),
+          isEmpty,
+        );
+      }
+      await db.customStatement(
+        'CREATE INDEX idx_crabs_box_id ON crabs(box_id)',
+      );
+      await db
+          .into(db.crabs)
+          .insert(
+            CrabsCompanion.insert(
+              id: 'pending',
+              boxId: 'not-yet-cached',
+              species: 'mudCrab',
+              moltingStatus: 'preMolt',
+              source: 'purchase',
+              addedAt: DateTime.now(),
+              addedBy: 'staff',
+              isDirty: const Value(true),
+            ),
+          );
+      await DatabaseMigrationManager.onUpgrade(Migrator(db), 4, 5, db);
+      await db.customStatement('PRAGMA foreign_keys = ON');
+      for (final name in children) {
+        final fk = await db
+            .customSelect('PRAGMA foreign_key_list($name)')
+            .getSingle();
+        expect(
+          fk.read<String>('table'),
+          name == 'ai_detections' ? 'videos' : 'boxes',
+        );
+      }
+      final crab = await db.select(db.crabs).getSingle();
+      expect(crab.id, 'pending');
+      expect(crab.isDirty, isTrue);
+      final indexes = await db.customSelect('PRAGMA index_list(crabs)').get();
+      expect(
+        indexes.map((row) => row.read<String>('name')),
+        contains('idx_crabs_box_id'),
+      );
+      await db
+          .into(db.boxes)
+          .insert(
+            BoxesCompanion.insert(
+              id: 'not-yet-cached',
+              qrCode: 'BOX-01',
+              farmId: 'farm',
+              species: 'mudCrab',
+              createdAt: DateTime(2020),
+            ),
+          );
+      expect(await db.customSelect('PRAGMA foreign_key_check').get(), isEmpty);
+    },
+  );
+
+  test('cached box age follows the last refresh even without media', () async {
+    final source = BoxLocalDataSourceImpl(db: db);
+    await db
+        .into(db.boxes)
+        .insert(
+          BoxesCompanion.insert(
+            id: 'box',
+            qrCode: 'BOX-01',
+            farmId: 'farm',
+            species: 'mudCrab',
+            createdAt: DateTime(2020),
+            cachedAt: Value(DateTime.now().subtract(const Duration(hours: 1))),
+          ),
+        );
+    final old = await source.getCachedBox('box');
+    expect(old.isDataStale, isTrue);
+    await source.cacheBox(old, isDirty: true);
+    expect((await source.getCachedBox('box')).isDataStale, isTrue);
+    await source.cacheBox(old);
+    expect((await source.getCachedBox('box')).isDataStale, isFalse);
+  });
 
   group('foreign key constraints', () {
     test('inserting a crab with a valid box_id succeeds', () async {
@@ -209,27 +318,36 @@ void main() {
       );
     });
 
-    test('inserting a crab with a non-existent box_id throws a database exception', () async {
-      final now = DateTime.now();
+    test(
+      'inserting a crab with a non-existent box_id throws a database exception',
+      () async {
+        final now = DateTime.now();
 
-      // No parent box is inserted — this must violate the FK constraint.
-      await expectLater(
-        db
-            .into(db.crabs)
-            .insert(
-              CrabsCompanion.insert(
-                id: 'crab-orphan',
-                boxId: 'box-does-not-exist',
-                species: 'mudCrab',
-                moltingStatus: 'hardShell',
-                source: 'farm',
-                addedAt: now,
-                addedBy: 'user-001',
+        // No parent box is inserted — this must violate the FK constraint.
+        await expectLater(
+          db
+              .into(db.crabs)
+              .insert(
+                CrabsCompanion.insert(
+                  id: 'crab-orphan',
+                  boxId: 'box-does-not-exist',
+                  species: 'mudCrab',
+                  moltingStatus: 'hardShell',
+                  source: 'farm',
+                  addedAt: now,
+                  addedBy: 'user-001',
+                ),
               ),
+          throwsA(
+            isA<SqliteException>().having(
+              (e) => e.extendedResultCode,
+              'SQLITE_CONSTRAINT_FOREIGNKEY',
+              787,
             ),
-        throwsA(anything),
-      );
-    });
+          ),
+        );
+      },
+    );
 
     test('deleting a box that has crabs throws a database exception', () async {
       final now = DateTime.now();
@@ -264,7 +382,13 @@ void main() {
       // be rejected by the foreign key constraint.
       await expectLater(
         (db.delete(db.boxes)..where((t) => t.id.equals('box-with-crabs'))).go(),
-        throwsA(anything),
+        throwsA(
+          isA<SqliteException>().having(
+            (e) => e.extendedResultCode,
+            'SQLITE_CONSTRAINT_FOREIGNKEY',
+            787,
+          ),
+        ),
       );
     });
   });

@@ -67,16 +67,16 @@ class NotificationHistoryBloc
     NotificationHistoryClearRequested event,
     Emitter<NotificationHistoryState> emit,
   ) async {
-    final local = await _clearHistory();
-    final failure = local.fold<Failure?>((f) => f, (_) => null);
-    if (failure != null) {
-      emit(NotificationHistoryError(message: failure.message));
-      return;
-    }
     final server = await _repository.markAllRead();
     final serverFailure = server.fold<Failure?>((f) => f, (_) => null);
     if (serverFailure != null) {
       emit(NotificationHistoryError(message: serverFailure.message));
+      return;
+    }
+    final local = await _clearHistory();
+    final failure = local.fold<Failure?>((f) => f, (_) => null);
+    if (failure != null) {
+      emit(NotificationHistoryError(message: failure.message));
       return;
     }
     await _fetchAndEmit(emit);

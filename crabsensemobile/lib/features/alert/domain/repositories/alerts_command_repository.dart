@@ -56,6 +56,8 @@ abstract class AlertsCommandRepository {
     String alertId, {
     required String userId,
     required String userName,
+    String? reason,
+    String? action,
     String? note,
   });
 

@@ -213,7 +213,7 @@ BoxModel _makeBoxModel({
   createdAt: createdAt ?? DateTime.now(),
 );
 
-Box _makeBox({String id = 'box-001', BoxStatus status = BoxStatus.active, DateTime? createdAt}) =>
+Box _makeBox({String id = 'box-001', BoxStatus status = BoxStatus.active, DateTime? cachedAt}) =>
     Box(
       id: id,
       qrCode: 'CRABSENSE:BOX:$id',
@@ -224,7 +224,8 @@ Box _makeBox({String id = 'box-001', BoxStatus status = BoxStatus.active, DateTi
       species: CrabSpecies.mudCrab,
       averageWeight: 150,
       status: status,
-      createdAt: createdAt ?? DateTime.now(),
+      createdAt: DateTime(2020),
+      cachedAt: cachedAt ?? DateTime.now(),
     );
 
 BoxRepositoryImpl _buildRepo({
@@ -435,11 +436,11 @@ void main() {
   // ── Flow 3: Offline mode – stale data warning ──────────────────────────────
 
   group('Flow 3 – Offline mode displays stale data warning (Requirements 4.7, 4.10)', () {
-    testWidgets('staleness_banner shown when box.createdAt is older than 30 minutes', (
+    testWidgets('staleness_banner shown when box.cachedAt is older than 30 minutes', (
       tester,
     ) async {
-      // Create a box with createdAt 2 hours ago → isDataStale == true.
-      final staleBox = _makeBox(createdAt: DateTime.now().subtract(const Duration(hours: 2)));
+      // Create a box with cachedAt 2 hours ago → isDataStale == true.
+      final staleBox = _makeBox(cachedAt: DateTime.now().subtract(const Duration(hours: 2)));
 
       final bloc = BoxBloc(getBoxDetails: _StubGetBoxDetails(Right(staleBox)));
       addTearDown(bloc.close);
@@ -451,7 +452,7 @@ void main() {
       expect(
         find.byKey(const Key('staleness_banner')),
         findsOneWidget,
-        reason: 'Expected stale data banner for a box created 2 hours ago',
+        reason: 'Expected stale data banner for data cached 2 hours ago',
       );
       expect(find.text('Data may be outdated'), findsOneWidget);
     });
@@ -460,7 +461,7 @@ void main() {
       tester,
     ) async {
       // Fresh box — created just now.
-      final freshBox = _makeBox(createdAt: DateTime.now());
+      final freshBox = _makeBox(cachedAt: DateTime.now());
 
       final bloc = BoxBloc(getBoxDetails: _StubGetBoxDetails(Right(freshBox)));
       addTearDown(bloc.close);
@@ -497,7 +498,7 @@ void main() {
       'BoxBloc driven to BoxLoaded with stale box shows staleness_banner via direct state drive',
       (tester) async {
         // Drive the bloc directly to BoxLoaded without going through the use case.
-        final staleBox = _makeBox(createdAt: DateTime.now().subtract(const Duration(minutes: 45)));
+        final staleBox = _makeBox(cachedAt: DateTime.now().subtract(const Duration(minutes: 45)));
 
         final bloc = BoxBloc(getBoxDetails: _StubGetBoxDetails(Right(staleBox)));
         addTearDown(bloc.close);
@@ -511,7 +512,7 @@ void main() {
         // Final state check.
         expect(bloc.state, isA<BoxLoaded>());
         final loaded = bloc.state as BoxLoaded;
-        expect(loaded.box.isDataStale, isTrue, reason: 'Box 45 min old should be stale');
+        expect(loaded.box.isDataStale, isTrue, reason: 'Cache 45 min old should be stale');
 
         expect(find.byKey(const Key('staleness_banner')), findsOneWidget);
       },

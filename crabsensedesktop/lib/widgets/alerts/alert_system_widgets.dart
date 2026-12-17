@@ -6,6 +6,9 @@ import '../../services/alert_service.dart';
 import '../../theme/dashboard_theme.dart';
 import '../shared/mgmt_ui.dart';
 
+part 'resolve_alert_dialog.dart';
+part 'crab_assistant_alert_card.dart';
+
 const _kAmber = Color(0xFFF5B700);
 const _kRed = Color(0xFFEF4444);
 const _kBlue = Color(0xFF2495E8);
@@ -41,19 +44,25 @@ class AlertKpiStrip extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final cards = [
-      _kpi('Cảnh báo đang mở', '${kpi.active}', Icons.notifications_active_outlined,
-          DashboardColors.brand, kpi.activeDelta),
-      _kpi('Nghiêm trọng', '${kpi.critical}', Icons.priority_high_rounded, _kRed,
-          kpi.criticalDelta),
+      _kpi(
+          'Cảnh báo đang mở',
+          '${kpi.active}',
+          Icons.notifications_active_outlined,
+          DashboardColors.brand,
+          kpi.activeDelta),
+      _kpi('Nghiêm trọng', '${kpi.critical}', Icons.priority_high_rounded,
+          _kRed, kpi.criticalDelta),
       _kpi('Cảnh báo', '${kpi.warning}', Icons.warning_amber_outlined, _kAmber,
           kpi.warningDelta),
-      _kpi('Đã xác nhận', '${kpi.acknowledged}', Icons.how_to_reg_outlined, _kBlue,
-          kpi.acknowledgedDelta),
+      _kpi('Đã xác nhận', '${kpi.acknowledged}', Icons.how_to_reg_outlined,
+          _kBlue, kpi.acknowledgedDelta),
       _kpi('Đã xử lý hôm nay', '${kpi.resolvedToday}', Icons.task_alt_outlined,
           DashboardColors.brandGreen, kpi.resolvedDelta),
       _kpi(
         'Thời gian phản hồi TB',
-        kpi.avgResponseMinutes == null ? 'Chưa có dữ liệu' : '${kpi.avgResponseMinutes} phút',
+        kpi.avgResponseMinutes == null
+            ? 'Chưa có dữ liệu'
+            : '${kpi.avgResponseMinutes} phút',
         Icons.timer_outlined,
         DashboardColors.brand,
         null,
@@ -75,10 +84,12 @@ class AlertKpiStrip extends StatelessWidget {
     );
   }
 
-  Widget _kpi(String label, String value, IconData icon, Color color, int? delta) {
+  Widget _kpi(
+      String label, String value, IconData icon, Color color, int? delta) {
     String? deltaText;
     if (delta != null && delta != 0) {
-      deltaText = delta > 0 ? '+$delta so với hôm qua' : '$delta so với hôm qua';
+      deltaText =
+          delta > 0 ? '+$delta so với hôm qua' : '$delta so với hôm qua';
     } else if (delta == 0) {
       deltaText = 'Không đổi';
     }
@@ -148,32 +159,56 @@ class AlertFilterToolbar extends StatelessWidget {
             onChanged: service.setSearch,
           ),
         ),
-        _drop('Mức độ', service.severityFilter, const [
-          ('critical', 'Nghiêm trọng'),
-          ('warning', 'Cảnh báo'),
-          ('info', 'Thông tin'),
-        ], service.setSeverity),
-        _drop('Trạng thái', service.statusFilter, const [
-          ('newAlert', 'Đang mở'),
-          ('notified', 'Đã xác nhận'),
-          ('inProgress', 'Đang xử lý'),
-          ('resolved', 'Đã xử lý'),
-          ('falseAlarm', 'Đã tự khôi phục'),
-        ], service.setStatus),
-        _drop('Loại cảnh báo', service.kindFilter, [
-          for (final k in AlertKind.values) (k.name, k.label),
-        ], service.setKind),
-        _drop('Khu vực', service.areaFilter, [
-          for (final a in service.areaOptions) (a, a),
-        ], service.setArea),
-        _drop('Thiết bị', service.deviceFilter, [
-          for (final d in service.deviceOptions) (d, d),
-        ], service.setDevice),
-        _drop('Thời gian', service.rangeFilter, const [
-          ('24h', '24 giờ'),
-          ('7d', '7 ngày'),
-          ('30d', '30 ngày'),
-        ], service.setRange),
+        _drop(
+            'Mức độ',
+            service.severityFilter,
+            const [
+              ('critical', 'Nghiêm trọng'),
+              ('warning', 'Cảnh báo'),
+              ('info', 'Thông tin'),
+            ],
+            service.setSeverity),
+        _drop(
+            'Trạng thái',
+            service.statusFilter,
+            const [
+              ('newAlert', 'Đang mở'),
+              ('notified', 'Đã xác nhận'),
+              ('inProgress', 'Đang xử lý'),
+              ('resolved', 'Đã xử lý'),
+              ('falseAlarm', 'Đã tự khôi phục'),
+            ],
+            service.setStatus),
+        _drop(
+            'Loại cảnh báo',
+            service.kindFilter,
+            [
+              for (final k in AlertKind.values) (k.name, k.label),
+            ],
+            service.setKind),
+        _drop(
+            'Khu vực',
+            service.areaFilter,
+            [
+              for (final a in service.areaOptions) (a, a),
+            ],
+            service.setArea),
+        _drop(
+            'Thiết bị',
+            service.deviceFilter,
+            [
+              for (final d in service.deviceOptions) (d, d),
+            ],
+            service.setDevice),
+        _drop(
+            'Thời gian',
+            service.rangeFilter,
+            const [
+              ('24h', '24 giờ'),
+              ('7d', '7 ngày'),
+              ('30d', '30 ngày'),
+            ],
+            service.setRange),
         MgmtOutlineButton(
           label: 'Xóa lọc',
           tooltip: 'Xóa bộ lọc cảnh báo',
@@ -287,9 +322,7 @@ class AlertTable extends StatelessWidget {
   Widget _row(FarmAlert a) {
     final selected = a.id == selectedId;
     return Material(
-      color: selected
-          ? DashboardColors.lightMint
-          : Colors.transparent,
+      color: selected ? DashboardColors.lightMint : Colors.transparent,
       borderRadius: BorderRadius.circular(10),
       child: InkWell(
         onTap: () {
@@ -302,7 +335,9 @@ class AlertTable extends StatelessWidget {
           decoration: BoxDecoration(
             borderRadius: BorderRadius.circular(10),
             border: Border.all(
-              color: selected ? DashboardColors.brand.withValues(alpha: 0.35) : Colors.transparent,
+              color: selected
+                  ? DashboardColors.brand.withValues(alpha: 0.35)
+                  : Colors.transparent,
             ),
           ),
           child: Row(
@@ -319,12 +354,14 @@ class AlertTable extends StatelessWidget {
                 flex: 2,
                 child: Text(
                   a.createdAt == null ? a.time : alertClock(a.createdAt),
-                  style: bvText(fontSize: 12, color: DashboardColors.textPrimary),
+                  style:
+                      bvText(fontSize: 12, color: DashboardColors.textPrimary),
                 ),
               ),
               Expanded(
                 flex: 2,
-                child: MgmtStatusBadge(label: a.level.labelVi, color: a.level.color),
+                child: MgmtStatusBadge(
+                    label: a.level.labelVi, color: a.level.color),
               ),
               Expanded(
                 flex: 4,
@@ -343,7 +380,8 @@ class AlertTable extends StatelessWidget {
                       a.description,
                       maxLines: 1,
                       overflow: TextOverflow.ellipsis,
-                      style: bvText(fontSize: 11.5, color: DashboardColors.textMuted),
+                      style: bvText(
+                          fontSize: 11.5, color: DashboardColors.textMuted),
                     ),
                   ],
                 ),
@@ -352,7 +390,8 @@ class AlertTable extends StatelessWidget {
                 flex: 3,
                 child: Text(
                   '${a.deviceCode.isEmpty ? a.device : a.deviceCode}\n(${a.deviceKindLabel})',
-                  style: bvText(fontSize: 12, color: DashboardColors.textPrimary),
+                  style:
+                      bvText(fontSize: 12, color: DashboardColors.textPrimary),
                 ),
               ),
               Expanded(
@@ -368,12 +407,14 @@ class AlertTable extends StatelessWidget {
                 flex: 2,
                 child: Text(
                   alertOpenLabel(a.openDuration),
-                  style: bvText(fontSize: 12, color: DashboardColors.textPrimary),
+                  style:
+                      bvText(fontSize: 12, color: DashboardColors.textPrimary),
                 ),
               ),
               Expanded(
                 flex: 2,
-                child: MgmtStatusBadge(label: a.status.label, color: a.status.dotColor),
+                child: MgmtStatusBadge(
+                    label: a.status.label, color: a.status.dotColor),
               ),
             ],
           ),
@@ -405,7 +446,8 @@ class AlertTable extends StatelessWidget {
                 children: [
                   MgmtStatusBadge(label: a.level.labelVi, color: a.level.color),
                   const Spacer(),
-                  MgmtStatusBadge(label: a.status.label, color: a.status.dotColor),
+                  MgmtStatusBadge(
+                      label: a.status.label, color: a.status.dotColor),
                 ],
               ),
               const SizedBox(height: 6),
@@ -415,7 +457,8 @@ class AlertTable extends StatelessWidget {
                     color: DashboardColors.textPrimary,
                   )),
               Text(a.description,
-                  style: bvText(fontSize: 12, color: DashboardColors.textMuted)),
+                  style:
+                      bvText(fontSize: 12, color: DashboardColors.textMuted)),
               const SizedBox(height: 4),
               Text(
                 '${a.areaLabel} · ${alertOpenLabel(a.openDuration)}',
@@ -466,7 +509,8 @@ class AlertDetailPanel extends StatelessWidget {
                 ),
               ),
               const Spacer(),
-              MgmtStatusBadge(label: alert.status.label, color: alert.status.dotColor),
+              MgmtStatusBadge(
+                  label: alert.status.label, color: alert.status.dotColor),
             ],
           ),
           const SizedBox(height: 8),
@@ -492,10 +536,15 @@ class AlertDetailPanel extends StatelessWidget {
           _kv('Khu vực', alert.areaLabel),
           _kv('Bắt đầu', alertClock(alert.createdAt, seconds: true)),
           _kv('Thời gian mở', alertOpenLabel(alert.openDuration)),
-          if (alert.kind == AlertKind.controller || alert.kind == AlertKind.camera)
-            _kv('Heartbeat cuối', alertClock(alert.lastOccurredAt ?? alert.createdAt, seconds: true)),
+          if (alert.kind == AlertKind.controller ||
+              alert.kind == AlertKind.camera)
+            _kv(
+                'Heartbeat cuối',
+                alertClock(alert.lastOccurredAt ?? alert.createdAt,
+                    seconds: true)),
           if (alert.affected.isNotEmpty)
-            _kv('Ảnh hưởng', '${alert.affected.length} cảm biến: ${alert.affected.join(', ')}'),
+            _kv('Ảnh hưởng',
+                '${alert.affected.length} cảm biến: ${alert.affected.join(', ')}'),
           if (alert.occurrenceCount > 1)
             _kv('Lặp lại', '${alert.occurrenceCount} lần'),
           const SizedBox(height: 10),
@@ -516,7 +565,8 @@ class AlertDetailPanel extends StatelessWidget {
                     final ok = await service.acknowledge(alert.id);
                     if (context.mounted && ok) {
                       ScaffoldMessenger.of(context).showSnackBar(
-                        const SnackBar(content: Text('✓ Đã xác nhận cảnh báo.')),
+                        const SnackBar(
+                            content: Text('✓ Đã xác nhận cảnh báo.')),
                       );
                     }
                   },
@@ -584,25 +634,33 @@ class AlertDetailPanel extends StatelessWidget {
                 : '≤ ${alert.thresholdMax} ${alert.unit.isEmpty ? 'mg/L' : alert.unit}',
           ),
           if (alert.overThreshold != null)
-            _kv('Vượt', '+${alert.overThreshold} ${alert.unit.isEmpty ? 'mg/L' : alert.unit}'),
-          if (alert.analysisTestId != null) _kv('Mã phân tích', alert.analysisTestId!),
+            _kv('Vượt',
+                '+${alert.overThreshold} ${alert.unit.isEmpty ? 'mg/L' : alert.unit}'),
+          if (alert.analysisTestId != null)
+            _kv('Mã phân tích', alert.analysisTestId!),
           if (alert.aiConfidence != null)
             _kv('Độ tin cậy AI', '${(alert.aiConfidence! * 100).round()}%'),
         ]);
       case AlertKind.camera:
         return _box([
-          _kv('Camera', alert.deviceCode.isEmpty ? alert.device : alert.deviceCode),
-          _kv('Khung hình cuối', alertClock(alert.lastOccurredAt ?? alert.createdAt, seconds: true)),
+          _kv('Camera',
+              alert.deviceCode.isEmpty ? alert.device : alert.deviceCode),
+          _kv(
+              'Khung hình cuối',
+              alertClock(alert.lastOccurredAt ?? alert.createdAt,
+                  seconds: true)),
           _kv('Thời gian mở', alertOpenLabel(alert.openDuration)),
         ]);
       case AlertKind.ras:
         return _box([
-          _kv('Thiết bị', alert.deviceCode.isEmpty ? alert.device : alert.deviceCode),
+          _kv('Thiết bị',
+              alert.deviceCode.isEmpty ? alert.device : alert.deviceCode),
           _kv('Loại', 'Cảnh báo vận hành RAS'),
         ]);
       case AlertKind.crab:
         return _box([
-          _kv('Cua / hộp', alert.device.isEmpty ? 'Không xác định' : alert.device),
+          _kv('Cua / hộp',
+              alert.device.isEmpty ? 'Không xác định' : alert.device),
         ]);
       case AlertKind.controller:
       case AlertKind.system:
@@ -663,11 +721,23 @@ class AlertDetailPanel extends StatelessWidget {
     final events = <(String, String, String)>[
       (alertClock(a.createdAt), 'Cảnh báo được tạo', 'System'),
       if (a.acknowledgedAt != null)
-        (alertClock(a.acknowledgedAt), 'Cảnh báo được xác nhận', 'Người vận hành'),
+        (
+          alertClock(a.acknowledgedAt),
+          'Cảnh báo được xác nhận',
+          'Người vận hành'
+        ),
       if (a.status == AlertWorkflowStatus.inProgress)
-        (alertClock(a.acknowledgedAt ?? a.createdAt), 'Bắt đầu xử lý', 'Người vận hành'),
+        (
+          alertClock(a.acknowledgedAt ?? a.createdAt),
+          'Bắt đầu xử lý',
+          'Người vận hành'
+        ),
       if (a.status == AlertWorkflowStatus.falseAlarm)
-        (alertClock(a.resolvedAt), 'Thiết bị đã tự khôi phục kết nối.', 'System'),
+        (
+          alertClock(a.resolvedAt),
+          'Thiết bị đã tự khôi phục kết nối.',
+          'System'
+        ),
       if (a.status == AlertWorkflowStatus.resolved)
         (alertClock(a.resolvedAt), 'Cảnh báo được đóng', 'Người vận hành'),
     ];
@@ -703,7 +773,8 @@ class AlertDetailPanel extends StatelessWidget {
                   Expanded(
                     child: Text(
                       '${e.$2}\n${e.$3}',
-                      style: bvText(fontSize: 12.5, color: DashboardColors.textPrimary),
+                      style: bvText(
+                          fontSize: 12.5, color: DashboardColors.textPrimary),
                     ),
                   ),
                 ],
@@ -733,9 +804,11 @@ class AlertDetailPanel extends StatelessWidget {
           _kv('Incident ID', a.incidentId ?? 'Không xác định'),
           _kv('Rule key', _friendlyRule(a.ruleKey)),
           _kv('Nguồn', a.sourceLabel),
-          _kv('Mã thiết bị', a.deviceCode.isEmpty ? 'Không xác định' : a.deviceCode),
+          _kv('Mã thiết bị',
+              a.deviceCode.isEmpty ? 'Không xác định' : a.deviceCode),
           _kv('Created', alertClock(a.createdAt, seconds: true)),
-          _kv('Last occurrence', alertClock(a.lastOccurredAt ?? a.createdAt, seconds: true)),
+          _kv('Last occurrence',
+              alertClock(a.lastOccurredAt ?? a.createdAt, seconds: true)),
           _kv('Occurrence count', '${a.occurrenceCount}'),
         ],
       ),
@@ -750,7 +823,8 @@ class AlertDetailPanel extends StatelessWidget {
         color: DashboardColors.lightMint,
         borderRadius: BorderRadius.circular(12),
       ),
-      child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: children),
+      child: Column(
+          crossAxisAlignment: CrossAxisAlignment.start, children: children),
     );
   }
 
@@ -762,9 +836,8 @@ class AlertDetailPanel extends StatelessWidget {
       'controller_disconnect' => 'CONTROLLER_HEARTBEAT_TIMEOUT',
       'sensor_timeout' => 'SENSOR_NO_DATA',
       'ras_component_error' => 'RAS_COMPONENT_FAULT',
-      _ => raw.contains('_') && raw == raw.toLowerCase()
-          ? raw.toUpperCase()
-          : raw,
+      _ =>
+        raw.contains('_') && raw == raw.toLowerCase() ? raw.toUpperCase() : raw,
     };
   }
 
@@ -776,7 +849,9 @@ class AlertDetailPanel extends StatelessWidget {
         children: [
           SizedBox(
             width: 120,
-            child: Text(k, style: bvText(fontSize: 12.5, color: DashboardColors.textMuted)),
+            child: Text(k,
+                style:
+                    bvText(fontSize: 12.5, color: DashboardColors.textMuted)),
           ),
           Expanded(
             child: Text(
@@ -792,223 +867,4 @@ class AlertDetailPanel extends StatelessWidget {
       ),
     );
   }
-}
-
-class CrabAssistantAlertCard extends StatelessWidget {
-  const CrabAssistantAlertCard({
-    super.key,
-    required this.alert,
-    this.onNavigate,
-  });
-
-  final FarmAlert alert;
-  final void Function(AppRoute route)? onNavigate;
-
-  @override
-  Widget build(BuildContext context) {
-    final causes = _causes(alert);
-    final actions = _actions(alert);
-    return Container(
-      padding: const EdgeInsets.all(12),
-      decoration: BoxDecoration(
-        color: DashboardColors.lightMint,
-        borderRadius: BorderRadius.circular(14),
-        border: Border.all(color: DashboardColors.cardBorder),
-      ),
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          Row(
-            children: [
-              Text(
-                'Crab Assistant AI',
-                style: bvText(
-                  fontWeight: FontWeight.w800,
-                  color: DashboardColors.textPrimary,
-                ),
-              ),
-              const SizedBox(width: 8),
-              const MgmtStatusBadge(label: 'BETA', color: DashboardColors.brand),
-            ],
-          ),
-          const SizedBox(height: 8),
-          Text('Nhận định',
-              style: bvText(fontSize: 12, fontWeight: FontWeight.w700, color: DashboardColors.textMuted)),
-          Text(
-            alert.aiRecommendation?.isNotEmpty == true
-                ? alert.aiRecommendation!
-                : '${alert.title} đã mở ${alertOpenLabel(alert.openDuration)}. Đây là gợi ý, không phải kết luận.',
-            style: bvText(fontSize: 13, color: DashboardColors.textPrimary),
-          ),
-          const SizedBox(height: 8),
-          Text('Khả năng nguyên nhân',
-              style: bvText(fontSize: 12, fontWeight: FontWeight.w700, color: DashboardColors.textMuted)),
-          for (var i = 0; i < causes.length; i++)
-            Text('${i + 1}. ${causes[i]}',
-                style: bvText(fontSize: 12.5, color: DashboardColors.textPrimary)),
-          const SizedBox(height: 8),
-          Text('Gợi ý hành động',
-              style: bvText(fontSize: 12, fontWeight: FontWeight.w700, color: DashboardColors.textMuted)),
-          for (var i = 0; i < actions.length; i++)
-            Text('${i + 1}. ${actions[i]}',
-                style: bvText(fontSize: 12.5, color: DashboardColors.textPrimary)),
-          const SizedBox(height: 10),
-          if (alert.kind == AlertKind.controller) ...[
-            const SizedBox(height: 10),
-            MgmtOutlineButton(
-              label: 'Kiểm tra kết nối Controller',
-              tooltip: 'Mở trang Controller để kiểm tra kết nối',
-              onTap: () => onNavigate?.call(AppRoute.controllers),
-            ),
-          ],
-        ],
-      ),
-    );
-  }
-
-  List<String> _causes(FarmAlert a) {
-    switch (a.kind) {
-      case AlertKind.controller:
-      case AlertKind.camera:
-        return [
-          'Mất kết nối Wi-Fi tại ${a.areaLabel}',
-          'Thiết bị mất nguồn',
-          'ESP32 / firmware bị treo',
-        ];
-      case AlertKind.sensor:
-        return ['Giá trị vượt ngưỡng', 'Cảm biến lệch hiệu chuẩn', 'Môi trường thay đổi đột ngột'];
-      case AlertKind.waterAnalysis:
-        return ['Nồng độ vượt ngưỡng theo dõi', 'Mẫu phản ứng chưa ổn', 'Cần kiểm tra lại phép thử'];
-      case AlertKind.ras:
-        return ['Bơm/van dừng ngoài kỳ vọng', 'Lỗi relay / lệnh AUTO', 'Mất nguồn thiết bị'];
-      default:
-        return ['Cần đối chiếu nhật ký thiết bị'];
-    }
-  }
-
-  List<String> _actions(FarmAlert a) {
-    switch (a.kind) {
-      case AlertKind.controller:
-        return [
-          'Kiểm tra nguồn điện Controller',
-          'Kiểm tra Wi-Fi khu ${a.areaLabel}',
-          'Thử kiểm tra kết nối Controller',
-        ];
-      case AlertKind.waterAnalysis:
-        return ['Xem lần phân tích', 'Kiểm tra ảnh mẫu', 'Chạy lại phép thử nếu cần'];
-      case AlertKind.ras:
-        return ['Mở Điều khiển RAS', 'Kiểm tra trạng thái bơm/van', 'Không tự gửi lệnh phá hủy'];
-      default:
-        return ['Xác nhận cảnh báo', 'Ghi nhận nguyên nhân khi xử lý'];
-    }
-  }
-}
-
-Future<void> showResolveAlertDialog(
-  BuildContext context,
-  AlertService service,
-  FarmAlert alert,
-) async {
-  String reason = 'WIFI_LOSS';
-  final action = TextEditingController();
-  final note = TextEditingController();
-  var recovered = false;
-  final ok = await showDialog<bool>(
-    context: context,
-    builder: (ctx) {
-      return StatefulBuilder(
-        builder: (ctx, setSt) {
-          return AlertDialog(
-            backgroundColor: Colors.white,
-            shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(16)),
-            title: Text(
-              'Xử lý cảnh báo',
-              style: bvText(
-                fontSize: 16,
-                fontWeight: FontWeight.w800,
-                color: DashboardColors.textPrimary,
-              ),
-            ),
-            content: SizedBox(
-              width: 440,
-              child: Column(
-                mainAxisSize: MainAxisSize.min,
-                crossAxisAlignment: CrossAxisAlignment.stretch,
-                children: [
-                  Text('Nguyên nhân *',
-                      style: bvText(fontSize: 12, color: DashboardColors.textMuted)),
-                  const SizedBox(height: 6),
-                  DropdownButtonFormField<String>(
-                    initialValue: reason,
-                    dropdownColor: Colors.white,
-                    items: const [
-                      DropdownMenuItem(value: 'WIFI_LOSS', child: Text('Mất kết nối Wi-Fi')),
-                      DropdownMenuItem(value: 'POWER_LOSS', child: Text('Mất nguồn')),
-                      DropdownMenuItem(value: 'DEVICE_HANG', child: Text('Thiết bị treo')),
-                      DropdownMenuItem(value: 'THRESHOLD', child: Text('Vượt ngưỡng thật')),
-                      DropdownMenuItem(value: 'OTHER', child: Text('Khác')),
-                    ],
-                    onChanged: (v) => setSt(() => reason = v ?? reason),
-                  ),
-                  const SizedBox(height: 10),
-                  TextField(
-                    controller: action,
-                    maxLines: 3,
-                    decoration: const InputDecoration(
-                      labelText: 'Cách xử lý *',
-                      border: OutlineInputBorder(),
-                    ),
-                  ),
-                  const SizedBox(height: 10),
-                  TextField(
-                    controller: note,
-                    maxLines: 2,
-                    decoration: const InputDecoration(
-                      labelText: 'Ghi chú',
-                      border: OutlineInputBorder(),
-                    ),
-                  ),
-                  CheckboxListTile(
-                    contentPadding: EdgeInsets.zero,
-                    value: recovered,
-                    onChanged: (v) => setSt(() => recovered = v ?? false),
-                    title: Text(
-                      'Thiết bị đã hoạt động lại',
-                      style: bvText(color: DashboardColors.textPrimary),
-                    ),
-                  ),
-                ],
-              ),
-            ),
-            actions: [
-              TextButton(onPressed: () => Navigator.pop(ctx, false), child: const Text('Hủy')),
-              MgmtPrimaryButton(
-                label: 'Xác nhận đã xử lý',
-                onTap: () {
-                  if (action.text.trim().isEmpty) return;
-                  Navigator.pop(ctx, true);
-                },
-              ),
-            ],
-          );
-        },
-      );
-    },
-  );
-  if (ok == true) {
-    await service.resolve(
-      alert.id,
-      reason: reason,
-      action: action.text.trim(),
-      note: note.text.trim(),
-      recovered: recovered,
-    );
-    if (context.mounted) {
-      ScaffoldMessenger.of(context).showSnackBar(
-        const SnackBar(content: Text('Đã đánh dấu xử lý.')),
-      );
-    }
-  }
-  action.dispose();
-  note.dispose();
 }

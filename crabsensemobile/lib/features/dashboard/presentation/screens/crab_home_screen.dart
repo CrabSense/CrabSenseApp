@@ -580,7 +580,7 @@ class _CrabHomeScreenState extends ConsumerState<CrabHomeScreen> {
             data.boxStatusCounts['normal'],
             data.boxStatusCounts['total'],
           ),
-          const Color(0xFF16A66A),
+          CrabSenseColors.statusNormal,
         ),
         _Legend(
           'Cần theo dõi',
@@ -588,7 +588,7 @@ class _CrabHomeScreenState extends ConsumerState<CrabHomeScreen> {
             data.boxStatusCounts['watch'],
             data.boxStatusCounts['total'],
           ),
-          const Color(0xFFF09A27),
+          CrabSenseColors.statusWatch,
         ),
         _Legend(
           'Lột xác',
@@ -596,7 +596,7 @@ class _CrabHomeScreenState extends ConsumerState<CrabHomeScreen> {
             data.boxStatusCounts['molting'],
             data.boxStatusCounts['total'],
           ),
-          const Color(0xFF8B5CF6),
+          CrabSenseColors.molt,
         ),
         _Legend(
           'Cảnh báo',
@@ -604,7 +604,7 @@ class _CrabHomeScreenState extends ConsumerState<CrabHomeScreen> {
             data.boxStatusCounts['alert'],
             data.boxStatusCounts['total'],
           ),
-          const Color(0xFFE34850),
+          CrabSenseColors.statusRisk,
         ),
         _Legend(
           'Hộp trống',
@@ -612,7 +612,7 @@ class _CrabHomeScreenState extends ConsumerState<CrabHomeScreen> {
             data.boxStatusCounts['empty'],
             data.boxStatusCounts['total'],
           ),
-          const Color(0xFF9AA7B2),
+          CrabSenseColors.statusIdle,
         ),
         _Legend(
           'Chưa xác định',
@@ -963,11 +963,11 @@ class _CrabHomeScreenState extends ConsumerState<CrabHomeScreen> {
 
   Widget _statusHistoryLegend(BoxStatusHistoryDay latest) {
     final entries = [
-      ('Bình thường', latest.normal, const Color(0xFF16A66A)),
-      ('Cần theo dõi', latest.watch, const Color(0xFFF09A27)),
-      ('Lột xác', latest.molting, const Color(0xFF8B5CF6)),
-      ('Cảnh báo', latest.alert, const Color(0xFFE34850)),
-      ('Hộp trống', latest.empty, const Color(0xFF9AA7B2)),
+      ('Bình thường', latest.normal, CrabSenseColors.statusNormal),
+      ('Cần theo dõi', latest.watch, CrabSenseColors.statusWatch),
+      ('Lột xác', latest.molting, CrabSenseColors.molt),
+      ('Cảnh báo', latest.alert, CrabSenseColors.statusRisk),
+      ('Hộp trống', latest.empty, CrabSenseColors.statusIdle),
     ];
 
     return SingleChildScrollView(
@@ -1005,11 +1005,11 @@ class _CrabHomeScreenState extends ConsumerState<CrabHomeScreen> {
 
   Widget _statusHistorySummary(BoxStatusHistoryDay latest) {
     final entries = [
-      ('Bình thường', latest.normal, const Color(0xFF16A66A)),
-      ('Cần theo dõi', latest.watch, const Color(0xFFF09A27)),
-      ('Lột xác', latest.molting, const Color(0xFF8B5CF6)),
-      ('Cảnh báo', latest.alert, const Color(0xFFE34850)),
-      ('Hộp trống', latest.empty, const Color(0xFF9AA7B2)),
+      ('Bình thường', latest.normal, CrabSenseColors.statusNormal),
+      ('Cần theo dõi', latest.watch, CrabSenseColors.statusWatch),
+      ('Lột xác', latest.molting, CrabSenseColors.molt),
+      ('Cảnh báo', latest.alert, CrabSenseColors.statusRisk),
+      ('Hộp trống', latest.empty, CrabSenseColors.statusIdle),
     ];
 
     return Row(
@@ -1100,27 +1100,27 @@ class _CrabHomeScreenState extends ConsumerState<CrabHomeScreen> {
             _Legend(
               'Bình thường',
               homeCountLabel(data.boxStatusCounts['normal']),
-              const Color(0xFF16A66A),
+              CrabSenseColors.statusNormal,
             ),
             _Legend(
               'Cần theo dõi',
               homeCountLabel(data.boxStatusCounts['watch']),
-              Color(0xFFF09A27),
+              CrabSenseColors.statusWatch,
             ),
             _Legend(
               'Lột xác',
               homeCountLabel(data.boxStatusCounts['molting']),
-              Color(0xFF7B3FE4),
+              CrabSenseColors.molt,
             ),
             _Legend(
               'Cảnh báo',
               homeCountLabel(data.boxStatusCounts['alert']),
-              Color(0xFFE34850),
+              CrabSenseColors.statusRisk,
             ),
             _Legend(
               'Hộp trống',
               homeCountLabel(data.boxStatusCounts['empty']),
-              Color(0xFF9AA6B2),
+              CrabSenseColors.statusIdle,
             ),
             _Legend(
               'Chưa xác định',
@@ -2016,11 +2016,11 @@ class _BoxStatusHistoryPainter extends CustomPainter {
       days.map((day) => day.empty).toList(),
     ];
     final colors = [
-      const Color(0xFF16A66A),
-      const Color(0xFFF09A27),
-      const Color(0xFF8B5CF6),
-      const Color(0xFFEF5350),
-      const Color(0xFF9AA7B2),
+      CrabSenseColors.statusNormal,
+      CrabSenseColors.statusWatch,
+      CrabSenseColors.molt,
+      CrabSenseColors.statusRisk,
+      CrabSenseColors.statusIdle,
     ];
     final maxValue = values.expand((series) => series).fold<int>(1, math.max);
     final grid = Paint()
@@ -2151,11 +2151,11 @@ class _DonutPainter extends CustomPainter {
   @override
   void paint(Canvas canvas, Size size) {
     final colors = [
-      const Color(0xFF16A66A),
-      const Color(0xFFF09A27),
-      const Color(0xFF7B3FE4),
-      const Color(0xFFE34850),
-      const Color(0xFF9AA6B2),
+      CrabSenseColors.statusNormal,
+      CrabSenseColors.statusWatch,
+      CrabSenseColors.molt,
+      CrabSenseColors.statusRisk,
+      CrabSenseColors.statusIdle,
       const Color(0xFF56636D),
     ];
     final values = [

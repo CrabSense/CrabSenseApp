@@ -1,3 +1,4 @@
+import 'dart:convert';
 import 'dart:async';
 import '../../core/device_preferences.dart';
 import 'package:flutter_secure_storage/flutter_secure_storage.dart';
@@ -13,6 +14,7 @@ import '../../features/operation_logs/data/operation_outbox.dart';
 import '../../core/errors/exceptions.dart';
 import 'conflict_resolver.dart';
 import 'sync_progress.dart';
+import 'sync_pull_page.dart';
 import 'sync_queue_item.dart';
 import 'sync_remote_data_source.dart';
 import 'sync_service.dart';
@@ -78,14 +80,15 @@ abstract class BidirectionalSyncManager {
 /// Implementation of [BidirectionalSyncManager].
 class BidirectionalSyncManagerImpl implements BidirectionalSyncManager {
   BidirectionalSyncManagerImpl({
+    required this.readAccess,
     required this.syncService,
     required this.remoteDataSource,
     required this.networkInfo,
     required this.secureStorage,
     required this.logger,
+    required this.localDataSource,
     this.conflictResolver,
     this.conflictStore,
-    this.localDataSource,
     this.operationLocalDataSource,
     this.operationRemoteDataSource,
     this.retryHarvestPhotos,
@@ -94,6 +97,7 @@ class BidirectionalSyncManagerImpl implements BidirectionalSyncManager {
     _initLastSyncTime();
   }
 
+  final Future<OperationAccess?> Function() readAccess;
   final SyncService syncService;
   final SyncRemoteDataSource remoteDataSource;
   final NetworkInfo networkInfo;
@@ -102,7 +106,7 @@ class BidirectionalSyncManagerImpl implements BidirectionalSyncManager {
   @override
   final ConflictResolverService? conflictResolver;
   final SyncConflictStore? conflictStore;
-  final BoxLocalDataSource? localDataSource;
+  final BoxLocalDataSource localDataSource;
   final OperationLocalDataSource? operationLocalDataSource;
   final OperationRemoteDataSource? operationRemoteDataSource;
   final Future<void> Function()? retryHarvestPhotos;
@@ -127,6 +131,9 @@ class BidirectionalSyncManagerImpl implements BidirectionalSyncManager {
 
   Future<void> _initLastSyncTime() async {
     final timestamp = await getLastSyncTimestamp();
+    if (_isSyncing || _currentProgress.status != SyncStatusEnum.idle) {
+      return;
+    }
     _currentProgress = SyncProgress.idle(lastSyncTime: timestamp);
     _emitProgress(_currentProgress);
   }
@@ -169,8 +176,26 @@ class BidirectionalSyncManagerImpl implements BidirectionalSyncManager {
 
   @override
   Future<DateTime?> getLastSyncTimestamp() async {
+    final scope = await readAccess();
+    return scope == null ? null : _readMarker(_scopeKey(scope));
+  }
+
+  String _scopeKey(OperationAccess access) {
+    final areas = access.areas.toSet().toList()..sort();
+    final scope = utf8.encode(jsonEncode([access.owner, areas]));
+    return '$kLastSyncTimestampKey.v2.${base64Url.encode(scope)}';
+  }
+
+  Future<void> _checkScope(String key) async {
+    final current = await readAccess();
+    if (current == null || key != _scopeKey(current)) {
+      throw const FormatException('Sync account or area changed');
+    }
+  }
+
+  Future<DateTime?> _readMarker(String key) async {
     try {
-      final rawStr = await secureStorage.read(key: kLastSyncTimestampKey);
+      final rawStr = await secureStorage.read(key: key);
       if (rawStr != null && rawStr.isNotEmpty) {
         return DateTime.tryParse(rawStr);
       }
@@ -193,30 +218,36 @@ class BidirectionalSyncManagerImpl implements BidirectionalSyncManager {
   }
 
   @override
-  Future<SyncProgress> syncNow() async {
-    if (_isSyncing) {
-      logger.d(
-        'BidirectionalSyncManager: Sync already in progress, skipping duplicate call',
-      );
-      return _currentProgress;
+  Future<SyncProgress> syncNow() {
+    final active = _inFlight;
+    if (active != null) {
+      return active;
     }
-
-    final isConnected = await networkInfo.isConnected;
-    if (!isConnected) {
-      logger.w('BidirectionalSyncManager: Network unavailable, cannot sync');
-      final lastSync = await getLastSyncTimestamp();
-      final offlineProgress = SyncProgress.failed(
-        errorMessage: 'Network unavailable',
-        lastSyncTime: lastSync,
-      );
-      _emitProgress(offlineProgress);
-      return offlineProgress;
-    }
-
     _isSyncing = true;
-    final lastSyncTime = await getLastSyncTimestamp();
+    return _inFlight = _runSync().whenComplete(() {
+      _inFlight = null;
+      _isSyncing = false;
+    });
+  }
 
+  Future<SyncProgress>? _inFlight;
+
+  Future<SyncProgress> _runSync() async {
+    DateTime? lastSyncTime;
     try {
+      final access = await readAccess();
+      if (access == null ||
+          access.owner.trim().isEmpty ||
+          access.areas.isEmpty ||
+          access.areas.any((a) => a.trim().isEmpty)) {
+        throw const FormatException('No active sync account or farming area');
+      }
+      final key = _scopeKey(access);
+      lastSyncTime = await _readMarker(key);
+      if (!await networkInfo.isConnected) {
+        throw Exception('Network unavailable');
+      }
+      await _checkScope(key);
       try {
         await retryHarvestPhotos?.call();
       } on Exception {
@@ -245,6 +276,7 @@ class BidirectionalSyncManagerImpl implements BidirectionalSyncManager {
           final end = (i + batchSize < readyItems.length)
               ? i + batchSize
               : readyItems.length;
+          await _checkScope(key);
           final candidates = readyItems.sublist(i, end);
           final batch = <SyncQueueItem>[];
 
@@ -300,6 +332,7 @@ class BidirectionalSyncManagerImpl implements BidirectionalSyncManager {
               }
               if (batch.isEmpty) continue;
             }
+            await _checkScope(key);
             final result = await remoteDataSource.uploadBatch(batch);
             final failedIds = <String>{};
             final conflictIds = <String>{};
@@ -401,62 +434,9 @@ class BidirectionalSyncManagerImpl implements BidirectionalSyncManager {
         ),
       );
 
-      final newSyncTime = DateTime.now();
-      final serverChanges = await remoteDataSource.downloadServerChanges(
-        since: lastSyncTime,
-      );
-      await _applyPulledChanges(serverChanges, allPending);
-
-      if (conflictResolver != null && serverChanges['changes'] is Map) {
-        final changesMap = serverChanges['changes'] as Map<String, dynamic>;
-        for (final entry in changesMap.entries) {
-          final entityTypeCode = entry.key;
-          final entityType = SyncEntityType.fromCode(entityTypeCode);
-
-          if (entry.value is List) {
-            final itemsList = entry.value as List;
-            for (final itemData in itemsList) {
-              if (itemData is Map<String, dynamic>) {
-                final entityId = itemData['id']?.toString() ?? '';
-                final serverTimestampStr =
-                    itemData['updatedAt']?.toString() ??
-                    itemData['createdAt']?.toString() ??
-                    newSyncTime.toIso8601String();
-                final serverTimestamp =
-                    DateTime.tryParse(serverTimestampStr) ?? newSyncTime;
-
-                // Check local queue item for matching entity
-                final localPending = allPending
-                    .where(
-                      (p) =>
-                          p.entityType == entityType && p.entityId == entityId,
-                    )
-                    .toList();
-
-                if (localPending.isNotEmpty) {
-                  final localItem = localPending.first;
-                  final localTimestamp = localItem.createdAt;
-
-                  await conflictResolver!.processIncomingEntityChange(
-                    entityType: entityType,
-                    entityId: entityId,
-                    localVersion: localItem.payload,
-                    localTimestamp: localTimestamp,
-                    serverVersion: itemData,
-                    serverTimestamp: serverTimestamp,
-                  );
-                }
-              }
-            }
-          }
-        }
-      }
-
-      // Save new sync timestamp
-      await secureStorage.write(
-        key: kLastSyncTimestampKey,
-        value: newSyncTime.toIso8601String(),
-      );
+      final newSyncTime = await _pull(access, key, lastSyncTime);
+      await _checkScope(key);
+      await secureStorage.write(key: key, value: newSyncTime.toIso8601String());
 
       processedCount += 1;
 
@@ -470,7 +450,7 @@ class BidirectionalSyncManagerImpl implements BidirectionalSyncManager {
         'BidirectionalSyncManager: Sync completed successfully at $newSyncTime',
       );
       return completedProgress;
-    } on Exception catch (e) {
+    } catch (e) {
       logger.e('BidirectionalSyncManager: Sync failed: $e');
       final failedProgress = SyncProgress.failed(
         errorMessage: e.toString(),
@@ -478,44 +458,101 @@ class BidirectionalSyncManagerImpl implements BidirectionalSyncManager {
       );
       _emitProgress(failedProgress);
       return failedProgress;
-    } finally {
-      _isSyncing = false;
     }
   }
 
-  Future<void> _applyPulledChanges(
-    Map<String, dynamic> serverChanges,
-    List<SyncQueueItem> pending,
+  Future<DateTime> _pull(
+    OperationAccess access,
+    String key,
+    DateTime? since,
   ) async {
+    final area = access.areas.length == 1 ? access.areas.single : null;
+    final cursors = <String>{};
+    final boxes = <PullRow>[];
+    final crabs = <PullRow>[];
+    DateTime? until;
+    String? cursor;
+    while (true) {
+      await _checkScope(key);
+      final response = await remoteDataSource.downloadServerChanges(
+        since: since,
+        cursor: cursor,
+        until: until,
+        farmingAreaId: area,
+      );
+      await _checkScope(key);
+      final page = SyncPullPage.parse(response, access.areas);
+      if ((until != null && until != page.until) ||
+          (since != null && page.until.isBefore(since)) ||
+          (page.next != null && !cursors.add(page.next!))) {
+        throw const FormatException(
+          'Inconsistent sync window or repeated cursor',
+        );
+      }
+      until = page.until;
+      for (final row in page.rows) {
+        (row.type == SyncEntityType.box ? boxes : crabs).add(row);
+      }
+      if (page.next == null) break;
+      cursor = page.next;
+    }
+    // The server orders by update time, so a crab may precede its parent box.
+    // Finish all network reads before opening the SQLite transaction.
+    final rows = boxes.followedBy(crabs);
     final store = localDataSource;
-    if (store == null) return;
+    if (store is BoxLocalDataSourceImpl) {
+      await store.db.transaction(() => _applyRows(rows, key));
+    } else {
+      await _applyRows(rows, key);
+    }
+    return until;
+  }
 
-    final pendingIds = pending.map((item) => item.entityId).toSet();
-    final changes = serverChanges['changes'];
-    if (changes is! Map) return;
-    final changeMap = Map<String, dynamic>.from(changes);
-
-    final boxes = changeMap['box'] ?? changeMap['boxes'];
-    if (boxes is List) {
-      for (final raw in boxes) {
-        if (raw is! Map) continue;
-        final json = Map<String, dynamic>.from(raw);
-        final id = json['id']?.toString() ?? '';
-        if (id.isEmpty || pendingIds.contains(id)) continue;
-        await store.cacheBox(BoxModel.fromJson(json));
+  Future<void> _applyRows(Iterable<PullRow> rows, String key) async {
+    // Read after upload and inside the cache transaction, independently of the upload limit.
+    final queue = syncService;
+    final guards = queue is SyncServiceImpl
+        ? await queue.pendingEntityWrites()
+        : await queue.getPendingItems(limit: 0x7fffffff);
+    final pending = <(SyncEntityType, String), SyncQueueItem>{};
+    for (final item in guards) {
+      final type = item.entityType == SyncEntityType.transfer
+          ? SyncEntityType.crab
+          : item.entityType;
+      pending.putIfAbsent((type, item.entityId), () => item);
+      if (type == SyncEntityType.crab) {
+        for (final field in ['boxId', 'sourceBoxId', 'destinationBoxId']) {
+          final id = item.payload[field];
+          if (id is String) {
+            pending.putIfAbsent((SyncEntityType.box, id), () => item);
+          }
+        }
       }
     }
-
-    final crabs = changeMap['crab'] ?? changeMap['crabs'];
-    if (crabs is List) {
-      for (final raw in crabs) {
-        if (raw is! Map) continue;
-        final json = Map<String, dynamic>.from(raw);
-        final id = json['id']?.toString() ?? '';
-        if (id.isEmpty || pendingIds.contains(id)) continue;
-        await store.cacheCrab(CrabModel.fromJson(json));
+    await _checkScope(key);
+    for (final change in rows) {
+      final item = pending[(change.type, change.id)];
+      if (item != null) {
+        if (item.entityType != change.type) {
+          continue;
+        }
+        await conflictResolver?.processIncomingEntityChange(
+          entityType: change.type,
+          entityId: change.id,
+          localVersion: item.payload,
+          localTimestamp: item.createdAt,
+          serverVersion: change.data,
+          serverTimestamp: change.updatedAt,
+        );
+        continue;
+      }
+      if (change.type == SyncEntityType.box) {
+        await localDataSource.cacheBox(BoxModel.fromJson(change.data));
+      } else {
+        await localDataSource.cacheCrab(CrabModel.fromJson(change.data));
       }
     }
+    await _checkScope(key);
   }
 
   @override

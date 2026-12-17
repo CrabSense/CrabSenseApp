@@ -126,12 +126,7 @@ class _HarvestAssignmentsScreenState extends State<HarvestAssignmentsScreen> {
       'sold' => 'Đã bán',
       _ => switch (CrabCondition.tryParse(raw)) {
         CrabCondition.empty => null,
-        CrabCondition.normal => 'Bình thường',
-        CrabCondition.premolt => 'Sắp lột xác',
-        CrabCondition.molting => 'Đang lột xác',
-        CrabCondition.softshell => 'Cua lột mềm',
-        CrabCondition.problem => 'Có vấn đề',
-        CrabCondition.weak => 'Cua yếu',
+        final CrabCondition condition => condition.displayStatus.label,
         // Các phiếu cũ có thể lưu ghi chú tình trạng bằng tiếng Việt.
         null => raw != null && RegExp(r'[^\x00-\x7F]').hasMatch(raw) ? raw : null,
       },

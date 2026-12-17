@@ -317,6 +317,7 @@ Future<void> init() async {
 
   sl.registerLazySingleton<BidirectionalSyncManager>(
     () => BidirectionalSyncManagerImpl(
+      readAccess: sl<OperationOutbox>().readAccess,
       syncService: sl(),
       remoteDataSource: sl(),
       networkInfo: sl(),
@@ -862,7 +863,10 @@ Future<void> init() async {
 
   sl.registerLazySingleton<NotificationPreferencesRepository>(
     () =>
-        NotificationPreferencesRepositoryImpl(localDataSource: sl(), api: sl()),
+        NotificationPreferencesRepositoryImpl(
+          localDataSource: sl<NotificationPreferencesLocalDataSource>() as NotificationPreferencesLocalDataSourceImpl,
+          owner: () async => (await sl<AuthLocalDataSource>().getCachedUser()).id,
+          api: sl()),
   );
 
   //! ============================================================================

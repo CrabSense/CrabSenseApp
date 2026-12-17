@@ -1,3 +1,5 @@
+import 'package:flutter/material.dart' show DateTimeRange;
+import '../../../authentication/data/datasources/auth_local_data_source.dart';
 import 'dart:async';
 
 import 'package:flutter_riverpod/flutter_riverpod.dart';
@@ -10,7 +12,11 @@ import '../../domain/models/alerts_models.dart';
 import '../../domain/repositories/alerts_command_repository.dart';
 
 final alertsRepositoryProvider = Provider<AlertsCommandRepository>(
-  (ref) => AlertsCommandRepositoryImpl(api: sl<ApiClient>()),
+  (ref) => AlertsCommandRepositoryImpl(
+    api: sl<ApiClient>(),
+    currentUser: () async =>
+        (await sl<AuthLocalDataSource>().getCachedUser()).id,
+  ),
 );
 
 /// Permission flags applied from AuthBloc via the Alerts screen.
@@ -48,7 +54,7 @@ class AlertsPermissionFlags {
   }) {
     return AlertsPermissionFlags(
       canAcknowledge: hasWriteAccess,
-      canResolve: isAdmin || isManager || isOperator,
+      canResolve: !isAdmin && (isManager || isOperator),
       // Assignment API chưa có trên backend — ẩn UI giao việc.
       canAssign: false,
       canConfigureThresholds: isAdmin,
@@ -77,8 +83,16 @@ class AlertsNotifier extends StateNotifier<AsyncValue<AlertsStateData>> {
   AlertsNotifier(this._repository, this._ref)
     : super(const AsyncValue.loading()) {
     _ref.listen<SelectedFarm>(selectedFarmProvider, (prev, next) {
-      if (next.id == null || next.id!.isEmpty) return;
-      if (!state.hasValue) return;
+      if (next.id == null || next.id!.isEmpty) {
+        ++_generation;
+        if (_repository is AlertsCommandRepositoryImpl) _repository.reset();
+        state = const AsyncValue.loading();
+        return;
+      }
+      if (!state.hasValue) {
+        unawaited(loadData(forceRefresh: true));
+        return;
+      }
       if (state.value!.selectedFarmId == next.id) return;
       switchFarm(next.id!);
     });
@@ -109,12 +123,24 @@ class AlertsNotifier extends StateNotifier<AsyncValue<AlertsStateData>> {
   }
 
   void setCurrentUser({required String id, required String name}) {
+    if (_userId != id) {
+      if (_repository is AlertsCommandRepositoryImpl) _repository.reset();
+      _history = false;
+      _range = AlertHistoryRange.today;
+      state = const AsyncValue.loading();
+      unawaited(loadData(forceRefresh: true));
+    }
     _userId = id;
     _userName = name;
   }
 
+  int _generation = 0;
+  bool _history = false;
+  AlertHistoryRange _range = AlertHistoryRange.today;
   Future<void> loadData({bool forceRefresh = false}) async {
+    final g = ++_generation;
     await _ref.read(selectedFarmProvider.notifier).ready;
+    if (!mounted || g != _generation) return;
     final current = state.hasValue ? state.value : null;
     final sharedId = _ref.read(selectedFarmProvider).id;
 
@@ -132,8 +158,8 @@ class AlertsNotifier extends StateNotifier<AsyncValue<AlertsStateData>> {
         quickFilters: current?.quickFilters ?? {AlertQuickFilter.all},
         sortOption: current?.sortOption ?? AlertSortOption.newest,
         groupBy: current?.groupBy ?? AlertGroupBy.severity,
-        showingHistory: current?.showingHistory ?? false,
-        historyRange: current?.historyRange ?? AlertHistoryRange.today,
+        showingHistory: _history,
+        historyRange: _range,
         canAcknowledge: _permissions.canAcknowledge,
         canResolve: _permissions.canResolve,
         canAssign: _permissions.canAssign,
@@ -141,6 +167,7 @@ class AlertsNotifier extends StateNotifier<AsyncValue<AlertsStateData>> {
         canViewFullHistory: _permissions.canViewFullHistory,
         canMarkAllRead: _permissions.canMarkAllRead,
       );
+      if (!mounted || g != _generation) return;
       final lockId = sharedId ?? current?.selectedFarmId;
       state = AsyncValue.data(
         data.copyWith(
@@ -163,72 +190,21 @@ class AlertsNotifier extends StateNotifier<AsyncValue<AlertsStateData>> {
             name: data.selectedFarmName,
           );
     } catch (error, stackTrace) {
-      if (current != null) {
-        state = AsyncValue.data(
-          current.copyWith(
-            isOnline: false,
-            isOfflineCached: true,
-            isRefreshing: false,
-            sectionError: error.toString(),
-          ),
-        );
-      } else {
+      if (mounted && g == _generation)
         state = AsyncValue.error(error, stackTrace);
-      }
     }
   }
 
   Future<void> refresh() => loadData(forceRefresh: true);
-
   Future<void> switchFarm(String farmId) async {
-    if (!state.hasValue) return;
-    final current = state.value!;
-    if (farmId == current.selectedFarmId) return;
-
-    final farmName = current.availableFarms
-        .where((f) => f.id == farmId)
-        .map((f) => f.name)
-        .firstOrNull;
-
-    // Local trước, global sau — tránh listen gọi lại switchFarm.
-    state = AsyncValue.data(
-      current.copyWith(
-        selectedFarmId: farmId,
-        selectedFarmName: farmName ?? current.selectedFarmName,
-        isRefreshing: true,
-      ),
-    );
-
-    await _ref
-        .read(selectedFarmProvider.notifier)
-        .select(farmId, name: farmName);
-
-    try {
-      final updated = await _repository.switchFarm(farmId);
-      state = AsyncValue.data(
-        updated.copyWith(
-          selectedFarmId: farmId,
-          selectedFarmName: farmName ?? updated.selectedFarmName,
-          canAcknowledge: _permissions.canAcknowledge,
-          canResolve: _permissions.canResolve,
-          canAssign: _permissions.canAssign,
-          canConfigureThresholds: _permissions.canConfigureThresholds,
-          canViewFullHistory: _permissions.canViewFullHistory,
-          canMarkAllRead: _permissions.canMarkAllRead,
-          isRefreshing: false,
-        ),
-      );
-      await _ref
-          .read(selectedFarmProvider.notifier)
-          .select(farmId, name: farmName ?? updated.selectedFarmName);
-    } catch (_) {
-      state = AsyncValue.data(
-        current.copyWith(
-          selectedFarmId: farmId,
-          selectedFarmName: farmName ?? current.selectedFarmName,
-          isRefreshing: false,
-        ),
-      );
+    if (state.valueOrNull?.selectedFarmId == farmId) return;
+    ++_generation;
+    _searchDebounce?.cancel();
+    state = const AsyncValue.loading();
+    if (_ref.read(selectedFarmProvider).id != farmId) {
+      await _ref.read(selectedFarmProvider.notifier).select(farmId);
+    } else {
+      await refresh();
     }
   }
 
@@ -306,24 +282,16 @@ class AlertsNotifier extends StateNotifier<AsyncValue<AlertsStateData>> {
   }
 
   void setShowingHistory(bool value) {
-    if (!state.hasValue) return;
-    state = AsyncValue.data(
-      _repository.applyLocalFilters(
-        current: state.value!,
-        showingHistory: value,
-      ),
-    );
+    _history = value;
+    state = const AsyncValue.loading();
+    unawaited(refresh());
   }
 
-  void setHistoryRange(AlertHistoryRange range) {
-    if (!state.hasValue) return;
-    state = AsyncValue.data(
-      _repository.applyLocalFilters(
-        current: state.value!,
-        historyRange: range,
-        showingHistory: true,
-      ),
-    );
+  void setHistoryRange(AlertHistoryRange range, {DateTimeRange? dates}) {
+    if (_repository is AlertsCommandRepositoryImpl)
+      _repository.customRange = dates;
+    _range = range;
+    setShowingHistory(true);
   }
 
   void selectAlert(String? id) {
@@ -347,7 +315,8 @@ class AlertsNotifier extends StateNotifier<AsyncValue<AlertsStateData>> {
   }
 
   Future<void> startProgress(String alertId) async {
-    if (!_permissions.canResolve || !state.hasValue) return;
+    if (!_permissions.canResolve || !state.hasValue)
+      throw StateError('Không thể xử lý');
     final updated = await _repository.startProgress(
       alertId,
       userId: _userId,
@@ -356,12 +325,20 @@ class AlertsNotifier extends StateNotifier<AsyncValue<AlertsStateData>> {
     _patchItem(updated);
   }
 
-  Future<void> resolve(String alertId, {String? note}) async {
-    if (!_permissions.canResolve || !state.hasValue) return;
+  Future<void> resolve(
+    String alertId, {
+    String? reason,
+    String? action,
+    String? note,
+  }) async {
+    if (!_permissions.canResolve || !state.hasValue)
+      throw StateError('Không thể xử lý');
     final updated = await _repository.resolve(
       alertId,
       userId: _userId,
       userName: _userName,
+      reason: reason,
+      action: action,
       note: note,
     );
     _patchItem(updated);
@@ -412,7 +389,8 @@ class AlertsNotifier extends StateNotifier<AsyncValue<AlertsStateData>> {
   }
 
   void _patchItem(AlertItem? updated) {
-    if (updated == null || !state.hasValue) return;
+    if (updated == null || !state.hasValue)
+      throw StateError("Không thể xác nhận");
     final current = state.value!;
     final all = current.allAlerts
         .map((a) => a.id == updated.id ? updated : a)
