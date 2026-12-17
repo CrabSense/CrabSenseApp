@@ -55,12 +55,14 @@ class _CrabLotDirectInspectionDialogState
     super.initState();
   }
 
-  int? get _live => CrabLotInspectionValidator.parseQuantity(_actualLive.text);
+  int? get _quantity => CrabLotInspectionValidator.parseQuantity(_actualLive.text);
 
-  int? get _quantity {
-    final live = _live;
+  int? get _live {
+    final received = _quantity;
     final dead = _doa;
-    return live == null || dead == null ? null : live + dead;
+    return received == null || dead == null || dead > received
+        ? null
+        : received - dead;
   }
 
   int? get _doa => CrabLotInspectionValidator.parseQuantity(
@@ -78,7 +80,7 @@ class _CrabLotDirectInspectionDialogState
     if (!RegExp(r'^[0-9]+$').hasMatch(raw)) {
       if (raw.startsWith('-')) {
         return live
-            ? 'Số lượng cua sống phải lớn hơn hoặc bằng 0.'
+            ? 'Số lượng thực nhận không được âm.'
             : 'Số lượng cua chết phải lớn hơn hoặc bằng 0.';
       }
       return 'Số lượng cua phải là số nguyên không âm.';
@@ -96,6 +98,9 @@ class _CrabLotDirectInspectionDialogState
     if (total == 0) return 'Tổng số cua phải ≥ 1.';
     if (total > CrabLotInspectionValidator.maxActualQuantity) {
       return 'Tổng số cua tối đa 999 con.';
+    }
+    if ((_doa ?? 0) > total) {
+      return 'Số cua chết không được vượt quá số thực nhận.';
     }
     return null;
   }
@@ -274,7 +279,7 @@ class _CrabLotDirectInspectionDialogState
   }
 
   Widget _actualInformation() {
-    final totalQuantity = _liveQuantity == null ? null : _quantity;
+    final liveQuantity = _liveQuantity == null ? null : _live;
 
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
@@ -287,7 +292,7 @@ class _CrabLotDirectInspectionDialogState
             Expanded(
               child: _quantityField(
                 controller: _actualLive,
-                label: 'Số lượng cua sống thực tế *',
+                label: 'Số lượng cua thực nhận *',
                 validator: (value) => _quantityError(value, live: true),
               ),
             ),
@@ -306,7 +311,7 @@ class _CrabLotDirectInspectionDialogState
           Text(_totalError!,
               style: const TextStyle(color: DashboardColors.risk)),
         ],
-        if (totalQuantity != null) ...[
+        if (liveQuantity != null) ...[
           const SizedBox(height: 12),
           Container(
             width: double.infinity,
@@ -322,12 +327,12 @@ class _CrabLotDirectInspectionDialogState
               children: [
                 const Expanded(
                   child: Text(
-                    'Tổng số cua thực tế',
+                    'Tổng số cua sống thực tế',
                     style: TextStyle(fontWeight: FontWeight.w600),
                   ),
                 ),
                 Text(
-                  '$totalQuantity con',
+                  '$liveQuantity con',
                   style: const TextStyle(
                     fontSize: 21,
                     fontWeight: FontWeight.w700,
@@ -337,6 +342,10 @@ class _CrabLotDirectInspectionDialogState
               ],
             ),
           ),
+          if (_quantity != widget.lot.initialQuantity) ...[
+            const SizedBox(height: 8),
+            Text('Chênh lệch so với khai báo: ${_quantity! - widget.lot.initialQuantity > 0 ? '+' : ''}${_quantity! - widget.lot.initialQuantity} con (khai báo ${widget.lot.initialQuantity} con).'),
+          ],
         ],
       ],
     );

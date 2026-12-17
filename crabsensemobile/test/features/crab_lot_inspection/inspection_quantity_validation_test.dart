@@ -27,4 +27,15 @@ void main() {
     expect(CrabLotInspectionValidator.validateCountTotal(0, 0), isNotNull);
     expect(CrabLotInspectionValidator.validateCountTotal(999, 1), isNotNull);
   });
+
+  test('Received count includes dead crabs and may differ from declaration', () {
+    for (final received in [4, 5, 6]) {
+      expect(CrabLotInspectionValidator.validateReceivedCounts(received, 1), isNull);
+    }
+    expect(CrabLotInspectionValidator.validateReceivedCounts(5, 4), isNull);
+    expect(CrabLotInspectionValidator.validateReceivedCounts(5, 5), isNull);
+    expect(CrabLotInspectionValidator.validateReceivedCounts(5, 6), isNotNull);
+    expect(CrabLotInspectionValidator.validateReceivedCounts(0, 0), isNotNull);
+    expect(CrabLotInspectionValidator.validateReceivedCounts(1000, 0), isNotNull);
+  });
 }
