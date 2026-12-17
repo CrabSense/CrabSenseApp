@@ -1235,6 +1235,7 @@ extension ProductionCloudApi on CloudApiClient {
             growthStage: c.growthStage,
             profileNote: c.profileNote,
             batchStartDate: c.batchStartDate,
+            stockedAt: c.stockedAt,
             updatedAt: c.updatedAt,
             moltingStartedAt: c.moltingStartedAt,
           ),
@@ -1968,6 +1969,7 @@ CrabManagementListItem _withRowFromBox(
     growthStage: c.growthStage,
     profileNote: c.profileNote,
     batchStartDate: c.batchStartDate,
+    stockedAt: c.stockedAt,
     updatedAt: c.updatedAt,
     moltingStartedAt: c.moltingStartedAt,
   );
