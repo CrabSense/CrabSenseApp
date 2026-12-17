@@ -10,10 +10,11 @@ import '../entities/notification_history_item.dart';
 ///
 /// Requirements: 14.6
 abstract class NotificationHistoryRepository {
-  /// Returns all stored notification history items, newest first.
-  ///
-  /// Items older than 30 days are excluded automatically.
-  Future<Either<Failure, List<NotificationHistoryItem>>> getHistory();
+  /// Loads a single page of notifications, newest first.
+  Future<Either<Failure, List<NotificationHistoryItem>>> getHistory({
+    required int page,
+    required int pageSize,
+  });
 
   /// Persists a new item to the local history store.
   Future<Either<Failure, void>> addItem(NotificationHistoryItem item);

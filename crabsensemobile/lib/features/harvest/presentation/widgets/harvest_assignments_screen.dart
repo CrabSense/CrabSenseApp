@@ -37,6 +37,9 @@ class _HarvestAssignmentsScreenState extends State<HarvestAssignmentsScreen> {
 
   final _api = sl<ApiClient>();
   List<Map<String, dynamic>> _tasks = [];
+  static const _taskPageSize = 20;
+  int _taskPage = 0;
+  bool _hasMoreTasks = false;
   Map<String, dynamic>? _detail;
   bool _busy = false;
   String? _error;
@@ -280,16 +283,38 @@ class _HarvestAssignmentsScreenState extends State<HarvestAssignmentsScreen> {
     }
   }
 
-  Future<void> _fetchList() async {
+  Future<void> _fetchList({bool append = false}) async {
+    final nextPage = append ? _taskPage + 1 : 1;
     final res = await _api.get<dynamic>(
       '/harvest-assignments',
-      queryParameters: {if (_area != null) 'farmingAreaId': _area},
+      queryParameters: {
+        if (_area != null) 'farmingAreaId': _area,
+        'page': nextPage,
+        'pageSize': _taskPageSize,
+        'finished': _showFinished,
+      },
     );
     final rows = _rows(_data(res.data));
     if (!mounted || _user?.id != _owner) return;
     // API có thể trả về nhiều Assignment; lọc lại trên mobile theo cùng
     // tài khoản/khu nuôi trước khi đưa danh sách cho Staff xem.
-    setState(() => _tasks = rows.where(_allowed).toList());
+    final seen = append ? _tasks.map((task) => task['id']).toSet() : <Object?>{};
+    final pageTasks = rows.where((task) => _allowed(task) && seen.add(task['id']));
+    setState(() {
+      _tasks = [if (append) ..._tasks, ...pageTasks];
+      _taskPage = nextPage;
+      _hasMoreTasks = rows.length == _taskPageSize;
+    });
+  }
+
+  void _selectFinished(bool finished) {
+    setState(() {
+      _showFinished = finished;
+      _tasks = [];
+      _taskPage = 0;
+      _hasMoreTasks = false;
+    });
+    _run(_fetchList);
   }
 
   Future<void> _loadAreaNames() async {
@@ -595,10 +620,7 @@ class _HarvestAssignmentsScreenState extends State<HarvestAssignmentsScreen> {
       );
     final detail = _detail;
     final audit = _field(detail, 'workflowAudit');
-    final allowed = _tasks.where(_allowed).toList();
-    final todo = allowed.where((task) => !_isFinished(task)).toList();
-    final finished = allowed.where(_isFinished).toList();
-    final visible = _showFinished ? finished : todo;
+    final visible = _tasks.where((task) => _allowed(task) && _isFinished(task) == _showFinished).toList();
     return Scaffold(
       backgroundColor: CrabSenseColors.background,
       appBar: AppBar(
@@ -610,7 +632,10 @@ class _HarvestAssignmentsScreenState extends State<HarvestAssignmentsScreen> {
         elevation: 0,
         scrolledUnderElevation: 0,
         leading: detail == null ? null : BackButton(
-          onPressed: _busy ? () {} : () => setState(() => _detail = null),
+          onPressed: _busy ? null : () {
+            setState(() => _detail = null);
+            if (_taskPage == 0) _refresh();
+          },
         ),
         title: const Text('Nhiệm vụ thu hoạch',
           style: TextStyle(color: CrabSenseColors.textPrimary, fontSize: 18, fontWeight: FontWeight.w700),
@@ -649,6 +674,8 @@ class _HarvestAssignmentsScreenState extends State<HarvestAssignmentsScreen> {
                       setState(() {
                         _area = id == '' ? null : id;
                         _tasks = [];
+                        _taskPage = 0;
+                        _hasMoreTasks = false;
                       });
                       _refresh();
                     },
@@ -660,17 +687,17 @@ class _HarvestAssignmentsScreenState extends State<HarvestAssignmentsScreen> {
               ),
             Wrap(spacing: 8, children: [
               ChoiceChip(
-                label: Text('Cần xử lý (${todo.length})'),
+                label: const Text('Cần xử lý'),
                 selected: !_showFinished,
-                onSelected: (_) => setState(() => _showFinished = false),
+                onSelected: _busy || !_showFinished ? null : (_) => _selectFinished(false),
               ),
               ChoiceChip(
-                label: Text('Đã kết thúc (${finished.length})'),
+                label: const Text('Đã kết thúc'),
                 selected: _showFinished,
-                onSelected: (_) => setState(() => _showFinished = true),
+                onSelected: _busy || _showFinished ? null : (_) => _selectFinished(true),
               ),
             ]),
-            if (!_busy && visible.isEmpty)
+            if (!_busy && !_hasMoreTasks && visible.isEmpty)
               Text(_showFinished
                   ? 'Chưa có nhiệm vụ đã kết thúc.'
                   : 'Chưa có nhiệm vụ cần xử lý.'),
@@ -684,6 +711,11 @@ class _HarvestAssignmentsScreenState extends State<HarvestAssignmentsScreen> {
                       ? null
                       : () => _run(() => _fetchDetail(task['id'].toString())),
                 ),
+              ),
+            if (_hasMoreTasks)
+              OutlinedButton(
+                onPressed: _busy ? null : () => _run(() => _fetchList(append: true)),
+                child: const Text('Tải thêm nhiệm vụ'),
               ),
           ] else if (_allowed(detail)) ...[
             Text(

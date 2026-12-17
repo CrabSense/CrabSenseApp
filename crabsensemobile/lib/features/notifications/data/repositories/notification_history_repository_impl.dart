@@ -28,8 +28,14 @@ class NotificationHistoryRepositoryImpl
   final Logger _logger;
 
   @override
-  Future<Either<Failure, List<NotificationHistoryItem>>> getHistory() async {
-    final result = await _api.safeGet<dynamic>(ApiConstants.myNotifications);
+  Future<Either<Failure, List<NotificationHistoryItem>>> getHistory({
+    required int page,
+    required int pageSize,
+  }) async {
+    final result = await _api.safeGet<dynamic>(
+      ApiConstants.myNotifications,
+      queryParameters: {'page': page, 'pageSize': pageSize},
+    );
     if (result.failure != null) {
       _logger.e(
         'NotificationHistoryRepository: getHistory failed',

@@ -26,6 +26,8 @@ class NotificationHistoryBloc
     required this._repository,
   }) : super(const NotificationHistoryInitial()) {
     on<NotificationHistoryLoadRequested>(_onLoadRequested);
+    on<NotificationHistoryMoreRequested>(_onLoadMore);
+    on<NotificationHistoryReadRequested>(_onReadRequested);
     on<NotificationHistoryItemAdded>(_onItemAdded);
     on<NotificationHistoryClearRequested>(_onClearRequested);
   }
@@ -33,6 +35,8 @@ class NotificationHistoryBloc
   final GetNotificationHistoryUseCase _getHistory;
   final ClearNotificationHistoryUseCase _clearHistory;
   final NotificationHistoryRepository _repository;
+  static const _pageSize = 20;
+  int _revision = 0;
 
   // ── Handlers ───────────────────────────────────────────────────────────────
 
@@ -54,8 +58,8 @@ class NotificationHistoryBloc
     // Optimistically prepend the new item to the visible list.
     if (state is NotificationHistoryLoaded) {
       final current = state as NotificationHistoryLoaded;
-      final updated = [event.item, ...current.items];
-      emit(NotificationHistoryLoaded(items: updated));
+      final updated = [event.item, ...current.items.where((item) => item.id != event.item.id)];
+      emit(current.copyWith(items: updated));
     }
 
     // Persist to local storage.
@@ -87,11 +91,51 @@ class NotificationHistoryBloc
   /// Calls the use case and emits [NotificationHistoryLoaded] or
   /// [NotificationHistoryError].
   Future<void> _fetchAndEmit(Emitter<NotificationHistoryState> emit) async {
-    final result = await _getHistory();
+    final revision = ++_revision;
+    final result = await _getHistory(page: 1, pageSize: _pageSize);
+    if (revision != _revision || emit.isDone) return;
     result.fold(
       (failure) => emit(NotificationHistoryError(message: failure.message)),
-      (items) => emit(NotificationHistoryLoaded(items: items)),
+      (items) => emit(NotificationHistoryLoaded(items: items, hasMore: items.length == _pageSize)),
     );
+  }
+
+  Future<void> _onLoadMore(
+    NotificationHistoryMoreRequested event,
+    Emitter<NotificationHistoryState> emit,
+  ) async {
+    final current = state;
+    if (current is! NotificationHistoryLoaded || !current.hasMore || current.isLoadingMore) return;
+    final revision = _revision;
+    final page = current.page + 1;
+    emit(current.copyWith(isLoadingMore: true));
+    final result = await _getHistory(page: page, pageSize: _pageSize);
+    final latest = state;
+    if (revision != _revision || emit.isDone || latest is! NotificationHistoryLoaded) return;
+    result.fold(
+      (failure) => emit(latest.copyWith(isLoadingMore: false, loadMoreError: failure.message)),
+      (items) {
+        final seen = latest.items.map((item) => item.id).toSet();
+        emit(latest.copyWith(
+          items: [...latest.items, ...items.where((item) => seen.add(item.id))],
+          page: page,
+          hasMore: items.length == _pageSize,
+          isLoadingMore: false,
+        ));
+      },
+    );
+  }
+
+  void _onReadRequested(
+    NotificationHistoryReadRequested event,
+    Emitter<NotificationHistoryState> emit,
+  ) {
+    final current = state;
+    if (current is! NotificationHistoryLoaded) return;
+    emit(current.copyWith(items: [
+      for (final item in current.items)
+        if (item.id == event.id) item.copyWith(isRead: true) else item,
+    ]));
   }
 
   // ── Public helper ─────────────────────────────────────────────────────────

@@ -27,6 +27,9 @@ class _InboundTasksScreenState extends State<InboundTasksScreen> {
   bool _openingStocking = false;
   DateTime _selectedDate = DateUtils.dateOnly(DateTime.now());
   int _selectedTab = 0;
+  static const _taskPageSize = 20;
+  int _inspectionLimit = _taskPageSize;
+  int _stockingLimit = _taskPageSize;
 
   @override
   void initState() {
@@ -143,7 +146,11 @@ class _InboundTasksScreenState extends State<InboundTasksScreen> {
       confirmText: 'Chọn',
     );
     if (picked != null && mounted) {
-      setState(() => _selectedDate = DateUtils.dateOnly(picked));
+      setState(() {
+        _selectedDate = DateUtils.dateOnly(picked);
+        _inspectionLimit = _taskPageSize;
+        _stockingLimit = _taskPageSize;
+      });
     }
   }
 
@@ -274,12 +281,16 @@ class _InboundTasksScreenState extends State<InboundTasksScreen> {
               provider: _inspectionProvider,
               selectedDate: _selectedDate,
               onOpenTask: _openInspection,
+              visibleLimit: _inspectionLimit,
+              onLoadMore: () => setState(() => _inspectionLimit += _taskPageSize),
             )
           else
             CrabLotStockingTasksSection(
               provider: _stockingProvider,
               selectedDate: _selectedDate,
               onOpenTask: _openStocking,
+              visibleLimit: _stockingLimit,
+              onLoadMore: () => setState(() => _stockingLimit += _taskPageSize),
             ),
         ],
       ),

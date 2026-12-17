@@ -318,6 +318,7 @@ class _AlertsScreenState extends ConsumerState<AlertsScreen>
                 child: _AlertFilterPills(
                   controller: _tabController,
                   alerts: data.visibleAlerts,
+                  hasMore: data.hasMore,
                 ),
               ),
             Expanded(
@@ -342,6 +343,7 @@ class _AlertsScreenState extends ConsumerState<AlertsScreen>
                       data: data,
                       onRefresh: () =>
                           ref.read(alertsStateProvider.notifier).refresh(),
+                      onLoadMore: () => ref.read(alertsStateProvider.notifier).loadMore(),
                       onTap: (a) => _openDetail(a, data),
                       onDismiss: (a) {
                         ref.read(alertsStateProvider.notifier).hideAlert(a.id);
@@ -424,6 +426,8 @@ class _AlertsScreenState extends ConsumerState<AlertsScreen>
         Text(
           data == null
               ? 'Đang tải cảnh báo…'
+              : data.hasMore && !data.showingHistory
+              ? 'Đã tải $open cảnh báo chưa xử lý · ${data.selectedFarmName}'
               : '$open cảnh báo chưa xử lý · ${data.selectedFarmName}',
           maxLines: 1,
           overflow: TextOverflow.ellipsis,
@@ -476,10 +480,15 @@ class _OnlineChip extends StatelessWidget {
 
 /// Pill lọc theo nhóm cảnh báo — thay [TabBar] gạch chân cũ.
 class _AlertFilterPills extends StatelessWidget {
-  const _AlertFilterPills({required this.controller, required this.alerts});
+  const _AlertFilterPills({
+    required this.controller,
+    required this.alerts,
+    required this.hasMore,
+  });
 
   final TabController controller;
   final List<AlertItem> alerts;
+  final bool hasMore;
 
   static const _labels = ['Tất cả', 'Nước', 'Thiết bị & bể'];
   static const _colors = [kHomePrimaryDark, kHomeInfo, kHomeWarning];
@@ -525,7 +534,7 @@ class _AlertFilterPills extends StatelessWidget {
                         border: Border.all(color: _colors[i], width: 1.2),
                       ),
                       child: Text(
-                        '${_labels[i]} ${_countFor(i)}',
+                        hasMore ? _labels[i] : '${_labels[i]} ${_countFor(i)}',
                         maxLines: 1,
                         overflow: TextOverflow.ellipsis,
                         style: TextStyle(
@@ -553,6 +562,7 @@ class _AlertListView extends StatelessWidget {
     required this.alerts,
     required this.data,
     required this.onRefresh,
+    required this.onLoadMore,
     required this.onTap,
     required this.onDismiss,
   });
@@ -560,22 +570,38 @@ class _AlertListView extends StatelessWidget {
   final List<AlertItem> alerts;
   final AlertsStateData data;
   final Future<void> Function() onRefresh;
+  final VoidCallback onLoadMore;
   final void Function(AlertItem) onTap;
   final void Function(AlertItem) onDismiss;
 
   @override
   Widget build(BuildContext context) {
-    if (alerts.isEmpty) {
+    final canLoadMore = data.hasMore && !data.isOfflineCached;
+    if (alerts.isEmpty && !canLoadMore) {
       return const _EmptyAlertsState();
     }
     return RefreshIndicator(
       color: kHomePrimary,
       onRefresh: onRefresh,
       child: ListView.separated(
+        physics: const AlwaysScrollableScrollPhysics(),
         padding: const EdgeInsets.all(16),
-        itemCount: alerts.length,
+        itemCount: alerts.length + (canLoadMore ? 1 : 0),
         separatorBuilder: (_, __) => const SizedBox(height: 10),
         itemBuilder: (context, i) {
+          if (i == alerts.length) {
+            return Column(
+              children: [
+                if (alerts.isEmpty)
+                  const Text('Chưa có cảnh báo thuộc nhóm này trong các trang đã tải.'),
+                if (data.sectionError != null) Text(data.sectionError!),
+                OutlinedButton(
+                  onPressed: data.isPaginating || data.isRefreshing ? null : onLoadMore,
+                  child: Text(data.isPaginating ? 'Đang tải…' : 'Tải thêm cảnh báo'),
+                ),
+              ],
+            );
+          }
           final alert = alerts[i];
           return Dismissible(
             key: Key(alert.id),

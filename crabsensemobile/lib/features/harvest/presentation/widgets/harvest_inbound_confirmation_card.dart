@@ -24,6 +24,11 @@ class _HarvestInboundConfirmationCardState
   List<Map<String, dynamic>> _vouchers = [];
   List<Map<String, dynamic>> _openLots = [];
   List<Map<String, dynamic>> _lotItems = [];
+  static const _pageSize = 20;
+  int _voucherPage = 0;
+  int _lotPage = 0;
+  bool _hasMoreVouchers = false;
+  bool _hasMoreLots = false;
 
   String? _voucherId;
   String? _lotId;
@@ -79,37 +84,77 @@ class _HarvestInboundConfirmationCardState
     });
 
     try {
-      // API mobile đã tự thêm tiền tố /api vào base URL.
-      final results = await Future.wait([
-        _api.get<dynamic>(
-          '/harvest-vouchers',
-          queryParameters: {'farmingAreaId': widget.areaId},
-        ),
-        _api.get<dynamic>('/frozen-lots'),
+      final pages = await Future.wait([
+        _loadInputPage(1, vouchers: true),
+        _loadInputPage(1, vouchers: false),
       ]);
-
-      final vouchers = _rows(_data(results[0].data))
-          .where((row) =>
-              _text(row, 'status').toLowerCase() == 'completed' &&
-              _text(row, 'farmingAreaId') == widget.areaId)
-          .toList();
-
-      final lots = _rows(_data(results[1].data))
-          .where((row) =>
-              _text(row, 'farmingAreaId') == widget.areaId &&
-              (row['isOpenForInbound'] ?? row['IsOpenForInbound']) == true)
-          .toList();
-
       if (!mounted) return;
       setState(() {
-        _vouchers = vouchers;
-        _openLots = lots;
+        _vouchers = pages[0].items;
+        _openLots = pages[1].items;
+        _voucherPage = 1;
+        _lotPage = 1;
+        _hasMoreVouchers = pages[0].hasMore;
+        _hasMoreLots = pages[1].hasMore;
         _voucherId = null;
-        _lotId = lots.length == 1 ? _text(lots.first, 'id') : null;
+        _lotId = _openLots.length == 1 && !_hasMoreLots ? _text(_openLots.first, 'id') : null;
         _lotItems = [];
       });
     } catch (e) {
       if (mounted) setState(() => _error = '$e');
+    } finally {
+      if (mounted) setState(() => _loading = false);
+    }
+  }
+
+  Future<({List<Map<String, dynamic>> items, bool hasMore})> _loadInputPage(
+    int page, {required bool vouchers}
+  ) async {
+    final area = widget.areaId;
+    final response = await _api.get<dynamic>(
+      vouchers ? '/harvest-vouchers' : '/frozen-lots',
+      queryParameters: {
+        'farmingAreaId': area,
+        'page': page,
+        if (vouchers) 'limit': _pageSize else 'pageSize': _pageSize,
+        if (!vouchers) 'openForInbound': true,
+      },
+    );
+    final rows = _rows(_data(response.data));
+    return (
+      items: rows.where((row) =>
+        _text(row, 'farmingAreaId') == area &&
+        (vouchers
+            ? _text(row, 'status').toLowerCase() == 'completed'
+            : (row['isOpenForInbound'] ?? row['IsOpenForInbound']) == true),
+      ).toList(),
+      hasMore: rows.length == _pageSize,
+    );
+  }
+
+  Future<void> _loadMoreInputs({required bool vouchers}) async {
+    if (_loading || _sending || (vouchers ? !_hasMoreVouchers : !_hasMoreLots)) return;
+    final next = (vouchers ? _voucherPage : _lotPage) + 1;
+    setState(() { _loading = true; _error = null; });
+    try {
+      final page = await _loadInputPage(next, vouchers: vouchers);
+      if (!mounted) return;
+      final existing = vouchers ? _vouchers : _openLots;
+      final seen = existing.map((row) => _text(row, 'id')).toSet();
+      final updated = [...existing, ...page.items.where((row) => seen.add(_text(row, 'id')))];
+      setState(() {
+        if (vouchers) {
+          _vouchers = updated;
+          _voucherPage = next;
+          _hasMoreVouchers = page.hasMore;
+        } else {
+          _openLots = updated;
+          _lotPage = next;
+          _hasMoreLots = page.hasMore;
+        }
+      });
+    } catch (error) {
+      if (mounted) setState(() => _error = 'Không tải được trang tiếp theo: $error');
     } finally {
       if (mounted) setState(() => _loading = false);
     }
@@ -241,7 +286,12 @@ class _HarvestInboundConfirmationCardState
                       });
                     },
             ),
-            if (!_loading && _vouchers.isEmpty)
+            if (_hasMoreVouchers)
+              OutlinedButton(
+                onPressed: _loading || _sending ? null : () => _loadMoreInputs(vouchers: true),
+                child: const Text('Tải thêm phiếu thu hoạch'),
+              ),
+            if (!_loading && !_hasMoreVouchers && _vouchers.isEmpty)
               const Text('Khu này chưa có phiếu thu hoạch đã hoàn tất.'),
             const SizedBox(height: 8),
             DropdownButtonFormField<String>(
@@ -266,7 +316,12 @@ class _HarvestInboundConfirmationCardState
                     },
             ),
             // Đặt lý do chưa thể xác nhận ngay cạnh ô chọn lô.
-            if (!_loading && _openLots.isEmpty)
+            if (_hasMoreLots)
+              OutlinedButton(
+                onPressed: _loading || _sending ? null : () => _loadMoreInputs(vouchers: false),
+                child: const Text('Tải thêm lô đang mở'),
+              ),
+            if (!_loading && !_hasMoreLots && _openLots.isEmpty)
               Padding(
                 padding: const EdgeInsets.only(top: 6),
                 child: Text(

@@ -26,6 +26,8 @@ class AlertsCommandRepositoryImpl implements AlertsCommandRepository {
   void reset() {
     _generation++;
     _cached = null;
+    _pageQuery = null;
+    _pageEndpoint = null;
     _hiddenIds.clear();
     _owner = '';
     customRange = null;
@@ -34,6 +36,9 @@ class AlertsCommandRepositoryImpl implements AlertsCommandRepository {
   final ApiClient _api;
 
   AlertsStateData? _cached;
+  static const _pageSize = 20;
+  Map<String, dynamic>? _pageQuery;
+  String? _pageEndpoint;
 
   final Set<String> _hiddenIds = {};
 
@@ -118,9 +123,9 @@ class AlertsCommandRepositoryImpl implements AlertsCommandRepository {
           await _submit(row);
         });
       }
-      final alerts = showingHistory
-          ? await _fetchHistory(farmId, historyRange)
-          : await _fetchActive(farmId);
+      final endpoint = showingHistory ? ApiConstants.alertHistory : ApiConstants.alerts;
+      final query = _alertQuery(farmId, showingHistory, historyRange);
+      final alerts = await _fetchAlertPage(endpoint, query, 1);
 
       final base = AlertsStateData(
         selectedFarmId: farmId,
@@ -131,7 +136,7 @@ class AlertsCommandRepositoryImpl implements AlertsCommandRepository {
         lastSyncedAt: DateTime.now(),
         isRefreshing: false,
         isPaginating: false,
-        hasMore: false,
+        hasMore: alerts.length == _pageSize,
         page: 1,
         searchQuery: searchQuery,
         quickFilters: quickFilters,
@@ -157,6 +162,8 @@ class AlertsCommandRepositoryImpl implements AlertsCommandRepository {
 
       if (await _user() != owner || generation != _generation)
         throw StateError('Superseded');
+      _pageEndpoint = endpoint;
+      _pageQuery = query;
       final filtered = applyLocalFilters(current: base);
       _cached = filtered;
       return filtered;
@@ -190,6 +197,33 @@ class AlertsCommandRepositoryImpl implements AlertsCommandRepository {
       }
       rethrow;
     }
+  }
+
+  @override
+  Future<AlertsStateData> loadMore(AlertsStateData current) async {
+    final endpoint = _pageEndpoint;
+    final query = _pageQuery;
+    final generation = _generation;
+    if (endpoint == null || query == null || !current.hasMore) return current;
+    final owner = await _user();
+    if (generation != _generation || owner != _owner) {
+      throw StateError('Superseded');
+    }
+    final nextPage = current.page + 1;
+    final alerts = await _fetchAlertPage(endpoint, query, nextPage);
+    if (await _user() != owner || generation != _generation) {
+      throw StateError('Superseded');
+    }
+    final latest = _cached ?? current;
+    final seen = latest.allAlerts.map((item) => item.id).toSet();
+    return applyLocalFilters(current: latest.copyWith(
+      page: nextPage,
+      hasMore: alerts.length == _pageSize,
+      allAlerts: [
+        ...latest.allAlerts,
+        ...alerts.where((item) => !_hiddenIds.contains(item.id) && seen.add(item.id)),
+      ],
+    ));
   }
 
   @override
@@ -442,35 +476,45 @@ class AlertsCommandRepositoryImpl implements AlertsCommandRepository {
     return farms;
   }
 
-  Future<List<AlertItem>> _fetchActive(String farmId) async {
-    final query = <String, dynamic>{'activeOnly': true};
-    if (farmId.isNotEmpty) query['farmingAreaId'] = farmId;
-    final res = await _api.get(ApiConstants.alerts, queryParameters: query);
-    return _parseAlertList(res.data);
+  Map<String, dynamic> _alertQuery(
+    String farmId,
+    bool showingHistory,
+    AlertHistoryRange range,
+  ) {
+    if (!showingHistory) {
+      return {
+        'activeOnly': true,
+        'to': DateTime.now().toUtc().toIso8601String(),
+        if (farmId.isNotEmpty) 'farmingAreaId': farmId,
+      };
+    }
+    final dates = range == AlertHistoryRange.custom ? customRange : null;
+    if (range == AlertHistoryRange.custom && dates == null) {
+      throw ArgumentError('Chọn khoảng ngày');
+    }
+    return {
+      ...historyWindow(
+        DateTime.now(),
+        range == AlertHistoryRange.days7
+            ? 7
+            : range == AlertHistoryRange.days30 ? 30 : 1,
+        start: dates?.start,
+        end: dates?.end,
+      ),
+      if (farmId.isNotEmpty) 'farmingAreaId': farmId,
+    };
   }
 
-  Future<List<AlertItem>> _fetchHistory(
-    String farmId,
-    AlertHistoryRange range,
+  Future<List<AlertItem>> _fetchAlertPage(
+    String endpoint,
+    Map<String, dynamic> query,
+    int page,
   ) async {
-    final dates = range == AlertHistoryRange.custom ? customRange : null;
-    if (range == AlertHistoryRange.custom && dates == null)
-      throw ArgumentError('Chọn khoảng ngày');
-    final query = historyWindow(
-      DateTime.now(),
-      range == AlertHistoryRange.days7
-          ? 7
-          : range == AlertHistoryRange.days30
-          ? 30
-          : 1,
-      start: dates?.start,
-      end: dates?.end,
-    );
-    if (farmId.isNotEmpty) query['farmingAreaId'] = farmId;
-    final res = await _api.get(
-      ApiConstants.alertHistory,
-      queryParameters: query,
-    );
+    final res = await _api.get(endpoint, queryParameters: {
+      ...query,
+      'page': page,
+      'pageSize': _pageSize,
+    });
     return _parseAlertList(res.data);
   }
 

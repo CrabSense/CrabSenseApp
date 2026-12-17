@@ -12,6 +12,8 @@ class Api extends Fake implements ApiClient {
   final calls = <String>[];
   Object? body;
   bool offline = false;
+  final alertQueries = <Map<String, dynamic>>[];
+  final pages = <int, List<String>>{};
   Response<T> reply<T>(String path, Object data) {
     final req = RequestOptions(path: path);
     if (offline)
@@ -31,16 +33,17 @@ class Api extends Fake implements ApiClient {
     String path, {
     Map<String, dynamic>? queryParameters,
     Options? options,
-  }) async => reply<T>(
-    path,
-    path == ApiConstants.farmingAreas
-        ? [
-            {'id': 'area', 'name': 'A'},
-          ]
-        : [
-            {'id': 'one', 'status': status},
-          ],
-  );
+  }) async {
+    if (path == ApiConstants.farmingAreas) {
+      return reply<T>(path, [{'id': 'area', 'name': 'A'}]);
+    }
+    final query = queryParameters ?? const <String, dynamic>{};
+    alertQueries.add(query);
+    final ids = pages[query['page']] ?? ['one'];
+    return reply<T>(path, [
+      for (final id in ids) {'id': id, 'status': status},
+    ]);
+  }
   @override
   Future<Response<T>> post<T>(
     String path, {
@@ -68,6 +71,28 @@ class Api extends Fake implements ApiClient {
 void main() {
   TestWidgetsFlutterBinding.ensureInitialized();
   setUp(() => FlutterSecureStorage.setMockInitialValues({}));
+  test('append the next alert page in the same scope without duplicates', () async {
+    final api = Api();
+    api.pages[1] = List.generate(20, (index) => 'alert-$index');
+    api.pages[2] = ['alert-19', 'alert-20'];
+    final repo = AlertsCommandRepositoryImpl(
+      api: api,
+      currentUser: () async => 'owner',
+    );
+
+    final first = await repo.getAlertsSummary(farmingAreaId: 'area');
+    expect(first.page, 1);
+    expect(first.hasMore, isTrue);
+
+    final next = await repo.loadMore(first);
+    expect(next.page, 2);
+    expect(next.hasMore, isFalse);
+    expect(next.allAlerts.map((alert) => alert.id).toSet(), hasLength(21));
+    expect(next.allAlerts, hasLength(21));
+    expect(api.alertQueries.map((query) => query['page']), [1, 2]);
+    expect(api.alertQueries.last['farmingAreaId'], 'area');
+    expect(api.alertQueries.last['to'], api.alertQueries.first['to']);
+  });
   test('Vietnam today and inclusive custom calendar dates', () {
     final now = DateTime.utc(2026, 12, 31, 17);
     expect(historyWindow(now, 1)['from'], now.toIso8601String());
