@@ -585,6 +585,7 @@ class CrabLotStockingSummaryReviewDto {
     required this.remainingQuantity,
     required this.hasSummary,
     required this.summary,
+    required this.approvedSummary,
     required this.validity,
     required this.lotStatus,
     required this.assignmentStatus,
@@ -607,6 +608,7 @@ class CrabLotStockingSummaryReviewDto {
   final int remainingQuantity;
   final bool hasSummary;
   final CrabLotStockingSummaryDto? summary;
+  final CrabLotStockingSummaryDto? approvedSummary;
   final CrabLotStockingSummaryValidityDto validity;
   final String lotStatus;
   final String assignmentStatus;
@@ -650,6 +652,9 @@ class CrabLotStockingSummaryReviewDto {
       summary: j['summary'] == null
           ? null
           : CrabLotStockingSummaryDto.fromJson(_obj(j['summary'], 'summary')),
+      approvedSummary: j['approvedSummary'] == null
+          ? null
+          : CrabLotStockingSummaryDto.fromJson(_obj(j['approvedSummary'], 'approvedSummary')),
       validity: CrabLotStockingSummaryValidityDto.fromJson(
         _obj(j['validity'], 'validity'),
       ),
