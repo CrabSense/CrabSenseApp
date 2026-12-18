@@ -328,6 +328,8 @@ class _MainShellScreenState extends State<MainShellScreen>
         _route == AppRoute.farmManagement ||
         _route == AppRoute.areaDetail) {
       _areaManagementService.load();
+    } else if (_route == AppRoute.harvestSales) {
+      _harvestSalesService.load();
     } else if (_route == AppRoute.productionCrabManagement ||
         _route == AppRoute.individuals) {
       _crabService.load();
@@ -1041,6 +1043,7 @@ class _MainShellScreenState extends State<MainShellScreen>
 
   Widget _buildBody() {
     if (_session.allAreasSelected &&
+        _route != AppRoute.harvestSales &&
         _route != AppRoute.inboundLots &&
         _route != AppRoute.inboundLotDetail &&
         _route != AppRoute.farmAreas &&
@@ -1450,6 +1453,7 @@ class _MainShellScreenState extends State<MainShellScreen>
           key: ValueKey(_workflowOpenCount),
           initialTargetId: _workflowTargetId,
           service: _harvestSalesService,
+          onScopeChanged: _onFarmChanged,
           onNavigate: _navigate,
         );
       case AppRoute.aiInsight:
