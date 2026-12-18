@@ -77,7 +77,8 @@ class HarvestAssignmentService {
     _checkScope(areaId, generation);
     if ((detail['farmingAreaId'] ?? detail['FarmingAreaId']).toString() !=
         areaId) {
-      throw CloudApiException('Nhiệm vụ không thuộc khu hiện tại.');
+      throw CloudApiException('Nhiệm vụ không thuộc khu hiện tại.',
+          statusCode: 403);
     }
     return detail;
   }
@@ -102,7 +103,8 @@ class HarvestAssignmentService {
         (detail['farmingAreaId'] ?? detail['FarmingAreaId'] ?? '').toString();
 
     if (voucherAreaId != areaId) {
-      throw CloudApiException('Phiếu thu hoạch không thuộc khu hiện tại.');
+      throw CloudApiException('Phiếu thu hoạch không thuộc khu hiện tại.',
+          statusCode: 403);
     }
 
     return detail;
