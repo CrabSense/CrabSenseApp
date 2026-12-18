@@ -234,7 +234,7 @@ class WaterQualityService extends ChangeNotifier {
   }
 
   Future<void> refresh({bool full = true}) async {
-    if (_disposed || (!full && _realtimeBusy)) return;
+    if (_disposed || _session.allAreasSelected || (!full && _realtimeBusy)) return;
     final generation = ++_generation;
     final area = areaFilterId;
     final token = _session.token;
