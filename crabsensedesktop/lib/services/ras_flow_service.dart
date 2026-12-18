@@ -22,7 +22,7 @@ class RasFlowService extends ChangeNotifier {
   bool _current(int generation) => !_disposed && generation == _generation;
   bool _assigned(String area) => area.isNotEmpty && _session.farms.any((f) => f.id == area);
   bool get hardwareDisabled => _diagram?.hardwareControlDisabled != false;
-  bool get canOperate => _session.user.role == UserRoles.farmManager &&
+  bool get canOperate => !_session.allAreasSelected && _session.user.role == UserRoles.farmManager &&
       !hardwareDisabled && !_disposed && !_mutating && _diagram != null &&
       _assigned(_diagram!.areaId) && _diagram!.areaId == _session.selectedFarm.id &&
       _lastRefreshedAt != null && DateTime.now().difference(_lastRefreshedAt!) <= const Duration(seconds: 30);
@@ -32,6 +32,21 @@ class RasFlowService extends ChangeNotifier {
   static const livePollInterval = Duration(seconds: 5);
 
   AuthSession _session;
+  AuthSession get session => _session;
+
+  /// Read-only snapshot. Does not replace the active control diagram.
+  Future<RasFlowDiagram> readAreaDiagram(String areaId) async {
+    if (_disposed || !_assigned(areaId)) throw StateError('Khu không được phân công.');
+    final generation = _generation;
+    final uri = Uri.parse('${AppEnv.cloudApiUrl}/api/areas/$areaId/ras-flow');
+    final response = await _client.get(uri, headers: _headers())
+        .timeout(const Duration(seconds: 20));
+    if (!_current(generation)) throw StateError('Phạm vi khu đã thay đổi.');
+    final diagram = RasFlowDiagram.fromJson(_requireData(response));
+    if (diagram.areaId != areaId) throw StateError('Phản hồi RAS sai khu nuôi.');
+    return diagram;
+  }
+
 
   bool get canManageStructure => _session.user.isFarmOwner;
   bool get canConfigureRelay => _session.user.isSystemAdmin;
@@ -497,7 +512,7 @@ class RasFlowService extends ChangeNotifier {
     String areaId, {
     bool expectNoContent = false,
   }) async {
-    if (_disposed || !_assigned(areaId) || _mutating ||
+    if (_disposed || _session.allAreasSelected || !_assigned(areaId) || _mutating ||
         (_liveAreaId != null && _liveAreaId != areaId)) return false;
     final generation = _generation;
     ++_readVersion;

@@ -24,6 +24,32 @@ void main() {
         'lastReportedAt':'2026-11-24T07:00:00Z','commandStatus':status,'desiredIsOn':true}]
     }}),200);
 
+  test('all-area snapshots are read-only and restricted to assigned areas', () async {
+    final requests = <String>[];
+    final svc = RasFlowService(
+      session: session.copyWith(allAreasSelected: true),
+      client: MockClient((request) async {
+        requests.add(request.method + ' ' + request.url.path);
+        return diagram(request.url.path.contains('area-a') ? 'area-a' : 'area-b');
+      }),
+    );
+    addTearDown(svc.dispose);
+    expect((await svc.readAreaDiagram('area-a')).areaId, 'area-a');
+    expect((await svc.readAreaDiagram('area-b')).areaId, 'area-b');
+    expect(svc.diagram, isNull);
+    await expectLater(svc.readAreaDiagram('other'), throwsStateError);
+    expect(await svc.sendCommand(areaId: 'area-a', nodeId: 'relay-a', command: 'on'), isFalse);
+    expect(requests, hasLength(2));
+    expect(requests.every((r) => r.startsWith('GET ')), isTrue);
+  });
+
+  test('snapshot rejects a response for another area', () async {
+    final svc = RasFlowService(session: session,
+      client: MockClient((_) async => diagram('area-b')));
+    addTearDown(svc.dispose);
+    await expectLater(svc.readAreaDiagram('area-a'), throwsStateError);
+  });
+
   test('old response cannot overwrite new selected area', () async {
     final old = Completer<http.Response>();
     final client = MockClient((request) async {
