@@ -1311,7 +1311,8 @@ class _LineEditorState extends State<_LineEditor> {
   bool get _continueRaising => _outcome == 'ContinueRaising';
   bool get _died => _outcome == 'Died';
   late bool _molt =
-      _continueRaising && widget.line['pendingMoltConfirmed'] == true;
+      (_continueRaising || _harvest) &&
+      widget.line['pendingMoltConfirmed'] == true;
   late bool _diedMoltObserved =
       _died && widget.line['pendingMoltConfirmed'] == true;
   late String? _currentCondition = _initialSelection(
@@ -1463,14 +1464,14 @@ class _LineEditorState extends State<_LineEditor> {
       _LineResult({
         'assignmentLineId': widget.line['id'] ?? widget.line['Id'],
         'outcome': _outcome,
-        if (_continueRaising) 'moltConfirmed': _molt,
-        if (_harvest) 'moltConfirmed': true,
+        // Xác nhận đã lột và xác nhận vỏ còn mềm là hai lựa chọn riêng.
+        if (_continueRaising || _harvest) 'moltConfirmed': _molt,
         if (_harvest) ...{
           'weightGram': _number(_weight.text),
           'sizeConfigVersion': widget.sizeConfig.version,
           'carapaceLengthMm': _number(_length.text),
           'carapaceWidthMm': _number(_width.text),
-          'isSoftshell': true,
+          'isSoftshell': _soft,
           'harvestedAt': _at.toUtc().toIso8601String(),
           'notes': _notes.text,
           'photoUrls': widget.line['pendingPhotoUrls'] ?? [],
@@ -1668,6 +1669,11 @@ class _LineEditorState extends State<_LineEditor> {
                 ),
                 CheckboxListTile(
                   title: const Text('Cua đã lột'),
+                  value: _molt,
+                  onChanged: (v) => setState(() => _molt = v ?? false),
+                ),
+                CheckboxListTile(
+                  title: const Text('Vỏ mềm lúc thu hoạch'),
                   value: _soft,
                   onChanged: (v) => setState(() => _soft = v ?? false),
                 ),
