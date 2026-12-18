@@ -1823,6 +1823,9 @@ class HarvestSalesService extends ChangeNotifier {
             boxId: (m['boxId'] ?? m['BoxId'] ?? '').toString(),
             batchId: (m['batchId'] ?? m['BatchId'] ?? '').toString(),
             weightG: (m['weightGram'] ?? m['WeightGram'] as num?)?.toInt() ?? 0,
+            // Dùng số đo đã lưu trên dòng phiếu tại thời điểm thu hoạch.
+            widthMm: _num(m, ['carapaceWidthMm', 'CarapaceWidthMm'])?.toDouble(),
+            lengthMm: _num(m, ['carapaceLengthMm', 'CarapaceLengthMm'])?.toDouble(),
             grade: (m['grade'] ?? m['Grade'] ?? '').toString(),
             condition:
                 (m['conditionLabel'] ?? m['ConditionLabel'] ?? '').toString(),

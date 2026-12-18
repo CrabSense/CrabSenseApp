@@ -27,6 +27,29 @@ void main() {
   setUp(()=>dotenv.testLoad(fileInput:'CLOUD_API_URL=http://localhost:5080'));
   http.Response ok(Object data)=>http.Response(jsonEncode({'success':true,'data':data}),200);
   Map<String,dynamic> voucher(String id,String? area,String creator)=>{'id':id,'voucherCode':id,'status':'PendingApproval','createdBy':creator,'farmingAreaId':area,'harvestDate':DateTime.now().toUtc().toIso8601String(),'lines':[{'crabId':'crab','weightGram':50}]};
+  test('harvest voucher retains the recorded shell measurements', () async {
+    final api = CloudApiClient(client: MockClient((request) async {
+      if (request.url.path != '/api/harvest-vouchers') return ok([]);
+      return ok([
+        {
+          ...voucher('sample', a.id, 'staff'),
+          'lines': [
+            {'weightGram': 92, 'carapaceWidthMm': 72.5, 'carapaceLengthMm': 75},
+            {'WeightGram': 90, 'CarapaceWidthMm': 70, 'CarapaceLengthMm': 74.5},
+            {'weightGram': 80},
+          ],
+        },
+      ]);
+    }));
+    final service = HarvestSalesService(session: session, api: api);
+    addTearDown(service.dispose);
+
+    await service.reloadHarvests();
+
+    final lines = (service.harvests.single as HarvestSlipDetail).lines;
+    expect(lines.map((line) => line.widthMm), [72.5, 70, null]);
+    expect(lines.map((line) => line.lengthMm), [75, 74.5, null]);
+  });
   test('old area read cannot overwrite current area or KPI',()async{
     final gate=Completer<http.Response>();
     final api=CloudApiClient(client:MockClient((req)async{
