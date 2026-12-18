@@ -1031,7 +1031,8 @@ class _MainShellScreenState extends State<MainShellScreen>
   Widget _buildBody() {
     if (_session.allAreasSelected &&
         _route != AppRoute.inboundLots &&
-        _route != AppRoute.inboundLotDetail) {
+        _route != AppRoute.inboundLotDetail &&
+        _route != AppRoute.farmAreas) {
       return AllAssignedAreasScreen(
         key: ValueKey(
             '${_session.token}:${_session.farms.map((f) => f.id).join(",")}:${_route.name}'),
@@ -1085,6 +1086,7 @@ class _MainShellScreenState extends State<MainShellScreen>
         );
       case AppRoute.farmAreas:
         return FarmLayoutPage(
+          key: ValueKey("farm-map:${_session.allAreasSelected}:${_session.selectedFarm.id}"),
           farmLayoutService: _farmLayoutService,
           rasFlowService: _rasFlowService,
           areaService: _areaManagementService,
