@@ -2243,6 +2243,7 @@ class CrabLotInboundService extends ChangeNotifier {
     double? otherCostVnd,
     String? condition,
     int? deadOnArrival,
+    List<String>? farmingAreaIds,
   }) async {
     final current = findById(id);
     if (current == null || !canEditLot(current)) {
@@ -2269,6 +2270,7 @@ class CrabLotInboundService extends ChangeNotifier {
         otherCostVnd: otherCostVnd,
         condition: condition,
         deadOnArrival: deadOnArrival,
+        farmingAreaIds: farmingAreaIds,
       );
       if (generation != _generation) return null;
       _lots = [lot, ..._lots.where((l) => l.id != id)];
