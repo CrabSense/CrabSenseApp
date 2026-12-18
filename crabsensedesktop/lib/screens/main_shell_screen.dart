@@ -320,6 +320,10 @@ class _MainShellScreenState extends State<MainShellScreen>
     _applySessionToServices();
     if (!all) {
       _reloadSelectedFarmData();
+    } else if (_route == AppRoute.areaManagement ||
+        _route == AppRoute.farmManagement ||
+        _route == AppRoute.areaDetail) {
+      _areaManagementService.load();
     } else if (_route == AppRoute.inboundLots ||
         _route == AppRoute.inboundLotDetail) {
       _inboundLotService.load();
@@ -648,6 +652,14 @@ class _MainShellScreenState extends State<MainShellScreen>
 
   /// "Xem dãy →" trên card khu: mở Quản lý dãy đã lọc theo khu đó.
   void _openRowsOfArea(AreaRecord area) {
+    if (_session.allAreasSelected) {
+      final matches = _session.farms.where((farm) => farm.id == area.id);
+      if (matches.isEmpty) {
+        _snack('Bạn không còn quyền truy cập khu này.');
+        return;
+      }
+      _onFarmChanged(matches.first);
+    }
     _rowManagementService.setAreaFilter(area.id);
     _navigate(AppRoute.rowManagement);
   }
@@ -1032,7 +1044,10 @@ class _MainShellScreenState extends State<MainShellScreen>
     if (_session.allAreasSelected &&
         _route != AppRoute.inboundLots &&
         _route != AppRoute.inboundLotDetail &&
-        _route != AppRoute.farmAreas) {
+        _route != AppRoute.farmAreas &&
+        _route != AppRoute.farmManagement &&
+        _route != AppRoute.areaManagement &&
+        _route != AppRoute.areaDetail) {
       return AllAssignedAreasScreen(
         key: ValueKey(
             '${_session.token}:${_session.farms.map((f) => f.id).join(",")}:${_route.name}'),
@@ -1107,6 +1122,7 @@ class _MainShellScreenState extends State<MainShellScreen>
       case AppRoute.areaManagement:
         return AreaManagementPage(
           service: _areaManagementService,
+          onScopeChanged: _onFarmChanged,
           onNavigate: _navigate,
           onOpenDetail: (a) => _openAreaDetail(a.id),
           onViewRows: _openRowsOfArea,

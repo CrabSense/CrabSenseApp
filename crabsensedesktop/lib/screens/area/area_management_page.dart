@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:google_fonts/google_fonts.dart';
 
 import '../../models/area_status.dart';
+import '../../models/auth_models.dart';
 import '../../models/production_models.dart';
 import '../../navigation/app_route.dart';
 import '../../services/area_management_service.dart';
@@ -47,11 +48,13 @@ class AreaManagementPage extends StatefulWidget {
     super.key,
     required this.service,
     this.onNavigate,
+    this.onScopeChanged,
     this.onOpenDetail,
     this.onViewRows,
   });
 
   final AreaManagementService service;
+  final ValueChanged<FarmSummary>? onScopeChanged;
   final void Function(AppRoute route)? onNavigate;
   final void Function(AreaRecord area)? onOpenDetail;
 
@@ -144,7 +147,8 @@ class _AreaManagementPageState extends State<AreaManagementPage> {
     final svc = widget.service;
     final filtered = _sorted(svc.filteredAreas);
     const pageSize = AreaManagementService.pageSize;
-    final totalPages = filtered.isEmpty ? 1 : (filtered.length + pageSize - 1) ~/ pageSize;
+    final totalPages =
+        filtered.isEmpty ? 1 : (filtered.length + pageSize - 1) ~/ pageSize;
     final page = svc.page.clamp(0, totalPages - 1);
     final start = page * pageSize;
     final items = filtered.isEmpty
@@ -160,6 +164,34 @@ class _AreaManagementPageState extends State<AreaManagementPage> {
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
+          if (widget.onScopeChanged != null &&
+              svc.session.farms.isNotEmpty) ...[
+            Wrap(
+              crossAxisAlignment: WrapCrossAlignment.center,
+              spacing: 12,
+              runSpacing: 8,
+              children: [
+                Text('Phạm vi khu',
+                    style: _bv(
+                        fontSize: 14,
+                        fontWeight: FontWeight.w700,
+                        color: DashboardColors.textPrimary)),
+                _Dropdown<FarmSummary>(
+                  width: 260,
+                  valueLabel: svc.allAreasMode
+                      ? 'Tất cả khu được phân công'
+                      : svc.session.selectedFarm.name,
+                  items: [
+                    if (svc.session.user.role == UserRoles.farmManager)
+                      (FarmSummary.allAssigned, 'Tất cả khu được phân công'),
+                    for (final farm in svc.session.farms) (farm, farm.name),
+                  ],
+                  onSelected: widget.onScopeChanged!,
+                ),
+              ],
+            ),
+            const SizedBox(height: 16),
+          ],
           // ── KPI ───────────────────────────────────────────────────────
           LayoutBuilder(
             builder: (context, c) {
@@ -241,19 +273,20 @@ class _AreaManagementPageState extends State<AreaManagementPage> {
                     onSelected: svc.setStatusFilter,
                   ),
                   const SizedBox(width: 12),
-                  if (svc.session.isFarmOwner) _PrimaryButton(
-                    icon: Icons.add_rounded,
-                    label: 'Thêm khu',
-                    onTap: svc.loading
-                        ? null
-                        : () => showAreaFormDialog(
-                              context,
-                              svc,
-                              onAfterCreate: (area, {required setupRows}) {
-                                if (setupRows) widget.onViewRows?.call(area);
-                              },
-                            ),
-                  ),
+                  if (svc.session.isFarmOwner)
+                    _PrimaryButton(
+                      icon: Icons.add_rounded,
+                      label: 'Thêm khu',
+                      onTap: svc.loading
+                          ? null
+                          : () => showAreaFormDialog(
+                                context,
+                                svc,
+                                onAfterCreate: (area, {required setupRows}) {
+                                  if (setupRows) widget.onViewRows?.call(area);
+                                },
+                              ),
+                    ),
                 ],
               );
               if (stacked) {
@@ -336,13 +369,15 @@ class _AreaManagementPageState extends State<AreaManagementPage> {
             )
           else if (items.isEmpty)
             _EmptyState(
-              onAdd: !svc.session.isFarmOwner ? null : () => showAreaFormDialog(
-                context,
-                svc,
-                onAfterCreate: (area, {required setupRows}) {
-                  if (setupRows) widget.onViewRows?.call(area);
-                },
-              ),
+              onAdd: !svc.session.isFarmOwner
+                  ? null
+                  : () => showAreaFormDialog(
+                        context,
+                        svc,
+                        onAfterCreate: (area, {required setupRows}) {
+                          if (setupRows) widget.onViewRows?.call(area);
+                        },
+                      ),
             )
           else
             for (var i = 0; i < items.length; i++) ...[
@@ -353,7 +388,8 @@ class _AreaManagementPageState extends State<AreaManagementPage> {
                     ? null
                     : () => widget.onViewRows!(items[i]),
                 onEdit: svc.session.isFarmOwner ? () => _edit(items[i]) : null,
-                onDelete: svc.session.isFarmOwner ? () => _delete(items[i]) : null,
+                onDelete:
+                    svc.session.isFarmOwner ? () => _delete(items[i]) : null,
               ),
               if (i != items.length - 1) const SizedBox(height: 16),
             ],
@@ -879,8 +915,8 @@ class _AreaCard extends StatelessWidget {
                   children: [
                     Text(
                       'Mã khu: ',
-                      style: _bv(
-                          fontSize: 12.5, color: DashboardColors.textMuted),
+                      style:
+                          _bv(fontSize: 12.5, color: DashboardColors.textMuted),
                     ),
                     Text(
                       area.areaCode,
@@ -958,7 +994,8 @@ class _AreaCard extends StatelessWidget {
         Builder(
           builder: (context) {
             const gap = 8.0;
-            String pct(int v) => total == 0 ? '0%' : '${(v * 100 / total).round()}%';
+            String pct(int v) =>
+                total == 0 ? '0%' : '${(v * 100 / total).round()}%';
             final normal = area.healthyBoxCount;
             final row1 = <_MiniStatData>[
               _MiniStatData(Icons.view_week_outlined, 'Tổng dãy',
@@ -973,8 +1010,11 @@ class _AreaCard extends StatelessWidget {
                   '$normal', pct(normal), DashboardColors.healthy),
               _MiniStatData(Icons.visibility_outlined, 'Cần theo dõi',
                   '${area.watchBoxCount}', pct(area.watchBoxCount), _kAmber),
-              _MiniStatData(Icons.warning_amber_rounded, 'Cảnh báo',
-                  '${area.alertBoxCount}', pct(area.alertBoxCount),
+              _MiniStatData(
+                  Icons.warning_amber_rounded,
+                  'Cảnh báo',
+                  '${area.alertBoxCount}',
+                  pct(area.alertBoxCount),
                   DashboardColors.risk),
               _MiniStatData(Icons.crop_square_outlined, 'Hộp trống',
                   '${area.emptyBoxCount}', pct(area.emptyBoxCount), _kSlate),
@@ -1042,21 +1082,23 @@ class _AreaCard extends StatelessWidget {
                   onTap: onViewRows,
                 ),
                 const SizedBox(width: 8),
-                if (onEdit != null) _OutlineButton(
-                  icon: Icons.edit_outlined,
-                  color: DashboardColors.textPrimary,
-                  borderColor: DashboardColors.cardBorder,
-                  tooltip: 'Chỉnh sửa',
-                  onTap: onEdit,
-                ),
+                if (onEdit != null)
+                  _OutlineButton(
+                    icon: Icons.edit_outlined,
+                    color: DashboardColors.textPrimary,
+                    borderColor: DashboardColors.cardBorder,
+                    tooltip: 'Chỉnh sửa',
+                    onTap: onEdit,
+                  ),
                 const SizedBox(width: 8),
-                if (onDelete != null) _OutlineButton(
-                  icon: Icons.delete_outline_rounded,
-                  color: DashboardColors.risk,
-                  borderColor: DashboardColors.risk.withValues(alpha: 0.35),
-                  tooltip: 'Xóa khu',
-                  onTap: onDelete,
-                ),
+                if (onDelete != null)
+                  _OutlineButton(
+                    icon: Icons.delete_outline_rounded,
+                    color: DashboardColors.risk,
+                    borderColor: DashboardColors.risk.withValues(alpha: 0.35),
+                    tooltip: 'Xóa khu',
+                    onTap: onDelete,
+                  ),
               ],
             );
             if (compact) {
@@ -1080,7 +1122,8 @@ class _AreaCard extends StatelessWidget {
 }
 
 class _Thumbnail extends StatelessWidget {
-  const _Thumbnail({required this.url, required this.width, required this.height});
+  const _Thumbnail(
+      {required this.url, required this.width, required this.height});
 
   final String? url;
   final double width;
@@ -1352,7 +1395,9 @@ class _EmptyState extends StatelessWidget {
             style: _bv(fontSize: 12.5, color: DashboardColors.textMuted),
           ),
           const SizedBox(height: 14),
-          if (onAdd != null) _PrimaryButton(icon: Icons.add_rounded, label: 'Thêm khu', onTap: onAdd),
+          if (onAdd != null)
+            _PrimaryButton(
+                icon: Icons.add_rounded, label: 'Thêm khu', onTap: onAdd),
         ],
       ),
     );
@@ -1432,7 +1477,8 @@ class _PageBtn extends StatelessWidget {
           decoration: BoxDecoration(
             borderRadius: BorderRadius.circular(9),
             border: Border.all(
-              color: active ? DashboardColors.brand : DashboardColors.cardBorder,
+              color:
+                  active ? DashboardColors.brand : DashboardColors.cardBorder,
             ),
           ),
           child: icon != null
