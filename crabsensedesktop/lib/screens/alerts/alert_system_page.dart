@@ -55,8 +55,17 @@ class _AlertSystemPageState extends State<AlertSystemPage> {
   }
 
   @override
+  void didUpdateWidget(covariant AlertSystemPage oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    if (oldWidget.session?.selectedFarm.id != widget.session?.selectedFarm.id) {
+      _search.text = _svc.search;
+    }
+  }
+
+  @override
   void dispose() {
     _svc.removeListener(_onUpdate);
+    _svc.stopPolling();
     _search.dispose();
     super.dispose();
   }

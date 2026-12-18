@@ -7,9 +7,10 @@ import '../models/farm_alert.dart';
 import 'cloud_api_client.dart';
 
 class AlertService extends ChangeNotifier {
-  AlertService({required AuthSession session, CloudApiClient? api})
+  AlertService({required AuthSession session, CloudApiClient? api, bool strictArea = false})
       : _session = session,
-        _api = api ?? CloudApiClient();
+        _api = api ?? CloudApiClient(),
+        _strictArea = strictArea;
 
   AuthSession _session;
   int _epoch = 0;
@@ -20,6 +21,7 @@ class AlertService extends ChangeNotifier {
   bool _current(int epoch) => !_disposed && epoch == _epoch;
   bool get batching => _batch;
   final CloudApiClient _api;
+  final bool _strictArea;
 
   List<FarmAlert> _alerts = [];
   List<AlertHistoryRow> _history = [];
@@ -59,6 +61,8 @@ class AlertService extends ChangeNotifier {
     _history = [];
     _selectedId = null;
     _checked.clear();
+    _search = '';
+    _severity = _status = _kind = _area = _device = _range = null;
   }
 
   String get search => _search;
@@ -314,7 +318,12 @@ class AlertService extends ChangeNotifier {
           farmingAreaId: area, activeOnly: false);
       if (!_current(epoch)) return;
       // Molting decisions belong to the dedicated review inbox.
+      bool inArea(Map<String, dynamic> row) {
+        final id = (row['farmingAreaId'] ?? row['FarmingAreaId'])?.toString();
+        return !_strictArea || id == area;
+      }
       final next = _groupIncidents(rows
+          .where(inArea)
           .where((r) => r['incidentType'] != 'crab_molting')
           .map(_fromDto)
           .toList());
@@ -332,6 +341,7 @@ class AlertService extends ChangeNotifier {
             await _api.fetchAlertHistory(session.token, farmingAreaId: area);
         if (!_current(epoch)) return;
         _history = history
+            .where(inArea)
             .where((r) => r['incidentType'] != 'crab_molting')
             .map(_historyFromDto)
             .toList();
@@ -347,6 +357,7 @@ class AlertService extends ChangeNotifier {
       if (!_current(epoch)) return;
       if (e is CloudApiException && {401, 403}.contains(e.statusCode))
         _forbidden();
+      if (_strictArea) _forbidden();
       error = 'Không cập nhật được cảnh báo. Dữ liệu hiển thị có thể đã cũ.';
     } finally {
       if (_current(epoch)) {
