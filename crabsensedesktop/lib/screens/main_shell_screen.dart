@@ -36,6 +36,7 @@ import 'health/health_monitoring_page.dart';
 import 'environment/realtime_monitor_page.dart';
 import 'environment/realtime_scope_page.dart';
 import 'environment/water_bench_monitor_page.dart';
+import 'environment/water_analysis_scope_page.dart';
 import '../services/water_analysis_service.dart';
 import '../models/box_list_item.dart';
 import 'box/box_detail_page.dart';
@@ -1053,6 +1054,7 @@ class _MainShellScreenState extends State<MainShellScreen>
 
   Widget _buildBody() {
     if (_session.allAreasSelected &&
+        _route != AppRoute.waterAnalysis &&
         _route != AppRoute.environment &&
         _route != AppRoute.controllers &&
         _route != AppRoute.devices &&
@@ -1429,10 +1431,13 @@ class _MainShellScreenState extends State<MainShellScreen>
           ),
         );
       case AppRoute.waterAnalysis:
-        return WaterBenchMonitorPage(
-          key: ValueKey(
-              'water-bench:${_session.user.id}:${_session.selectedFarm.id}'),
+        return WaterAnalysisScopePage(
           session: _session,
+          onScopeChanged: _onFarmChanged,
+          singleArea: WaterBenchMonitorPage(
+            key: ValueKey('water-bench:${_session.user.id}:${_session.selectedFarm.id}'),
+            session: _session,
+          ),
         );
       case AppRoute.devices:
         return RasScopePage(
