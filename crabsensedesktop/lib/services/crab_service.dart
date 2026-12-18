@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:flutter/foundation.dart';
 
 import '../models/auth_models.dart';
@@ -55,7 +57,7 @@ class CrabService extends ChangeNotifier {
   int _listVersion = 0;
   bool _disposed = false;
   bool _current(int generation) => !_disposed && generation == _scopeGeneration;
-  bool get canManageCurrentArea => !_disposed && _session.user.role == UserRoles.farmManager &&
+  bool get canManageCurrentArea => !_disposed && !_session.allAreasSelected && _session.user.role == UserRoles.farmManager &&
       farmId.isNotEmpty && _session.farms.any((f) => f.id == farmId);
   bool canCorrectCrab(String id) => canManageCurrentArea && getById(id)?.areaId == farmId;
   bool canReleaseTerminalCrab(CrabIndividual crab) => canCorrectCrab(crab.id) &&
@@ -137,6 +139,7 @@ class CrabService extends ChangeNotifier {
   String get token => _session.token;
   String get farmId => _session.selectedFarm.id;
   bool get allAreasSelected => _session.allAreasSelected;
+  AuthSession get session => _session;
   // 2026-12-01 13:52 (+07): khu được phân công, để chọn khu nhập lô.
   List<FarmSummary> get assignedFarms => List.unmodifiable(_session.farms);
   List<FarmingBatchRecord> get lots => List.unmodifiable(_lots);
@@ -388,9 +391,10 @@ class CrabService extends ChangeNotifier {
     final generation = _scopeGeneration;
     final version = ++_listVersion;
     bool active() => _current(generation) && version == _listVersion;
-    final area = farmId;
+    final assigned = _session.farms.map((f) => f.id).where((id) => id.isNotEmpty).toSet();
+    final scope = allAreasSelected ? assigned : {farmId};
     final auth = token;
-    if (area.isEmpty || !_session.farms.any((f) => f.id == area)) {
+    if (scope.isEmpty || scope.any((id) => !assigned.contains(id))) {
       _error = 'Chưa được phân công khu nuôi.';
       _loading = false;
       notifyListeners();
@@ -400,30 +404,58 @@ class CrabService extends ChangeNotifier {
     _error = null;
     notifyListeners();
     try {
-      final result = await _api.fetchFarmCrabs(auth, area);
+      final list = await _api.fetchCrabManagementList(
+        auth, areaId: allAreasSelected ? null : farmId,
+      ).timeout(const Duration(seconds: 30));
       if (!active()) return;
-      List<FarmingBatchRecord> lots = [];
-      List<RowRecord> rows = [];
-      List<AreaRecord> areas = [];
-      List<BoxRecord> boxes = [];
-      try { lots = await _api.fetchCrabLots(auth); } catch (_) {}
-      if (!active()) return;
-      try { rows = await _api.fetchAllRows(auth, areaId: area); } catch (_) {}
-      if (!active()) return;
-      try { areas = await _api.fetchAreas(auth, ''); } catch (_) {}
-      if (!active()) return;
-      try { boxes = await _api.fetchAllBoxes(auth, areaId: area); } catch (_) {}
-      if (!active()) return;
-      _lots = lots.where((l) => l.farmingAreaIds.contains(area)).toList();
-      _rowsInArea = rows;
-      _areas = areas.where((a) => a.id == area).toList();
-      _boxes = boxes;
-      _lastListItems = result.crabs;
-      _crabs = result.crabs.map(crabFromListItem).where((c) => c.areaId == area).toList();
+      final items = <String, CrabManagementListItem>{
+        for (final crab in list)
+          if (scope.contains(crab.areaId)) crab.id: crab,
+      };
+      _lastListItems = items.values.toList();
+      _crabs = _lastListItems.map(crabFromListItem).toList();
       _summary = summarizeCrabs(_crabs);
+      _loading = false;
+      notifyListeners();
+
+      // Auxiliary filters must not block the primary list.
+      Future<T?> optional<T>(Future<T> request) async {
+        try {
+          return await request.timeout(const Duration(seconds: 15));
+        } catch (_) {
+          return null;
+        }
+      }
+      final areaId = allAreasSelected ? null : farmId;
+      final results = await Future.wait<dynamic>([
+        optional(_api.fetchCrabLots(auth)),
+        optional(_api.fetchAllRows(auth, areaId: areaId)),
+        optional(_api.fetchAreas(auth, '')),
+        optional(_api.fetchAllBoxes(auth, areaId: areaId)),
+      ]);
+      if (!active()) return;
+      final lots = results[0] as List<FarmingBatchRecord>? ?? [];
+      final rows = results[1] as List<RowRecord>? ?? [];
+      final areas = results[2] as List<AreaRecord>? ?? [];
+      final boxes = results[3] as List<BoxRecord>? ?? [];
+      _lots = lots.where((l) => l.farmingAreaIds.any(scope.contains)).toList();
+      _rowsInArea = rows.where((r) => scope.contains(r.areaId)).toList();
+      _areas = areas.where((a) => scope.contains(a.id)).toList();
+      final rowIds = _rowsInArea.map((r) => r.id).toSet();
+      _boxes = boxes.where((b) => scope.contains(b.areaId) ||
+          (b.areaId == null && rowIds.contains(b.rowId))).toList();
+      final lotCodes = {for (final lot in _lots) lot.id: lot.batchCode};
+      final batchByCrab = {for (final item in _lastListItems)
+        item.id: lotCodes[item.batchId] ?? item.batchCode};
+      _crabs = [
+        for (final crab in _crabs)
+          crab.copyWith(batchId: batchByCrab[crab.id] ?? crab.batchId),
+      ];
       _error = null;
     } catch (e) {
-      if (active()) _error = e is CloudApiException ? e.message : '$e';
+      if (active()) _error = e is TimeoutException
+          ? 'Tải danh sách cua quá thời gian chờ. Vui lòng thử lại.'
+          : e is CloudApiException ? e.message : '$e';
     } finally {
       if (active()) {
         _loading = false;
@@ -433,9 +465,10 @@ class CrabService extends ChangeNotifier {
   }
 
   Future<void> loadDetail(String crabId) async {
-    if (_disposed || farmId.isEmpty || !_session.farms.any((f) => f.id == farmId)) return;
+    if (_disposed) return;
+    final area = allAreasSelected ? getById(crabId)?.areaId ?? '' : farmId;
+    if (area.isEmpty || !_session.farms.any((f) => f.id == area)) return;
     final generation = _scopeGeneration;
-    final area = farmId;
     final auth = token;
     try {
       CrabProfile? fetchedProfile;
@@ -1306,7 +1339,7 @@ class CrabService extends ChangeNotifier {
     String? note,
   }) async {
     final crab = getById(id);
-    if (crab == null) return false;
+    if (allAreasSelected || crab == null || crab.areaId != farmId) return false;
     if (crab.lifeStatus != CrabLifeStatus.raising) {
       _error = 'Chỉ xuất cua đang nuôi';
       notifyListeners();
@@ -1371,8 +1404,8 @@ class CrabService extends ChangeNotifier {
   }
 
   Future<bool> confirmDeath(String crabId, {required bool confirmed}) async {
-    if (_session.user.role != UserRoles.farmManager) {
-      _error = 'Chỉ quản lý xác nhận cua chết.';
+    if (!canManageCurrentArea || getById(crabId)?.areaId != farmId) {
+      _error = 'Chọn khu của cua để xác nhận.';
       return false;
     }
     try {

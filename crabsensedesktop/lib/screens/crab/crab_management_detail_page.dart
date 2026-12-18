@@ -419,7 +419,7 @@ class _CrabManagementDetailPageState extends State<CrabManagementDetailPage> {
                   onRefresh: _loadDetail,
                   onMove: null,
                   onMore: (a) => _moreAction(a, crab),
-                  onConfirmDeath: crab.lifecycleStatus == CrabLifecycleStatus.pendingDeath
+                  onConfirmDeath: _svc.canCorrectCrab(crab.id) && crab.lifecycleStatus == CrabLifecycleStatus.pendingDeath
                       ? (ok) => _confirmDeath(crab, ok)
                       : null,
                   onOpenArea: crab.areaId.isEmpty ? null : () => widget.onOpenArea?.call(crab.areaId),
