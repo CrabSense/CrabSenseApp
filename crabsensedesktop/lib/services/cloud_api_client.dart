@@ -999,6 +999,7 @@ class CloudApiClient {
     required String farmingAreaId,
     String? storageLocation,
     required bool isOpenForInbound,
+    num? capacityKg,
   }) async {
     final uri = Uri.parse('$_base/api/frozen-lots');
     final res = await _client.post(
@@ -1007,11 +1008,12 @@ class CloudApiClient {
         ...authHeaders(token, farmId: farmingAreaId),
         'Content-Type': 'application/json',
       },
-      // BE tự sinh mã, ngày và tồn kho. Request tạo lô chỉ gửi ba trường này.
+      // Backend tự sinh mã, ngày và tồn kho.
       body: jsonEncode({
         'farmingAreaId': farmingAreaId,
         'storageLocation': storageLocation,
         'isOpenForInbound': isOpenForInbound,
+        if (capacityKg != null) 'capacityKg': capacityKg,
       }),
     );
     final body = _decode(res);
@@ -1035,6 +1037,7 @@ class CloudApiClient {
     required DateTime frozenDate,
     required DateTime expiryDate,
     String? grade,
+    num? capacityKg,
     String? storageLocation,
     required int quantity,
     required num weightKg,
@@ -1043,7 +1046,8 @@ class CloudApiClient {
       _writeFrozen(token, 'PUT', '/api/frozen-lots/$id', farmingAreaId, {
         'frozenDate': frozenDate.toIso8601String(),
         'expiryDate': expiryDate.toIso8601String(),
-        'grade': grade,
+        if (capacityKg == null || grade != null) 'grade': grade,
+        if (capacityKg != null) 'capacityKg': capacityKg,
         'storageLocation': storageLocation,
         'quantity': quantity,
         'weightKg': weightKg,

@@ -1276,6 +1276,7 @@ class HarvestSalesService extends ChangeNotifier {
     required String expectedArea,
     String? location,
     bool isOpenForInbound = true,
+    num? capacityKg,
   }) async {
     _requireFrozenArea(expectedArea);
     final generation = scopeGeneration;
@@ -1287,6 +1288,7 @@ class HarvestSalesService extends ChangeNotifier {
           ? null
           : storageLocation,
       isOpenForInbound: isOpenForInbound,
+      capacityKg: capacityKg,
     );
     if (!_current(generation)) {
       throw CloudApiException('Khu nuôi hoặc phiên đã thay đổi.');
@@ -1309,6 +1311,7 @@ class HarvestSalesService extends ChangeNotifier {
     required DateTime expiryDate,
     String? grade,
     String? location,
+    num? capacityKg,
   }) async {
     final id = _requireFrozenRow(lot);
     _validateFrozenMetadata(frozenDate, expiryDate, grade);
@@ -1330,6 +1333,7 @@ class HarvestSalesService extends ChangeNotifier {
         frozenDate: frozenDate,
         expiryDate: expiryDate,
         grade: grade,
+        capacityKg: capacityKg,
         storageLocation: location,
         quantity: quantity.toInt(),
         weightKg: weight,

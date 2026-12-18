@@ -132,6 +132,7 @@ void main() {
             'farmingAreaId': 'area-a',
             'storageLocation': 'Tủ thử',
             'isOpenForInbound': false,
+            'capacityKg': 12.345,
           });
           return http.Response(
             '{"success":true,"data":{"id":"lot-new","lotCode":"FZ-SERVER"}}',
@@ -160,7 +161,7 @@ void main() {
     ));
     await tester.tap(find.text('Mở hộp thoại'));
     await tester.pumpAndSettle();
-    expect(find.byType(TextField), findsOneWidget);
+    expect(find.byType(TextField), findsNWidgets(2));
     expect(find.text('Vị trí lưu kho (tùy chọn)'), findsOneWidget);
     final open = tester.widget<CheckboxListTile>(find.byType(CheckboxListTile));
     expect(open.value, isFalse);
@@ -189,7 +190,17 @@ void main() {
     expect(tester.widget<FilledButton>(create).onPressed, isNotNull);
     await tester.tap(find.byType(CheckboxListTile));
     await tester.pumpAndSettle();
-    await tester.enterText(find.byType(TextField), 'Tủ thử');
+    await tester.enterText(
+      find.widgetWithText(TextField, 'Vị trí lưu kho (tùy chọn)'), 'Tủ thử');
+    final capacity = find.widgetWithText(TextFormField, 'Sức chứa tối đa (kg)');
+    for (final invalid in ['', 'abc', '0', '-1', '0,0001', '1000000000']) {
+      await tester.enterText(capacity, invalid);
+      await tester.tap(create);
+      await tester.pumpAndSettle();
+      expect(find.text('Nhập sức chứa lớn hơn 0, tối đa 3 chữ số thập phân.'), findsOneWidget);
+      expect(requests, isEmpty);
+    }
+    await tester.enterText(capacity, '12,345');
     await tester.tap(create);
     await tester.pumpAndSettle();
     expect(refreshed, isTrue);
@@ -331,12 +342,14 @@ void main() {
       expect(body['weightKg'], 0.25);
       expect(body['status'], 'Available');
       expect(body['storageLocation'], 'A1');
+      expect(body['capacityKg'], 2.5);
+      expect(body.containsKey('grade'), isFalse);
       return http.Response('{"success":true}', 200);
     }));
     final service = HarvestSalesService(session: session, api: client);
     addTearDown(service.dispose);
     await service.editFrozenLot(lot,
-        frozenDate: frozen, expiryDate: expiry, location: 'A1');
+        frozenDate: frozen, expiryDate: expiry, location: 'A1', capacityKg: 2.5);
   });
 
   test(

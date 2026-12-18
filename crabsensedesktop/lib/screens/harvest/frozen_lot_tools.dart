@@ -168,6 +168,21 @@ Future<void> _showLotBarcode(
   );
 }
 
+String? _capacityError(String value, {num currentKg = 0}) {
+  final normalized = value.trim().replaceAll(',', '.');
+  final capacity = num.tryParse(normalized);
+  if (capacity == null ||
+      capacity <= 0 ||
+      capacity > 999999999.999 ||
+      !RegExp(r'^\d+(\.\d{1,3})?$').hasMatch(normalized)) {
+    return 'Nhập sức chứa lớn hơn 0, tối đa 3 chữ số thập phân.';
+  }
+  if (capacity < currentKg) {
+    return 'Sức chứa không được nhỏ hơn tồn hiện tại ($currentKg kg).';
+  }
+  return null;
+}
+
 Future<void> createFrozenLotDialog(
   BuildContext context,
   HarvestSalesService service, {
@@ -175,6 +190,8 @@ Future<void> createFrozenLotDialog(
   required VoidCallback onChanged,
 }) async {
   final area = service.areaId;
+  var capacityInput = '';
+  String? capacityError;
   final areaName = service.areaName;
   final generation = service.scopeGeneration;
   // Dự kiến theo giờ tạo lô của BE (UTC). Nếu gặp ngày 29/02 thì lấy
@@ -231,6 +248,20 @@ Future<void> createFrozenLotDialog(
                       hintText: 'Ví dụ: Tủ 2, ngăn A',
                     ),
                     onChanged: (value) => location = value,
+                  ),
+                  TextFormField(
+                    initialValue: capacityInput,
+                    enabled: !busy,
+                    keyboardType: const TextInputType.numberWithOptions(decimal: true),
+                    decoration: InputDecoration(
+                      labelText: 'Sức chứa tối đa (kg)',
+                      errorText: capacityError,
+                      errorMaxLines: 2,
+                    ),
+                    onChanged: (value) => setState(() {
+                      capacityInput = value;
+                      capacityError = null;
+                    }),
                   ),
                   CheckboxListTile(
                     contentPadding: EdgeInsets.zero,
@@ -295,12 +326,18 @@ Future<void> createFrozenLotDialog(
                         await showCreateError(dialog, 'Khu nuôi hoặc phiên đã thay đổi.');
                         return;
                       }
+                      final validation = _capacityError(capacityInput);
+                      if (validation != null) {
+                        setState(() => capacityError = validation);
+                        return;
+                      }
                       setState(() => busy = true);
                       try {
                         final lot = await service.createFrozenLot(
                           expectedArea: area,
                           location: location,
                           isOpenForInbound: isOpenForInbound,
+                          capacityKg: num.parse(capacityInput.trim().replaceAll(',', '.')),
                         );
                         if (dialog.mounted) Navigator.pop(dialog, lot);
                       } catch (e) {
@@ -335,8 +372,8 @@ Future<void> editFrozenLotDialog(
   final location = TextEditingController(text: _text(lot, 'storageLocation'));
   DateTime? frozen = DateTime.tryParse(_text(lot, 'frozenDate'));
   DateTime? expiry = DateTime.tryParse(_text(lot, 'expiryDate'));
-  String grade = _text(lot, 'grade');
-  if (!const {'', 'S', 'M', 'L'}.contains(grade)) grade = '';
+  var capacityInput = _number(lot, 'capacityKg')?.toString() ?? '';
+  String? capacityError;
   String? error;
   bool busy = false;
   try {
@@ -391,19 +428,20 @@ Future<void> editFrozenLotDialog(
                                     },
                               child: Text(
                                   'Ngày hết hạn: ${expiry == null ? "Chọn ngày" : _date(expiry!)}')),
-                          DropdownButtonFormField<String>(
-                              value: grade,
-                              decoration:
-                                  const InputDecoration(labelText: 'Phân loại'),
-                              items: const ['', 'S', 'M', 'L']
-                                  .map((v) => DropdownMenuItem(
-                                      value: v,
-                                      child: Text(
-                                          v.isEmpty ? 'Chưa phân loại' : v)))
-                                  .toList(),
-                              onChanged: busy
-                                  ? null
-                                  : (v) => setState(() => grade = v ?? '')),
+                          TextFormField(
+                            initialValue: capacityInput,
+                            enabled: !busy,
+                            keyboardType: const TextInputType.numberWithOptions(decimal: true),
+                            decoration: InputDecoration(
+                              labelText: 'Sức chứa tối đa (kg)',
+                              errorText: capacityError,
+                              errorMaxLines: 2,
+                            ),
+                            onChanged: (value) => setState(() {
+                              capacityInput = value;
+                              capacityError = null;
+                            }),
+                          ),
                           TextField(
                               controller: location,
                               enabled: !busy,
@@ -438,6 +476,14 @@ Future<void> editFrozenLotDialog(
                                       () => error = 'Khu nuôi đã thay đổi.');
                                   return;
                                 }
+                                final validation = _capacityError(
+                                  capacityInput,
+                                  currentKg: _number(lot, 'weightKg') ?? 0,
+                                );
+                                if (validation != null) {
+                                  setState(() => capacityError = validation);
+                                  return;
+                                }
                                 setState(() {
                                   busy = true;
                                   error = null;
@@ -446,7 +492,7 @@ Future<void> editFrozenLotDialog(
                                   await service.editFrozenLot(lot,
                                       frozenDate: frozen!,
                                       expiryDate: expiry!,
-                                      grade: grade.isEmpty ? null : grade,
+                                      capacityKg: num.parse(capacityInput.trim().replaceAll(',', '.')),
                                       location: location.text.trim());
                                   if (dialog.mounted)
                                     Navigator.pop(dialog, true);
@@ -573,7 +619,10 @@ class _FrozenLotCardState extends State<FrozenLotCard> {
                         color: Colors.green, fontWeight: FontWeight.w600),
                   ),
                 Text(
-                    'Tồn: ${_text(lot, "quantity")} cua · ${_text(lot, "weightKg")} kg · Loại: ${_text(lot, "grade")}'),
+                    'Tồn: ${_text(lot, "quantity")} cua · ${_text(lot, "weightKg")} kg'),
+                Text(_number(lot, 'capacityKg') == null
+                    ? 'Chưa thiết lập sức chứa'
+                    : 'Sức chứa tối đa: ${_number(lot, 'capacityKg')} kg'),
                 Text(
                     'Cấp đông: ${_dateField(lot, "frozenDate")} · Hết hạn: ${_dateField(lot, "expiryDate")} · Kho: ${_text(lot, "storageLocation")}'),
                 if (days != null && days <= 30)
