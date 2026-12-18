@@ -1,6 +1,34 @@
 part of 'harvest_sales_service.dart';
 
 extension FrozenInventory on HarvestSalesService {
+  Future<List<({FarmSummary farm, List<Map<String, dynamic>> lots,
+      List<Map<String, dynamic>> transactions, List<Map<String, dynamic>> balances})>>
+      loadAssignedFrozenOverview() async {
+    final generation = _generation;
+    final farms = {for (final f in _session.farms) if (f.id.isNotEmpty) f.id: f}.values.toList();
+    final result = <({FarmSummary farm, List<Map<String, dynamic>> lots,
+      List<Map<String, dynamic>> transactions, List<Map<String, dynamic>> balances})>[];
+    for (var i = 0; i < farms.length; i += 3) {
+      final group = await Future.wait([
+        for (final farm in farms.skip(i).take(3))
+          () async {
+            final data = await Future.wait([
+              _api.fetchFrozenLots(token, farmingAreaId: farm.id),
+              _api.fetchFrozenTransactions(token, farmingAreaId: farm.id),
+              _api.fetchFrozenOpeningBalances(token, farmingAreaId: farm.id),
+            ]).timeout(const Duration(seconds: 30));
+            List<Map<String, dynamic>> scoped(int index) => data[index].where(
+              (r) => HarvestSalesService.frozenText(r, 'farmingAreaId') == farm.id
+            ).toList();
+            return (farm: farm, lots: scoped(0), transactions: scoped(1), balances: scoped(2));
+          }(),
+      ]);
+      if (!_current(generation)) throw CloudApiException('Phạm vi khu đã thay đổi.');
+      result.addAll(group);
+    }
+    return result;
+  }
+
   Future<void> deleteFrozenLot(Map<String, dynamic> lot) async {
     final id = _requireFrozenRow(lot);
     if (!HarvestSalesService.isEmptyDeletableFrozenLot(lot))

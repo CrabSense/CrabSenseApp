@@ -33,6 +33,7 @@ class HarvestSalesService extends ChangeNotifier {
   bool get canManageHarvest =>
       !_disposed &&
       _session.user.role == UserRoles.farmManager &&
+      !_session.allAreasSelected &&
       areaId.isNotEmpty &&
       _session.farms.any((f) => f.id == areaId);
   bool canDecide(HarvestSlipDetail slip) =>
@@ -248,6 +249,8 @@ class HarvestSalesService extends ChangeNotifier {
     List<String> paths,
   ) =>
       _api.uploadHarvestVoucherPhotos(_session.token, voucherId, paths);
+  bool get allAreasSelected => _session.allAreasSelected;
+  AuthSession get session => _session;
   String get areaName => _session.selectedFarm.name;
   String get areaId => _session.selectedFarm.id;
   String get token => _session.token;
@@ -682,6 +685,7 @@ class HarvestSalesService extends ChangeNotifier {
   }
 
   Future<void> load() async {
+    if (allAreasSelected) return _loadAllAreas();
     if (_disposed || !_assignedArea(areaId)) return;
     final generation = _generation;
     loading = true;
@@ -700,7 +704,65 @@ class HarvestSalesService extends ChangeNotifier {
     }
   }
 
+  int _aggregateRead = 0;
+
+  Future<void> _loadAllAreas() async {
+    if (_disposed) return;
+    final generation = _generation;
+    final version = ++_aggregateRead;
+    bool active() => _current(generation) && version == _aggregateRead;
+    final farms = {for (final f in _session.farms) if (f.id.isNotEmpty) f.id: f}.values.toList();
+    loading = harvestsLoading = readyLoading = true;
+    error = harvestsError = readyError = null;
+    notifyListeners();
+    final children = <HarvestSalesService>[];
+    try {
+      for (var i = 0; i < farms.length; i += 3) {
+        final group = [
+          for (final farm in farms.skip(i).take(3))
+            HarvestSalesService(
+              session: _session.copyWith(selectedFarm: farm, allAreasSelected: false),
+              api: _api,
+            ),
+        ];
+        children.addAll(group);
+        await Future.wait(group.map((child) => child.load()))
+            .timeout(const Duration(seconds: 60));
+        if (!active()) return;
+      }
+      if (!active()) return;
+      final failure = children.map((c) => c.error).whereType<String>().firstOrNull;
+      if (failure != null) throw CloudApiException(failure);
+      _harvests = [for (final child in children) ...child._harvests];
+      _harvestable = [for (final child in children) ...child._harvestable];
+      _inventory = [for (final child in children) ...child._inventory];
+      _harvestKpi = HarvestKpi(
+        harvestable: children.fold(0, (n, c) => n + c._harvestKpi.harvestable),
+        softshellWaiting: children.fold(0, (n, c) => n + c._harvestKpi.softshellWaiting),
+        harvestedToday: children.fold(0, (n, c) => n + c._harvestKpi.harvestedToday),
+        waitingSale: children.fold(0, (n, c) => n + c._harvestKpi.waitingSale),
+        totalWeightKg: children.fold(0.0, (n, c) => n + c._harvestKpi.totalWeightKg),
+      );
+    } catch (e) {
+      if (active()) {
+        error = harvestsError = e is CloudApiException ? e.message : '$e';
+        _harvests = [];
+        _harvestable = [];
+        _inventory = [];
+        _harvestKpi = const HarvestKpi(harvestable: 0, softshellWaiting: 0,
+          harvestedToday: 0, waitingSale: 0, totalWeightKg: 0);
+      }
+    } finally {
+      for (final child in children) { child.dispose(); }
+      if (active()) {
+        loading = harvestsLoading = readyLoading = false;
+        notifyListeners();
+      }
+    }
+  }
+
   Future<void> reloadHarvests() async {
+    if (allAreasSelected) return load();
     if (_disposed || !_assignedArea(areaId)) return;
     final generation = _generation;
     final version = ++_harvestRead;
@@ -718,6 +780,7 @@ class HarvestSalesService extends ChangeNotifier {
   }
 
   Future<void> reloadReady() async {
+    if (allAreasSelected) return load();
     if (_disposed || !_assignedArea(areaId)) return;
     final generation = _generation;
     final version = ++_readyRead;
@@ -869,6 +932,7 @@ class HarvestSalesService extends ChangeNotifier {
   }
 
   bool get canManageFrozen =>
+      !_session.allAreasSelected &&
       _session.user.role == UserRoles.farmManager &&
       areaId.isNotEmpty &&
       _session.farms.any((f) => f.id == areaId);
