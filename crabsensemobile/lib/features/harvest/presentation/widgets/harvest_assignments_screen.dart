@@ -569,6 +569,7 @@ class _HarvestAssignmentsScreenState extends State<HarvestAssignmentsScreen> {
       'dead';
 
   Future<void> _recordMortality({
+    required String taskId,
     required String lineId,
     required String crabId,
     required String mortalityDate,
@@ -587,6 +588,7 @@ class _HarvestAssignmentsScreenState extends State<HarvestAssignmentsScreen> {
         '/mortality',
         data: {
           'crabId': crabId,
+          'harvestAssignmentId': taskId,
           'mortalityDate': mortalityDate,
           'cause': 'Unknown',
           'notes': notes,
@@ -913,6 +915,7 @@ class _HarvestAssignmentsScreenState extends State<HarvestAssignmentsScreen> {
           throw StateError('Thiếu thông tin ghi nhận tử vong.');
         }
         await _recordMortality(
+          taskId: taskId,
           lineId: lineId,
           crabId: crabId,
           mortalityDate: mortalityDate,

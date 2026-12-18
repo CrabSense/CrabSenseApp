@@ -14,6 +14,7 @@ import '../../theme/dashboard_theme.dart';
 import '../../utils/harvest_time.dart';
 import '../../widgets/shared/mgmt_ui.dart';
 import 'manager_harvest_feedback.dart';
+import 'manager_assignment_action_dialog.dart';
 
 /// Trang riêng để Farm Manager giao cua cho nhân viên thu hoạch.
 class HarvestAssignmentPage extends StatefulWidget {
@@ -787,7 +788,8 @@ class _HarvestAssignmentPageState extends State<HarvestAssignmentPage> {
                         )
                       : const Icon(Icons.assignment_turned_in_outlined),
                   label: Text(
-                    _submitting ? 'Đang giao...' : 'Giao nhiệm vụ',
+                    _submitting ? 'Đang lưu...' :
+                      'Giao nhiệm vụ',
                   ),
                   style: ElevatedButton.styleFrom(
                     backgroundColor: DashboardColors.brand,
@@ -1048,6 +1050,8 @@ class _HarvestAssignmentPageState extends State<HarvestAssignmentPage> {
         'completed' => 'Hoàn tất nhiệm vụ',
         'cancelled' => 'Hủy nhiệm vụ',
         'reassigned' => 'Đổi người được giao',
+        'self-assigned' => 'Manager tự nhận nhiệm vụ',
+        'taken-over' => 'Manager tiếp nhận nhiệm vụ',
         'line-skipped' => 'Bỏ qua cua',
         _ => 'Cập nhật nhiệm vụ',
       };
@@ -1239,8 +1243,12 @@ class _HarvestAssignmentPageState extends State<HarvestAssignmentPage> {
     _openingAssignment = true;
     final area = widget.areaId;
     final id = (_field(item, 'id') ?? '').toString().trim();
+    var reopen = false;
+    final service = widget.service;
+    final generation = service.scopeGeneration;
+    bool sameScope() => mounted && widget.service == service &&
+        area == widget.areaId && generation == service.scopeGeneration;
     try {
-      final generation = widget.service.scopeGeneration;
       Map<String, dynamic>? loadedDetail;
       final decision = await _showHarvestDetail<String>(
         title: 'Chi tiết nhiệm vụ thu hoạch',
@@ -1272,16 +1280,26 @@ class _HarvestAssignmentPageState extends State<HarvestAssignmentPage> {
               .toString()
               .toLowerCase();
           final open = const {'assigned', 'inprogress'}.contains(status);
+          final assignedToManager = service.isSignedInUser(_field(detail, 'assignedToUserId'));
+          final canWork = status == 'inprogress' && assignedToManager;
+          final readyToComplete = canWork && lines is List && lines.isNotEmpty &&
+              lines.whereType<Map>().every((line) =>
+                  _field(line, 'outcome') != null ||
+                  _field(line, 'status')?.toString().toLowerCase() == 'skipped');
           final unworked =
               open &&
-              detail['submittedAt'] == null &&
+              _field(detail, 'submittedAt') == null &&
               lines is List &&
+              lines.isNotEmpty &&
               lines.whereType<Map>().every(
                 (l) =>
-                    l['outcome'] == null &&
-                    l['checkedAt'] == null &&
-                    l['pendingMoltConfirmed'] != true,
+                    _field(l, 'outcome') == null &&
+                    _field(l, 'checkedAt') == null &&
+                    _field(l, 'pendingMoltConfirmed') != true &&
+                    _field(l, 'pendingHarvestedAt') == null,
               );
+          final canTakeOver = unworked && !assignedToManager &&
+              _field(detail, 'assignedToRole')?.toString().toLowerCase() == 'farmstaff';
           final audit = _field(detail, 'workflowAudit');
           // Lấy tài khoản thực sự hoàn tất nhiệm vụ từ lịch sử.
           final completedEvent = audit is List
@@ -1330,7 +1348,7 @@ class _HarvestAssignmentPageState extends State<HarvestAssignmentPage> {
                       )
                     else if (open)
                       _personLabel(
-                        'Nhân viên được giao',
+                        assignedToManager ? 'Manager thực hiện' : 'Nhân viên được giao',
                         _field(detail, 'assignedToUserId'),
                         suppliedName: _field(detail, 'assignedToName'),
                       ),
@@ -1353,6 +1371,15 @@ class _HarvestAssignmentPageState extends State<HarvestAssignmentPage> {
                     if (lines is List)
                       for (final line in lines.whereType<Map>())
                         ListTile(
+                          trailing: canWork &&
+                              const {'assigned', 'eligible', 'inprogress'}.contains(
+                                  _field(line, 'status')?.toString().toLowerCase()) &&
+                              _field(line, 'outcome')?.toString().toLowerCase() != 'died'
+                              ? TextButton(
+                                  onPressed: () => Navigator.pop(ctx, 'results:${_field(line, 'id')}'),
+                                  child: const Text('Xử lý'),
+                                )
+                              : null,
                           title: Text(
                             '${line['crabCode'] ?? line['CrabCode'] ?? '—'} · ${_assignmentLineStatusLabel(line['status'] ?? line['Status'])}',
                           ),
@@ -1461,6 +1488,21 @@ class _HarvestAssignmentPageState extends State<HarvestAssignmentPage> {
                   onPressed: () => Navigator.pop(ctx, 'reassign'),
                   child: const Text('Giao lại'),
                 ),
+              if (canTakeOver)
+                FilledButton(
+                  onPressed: () => Navigator.pop(ctx, 'take-over'),
+                  child: const Text('Tiếp nhận để tự thực hiện'),
+                ),
+              if (assignedToManager && status == 'assigned')
+                FilledButton(
+                  onPressed: () => Navigator.pop(ctx, 'accept'),
+                  child: const Text('Bắt đầu'),
+                ),
+              if (canWork)
+                FilledButton(
+                  onPressed: readyToComplete ? () => Navigator.pop(ctx, 'complete') : null,
+                  child: const Text('Hoàn tất nhiệm vụ'),
+                ),
             ],
           );
         },
@@ -1473,6 +1515,47 @@ class _HarvestAssignmentPageState extends State<HarvestAssignmentPage> {
           generation != widget.service.scopeGeneration ||
           _submitting)
         return;
+      if (const {'take-over', 'accept', 'complete'}.contains(decision) ||
+          decision.startsWith('results:')) {
+        final lineId = decision.startsWith('results:') ? decision.substring(8) : null;
+        final rows = _field(detail, 'lines');
+        final line = lineId == null || rows is! List ? null :
+            rows.whereType<Map>().where((row) => _field(row, 'id') == lineId).firstOrNull;
+        final action = lineId == null ? decision : 'results';
+        if (action == 'results' && line == null) return;
+        final saved = await showDialog<bool>(
+          context: context,
+          barrierDismissible: false,
+          builder: (_) => ManagerAssignmentActionDialog(
+            action: action,
+            line: line,
+            assignmentCode: _field(detail, 'assignmentCode')?.toString(),
+            onSubmit: (body, deadCrabId) async {
+              if (!sameScope()) {
+                throw CloudApiException('Khu nuôi đã thay đổi. Hãy mở lại nhiệm vụ.', statusCode: 409);
+              }
+              if (action == 'take-over') {
+                await service.handleAssignmentException(area, id,
+                    action: action, reason: body['reason'] as String);
+                return;
+              }
+              if (action == 'results') {
+                final result = (body['lines'] as List<Map<String, dynamic>>).single;
+                if (result['outcome'] == 'Harvested') {
+                  result['sizeConfigVersion'] = await service.loadAssignmentSizeVersion(area);
+                  if (!sameScope()) {
+                    throw CloudApiException('Khu nuôi đã thay đổi. Hãy mở lại nhiệm vụ.', statusCode: 409);
+                  }
+                }
+              }
+              await service.performAssignment(area, id, action, body, deadCrabId: deadCrabId);
+            },
+          ),
+        );
+        reopen = sameScope();
+        if (saved == true && sameScope()) await _loadData();
+        return;
+      }
       if (decision == 'cancel' ||
           decision == 'reassign' ||
           decision.startsWith('skip:')) {
@@ -1577,6 +1660,7 @@ class _HarvestAssignmentPageState extends State<HarvestAssignmentPage> {
             .showSnackBar(SnackBar(content: Text(managerHarvestError(error))));
     } finally {
       _openingAssignment = false;
+      if (reopen && sameScope()) unawaited(_openAssignment(item));
     }
   }
 

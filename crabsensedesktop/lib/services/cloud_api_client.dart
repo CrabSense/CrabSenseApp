@@ -844,7 +844,7 @@ class CloudApiClient {
         farmingAreaId.trim().isEmpty ||
         reason.trim().isEmpty ||
         reason.trim().length > 1000 ||
-        !const {'cancel', 'reassign', 'skip'}.contains(action) ||
+        !const {'cancel', 'reassign', 'skip', 'take-over'}.contains(action) ||
         (action == 'reassign' && (staffId ?? '').trim().isEmpty) ||
         (action == 'skip' && (lineId ?? '').trim().isEmpty)) {
       throw CloudApiException('Thiếu thông tin xử lý nhiệm vụ.');
@@ -863,6 +863,27 @@ class CloudApiClient {
             'reason': reason.trim(),
           if (action == 'reassign') 'assignedToUserId': staffId,
         }));
+    _throwIfFailed(response, _decode(response), uri.path);
+  }
+
+  Future<Map<String, dynamic>> fetchAssignmentHarvestSize(
+    String token, String area,
+  ) => _getDataMap(token, '/api/farms/$area/harvest-size-config');
+
+  Future<void> performHarvestAssignment(
+    String token, String id, {
+    required String area,
+    required String action,
+    required Map<String, dynamic> body,
+  }) async {
+    if (!const {'accept', 'results', 'complete'}.contains(action)) {
+      throw CloudApiException('Thao tác nhiệm vụ không hợp lệ.');
+    }
+    final uri = Uri.parse('$_base/api/harvest-assignments/$id/$action');
+    final response = await _client.post(uri,
+      headers: {...authHeaders(token, farmId: area), 'Content-Type': 'application/json'},
+      body: jsonEncode(body),
+    );
     _throwIfFailed(response, _decode(response), uri.path);
   }
 
@@ -2264,6 +2285,7 @@ class CloudApiClient {
     DateTime? at,
     String? notes,
     String? farmId,
+    String? harvestAssignmentId,
   }) async {
     final uri = Uri.parse('$_base/api/mortality');
     final res = await _client.post(
@@ -2275,6 +2297,7 @@ class CloudApiClient {
       body: jsonEncode({
         'crabId': crabId,
         'cause': cause,
+        if (harvestAssignmentId != null) 'harvestAssignmentId': harvestAssignmentId,
         if (at != null) 'mortalityDate': at.toUtc().toIso8601String(),
         if (notes != null && notes.isNotEmpty) 'notes': notes,
       }),
@@ -2371,6 +2394,7 @@ class CloudApiClient {
     required String assignedToUserId,
     required List<String> crabIds,
     String? notes,
+    bool selfPerform = false,
   }) async {
     final uri = Uri.parse('$_base/api/harvest-assignments');
 
@@ -2382,7 +2406,7 @@ class CloudApiClient {
       },
       body: jsonEncode({
         'farmingAreaId': farmingAreaId,
-        'assignedToUserId': assignedToUserId,
+        if (selfPerform) 'selfPerform': true else 'assignedToUserId': assignedToUserId,
         'crabIds': crabIds,
         if (notes != null && notes.trim().isNotEmpty) 'notes': notes.trim(),
       }),
