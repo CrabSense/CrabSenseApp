@@ -90,13 +90,6 @@ class _RealtimeMonitorPageState extends State<RealtimeMonitorPage> with WidgetsB
     if (mounted) setState(() {});
   }
 
-  List<FarmSummary> get _areas {
-    final farms = widget.session?.farms ?? const <FarmSummary>[];
-    if (farms.isNotEmpty) return farms;
-    final selected = widget.session?.selectedFarm;
-    return selected == null ? const [] : [selected];
-  }
-
   List<String> get _deviceCodes {
     final fromLive = _svc.devices.map((d) => d.code).where((e) => e.isNotEmpty);
     final fromCtrl = (widget.controllerService?.items ?? const <IoTDevice>[])
@@ -267,9 +260,6 @@ class _RealtimeMonitorPageState extends State<RealtimeMonitorPage> with WidgetsB
   }
 
   Widget _header() {
-    final farms = _areas;
-    final areaId = _svc.areaFilterId;
-    final areaValue = farms.any((f) => f.id == areaId) ? areaId : (farms.isEmpty ? null : farms.first.id);
     final devices = _deviceCodes;
     final deviceValue = _svc.deviceFilter ?? (devices.contains(_svc.deviceCode) ? _svc.deviceCode : null);
     final last = _svc.lastRealtimeAt;
@@ -313,14 +303,6 @@ class _RealtimeMonitorPageState extends State<RealtimeMonitorPage> with WidgetsB
             runSpacing: 10,
             crossAxisAlignment: WrapCrossAlignment.center,
             children: [
-              _drop<String>(
-                label: 'Khu vực',
-                value: areaValue,
-                items: [
-                  for (final f in farms) (f.id, f.toString()),
-                ],
-                onChanged: _svc.setAreaId,
-              ),
               _drop<String?>(
                 label: 'Controller',
                 value: deviceValue,

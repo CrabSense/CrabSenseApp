@@ -34,6 +34,7 @@ import '../services/row_management_service.dart';
 import '../services/box_management_service.dart';
 import 'health/health_monitoring_page.dart';
 import 'environment/realtime_monitor_page.dart';
+import 'environment/realtime_scope_page.dart';
 import 'environment/water_bench_monitor_page.dart';
 import '../services/water_analysis_service.dart';
 import '../models/box_list_item.dart';
@@ -569,7 +570,7 @@ class _MainShellScreenState extends State<MainShellScreen>
       _farmLogService.load();
       _rowManagementService.load();
     }
-    if (route == AppRoute.environment) {
+    if (route == AppRoute.environment && !_session.allAreasSelected) {
       _waterQualityService.refresh();
       _controllerService.load();
       _alertService.load();
@@ -1052,6 +1053,7 @@ class _MainShellScreenState extends State<MainShellScreen>
 
   Widget _buildBody() {
     if (_session.allAreasSelected &&
+        _route != AppRoute.environment &&
         _route != AppRoute.controllers &&
         _route != AppRoute.devices &&
         _route != AppRoute.harvestSales &&
@@ -1415,12 +1417,16 @@ class _MainShellScreenState extends State<MainShellScreen>
           ),
         );
       case AppRoute.environment:
-        return RealtimeMonitorPage(
-          service: _waterQualityService,
-          alertService: _alertService,
-          controllerService: _controllerService,
+        return RealtimeScopePage(
           session: _session,
-          onNavigate: _navigate,
+          onScopeChanged: _onFarmChanged,
+          singleArea: RealtimeMonitorPage(
+            service: _waterQualityService,
+            alertService: _alertService,
+            controllerService: _controllerService,
+            session: _session,
+            onNavigate: _navigate,
+          ),
         );
       case AppRoute.waterAnalysis:
         return WaterBenchMonitorPage(
