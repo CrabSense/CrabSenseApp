@@ -136,6 +136,7 @@ class CrabService extends ChangeNotifier {
 
   String get token => _session.token;
   String get farmId => _session.selectedFarm.id;
+  bool get allAreasSelected => _session.allAreasSelected;
   // 2026-12-01 13:52 (+07): khu được phân công, để chọn khu nhập lô.
   List<FarmSummary> get assignedFarms => List.unmodifiable(_session.farms);
   List<FarmingBatchRecord> get lots => List.unmodifiable(_lots);

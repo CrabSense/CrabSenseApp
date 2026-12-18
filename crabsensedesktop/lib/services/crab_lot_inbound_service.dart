@@ -213,11 +213,16 @@ class CrabLotInboundService extends ChangeNotifier {
   }
 
   String get areaId => _session.selectedFarm.id;
+  bool get allAreasSelected => _session.allAreasSelected;
+
+  bool _inVisibleAreas(FarmingBatchRecord lot) => allAreasSelected
+      ? lot.farmingAreaIds.any((id) => _session.farms.any((farm) => farm.id == id))
+      : lot.farmingAreaIds.contains(areaId);
   bool canManageLot(FarmingBatchRecord lot) =>
       _session.user.role == UserRoles.farmManager &&
       areaId.isNotEmpty &&
       !lot.isPartialScope &&
-      lot.farmingAreaIds.contains(areaId) &&
+      _inVisibleAreas(lot) &&
       lot.farmingAreaIds.every((id) => _session.farms.any((f) => f.id == id));
 
   /// Metadata editing does not perform a workflow transition.
@@ -2180,14 +2185,13 @@ class CrabLotInboundService extends ChangeNotifier {
   Future<void> load() async {
     if (areaId.isEmpty) return;
     final generation = ++_generation;
-    final area = areaId;
     _loading = true;
     _error = null;
     notifyListeners();
     try {
       final rows = await _api.fetchCrabLots(token);
       if (generation != _generation) return;
-      _lots = rows.where((l) => l.farmingAreaIds.contains(area)).toList();
+      _lots = rows.where(_inVisibleAreas).toList();
       _error = null;
     } on CloudApiException catch (e) {
       if (generation != _generation) return;
@@ -2206,10 +2210,9 @@ class CrabLotInboundService extends ChangeNotifier {
   Future<FarmingBatchRecord?> refreshOne(String id) async {
     if (areaId.isEmpty) return null;
     final generation = _generation;
-    final area = areaId;
     try {
       final lot = await _api.fetchCrabLot(token, id);
-      if (generation != _generation || !lot.farmingAreaIds.contains(area))
+      if (generation != _generation || !_inVisibleAreas(lot))
         return null;
       _lots = [lot, ..._lots.where((l) => l.id != id)];
       notifyListeners();
@@ -2223,7 +2226,7 @@ class CrabLotInboundService extends ChangeNotifier {
   }
 
   Future<void> upsert(FarmingBatchRecord lot) async {
-    if (!lot.farmingAreaIds.contains(areaId)) return;
+    if (!_inVisibleAreas(lot)) return;
     _lots = [lot, ..._lots.where((l) => l.id != lot.id)];
     notifyListeners();
   }

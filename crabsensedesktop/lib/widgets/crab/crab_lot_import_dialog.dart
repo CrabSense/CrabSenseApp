@@ -100,7 +100,6 @@ class _CrabLotImportDialogState extends State<_CrabLotImportDialog> {
   late final String _boundAreaId;
   late final int _boundScopeGeneration;
   late final CrabService _boundService;
-  AreaRecord? _currentArea;
   List<AreaRecord> _eligibleAreas = const [];
   final Set<String> _selectedAreas = {};
   bool _areasInitialized = false;
@@ -247,10 +246,6 @@ class _CrabLotImportDialogState extends State<_CrabLotImportDialog> {
       !_loadingAreas &&
       _areaLoadError == null &&
       _areaScopeCurrent &&
-      _boundAreaId.trim().isNotEmpty &&
-      _currentArea != null &&
-      _currentArea!.id.toLowerCase() == _boundAreaId.toLowerCase() &&
-      _currentArea!.isEligibleForLotCreation &&
       _selectedAreas.isNotEmpty &&
       _selectedAreas.every(
           (id) => _eligibleAreas.any((area) => area.id.toLowerCase() == id));
@@ -263,11 +258,10 @@ class _CrabLotImportDialogState extends State<_CrabLotImportDialog> {
     setState(() {
       _loadingAreas = true;
       _areaLoadError = null;
-      _currentArea = null;
     });
 
     try {
-      if (!_areaScopeCurrent || _boundAreaId.trim().isEmpty) {
+      if (!_areaScopeCurrent) {
         throw StateError('Dashboard area scope changed.');
       }
 
@@ -279,27 +273,19 @@ class _CrabLotImportDialogState extends State<_CrabLotImportDialog> {
         throw StateError('Dashboard area scope changed.');
       }
 
-      AreaRecord? current;
-
-      for (final area in areas) {
-        if (area.id.toLowerCase() == _boundAreaId.toLowerCase()) {
-          current = area;
-          break;
-        }
-      }
-
       setState(() {
-        _currentArea = current;
         _eligibleAreas = areas;
         if (!_areasInitialized) {
-          _selectedAreas.addAll(
-              (widget.editingLot?.farmingAreaIds ?? [_boundAreaId])
-                  .map((id) => id.toLowerCase()));
+          final initialIds = widget.editingLot?.farmingAreaIds ??
+              (widget.service.allAreasSelected ? <String>[] : [_boundAreaId]);
+          _selectedAreas.addAll(initialIds
+              .map((id) => id.toLowerCase())
+              .where((id) => areas.any((area) => area.id.toLowerCase() == id)));
           _areasInitialized = true;
         }
         _loadingAreas = false;
 
-        if (current == null) {
+        if (areas.isEmpty) {
           _areaLoadError =
               'Khu nu\u00F4i hi\u1EC7n t\u1EA1i kh\u00F4ng \u0111\u1EE7 \u0111i\u1EC1u ki\u1EC7n nh\u1EADp l\u00F4.';
         }
@@ -309,8 +295,7 @@ class _CrabLotImportDialogState extends State<_CrabLotImportDialog> {
 
       setState(() {
         _loadingAreas = false;
-        _currentArea = null;
-        _areaLoadError =
+          _areaLoadError =
             'Kh\u00F4ng x\u00E1c minh \u0111\u01B0\u1EE3c khu nu\u00F4i hi\u1EC7n t\u1EA1i.';
       });
     }
