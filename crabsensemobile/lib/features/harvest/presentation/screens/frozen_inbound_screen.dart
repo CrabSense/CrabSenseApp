@@ -9,7 +9,11 @@ import '../widgets/inbound_transaction_detail.dart';
 import '../widgets/harvest_inbound_confirmation_card.dart';
 
 class FrozenInboundScreen extends StatefulWidget {
-  const FrozenInboundScreen({super.key, this.initialTargetId, this.targetAreaId});
+  const FrozenInboundScreen({
+    super.key,
+    this.initialTargetId,
+    this.targetAreaId,
+  });
 
   final String? initialTargetId;
   final String? targetAreaId;
@@ -46,12 +50,16 @@ class _FrozenInboundScreenState extends State<FrozenInboundScreen> {
     if (targetId != null && !areaIds.contains(targetAreaId)) {
       return Scaffold(
         appBar: AppBar(title: const Text('Xác nhận nhập kho đông lạnh')),
-        body: const Center(child: Text('Bạn không có quyền truy cập khu nuôi này.')),
+        body: const Center(
+          child: Text('Bạn không có quyền truy cập khu nuôi này.'),
+        ),
       );
     }
     final selectedAreaId = targetId != null
         ? targetAreaId!
-        : areaIds.contains(_areaId) ? _areaId! : areaIds.first;
+        : areaIds.contains(_areaId)
+        ? _areaId!
+        : areaIds.first;
 
     if (targetId != null) {
       return Scaffold(
@@ -65,8 +73,7 @@ class _FrozenInboundScreenState extends State<FrozenInboundScreen> {
         padding: const EdgeInsets.all(16),
         children: [
           Text(
-            'Chọn Voucher thu hoạch đã hoàn tất và lô đang mở nhận hàng. '
-            'Backend sẽ tính số lượng, trọng lượng và barcode.',
+            'Chọn phiếu thu hoạch để đối chiếu barcode hoặc xem trạng thái nhập kho.',
             style: Theme.of(context).textTheme.bodyMedium,
           ),
           const SizedBox(height: 12),

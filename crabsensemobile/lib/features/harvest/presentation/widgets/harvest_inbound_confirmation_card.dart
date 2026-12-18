@@ -1,14 +1,14 @@
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
+import 'inbound_transaction_detail.dart';
+import 'harvest_feedback.dart';
 import '../utils/harvest_time.dart';
 
 import '../../../../core/di/injection.dart';
 import '../../../../core/network/api_client.dart';
 
 class HarvestInboundConfirmationCard extends StatefulWidget {
-  const HarvestInboundConfirmationCard({
-    super.key,
-    required this.areaId,
-  });
+  const HarvestInboundConfirmationCard({super.key, required this.areaId});
 
   final String areaId;
 
@@ -27,7 +27,9 @@ class _HarvestInboundConfirmationCardState
 
   String? _voucherId;
   String? _lotId;
-  Map<String, dynamic>? _createdTransaction;
+  final _transactions = <String, Map<String, dynamic>>{};
+  bool _loaded = false;
+  bool _itemsLoaded = false;
   String? _error;
   bool _loading = false;
   bool _sending = false;
@@ -44,11 +46,11 @@ class _HarvestInboundConfirmationCardState
   }
 
   dynamic _data(dynamic body) {
-    if (body is! Map || body['success'] == false) {
+    if (body is! Map || (body['success'] ?? body['Success']) == false) {
       throw StateError(
         body is Map
             ? (body['message'] ?? body['Message'] ?? 'API trả về lỗi.')
-                .toString()
+                  .toString()
             : 'Phản hồi API không hợp lệ.',
       );
     }
@@ -75,7 +77,7 @@ class _HarvestInboundConfirmationCardState
     setState(() {
       _loading = true;
       _error = null;
-      _createdTransaction = null;
+      _itemsLoaded = false;
     });
 
     try {
@@ -86,22 +88,45 @@ class _HarvestInboundConfirmationCardState
           queryParameters: {'farmingAreaId': widget.areaId},
         ),
         _api.get<dynamic>('/frozen-lots'),
+        _api.get<dynamic>('/frozen-storage-transactions'),
       ]);
 
       final vouchers = _rows(_data(results[0].data))
-          .where((row) =>
-              _text(row, 'status').toLowerCase() == 'completed' &&
-              _text(row, 'farmingAreaId') == widget.areaId)
+          .where(
+            (row) =>
+                _text(row, 'status').toLowerCase() == 'completed' &&
+                _text(row, 'farmingAreaId') == widget.areaId,
+          )
           .toList();
 
       final lots = _rows(_data(results[1].data))
-          .where((row) =>
-              _text(row, 'farmingAreaId') == widget.areaId &&
-              (row['isOpenForInbound'] ?? row['IsOpenForInbound']) == true)
+          .where(
+            (row) =>
+                _text(row, 'farmingAreaId') == widget.areaId &&
+                (row['isOpenForInbound'] ?? row['IsOpenForInbound']) == true,
+          )
           .toList();
 
       if (!mounted) return;
       setState(() {
+        _loaded = true;
+        _transactions
+          ..clear()
+          ..addEntries(
+            _rows(_data(results[2].data))
+                .where(
+                  (row) =>
+                      _text(row, 'farmingAreaId') == widget.areaId &&
+                      _text(row, 'type').toLowerCase() == 'inbound' &&
+                      _text(row, 'harvestVoucherId').isNotEmpty &&
+                      const {
+                        'pendingapproval',
+                        'approved',
+                        'completed',
+                      }.contains(_text(row, 'status').toLowerCase()),
+                )
+                .map((row) => MapEntry(_text(row, 'harvestVoucherId'), row)),
+          );
         _vouchers = vouchers;
         _openLots = lots;
         _voucherId = null;
@@ -109,7 +134,7 @@ class _HarvestInboundConfirmationCardState
         _lotItems = [];
       });
     } catch (e) {
-      if (mounted) setState(() => _error = '$e');
+      if (mounted) setState(() => _error = harvestErrorMessage(e));
     } finally {
       if (mounted) setState(() => _loading = false);
     }
@@ -125,7 +150,7 @@ class _HarvestInboundConfirmationCardState
     setState(() {
       _loading = true;
       _error = null;
-      _createdTransaction = null;
+      _itemsLoaded = false;
     });
 
     try {
@@ -133,9 +158,13 @@ class _HarvestInboundConfirmationCardState
         '/frozen-lots/$lotId/crab-items',
       );
       if (!mounted || lotId != _lotId) return;
-      setState(() => _lotItems = _rows(_data(response.data)));
+      final items = _rows(_data(response.data));
+      setState(() {
+        _lotItems = items;
+        _itemsLoaded = true;
+      });
     } catch (e) {
-      if (mounted) setState(() => _error = '$e');
+      if (mounted) setState(() => _error = harvestErrorMessage(e));
     } finally {
       if (mounted) setState(() => _loading = false);
     }
@@ -159,20 +188,24 @@ class _HarvestInboundConfirmationCardState
     }).toList();
   }
 
-  num get _pendingWeightKg =>
-      _pendingVoucherItems.fold<num>(
-        0,
-        (sum, item) => sum + _number(item, 'weightGram'),
-      ) /
-      1000;
+  Map<String, dynamic>? get _transaction => _transactions[_voucherId];
+
+  bool get _canSend {
+    final pendingItems = _pendingVoucherItems;
+    final voucher = _selectedVoucher;
+    return !_loading &&
+        !_sending &&
+        _transaction == null &&
+        _lotId != null &&
+        _itemsLoaded &&
+        voucher != null &&
+        pendingItems.isNotEmpty &&
+        pendingItems.length == _number(voucher, 'totalQuantity');
+  }
 
   Future<void> _confirmInbound() async {
-    if (_voucherId == null ||
-        _lotId == null ||
-        _pendingVoucherItems.isEmpty ||
-        _sending) {
-      return;
-    }
+    if (!_canSend) return;
+    final voucherId = _voucherId!;
 
     setState(() {
       _sending = true;
@@ -183,28 +216,121 @@ class _HarvestInboundConfirmationCardState
       final response = await _api.post<dynamic>(
         '/frozen-storage-transactions/confirm-harvest-voucher',
         data: {
-          'harvestVoucherId': _voucherId,
+          'harvestVoucherId': voucherId,
           'frozenLotId': _lotId,
           'notes': 'Staff xác nhận đã đưa cua vào kho cấp đông.',
         },
       );
 
       if (!mounted) return;
-      setState(() {
-        _createdTransaction =
-            Map<String, dynamic>.from(_data(response.data) as Map);
-      });
+      final transaction = Map<String, dynamic>.from(
+        _data(response.data) as Map,
+      );
+      setState(() => _transactions[voucherId] = transaction);
     } catch (e) {
-      if (mounted) setState(() => _error = '$e');
+      if (mounted) setState(() => _error = harvestErrorMessage(e));
     } finally {
       if (mounted) setState(() => _sending = false);
     }
   }
 
+  void _loadSelectedLot() {
+    if (_transaction == null && _voucherId != null && _lotId != null) {
+      _loadLotItems();
+    }
+  }
+
+  Future<void> _copyLotCode(String code) async {
+    try {
+      await Clipboard.setData(ClipboardData(text: code));
+      if (!mounted) return;
+      ScaffoldMessenger.of(
+        context,
+      ).showSnackBar(const SnackBar(content: Text('Đã sao chép mã lô.')));
+    } catch (_) {
+      if (mounted) setState(() => _error = 'Không thể sao chép mã lô.');
+    }
+  }
+
+  Widget _statusCard(Map<String, dynamic> transaction) {
+    final theme = Theme.of(context);
+    final status = _text(transaction, 'status').toLowerCase();
+    final title = switch (status) {
+      'pendingapproval' => 'Chờ quản lý duyệt',
+      'approved' => 'Đã duyệt',
+      'completed' => 'Đã nhập kho',
+      _ => 'Đã gửi yêu cầu nhập kho',
+    };
+    final id = _text(transaction, 'id');
+    final createdAt = parseHarvestInstant(_text(transaction, 'createdAt'));
+    final grams = (_number(transaction, 'requestedWeightKg') * 1000).round();
+    return Card(
+      margin: const EdgeInsets.only(top: 12),
+      color: Color.alphaBlend(
+        theme.colorScheme.primary.withValues(alpha: 0.08),
+        theme.colorScheme.surface,
+      ),
+      child: Padding(
+        padding: const EdgeInsets.all(12),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Semantics(
+              liveRegion: true,
+              child: Text(
+                title,
+                style: theme.textTheme.titleMedium?.copyWith(
+                  color: theme.colorScheme.onSurface,
+                ),
+              ),
+            ),
+            if (status == 'pendingapproval')
+              const Text(
+                'Đã gửi yêu cầu nhập kho. Tồn kho sẽ cập nhật sau khi quản lý duyệt.',
+              ),
+            const SizedBox(height: 8),
+            SelectableText(_text(transaction, 'transactionCode')),
+            Text('${_text(transaction, 'requestedQuantity')} cua · $grams g'),
+            if (createdAt != null)
+              Text('Gửi lúc ${harvestTimeLabel(createdAt)}'),
+            if (id.isNotEmpty)
+              TextButton.icon(
+                onPressed: () => Navigator.of(context).push<void>(
+                  MaterialPageRoute(
+                    builder: (_) => Scaffold(
+                      appBar: AppBar(
+                        title: const Text('Chi tiết phiếu nhập kho'),
+                      ),
+                      body: InboundTransactionDetail(
+                        id: id,
+                        areaId: widget.areaId,
+                      ),
+                    ),
+                  ),
+                ),
+                icon: const Icon(Icons.receipt_long_outlined),
+                label: const Text('Xem phiếu nhập kho'),
+              ),
+          ],
+        ),
+      ),
+    );
+  }
+
   @override
   Widget build(BuildContext context) {
     final pendingItems = _pendingVoucherItems;
-    final transaction = _createdTransaction;
+    final transaction = _transaction;
+    final theme = Theme.of(context);
+    final lotCode = _openLots
+        .where((lot) => _text(lot, 'id') == _lotId)
+        .map((lot) => _text(lot, 'lotCode'))
+        .firstOrNull;
+    final expectedQuantity = _number(_selectedVoucher ?? {}, 'totalQuantity');
+    final grams = pendingItems.fold<num>(
+      0,
+      (sum, item) => sum + _number(item, 'weightGram'),
+    );
 
     return Card(
       child: Padding(
@@ -212,16 +338,10 @@ class _HarvestInboundConfirmationCardState
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.stretch,
           children: [
-            Text(
-              'Xác nhận cua đã vào kho cấp đông',
-              style: Theme.of(context).textTheme.titleMedium,
-            ),
-            const SizedBox(height: 8),
             DropdownButtonFormField<String>(
+              isExpanded: true,
               initialValue: _voucherId,
-              decoration: const InputDecoration(
-                labelText: 'Phiếu thu hoạch đã hoàn tất',
-              ),
+              decoration: const InputDecoration(labelText: 'Phiếu thu hoạch'),
               items: [
                 for (final voucher in _vouchers)
                   DropdownMenuItem(
@@ -237,91 +357,129 @@ class _HarvestInboundConfirmationCardState
                   : (value) {
                       setState(() {
                         _voucherId = value;
-                        _createdTransaction = null;
+                        _error = null;
+                        _lotItems = [];
+                        _itemsLoaded = false;
                       });
+                      _loadSelectedLot();
                     },
             ),
-            if (!_loading && _vouchers.isEmpty)
+            if (_loaded && _vouchers.isEmpty)
               const Text('Khu này chưa có phiếu thu hoạch đã hoàn tất.'),
-            const SizedBox(height: 8),
-            DropdownButtonFormField<String>(
-              initialValue: _lotId,
-              decoration: const InputDecoration(labelText: 'Lô đang mở'),
-              items: [
-                for (final lot in _openLots)
-                  DropdownMenuItem(
-                    value: _text(lot, 'id'),
-                    child: Text(_text(lot, 'lotCode')),
+            if (transaction != null)
+              _statusCard(transaction)
+            else ...[
+              const SizedBox(height: 12),
+              DropdownButtonFormField<String>(
+                isExpanded: true,
+                initialValue: _lotId,
+                decoration: const InputDecoration(
+                  labelText: 'Lô đang mở nhận cua',
+                ),
+                items: [
+                  for (final lot in _openLots)
+                    DropdownMenuItem(
+                      value: _text(lot, 'id'),
+                      child: Text(
+                        _text(lot, 'lotCode'),
+                        overflow: TextOverflow.ellipsis,
+                      ),
+                    ),
+                ],
+                onChanged: _loading || _sending
+                    ? null
+                    : (value) {
+                        setState(() {
+                          _lotId = value;
+                          _error = null;
+                          _lotItems = [];
+                          _itemsLoaded = false;
+                        });
+                        _loadSelectedLot();
+                      },
+              ),
+              if (_loaded && _openLots.isEmpty)
+                const Text('Khu này chưa có lô đang mở nhận cua.'),
+              if (lotCode != null)
+                Row(
+                  children: [
+                    Expanded(
+                      child: SelectableText(
+                        lotCode,
+                        style: theme.textTheme.bodySmall?.copyWith(
+                          color: theme.colorScheme.onSurface,
+                        ),
+                      ),
+                    ),
+                    IconButton(
+                      tooltip: 'Sao chép mã lô',
+                      onPressed: () => _copyLotCode(lotCode),
+                      icon: const Icon(Icons.copy_outlined),
+                    ),
+                  ],
+                ),
+              if (_loading) const LinearProgressIndicator(),
+              if (_itemsLoaded && _voucherId != null && _lotId != null) ...[
+                if (pendingItems.isEmpty)
+                  const Text(
+                    'Lô này chưa có barcode chờ nhập cho phiếu đã chọn.',
+                  )
+                else
+                  ExpansionTile(
+                    tilePadding: EdgeInsets.zero,
+                    title: Text('Xem ${pendingItems.length} barcode chờ nhập'),
+                    subtitle: Text('${grams.round()} g'),
+                    children: [
+                      for (final item in pendingItems)
+                        ListTile(
+                          dense: true,
+                          contentPadding: EdgeInsets.zero,
+                          title: Text(_text(item, 'crabCode')),
+                          subtitle: SelectableText(_text(item, 'barcodeValue')),
+                        ),
+                    ],
+                  ),
+                if (pendingItems.isNotEmpty &&
+                    pendingItems.length != expectedQuantity)
+                  const HarvestFeedback(
+                    title: 'Chưa đủ barcode',
+                    message:
+                        'Số barcode chờ nhập chưa khớp số cua trên phiếu. Hãy kiểm tra lại lô.',
+                    warning: true,
                   ),
               ],
-              onChanged: _loading || _sending
-                  ? null
-                  : (value) {
-                      setState(() {
-                        _lotId = value;
-                        _lotItems = [];
-                        _createdTransaction = null;
-                      });
-                      _loadLotItems();
-                    },
-            ),
-            // Đặt lý do chưa thể xác nhận ngay cạnh ô chọn lô.
-            if (!_loading && _openLots.isEmpty)
-              Padding(
-                padding: const EdgeInsets.only(top: 6),
-                child: Text(
-                  'Khu này chưa có lô đang mở nhận cua.',
-                  style: Theme.of(context).textTheme.bodySmall,
+              if (_error != null) ...[
+                const SizedBox(height: 8),
+                HarvestFeedback(
+                  title: 'Không thể xử lý yêu cầu',
+                  message: _error!,
                 ),
-              ),
-            const SizedBox(height: 8),
-            OutlinedButton.icon(
-              onPressed:
-                  _loading || _sending || _lotId == null ? null : _loadLotItems,
-              icon: const Icon(Icons.refresh),
-              label: const Text('Kiểm tra barcode trong lô'),
-            ),
-            if (_loading) const LinearProgressIndicator(),
-            if (_voucherId != null && _lotId != null)
-              Text(
-                'Barcode PendingInbound của Voucher: ${pendingItems.length} cua · '
-                '${_pendingWeightKg.toStringAsFixed(3)} kg',
-              ),
-            const Text(
-              'Số liệu trên chỉ để đối chiếu. Backend tự kiểm tra lại trước khi tạo phiếu.',
-            ),
-            if (transaction != null) ...[
-              const SizedBox(height: 8),
-              Text(
-                'Đã gửi Manager duyệt: '
-                '${_text(transaction, 'transactionCode')} · '
-                '${_text(transaction, 'requestedQuantity')} cua · '
-                '${_text(transaction, 'requestedWeightKg')} kg · '
-                '${_text(transaction, 'status').toLowerCase() == 'pendingapproval' ? 'Chờ Manager duyệt' : _text(transaction, 'status')}'
-                '${parseHarvestInstant(_text(transaction, "createdAt")) == null ? "" : "\nGửi: ${harvestTimeLabel(_text(transaction, "createdAt"), relative: true)}"}',
-              ),
+                if (!_loaded || !_itemsLoaded)
+                  TextButton(
+                    onPressed: _loading
+                        ? null
+                        : (_loaded ? _loadLotItems : _loadVoucherAndLots),
+                    child: const Text('Thử lại'),
+                  ),
+              ],
+              if (_voucherId != null &&
+                  _lotId != null &&
+                  (_itemsLoaded || _sending)) ...[
+                const SizedBox(height: 8),
+                if (_canSend)
+                  const Text(
+                    'Chỉ gửi yêu cầu sau khi đã đưa cua vào kho đông lạnh.',
+                  ),
+                const SizedBox(height: 8),
+                FilledButton(
+                  style: FilledButton.styleFrom(
+                    foregroundColor: theme.colorScheme.onPrimary,
+                  ),
+                  onPressed: _canSend ? _confirmInbound : null,
+                  child: Text(_sending ? 'Đang gửi…' : 'Gửi yêu cầu nhập kho'),
+                ),
+              ],
             ],
-            if (_error != null)
-              Text(
-                _error!,
-                style: TextStyle(color: Theme.of(context).colorScheme.error),
-              ),
-            const SizedBox(height: 8),
-            FilledButton(
-              onPressed: _loading ||
-                      _sending ||
-                      _voucherId == null ||
-                      _lotId == null ||
-                      pendingItems.isEmpty ||
-                      transaction != null
-                  ? null
-                  : _confirmInbound,
-              child: Text(
-                _sending
-                    ? 'Đang gửi...'
-                    : 'Xác nhận đã đưa cua vào kho',
-              ),
-            ),
           ],
         ),
       ),
