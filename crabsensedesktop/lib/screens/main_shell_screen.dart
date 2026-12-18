@@ -42,6 +42,7 @@ import '../widgets/box/detail/box_crab_tab.dart';
 import 'devices/ras_control_page.dart';
 import 'devices/ras_scope_page.dart';
 import 'devices/controller_management_page.dart';
+import 'devices/controller_scope_page.dart';
 import '../services/controller_service.dart';
 import 'alerts/alert_system_page.dart';
 import 'logs/farm_activity_log_page.dart';
@@ -1051,6 +1052,7 @@ class _MainShellScreenState extends State<MainShellScreen>
 
   Widget _buildBody() {
     if (_session.allAreasSelected &&
+        _route != AppRoute.controllers &&
         _route != AppRoute.devices &&
         _route != AppRoute.harvestSales &&
         _route != AppRoute.inboundLots &&
@@ -1440,14 +1442,18 @@ class _MainShellScreenState extends State<MainShellScreen>
           ),
         );
       case AppRoute.controllers:
-        return ControllerManagementPage(
+        return ControllerScopePage(
           service: _controllerService,
-          areaName: _session.selectedFarm.name,
-          areaCode: _session.selectedFarm.code,
-          alertService: _alertService,
-          farmLogService: _farmLogService,
-          rowService: _rowManagementService,
-          onNavigate: _navigate,
+          onScopeChanged: _onFarmChanged,
+          singleArea: ControllerManagementPage(
+            service: _controllerService,
+            areaName: _session.selectedFarm.name,
+            areaCode: _session.selectedFarm.code,
+            alertService: _alertService,
+            farmLogService: _farmLogService,
+            rowService: _rowManagementService,
+            onNavigate: _navigate,
+          ),
         );
       case AppRoute.alerts:
         return AlertSystemPage(

@@ -25,6 +25,24 @@ class ControllerService extends ChangeNotifier {
         _provisioning = provisioning ?? ControllerProvisioningService();
 
   AuthSession _session;
+  int _generation = 0;
+  int _readVersion = 0;
+
+  /// Read-only area snapshot, independent of the selected controller detail.
+  Future<List<IoTDevice>> readAreaControllers(String areaId) async {
+    if (areaId.isEmpty || !_session.farms.any((f) => f.id == areaId)) {
+      throw StateError('Khu không được phân công.');
+    }
+    final generation = _generation;
+    final raw = await _api.fetchCrabSenseDevices(
+      LiveSession.tokenOf(_session), farmingAreaId: areaId,
+    ).timeout(const Duration(seconds: 20));
+    if (generation != _generation) throw StateError('Phạm vi khu đã thay đổi.');
+    return raw.map(IoTDevice.fromJson)
+      .where((d) => (d.areaId?.isNotEmpty == true ? d.areaId : d.farmId) == areaId)
+      .toList()..sort((a, b) => a.deviceCode.compareTo(b.deviceCode));
+  }
+
   final CloudApiClient _api;
   final ControllerProvisioningService _provisioning;
 
@@ -80,25 +98,32 @@ class ControllerService extends ChangeNotifier {
       _items.fold<int>(0, (sum, d) => sum + d.sensorCount + d.actuatorCount);
 
   void updateSession(AuthSession session) {
+    ++_generation;
     _session = session;
     _items = [];
     _detail = null;
     _selectedId = null;
     _error = null;
     _detailError = null;
+    _loading = _detailLoading = _detailRefreshing = _detailBusy = false;
     stopLiveRefresh();
     notifyListeners();
   }
 
   /// Đổi access token, không xóa danh sách controller đang hiện.
   Future<String?> renewToken() async {
+    final generation = _generation;
     final next = await CloudAuthService().refreshSession(_session);
-    if (next == null) return null;
+    if (next == null || generation != _generation) return null;
     _session = next;
     return next.token;
   }
 
   Future<void> load({bool silent = false, bool allowRefresh = true}) async {
+    if (_session.allAreasSelected) return;
+    final generation = _generation;
+    final version = ++_readVersion;
+    bool active() => generation == _generation && version == _readVersion;
     if (!silent) {
       _loading = true;
       _error = null;
@@ -109,7 +134,10 @@ class ControllerService extends ChangeNotifier {
         LiveSession.tokenOf(_session),
         farmingAreaId: _session.selectedFarm.id,
       );
-      _items = raw.map(IoTDevice.fromJson).toList()
+      if (!active()) return;
+      final area = _session.selectedFarm.id;
+      _items = raw.map(IoTDevice.fromJson)
+        .where((d) => (d.areaId?.isNotEmpty == true ? d.areaId : d.farmId) == area).toList()
         ..sort((a, b) => a.deviceCode.compareTo(b.deviceCode));
       _error = null;
       if (_selectedId != null && !_items.any((d) => d.id == _selectedId)) {
@@ -122,8 +150,10 @@ class ControllerService extends ChangeNotifier {
         await _loadDetail(_selectedId!, silent: true);
       }
     } on CloudApiException catch (e) {
+      if (!active()) return;
       if (e.statusCode == 401 && allowRefresh) {
         final renewed = await renewToken();
+        if (!active()) return;
         if (renewed != null) {
           await load(silent: silent, allowRefresh: false);
           return;
@@ -132,11 +162,14 @@ class ControllerService extends ChangeNotifier {
       _error = e.message;
       if (!silent) _items = [];
     } catch (e) {
+      if (!active()) return;
       _error = '$e';
       if (!silent) _items = [];
     } finally {
-      _loading = false;
-      notifyListeners();
+      if (active()) {
+        _loading = false;
+        notifyListeners();
+      }
     }
   }
 
@@ -144,14 +177,17 @@ class ControllerService extends ChangeNotifier {
     if (!force && _selectedId == id) return;
     _selectedId = id;
     _detailError = null;
+    final generation = _generation;
     await _loadDetail(id);
-    startLiveRefresh();
+    if (generation == _generation && _selectedId == id) startLiveRefresh();
   }
 
   bool _detailBusy = false;
 
   Future<void> _loadDetail(String id, {bool silent = false}) async {
     if (silent && _detailBusy) return;
+    final generation = _generation;
+    bool active() => generation == _generation && _selectedId == id;
     _detailBusy = true;
     if (!silent) {
       _detailLoading = true;
@@ -161,6 +197,7 @@ class ControllerService extends ChangeNotifier {
     }
     try {
       final raw = await _api.fetchControllerDetail(_session.token, id);
+      if (!active()) return;
       final loaded = ControllerDetail.fromJson(raw);
       final previous = _detail?.controller.id == id ? _detail : null;
       _detail = previous == null
@@ -174,18 +211,22 @@ class ControllerService extends ChangeNotifier {
       _detailError = null;
       _detailRefreshedAt = DateTime.now();
       await _mergePinsFromEsp(_detail!);
+      if (!active()) return;
       final idx = _items.indexWhere((d) => d.id == id);
       if (idx >= 0) {
         _items = [..._items]..[idx] = _detail!.controller;
       }
     } catch (e) {
+      if (!active()) return;
       _detailError = '$e';
       if (!silent) _detail = null;
     } finally {
-      _detailBusy = false;
-      _detailLoading = false;
-      _detailRefreshing = false;
-      notifyListeners();
+      if (active()) {
+        _detailBusy = false;
+        _detailLoading = false;
+        _detailRefreshing = false;
+        notifyListeners();
+      }
     }
   }
 
@@ -719,6 +760,7 @@ class ControllerService extends ChangeNotifier {
   }
 
   Future<void> _mergePinsFromEsp(ControllerDetail detail) async {
+    final generation = _generation;
     final ip = detail.controller.ipLan?.trim() ?? '';
     if (ip.isEmpty) return;
     try {
@@ -744,6 +786,7 @@ class ControllerService extends ChangeNotifier {
           channel: pin.channel.isNotEmpty ? pin.channel : 'GPIO${pin.gpio}',
         );
       }).toList();
+      if (generation != _generation || _selectedId != detail.controller.id) return;
       _detail = ControllerDetail(
         controller: detail.controller,
         sensors: mapped,
@@ -755,6 +798,7 @@ class ControllerService extends ChangeNotifier {
 
   @override
   void dispose() {
+    ++_generation;
     stopLiveRefresh();
     super.dispose();
   }
