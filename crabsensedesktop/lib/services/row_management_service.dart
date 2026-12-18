@@ -28,8 +28,11 @@ class RowManagementService extends ChangeNotifier {
     required AuthSession session,
     CloudApiClient? api,
   })  : _session = session,
-        _api = api ?? CloudApiClient();
+        _api = api ?? CloudApiClient(),
+        areaFilterId = _defaultAreaId(session);
 
+  int _generation = 0;
+  bool _disposed = false;
   AuthSession _session;
   final CloudApiClient _api;
 
@@ -49,14 +52,26 @@ class RowManagementService extends ChangeNotifier {
   String? areaFilterId;
   RowStatusFilter statusFilter = RowStatusFilter.all;
   int page = 0;
+
   /// 9 = 3 cột × 3 hàng ở grid desktop.
   static const int pageSize = 9;
 
   AuthSession get session => _session;
   String get token => _session.token;
 
+  static String? _defaultAreaId(AuthSession session) {
+    if (session.allAreasSelected || session.selectedFarm.id.isEmpty)
+      return null;
+    return session.selectedFarm.id;
+  }
+
   void updateSession(AuthSession session) {
+    ++_generation;
     _session = session;
+    loading = false;
+    error = null;
+    search = '';
+    statusFilter = RowStatusFilter.all;
     areas = [];
     items = [];
     summary = const RowSummaryStats(
@@ -66,7 +81,7 @@ class RowManagementService extends ChangeNotifier {
       closed: 0,
       totalBoxes: 0,
     );
-    areaFilterId = session.selectedFarm.id.isEmpty ? null : session.selectedFarm.id;
+    areaFilterId = _defaultAreaId(session);
     page = 0;
     notifyListeners();
   }
@@ -78,6 +93,9 @@ class RowManagementService extends ChangeNotifier {
   }
 
   void setAreaFilter(String? areaId) {
+    if (!_session.allAreasSelected && areaId != _defaultAreaId(_session))
+      return;
+    if (areaId != null && !_session.farms.any((f) => f.id == areaId)) return;
     if (areaFilterId == areaId) return;
     areaFilterId = areaId;
     page = 0;
@@ -133,47 +151,78 @@ class RowManagementService extends ChangeNotifier {
 
   Future<String> fetchNextCode() => _api.fetchNextDayCode(token);
 
-  Future<({RowRecord row, List<BoxRecord> boxes})> fetchDetail(String rowId) async {
+  Future<({RowRecord row, List<BoxRecord> boxes})> fetchDetail(
+      String rowId) async {
     final row = await _api.fetchRowById(token, rowId);
     final boxes = await _api.fetchBoxes(token, rowId);
     return (row: row, boxes: boxes);
   }
 
   Future<void> load() async {
+    if (_disposed) return;
+    final generation = ++_generation;
+    final bearer = token;
+    final requestedArea = areaFilterId;
+    bool current() => !_disposed && generation == _generation;
     loading = true;
     error = null;
+    areas = [];
+    items = [];
+    summary = const RowSummaryStats(
+        total: 0, active: 0, suspended: 0, closed: 0, totalBoxes: 0);
     notifyListeners();
     try {
-      areas = await _api.fetchAreas(token, '');
-      if (areaFilterId != null && !areas.any((a) => a.id == areaFilterId)) {
-        final selected = _session.selectedFarm.id;
-        areaFilterId = areas.any((a) => a.id == selected) ? selected : null;
+      final assigned =
+          _session.farms.map((f) => f.id).where((id) => id.isNotEmpty).toSet();
+      final visibleIds = _session.allAreasSelected
+          ? assigned
+          : {_session.selectedFarm.id}.intersection(assigned);
+      if (requestedArea != null && !visibleIds.contains(requestedArea)) {
+        throw CloudApiException('Bạn không có quyền xem khu này.');
       }
-      final areaById = {for (final a in areas) a.id: a};
-      final rows = await _api.fetchAllRows(token, areaId: areaFilterId);
-      items = rows
-          .map((r) => RowListItem(
-                row: r,
-                areaCode: areaById[r.areaId]?.areaCode ?? '',
-              ))
+      final fetchedAreas = await _api.fetchAreas(bearer, '');
+      if (!current()) return;
+      final visibleAreas =
+          fetchedAreas.where((a) => visibleIds.contains(a.id)).toList();
+      final areaById = {for (final a in visibleAreas) a.id: a};
+      final rows = await _api.fetchAllRows(bearer, areaId: requestedArea);
+      if (!current()) return;
+      final seen = <String>{};
+      final mapped = rows
+          .where((r) =>
+              areaById.containsKey(r.areaId) &&
+              (requestedArea == null || r.areaId == requestedArea) &&
+              r.id.isNotEmpty &&
+              seen.add(r.id))
+          .map((r) =>
+              RowListItem(row: r, areaCode: areaById[r.areaId]!.areaCode))
           .toList()
         ..sort((a, b) => a.rowCode.compareTo(b.rowCode));
+      areas = visibleAreas;
+      items = mapped;
       summary = RowSummaryStats(
-        total: items.length,
-        active: items.where((r) => r.status == FarmStatus.active).length,
-        suspended: items.where((r) => r.status == FarmStatus.suspended).length,
-        closed: items.where((r) => r.status == FarmStatus.closed).length,
-        totalBoxes: items.fold(0, (s, r) => s + r.boxCount),
+        total: mapped.length,
+        active: mapped.where((r) => r.status == FarmStatus.active).length,
+        suspended: mapped.where((r) => r.status == FarmStatus.suspended).length,
+        closed: mapped.where((r) => r.status == FarmStatus.closed).length,
+        totalBoxes: mapped.fold(0, (s, r) => s + r.boxCount),
       );
-      error = null;
-    } on CloudApiException catch (e) {
-      error = e.message;
     } catch (e) {
-      error = '$e';
+      if (!current()) return;
+      error = e is CloudApiException ? e.message : '$e';
     } finally {
-      loading = false;
-      notifyListeners();
+      if (current()) {
+        loading = false;
+        notifyListeners();
+      }
     }
+  }
+
+  @override
+  void dispose() {
+    _disposed = true;
+    ++_generation;
+    super.dispose();
   }
 
   Future<RowRecord> create({
@@ -186,7 +235,8 @@ class RowManagementService extends ChangeNotifier {
     int sortOrder = 1,
   }) async {
     if (!_session.isFarmOwner) {
-      throw CloudApiException('Cấu trúc khu nuôi do Farm Admin quản lý trên Web.');
+      throw CloudApiException(
+          'Cấu trúc khu nuôi do Farm Admin quản lý trên Web.');
     }
     final row = await _api.createRow(
       token,
@@ -219,7 +269,8 @@ class RowManagementService extends ChangeNotifier {
     required String prefix,
   }) async {
     if (!_session.isFarmOwner) {
-      throw CloudApiException('Cấu trúc khu nuôi do Farm Admin quản lý trên Web.');
+      throw CloudApiException(
+          'Cấu trúc khu nuôi do Farm Admin quản lý trên Web.');
     }
     final cleaned = prefix.trim().replaceAll(RegExp(r'-+$'), '');
     final used = <String>{};
@@ -261,7 +312,8 @@ class RowManagementService extends ChangeNotifier {
     int? sortOrder,
   }) async {
     if (!_session.isFarmOwner) {
-      throw CloudApiException('Cấu trúc khu nuôi do Farm Admin quản lý trên Web.');
+      throw CloudApiException(
+          'Cấu trúc khu nuôi do Farm Admin quản lý trên Web.');
     }
     final row = await _api.updateRow(
       token,
@@ -279,7 +331,8 @@ class RowManagementService extends ChangeNotifier {
 
   Future<void> deleteRow(RowListItem item) async {
     if (!_session.isFarmOwner) {
-      throw CloudApiException('Cấu trúc khu nuôi do Farm Admin quản lý trên Web.');
+      throw CloudApiException(
+          'Cấu trúc khu nuôi do Farm Admin quản lý trên Web.');
     }
     await _api.deleteRow(token, item.rowId);
     await load();
