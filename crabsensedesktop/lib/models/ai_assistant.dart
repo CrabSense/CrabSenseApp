@@ -24,6 +24,7 @@ class AiRecommendation {
     required this.module,
     required this.priority,
     required this.icon,
+    this.areaName = '',
   });
 
   final String id;
@@ -32,6 +33,7 @@ class AiRecommendation {
   final String module;
   final AiInsightPriority priority;
   final IconData icon;
+  final String areaName;
 }
 
 class AiInsightCard {

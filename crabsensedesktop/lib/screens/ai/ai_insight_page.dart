@@ -2,14 +2,22 @@ import 'package:flutter/material.dart';
 import 'package:google_fonts/google_fonts.dart';
 
 import '../../services/ai_assistant_service.dart';
+import '../../models/auth_models.dart';
+import '../../widgets/shared/mgmt_ui.dart';
 import '../../theme/dashboard_theme.dart';
 import '../../widgets/ai/ai_assistant_widgets.dart';
 import '../../widgets/shared/ai_assistant_avatar.dart';
 
 class AiInsightPage extends StatefulWidget {
-  const AiInsightPage({super.key, required this.service});
+  const AiInsightPage(
+      {super.key,
+      required this.service,
+      required this.session,
+      required this.onScopeChanged});
 
   final AiAssistantService service;
+  final AuthSession session;
+  final ValueChanged<FarmSummary> onScopeChanged;
 
   @override
   State<AiInsightPage> createState() => _AiInsightPageState();
@@ -78,6 +86,39 @@ class _AiInsightPageState extends State<AiInsightPage>
                 ],
               ),
               const SizedBox(height: 16),
+              Wrap(
+                spacing: 12,
+                runSpacing: 8,
+                crossAxisAlignment: WrapCrossAlignment.center,
+                children: [
+                  Text('Phạm vi khu',
+                      style: bvText(fontWeight: FontWeight.w700)),
+                  MgmtDropdown<FarmSummary>(
+                    width: 260,
+                    leading: Icons.location_on_outlined,
+                    valueLabel: widget.session.allAreasSelected
+                        ? 'Tất cả khu được phân công'
+                        : widget.session.selectedFarm.name,
+                    items: [
+                      if (widget.session.user.role == UserRoles.farmManager &&
+                          widget.session.farms.isNotEmpty)
+                        (FarmSummary.allAssigned, 'Tất cả khu được phân công'),
+                      for (final farm in widget.session.farms)
+                        (farm, farm.name),
+                    ],
+                    onSelected: widget.onScopeChanged,
+                  ),
+                  IconButton(
+                    tooltip: 'Tải lại AI Insight',
+                    onPressed: service.loading ? null : service.load,
+                    icon: const Icon(Icons.refresh),
+                  ),
+                ],
+              ),
+              if (service.loading) const LinearProgressIndicator(),
+              if (service.error != null)
+                Text(service.error!, style: const TextStyle(color: Colors.red)),
+              const SizedBox(height: 12),
               Container(
                 decoration: BoxDecoration(
                   color: DashboardColors.card.withValues(alpha: 0.5),
@@ -91,7 +132,8 @@ class _AiInsightPageState extends State<AiInsightPage>
                   indicatorColor: DashboardColors.cyan,
                   labelColor: DashboardColors.textPrimary,
                   unselectedLabelColor: DashboardColors.textMuted,
-                  labelStyle: GoogleFonts.notoSans(fontSize: 12, fontWeight: FontWeight.w600),
+                  labelStyle: GoogleFonts.notoSans(
+                      fontSize: 12, fontWeight: FontWeight.w600),
                   tabs: const [
                     Tab(text: 'Tổng quan'),
                     Tab(text: 'Chat AI'),
@@ -125,7 +167,8 @@ class _AiInsightPageState extends State<AiInsightPage>
                   onApply: (id) {
                     service.applyRecommendation(id);
                     ScaffoldMessenger.of(context).showSnackBar(
-                      const SnackBar(content: Text('Đã áp dụng khuyến nghị (demo)')),
+                      const SnackBar(
+                          content: Text('Đã áp dụng khuyến nghị (demo)')),
                     );
                   },
                 ),

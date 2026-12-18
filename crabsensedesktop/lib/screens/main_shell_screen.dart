@@ -338,6 +338,8 @@ class _MainShellScreenState extends State<MainShellScreen>
     } else if (_route == AppRoute.devices) {
       _rasFlowService.stopLiveRefresh();
       _areaEnvironmentService.stopLiveRefresh();
+    } else if (_route == AppRoute.aiInsight) {
+      _aiAssistantService.load();
     } else if (_route == AppRoute.farmLogs) {
       _farmLogService.load();
     } else if (_route == AppRoute.harvestSales) {
@@ -1059,6 +1061,7 @@ class _MainShellScreenState extends State<MainShellScreen>
 
   Widget _buildBody() {
     if (_session.allAreasSelected &&
+        _route != AppRoute.aiInsight &&
         _route != AppRoute.farmLogs &&
         _route != AppRoute.harvestAssignments &&
         _route != AppRoute.alerts &&
@@ -1503,7 +1506,11 @@ class _MainShellScreenState extends State<MainShellScreen>
           onNavigate: _navigate,
         );
       case AppRoute.aiInsight:
-        return AiInsightPage(service: _aiAssistantService);
+        return AiInsightPage(
+          service: _aiAssistantService,
+          session: _session,
+          onScopeChanged: _onFarmChanged,
+        );
       case AppRoute.harvestAssignments:
         return HarvestAssignmentScopePage(
           session: _session,
