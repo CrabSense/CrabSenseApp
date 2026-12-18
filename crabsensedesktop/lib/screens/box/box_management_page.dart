@@ -4,6 +4,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 
 import '../../models/box_list_item.dart';
+import '../../models/auth_models.dart';
 import '../../models/camera_device.dart';
 import '../../models/crab_individual.dart';
 import '../../models/iot_device.dart';
@@ -33,6 +34,7 @@ class BoxManagementPage extends StatefulWidget {
     this.cameraService,
     this.iotService,
     this.onNavigate,
+    this.onScopeChanged,
     this.onBoxTap,
   });
 
@@ -43,6 +45,7 @@ class BoxManagementPage extends StatefulWidget {
   final CameraDeviceService? cameraService;
   final IoTDeviceService? iotService;
   final void Function(AppRoute route)? onNavigate;
+  final ValueChanged<FarmSummary>? onScopeChanged;
   final void Function(BoxListItem item, {int tab})? onBoxTap;
 
   @override
@@ -361,6 +364,30 @@ class _BoxManagementPageState extends State<BoxManagementPage> {
             ],
           ),
           const SizedBox(height: 16),
+          if (widget.onScopeChanged != null && svc.session.farms.isNotEmpty) ...[
+            Wrap(
+              crossAxisAlignment: WrapCrossAlignment.center,
+              spacing: 12,
+              runSpacing: 8,
+              children: [
+                Text('Phạm vi khu', style: bvText(fontSize: 14, fontWeight: FontWeight.w700)),
+                MgmtDropdown<FarmSummary>(
+                  width: 260,
+                  leading: Icons.location_on_outlined,
+                  valueLabel: svc.session.allAreasSelected
+                      ? 'Tất cả khu được phân công'
+                      : svc.session.selectedFarm.name,
+                  items: [
+                    if (svc.session.user.role == UserRoles.farmManager)
+                      (FarmSummary.allAssigned, 'Tất cả khu được phân công'),
+                    for (final farm in svc.session.farms) (farm, farm.name),
+                  ],
+                  onSelected: widget.onScopeChanged!,
+                ),
+              ],
+            ),
+            const SizedBox(height: 16),
+          ],
           BoxSummaryCards(
             kpi: kpi,
             loading: svc.loading,
@@ -377,6 +404,7 @@ class _BoxManagementPageState extends State<BoxManagementPage> {
           ),
           const SizedBox(height: 16),
           BoxFilterToolbar(
+            allowAllAreas: svc.session.allAreasSelected,
             search: _searchCtrl,
             areas: svc.areas,
             rows: svc.rowsForFilter,
