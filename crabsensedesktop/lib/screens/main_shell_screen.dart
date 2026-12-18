@@ -21,6 +21,7 @@ import 'lot/crab_lot_inbound_page.dart';
 import 'lot/crab_lot_inbound_detail_page.dart';
 import '../services/crab_lot_inbound_service.dart';
 import 'dashboard_screen.dart';
+import 'all_assigned_areas_screen.dart';
 import 'reports/manager_reports_page.dart';
 import 'farm/farm_layout_page.dart';
 import '../services/farm_layout_service.dart';
@@ -84,7 +85,8 @@ class MainShellScreen extends StatefulWidget {
   State<MainShellScreen> createState() => _MainShellScreenState();
 }
 
-class _MainShellScreenState extends State<MainShellScreen> with WidgetsBindingObserver {
+class _MainShellScreenState extends State<MainShellScreen>
+    with WidgetsBindingObserver {
   late AuthSession _session;
   final _cloudApi = CloudApiClient();
   final _batchService = BatchService();
@@ -283,10 +285,19 @@ class _MainShellScreenState extends State<MainShellScreen> with WidgetsBindingOb
   }
 
   void _onFarmChanged(FarmSummary farm) {
-    if (farm.id == _session.selectedFarm.id) return;
+    final all = farm.isAllAssigned;
+    if (all &&
+        (_session.user.role != UserRoles.farmManager || _session.farms.isEmpty))
+      return;
+    if (!all && !_session.farms.any((f) => f.id == farm.id)) return;
+    if (all == _session.allAreasSelected &&
+        (all || farm.id == _session.selectedFarm.id)) return;
     setState(() {
       _workflowTargetId = null;
-      _session = _session.copyWith(selectedFarm: farm);
+      _session = _session.copyWith(
+        selectedFarm: all ? _session.selectedFarm : farm,
+        allAreasSelected: all,
+      );
       _selectedAreaId = null;
       _selectedBoxItem = null;
       _selectedCrabId = null;
@@ -307,7 +318,7 @@ class _MainShellScreenState extends State<MainShellScreen> with WidgetsBindingOb
       };
     });
     _applySessionToServices();
-    _reloadSelectedFarmData();
+    if (!all) _reloadSelectedFarmData();
     CloudAuthService().persistSessionIfRemembered(_session);
   }
 
@@ -405,9 +416,18 @@ class _MainShellScreenState extends State<MainShellScreen> with WidgetsBindingOb
       connectivity: _connectivityLinkService,
       onOpenDeviceSetup: () => _navigate(AppRoute.devices),
       onSettingsTap: () => _navigate(AppRoute.devices),
-      farms: _session.farms,
-      selectedFarm: _session.selectedFarm,
-      onFarmChanged: (_session.isOrgAdmin || _session.farms.length > 1)
+      farms: [
+        if (_session.user.role == UserRoles.farmManager &&
+            _session.farms.isNotEmpty)
+          FarmSummary.allAssigned,
+        ..._session.farms,
+      ],
+      selectedFarm: _session.allAreasSelected
+          ? FarmSummary.allAssigned
+          : _session.selectedFarm,
+      onFarmChanged: (_session.user.role == UserRoles.farmManager ||
+              _session.isOrgAdmin ||
+              _session.farms.length > 1)
           ? _onFarmChanged
           : null,
     );
@@ -418,14 +438,16 @@ class _MainShellScreenState extends State<MainShellScreen> with WidgetsBindingOb
 
   void _openWorkflowNotification(AppNotification notification) {
     // Ưu tiên khu của đối tượng để dịch vụ desktop tải đúng dữ liệu.
-    final farms = _session.farms.where((farm) => farm.id == notification.targetAreaId);
+    final farms =
+        _session.farms.where((farm) => farm.id == notification.targetAreaId);
     if (farms.isEmpty) {
       _snack('Bạn không còn quyền truy cập khu nuôi của thông báo.');
       return;
     }
     _onFarmChanged(farms.first);
     _navigate(notification.targetType == 'harvest_assignment'
-        ? AppRoute.harvestAssignments : AppRoute.harvestSales);
+        ? AppRoute.harvestAssignments
+        : AppRoute.harvestSales);
     setState(() {
       _workflowTargetId = notification.targetId;
       _workflowOpenCount++;
@@ -722,7 +744,8 @@ class _MainShellScreenState extends State<MainShellScreen> with WidgetsBindingOb
     final result = await showDialog<AccountResult>(
       context: context,
       barrierDismissible: false,
-      builder: (_) => AccountDialog(api: _cloudApi, token: LiveSession.tokenOf(_session)),
+      builder: (_) =>
+          AccountDialog(api: _cloudApi, token: LiveSession.tokenOf(_session)),
     );
     if (!mounted || result == null) return;
     final updated = result.user;
@@ -1001,6 +1024,19 @@ class _MainShellScreenState extends State<MainShellScreen> with WidgetsBindingOb
   }
 
   Widget _buildBody() {
+    if (_session.allAreasSelected) {
+      return AllAssignedAreasScreen(
+        key: ValueKey(
+            '${_session.token}:${_session.farms.map((f) => f.id).join(",")}:${_route.name}'),
+        farms: _session.farms,
+        token: _session.token,
+        api: _cloudApi,
+        dashboard: _route == AppRoute.dashboard,
+        section: _route.label,
+        onSelect: _onFarmChanged,
+        onDashboard: () => _navigate(AppRoute.dashboard),
+      );
+    }
     switch (_route) {
       case AppRoute.dashboard:
         return DashboardContent(
