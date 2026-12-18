@@ -1186,6 +1186,11 @@ extension ProductionCloudApi on CloudApiClient {
     return _parseList(res, 'items', CrabManagementListItem.fromJson);
   }
 
+  // The server scopes an unfiltered request to the manager's assigned areas.
+  Future<List<CrabManagementListItem>> fetchCrabManagementList(
+    String token, {String? areaId}
+  ) => _fetchAllCrabs(token, farmId: areaId);
+
   Future<
       ({
         CrabManagementSummaryDto summary,

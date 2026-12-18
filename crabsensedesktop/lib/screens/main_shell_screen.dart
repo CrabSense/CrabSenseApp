@@ -328,6 +328,9 @@ class _MainShellScreenState extends State<MainShellScreen>
         _route == AppRoute.farmManagement ||
         _route == AppRoute.areaDetail) {
       _areaManagementService.load();
+    } else if (_route == AppRoute.productionCrabManagement ||
+        _route == AppRoute.individuals) {
+      _crabService.load();
     } else if (_route == AppRoute.inboundLots ||
         _route == AppRoute.inboundLotDetail) {
       _inboundLotService.load();
@@ -1046,7 +1049,10 @@ class _MainShellScreenState extends State<MainShellScreen>
         _route != AppRoute.areaDetail &&
         _route != AppRoute.rowManagement &&
         _route != AppRoute.boxManagement &&
-        _route != AppRoute.boxDetail) {
+        _route != AppRoute.boxDetail &&
+        _route != AppRoute.productionCrabManagement &&
+        _route != AppRoute.crabManagementDetail &&
+        _route != AppRoute.individuals) {
       return AllAssignedAreasScreen(
         key: ValueKey(
             '${_session.token}:${_session.farms.map((f) => f.id).join(",")}:${_route.name}'),
@@ -1297,6 +1303,7 @@ class _MainShellScreenState extends State<MainShellScreen>
       case AppRoute.productionCrabManagement:
         return CrabManagementPage(
           service: _crabService,
+          onScopeChanged: _onFarmChanged,
           onNavigate: _navigate,
           onOpenDetail: _openCrabManagementDetail,
           onOpenArea: _openAreaDetail,
@@ -1313,6 +1320,7 @@ class _MainShellScreenState extends State<MainShellScreen>
         if (crabId == null) {
           return CrabManagementPage(
             service: _crabService,
+            onScopeChanged: _onFarmChanged,
             onNavigate: _navigate,
             onOpenDetail: _openCrabManagementDetail,
             onOpenArea: _openAreaDetail,
