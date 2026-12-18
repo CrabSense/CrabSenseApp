@@ -78,7 +78,8 @@ class _FarmSelectScreenState extends State<FarmSelectScreen> {
         if (!mounted) return;
         setState(() {
           _loading = false;
-          _error = 'Chưa có khu nuôi được phân công. Vui lòng liên hệ quản trị viên trang trại.';
+          _error =
+              'Chưa có khu nuôi được phân công. Vui lòng liên hệ quản trị viên trang trại.';
         });
         return;
       }
@@ -109,14 +110,17 @@ class _FarmSelectScreenState extends State<FarmSelectScreen> {
   Future<void> _continue() async {
     final me = _me;
     final farm = _selected;
-    if (me == null || farm == null || farm.isUnassigned || !me.farms.contains(farm)) return;
+    if (me == null || farm == null || me.farms.isEmpty) return;
+    final all = farm.isAllAssigned && me.user.role == UserRoles.farmManager;
+    if (!all && (farm.isUnassigned || !me.farms.contains(farm))) return;
 
     final session = AuthSession(
       token: widget.token,
       refreshToken: widget.refreshToken,
       user: me.user,
       farms: me.farms,
-      selectedFarm: farm,
+      selectedFarm: all ? me.farms.first : farm,
+      allAreasSelected: all,
       isOrgAdmin: me.isOrgAdmin,
     );
 
@@ -326,13 +330,20 @@ class _FarmSelectCard extends StatelessWidget {
     }
 
     final payload = me!;
-    final farms = payload.farms;
+    final farms = [
+      if (payload.user.role == UserRoles.farmManager &&
+          payload.farms.isNotEmpty)
+        FarmSummary.allAssigned,
+      ...payload.farms,
+    ];
     final greeting =
         user.displayName.trim().isEmpty ? 'Chủ trại' : user.displayName;
     final selectedFarm = selected;
     final ctaLabel = selectedFarm == null || selectedFarm.isUnassigned
         ? 'Tiếp tục'
-        : 'Tiếp tục vào ${selectedFarm.name}';
+        : selectedFarm.isAllAssigned
+            ? 'Tiếp tục với tất cả khu'
+            : 'Tiếp tục vào ${selectedFarm.name}';
 
     return Column(
       mainAxisSize: MainAxisSize.min,
@@ -437,11 +448,13 @@ class _AreaCard extends StatelessWidget {
       _FarmAreaStatus.paused => ('Tạm ngưng', _FarmInk.muted),
     };
 
-    final subtitle = farm.isUnassigned
-        ? 'Chưa gán mã khu nuôi'
-        : (farm.code.isEmpty || farm.code == farm.name
-            ? 'Khu nuôi CrabSense'
-            : farm.code);
+    final subtitle = farm.isAllAssigned
+        ? 'Xem tổng quan các khu được giao'
+        : farm.isUnassigned
+            ? 'Chưa gán mã khu nuôi'
+            : (farm.code.isEmpty || farm.code == farm.name
+                ? 'Khu nuôi CrabSense'
+                : farm.code);
 
     return Material(
       color: Colors.transparent,
@@ -480,7 +493,9 @@ class _AreaCard extends StatelessWidget {
                   borderRadius: BorderRadius.circular(12),
                 ),
                 child: Icon(
-                  Icons.home_work_outlined,
+                  farm.isAllAssigned
+                      ? Icons.dashboard_outlined
+                      : Icons.home_work_outlined,
                   color: selected ? _FarmInk.primary : _FarmInk.green,
                   size: 22,
                 ),
@@ -673,4 +688,3 @@ class _CtaButton extends StatelessWidget {
     );
   }
 }
-

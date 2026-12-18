@@ -17,7 +17,9 @@ class LiveSession {
 
   static String tokenOf(AuthSession fallback) {
     final live = current;
-    return live != null && live.user.id == fallback.user.id ? live.token : fallback.token;
+    return live != null && live.user.id == fallback.user.id
+        ? live.token
+        : fallback.token;
   }
 }
 
@@ -64,8 +66,11 @@ class CloudAuthService {
     required String username,
     required String password,
   }) async {
-    if (kIsWeb && PreviewPolicy.pagesBuild && !PreviewPolicy.pagesTestApiConfigured) {
-      return CloudAuthResult.failure('Chưa cấu hình Backend test cho GitHub Pages. Chỉ xem được giao diện đăng nhập.');
+    if (kIsWeb &&
+        PreviewPolicy.pagesBuild &&
+        !PreviewPolicy.pagesTestApiConfigured) {
+      return CloudAuthResult.failure(
+          'Chưa cấu hình Backend test cho GitHub Pages. Chỉ xem được giao diện đăng nhập.');
     }
     final userTrim = username.trim();
     if (userTrim.isEmpty) {
@@ -148,7 +153,9 @@ class CloudAuthService {
       final me = await _api.authMe(session.token);
       return await _mergeMe(session, me, stored.username);
     } on CloudApiException catch (e) {
-      if (e.statusCode != null && e.statusCode! >= 400 && e.statusCode! < 500 &&
+      if (e.statusCode != null &&
+          e.statusCode! >= 400 &&
+          e.statusCode! < 500 &&
           e.statusCode != 401) {
         await clearSession();
         return null;
@@ -163,7 +170,8 @@ class CloudAuthService {
       }
       try {
         final next = await _api.refresh(refresh);
-        if (next.user == null || next.user!.id != session.user.id ||
+        if (next.user == null ||
+            next.user!.id != session.user.id ||
             !UserRoles.canUseDesktop(next.user!.role)) {
           await clearSession();
           return null;
@@ -196,7 +204,8 @@ class CloudAuthService {
 
   Future<AuthSession?> refreshSession(AuthSession session) {
     final live = LiveSession.current;
-    if (live != null && live.user.id != session.user.id) return Future.value(null);
+    if (live != null && live.user.id != session.user.id)
+      return Future.value(null);
     if (live != null && live.token != session.token) return Future.value(live);
     final pending = _refreshing;
     if (pending != null) return pending;
@@ -213,7 +222,8 @@ class CloudAuthService {
     try {
       final next = await _api.refresh(refresh);
       if (generation != _generation) return null;
-      if (next.user == null || next.user!.id != session.user.id ||
+      if (next.user == null ||
+          next.user!.id != session.user.id ||
           !UserRoles.canUseDesktop(next.user!.role)) {
         await clearSession();
         return null;
@@ -227,7 +237,8 @@ class CloudAuthService {
       await persistSessionIfRemembered(updated);
       return generation == _generation ? updated : null;
     } on CloudApiException catch (error) {
-      if (generation == _generation && (error.statusCode == 401 || error.statusCode == 403)) {
+      if (generation == _generation &&
+          (error.statusCode == 401 || error.statusCode == 403)) {
         await clearSession();
       }
       return null;
@@ -242,7 +253,8 @@ class CloudAuthService {
   /// Đây là đường lui nên KHÔNG được ném lỗi: xoá cache hỏng cũng phải trả kết
   /// quả bình thường, nếu không lỗi storage sẽ làm hỏng luôn phiên khởi động.
   Future<AuthSession?> _offlineFallback(AuthSession session) async {
-    if (!tokenExpired(session.token) && !session.selectedFarm.isUnassigned &&
+    if (!tokenExpired(session.token) &&
+        !session.selectedFarm.isUnassigned &&
         session.farms.any((f) => f.id == session.selectedFarm.id)) {
       return session;
     }
@@ -277,7 +289,8 @@ class CloudAuthService {
     AuthMePayload me,
     String? username,
   ) async {
-    if (!UserRoles.canUseDesktop(me.user.role) || me.user.id != session.user.id ||
+    if (!UserRoles.canUseDesktop(me.user.role) ||
+        me.user.id != session.user.id ||
         !me.farms.any((farm) => !farm.isUnassigned)) {
       await clearSession();
       return null;
@@ -292,6 +305,8 @@ class CloudAuthService {
       user: me.user,
       farms: farms,
       selectedFarm: selected,
+      allAreasSelected:
+          session.allAreasSelected && me.user.role == UserRoles.farmManager,
       isOrgAdmin: me.isOrgAdmin,
     );
     await _store.save(next, username: username);
