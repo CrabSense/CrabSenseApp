@@ -26,8 +26,11 @@ class BoxManagementService extends ChangeNotifier {
     required AuthSession session,
     CloudApiClient? api,
   })  : _session = session,
-        _api = api ?? CloudApiClient();
+        _api = api ?? CloudApiClient(),
+        areaFilterId = _defaultAreaId(session);
 
+  int _generation = 0;
+  bool _disposed = false;
   AuthSession _session;
   final CloudApiClient _api;
 
@@ -68,7 +71,11 @@ class BoxManagementService extends ChangeNotifier {
   }
 
   void updateSession(AuthSession session) {
+    ++_generation;
     _session = session;
+    loading = false;
+    error = null;
+    search = '';
     areas = [];
     rows = [];
     items = [];
@@ -82,7 +89,8 @@ class BoxManagementService extends ChangeNotifier {
     notifyListeners();
   }
 
-  String? _defaultAreaId(AuthSession session) {
+  static String? _defaultAreaId(AuthSession session) {
+    if (session.allAreasSelected) return null;
     final id = session.selectedFarm.id;
     return id.isEmpty ? null : id;
   }
@@ -95,6 +103,9 @@ class BoxManagementService extends ChangeNotifier {
   }
 
   void setAreaFilter(String? areaId) {
+    if (!_session.allAreasSelected && areaId != _defaultAreaId(_session))
+      return;
+    if (areaId != null && !_session.farms.any((f) => f.id == areaId)) return;
     if (areaFilterId == areaId) return;
     areaFilterId = areaId;
     rowFilterId = null;
@@ -155,7 +166,8 @@ class BoxManagementService extends ChangeNotifier {
     notifyListeners();
   }
 
-  void applyKpi(BoxStatusFilter? status, {bool alerts = false, BoxHealthFilter? health}) {
+  void applyKpi(BoxStatusFilter? status,
+      {bool alerts = false, BoxHealthFilter? health}) {
     statusFilter = status ?? BoxStatusFilter.all;
     healthFilter = health ?? BoxHealthFilter.all;
     alertOnly = alerts;
@@ -195,20 +207,33 @@ class BoxManagementService extends ChangeNotifier {
     }
 
     list = switch (statusFilter) {
-      BoxStatusFilter.occupied => list.where((i) => i.uiStatus == BoxUiStatus.occupied).toList(),
-      BoxStatusFilter.empty => list.where((i) => i.uiStatus == BoxUiStatus.empty).toList(),
-      BoxStatusFilter.maintenance => list.where((i) => i.uiStatus == BoxUiStatus.maintenance).toList(),
-      BoxStatusFilter.locked => list.where((i) => i.uiStatus == BoxUiStatus.locked).toList(),
-      BoxStatusFilter.offline => list.where((i) => i.uiStatus == BoxUiStatus.offline || (i.deviceTotal > 0 && i.deviceOnline == 0)).toList(),
+      BoxStatusFilter.occupied =>
+        list.where((i) => i.uiStatus == BoxUiStatus.occupied).toList(),
+      BoxStatusFilter.empty =>
+        list.where((i) => i.uiStatus == BoxUiStatus.empty).toList(),
+      BoxStatusFilter.maintenance =>
+        list.where((i) => i.uiStatus == BoxUiStatus.maintenance).toList(),
+      BoxStatusFilter.locked =>
+        list.where((i) => i.uiStatus == BoxUiStatus.locked).toList(),
+      BoxStatusFilter.offline => list
+          .where((i) =>
+              i.uiStatus == BoxUiStatus.offline ||
+              (i.deviceTotal > 0 && i.deviceOnline == 0))
+          .toList(),
       BoxStatusFilter.all => list,
     };
 
     list = switch (healthFilter) {
-      BoxHealthFilter.healthy => list.where((i) => i.healthUi == BoxHealthUi.healthy).toList(),
-      BoxHealthFilter.monitoring => list.where((i) => i.healthUi == BoxHealthUi.monitoring).toList(),
-      BoxHealthFilter.molting => list.where((i) => i.healthUi == BoxHealthUi.molting).toList(),
-      BoxHealthFilter.alert => list.where((i) => i.healthUi == BoxHealthUi.alert).toList(),
-      BoxHealthFilter.empty => list.where((i) => i.healthUi == BoxHealthUi.none).toList(),
+      BoxHealthFilter.healthy =>
+        list.where((i) => i.healthUi == BoxHealthUi.healthy).toList(),
+      BoxHealthFilter.monitoring =>
+        list.where((i) => i.healthUi == BoxHealthUi.monitoring).toList(),
+      BoxHealthFilter.molting =>
+        list.where((i) => i.healthUi == BoxHealthUi.molting).toList(),
+      BoxHealthFilter.alert =>
+        list.where((i) => i.healthUi == BoxHealthUi.alert).toList(),
+      BoxHealthFilter.empty =>
+        list.where((i) => i.healthUi == BoxHealthUi.none).toList(),
       BoxHealthFilter.all => list,
     };
 
@@ -217,8 +242,10 @@ class BoxManagementService extends ChangeNotifier {
     }
 
     list = [...list];
-    int byCode(BoxListItem a, BoxListItem b) => a.box.boxCode.toLowerCase().compareTo(b.box.boxCode.toLowerCase());
-    DateTime ts(BoxListItem i) => i.updatedAt ?? DateTime.fromMillisecondsSinceEpoch(0);
+    int byCode(BoxListItem a, BoxListItem b) =>
+        a.box.boxCode.toLowerCase().compareTo(b.box.boxCode.toLowerCase());
+    DateTime ts(BoxListItem i) =>
+        i.updatedAt ?? DateTime.fromMillisecondsSinceEpoch(0);
     switch (sort) {
       case BoxListSort.newest:
         list.sort((a, b) {
@@ -236,8 +263,14 @@ class BoxManagementService extends ChangeNotifier {
         });
       case BoxListSort.watchFirst:
         list.sort((a, b) {
-          final aw = a.healthUi == BoxHealthUi.monitoring || a.healthUi == BoxHealthUi.alert ? 1 : 0;
-          final bw = b.healthUi == BoxHealthUi.monitoring || b.healthUi == BoxHealthUi.alert ? 1 : 0;
+          final aw = a.healthUi == BoxHealthUi.monitoring ||
+                  a.healthUi == BoxHealthUi.alert
+              ? 1
+              : 0;
+          final bw = b.healthUi == BoxHealthUi.monitoring ||
+                  b.healthUi == BoxHealthUi.alert
+              ? 1
+              : 0;
           final c = bw.compareTo(aw);
           return c != 0 ? c : byCode(a, b);
         });
@@ -268,56 +301,90 @@ class BoxManagementService extends ChangeNotifier {
   }
 
   Future<void> load() async {
+    if (_disposed) return;
+    final generation = ++_generation;
+    final bearer = token;
+    final requestedArea = areaFilterId;
+    bool current() => !_disposed && generation == _generation;
     loading = true;
     error = null;
+    // Clear the previous scope while the new one is being loaded.
+    items = [];
+    rows = [];
+    areas = [];
     notifyListeners();
     try {
-      areas = await _api.fetchAreas(token, '');
-      if (areaFilterId != null && !areas.any((a) => a.id == areaFilterId)) {
-        areaFilterId = _defaultAreaId(_session);
-        if (areaFilterId != null && !areas.any((a) => a.id == areaFilterId)) {
-          areaFilterId = null;
-        }
+      final assigned =
+          _session.farms.map((f) => f.id).where((id) => id.isNotEmpty).toSet();
+      final visibleIds = _session.allAreasSelected
+          ? assigned
+          : {_session.selectedFarm.id}.intersection(assigned);
+      if (requestedArea != null && !visibleIds.contains(requestedArea)) {
+        throw CloudApiException('Bạn không có quyền xem khu này.');
       }
-      rows = await _api.fetchAllRows(token, areaId: areaFilterId);
-      final areaById = {for (final a in areas) a.id: a};
-      final rowById = {for (final r in rows) r.id: r};
-      final boxes = await _api.fetchAllBoxes(token, areaId: areaFilterId);
-      items = boxes.map((box) {
+      final fetchedAreas = await _api.fetchAreas(bearer, '');
+      if (!current()) return;
+      final visibleAreas =
+          fetchedAreas.where((a) => visibleIds.contains(a.id)).toList();
+      final areaById = {for (final a in visibleAreas) a.id: a};
+      final fetchedRows =
+          await _api.fetchAllRows(bearer, areaId: requestedArea);
+      if (!current()) return;
+      final visibleRows = fetchedRows
+          .where((r) =>
+              areaById.containsKey(r.areaId) &&
+              (requestedArea == null || r.areaId == requestedArea))
+          .toList();
+      final rowById = {for (final r in visibleRows) r.id: r};
+      final boxes = await _api.fetchAllBoxes(bearer, areaId: requestedArea);
+      if (!current()) return;
+      final mapped = <BoxListItem>[];
+      final seen = <String>{};
+      for (final box in boxes) {
         final row = rowById[box.rowId];
-        final areaId = box.areaId ?? row?.areaId ?? '';
-        final area = areaById[areaId];
-        return BoxListItem(
+        if (row == null || (box.areaId != null && box.areaId != row.areaId))
+          continue;
+        final area = areaById[row.areaId];
+        if (area == null || box.id.isEmpty || !seen.add(box.id)) continue;
+        mapped.add(BoxListItem(
           box: box,
-          areaId: areaId,
-          areaCode: box.areaCode ?? area?.areaCode ?? '',
-          areaName: box.areaName ?? area?.areaName ?? '',
+          areaId: row.areaId,
+          areaCode: box.areaCode ?? area.areaCode,
+          areaName: box.areaName ?? area.areaName,
           rowId: box.rowId,
-          rowCode: box.rowCode ?? row?.rowCode ?? '',
-          rowName: box.rowName ?? row?.rowName ?? '',
-        );
-      }).toList();
-
-      if (areaFilterId != null && !areas.any((a) => a.id == areaFilterId)) {
-        areaFilterId = null;
+          rowCode: box.rowCode ?? row.rowCode,
+          rowName: box.rowName ?? row.rowName,
+        ));
       }
-      if (rowFilterId != null && !rowsForFilter.any((r) => r.id == rowFilterId)) {
+      areas = visibleAreas;
+      rows = visibleRows;
+      items = mapped;
+      if (rowFilterId != null &&
+          !rowsForFilter.any((r) => r.id == rowFilterId)) {
         rowFilterId = null;
       }
-      error = null;
-    } on CloudApiException catch (e) {
-      error = e.message;
     } catch (e) {
-      error = '$e';
+      if (!current()) return;
+      error = e is CloudApiException ? e.message : '$e';
     } finally {
-      loading = false;
-      notifyListeners();
+      if (current()) {
+        loading = false;
+        notifyListeners();
+      }
     }
+  }
+
+  @override
+  void dispose() {
+    _disposed = true;
+    ++_generation;
+    super.dispose();
   }
 
   Future<void> deleteBox(BoxListItem item) async {
     if (!_session.isFarmOwner) {
-      throw CloudApiException('Cấu trúc khu nuôi do Farm Admin quản lý trên Web.');
+      throw CloudApiException(
+          'Cấu trúc khu nuôi do Farm Admin quản lý trên Web.');
     }
     await _api.deleteBox(token, item.box.id);
     await load();

@@ -320,6 +320,8 @@ class _MainShellScreenState extends State<MainShellScreen>
     _applySessionToServices();
     if (!all) {
       _reloadSelectedFarmData();
+    } else if (_route == AppRoute.boxManagement || _route == AppRoute.boxDetail) {
+      _boxManagementService.load();
     } else if (_route == AppRoute.areaManagement ||
         _route == AppRoute.farmManagement ||
         _route == AppRoute.areaDetail) {
@@ -1047,7 +1049,9 @@ class _MainShellScreenState extends State<MainShellScreen>
         _route != AppRoute.farmAreas &&
         _route != AppRoute.farmManagement &&
         _route != AppRoute.areaManagement &&
-        _route != AppRoute.areaDetail) {
+        _route != AppRoute.areaDetail &&
+        _route != AppRoute.boxManagement &&
+        _route != AppRoute.boxDetail) {
       return AllAssignedAreasScreen(
         key: ValueKey(
             '${_session.token}:${_session.farms.map((f) => f.id).join(",")}:${_route.name}'),
@@ -1192,6 +1196,7 @@ class _MainShellScreenState extends State<MainShellScreen>
           cameraService: _cameraDeviceService,
           iotService: _iotDeviceService,
           onNavigate: _navigate,
+          onScopeChanged: _onFarmChanged,
           onBoxTap: (item, {int tab = 0}) {
             _selectedBoxItem = item;
             _boxDetailTab = tab;

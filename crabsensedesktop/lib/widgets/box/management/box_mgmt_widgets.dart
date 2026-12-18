@@ -292,6 +292,7 @@ class BoxFilterToolbar extends StatelessWidget {
     required this.onHealth,
     required this.onClear,
     required this.onAdd,
+    this.allowAllAreas = true,
   });
 
   final TextEditingController search;
@@ -308,11 +309,12 @@ class BoxFilterToolbar extends StatelessWidget {
   final ValueChanged<BoxHealthFilter> onHealth;
   final VoidCallback onClear;
   final VoidCallback? onAdd;
+  final bool allowAllAreas;
 
   @override
   Widget build(BuildContext context) {
     final areaLabel = areaFilterId == null
-        ? 'Tất cả khu'
+        ? 'Tất cả khu được phân công'
         : areas.where((a) => a.id == areaFilterId).map((a) => a.areaName).firstOrNull ?? 'Khu vực';
     final rowLabel = rowFilterId == null
         ? 'Tất cả'
@@ -328,7 +330,8 @@ class BoxFilterToolbar extends StatelessWidget {
       leading: Icons.home_outlined,
       valueLabel: areaLabel,
       items: [
-        ('', 'Tất cả khu'),
+        if (allowAllAreas)
+          ('', 'Tất cả khu được phân công'),
         for (final a in areas) (a.id, a.areaName),
       ],
       onSelected: (v) => onArea(v.isEmpty ? null : v),
