@@ -75,6 +75,7 @@ import 'login_screen.dart';
 import 'account_dialog.dart';
 import '../services/harvest_assignment_service.dart';
 import 'harvest/harvest_assignment_page.dart';
+import 'harvest/harvest_assignment_scope_page.dart';
 
 class MainShellScreen extends StatefulWidget {
   const MainShellScreen({
@@ -1055,6 +1056,7 @@ class _MainShellScreenState extends State<MainShellScreen>
 
   Widget _buildBody() {
     if (_session.allAreasSelected &&
+        _route != AppRoute.harvestAssignments &&
         _route != AppRoute.alerts &&
         _route != AppRoute.waterAnalysis &&
         _route != AppRoute.environment &&
@@ -1495,13 +1497,18 @@ class _MainShellScreenState extends State<MainShellScreen>
       case AppRoute.aiInsight:
         return AiInsightPage(service: _aiAssistantService);
       case AppRoute.harvestAssignments:
-        return HarvestAssignmentPage(
-          key: ValueKey(_workflowOpenCount),
-          initialTargetId: _workflowTargetId,
+        return HarvestAssignmentScopePage(
+          session: _session,
           service: _harvestAssignmentService,
-          areaId: _session.selectedFarm.id,
-          areaLabel: _harvestAssignmentService.selectedAreaLabel,
-          isManager: _session.user.role == UserRoles.farmManager,
+          onScopeChanged: _onFarmChanged,
+          singleArea: HarvestAssignmentPage(
+            key: ValueKey('${_session.selectedFarm.id}:$_workflowOpenCount'),
+            initialTargetId: _workflowTargetId,
+            service: _harvestAssignmentService,
+            areaId: _session.selectedFarm.id,
+            areaLabel: _harvestAssignmentService.selectedAreaLabel,
+            isManager: _session.user.role == UserRoles.farmManager,
+          ),
         );
     }
   }
