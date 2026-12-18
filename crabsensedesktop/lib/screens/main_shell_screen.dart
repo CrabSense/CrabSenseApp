@@ -40,6 +40,7 @@ import '../models/box_list_item.dart';
 import 'box/box_detail_page.dart';
 import '../widgets/box/detail/box_crab_tab.dart';
 import 'devices/ras_control_page.dart';
+import 'devices/ras_scope_page.dart';
 import 'devices/controller_management_page.dart';
 import '../services/controller_service.dart';
 import 'alerts/alert_system_page.dart';
@@ -328,6 +329,9 @@ class _MainShellScreenState extends State<MainShellScreen>
         _route == AppRoute.farmManagement ||
         _route == AppRoute.areaDetail) {
       _areaManagementService.load();
+    } else if (_route == AppRoute.devices) {
+      _rasFlowService.stopLiveRefresh();
+      _areaEnvironmentService.stopLiveRefresh();
     } else if (_route == AppRoute.harvestSales) {
       _harvestSalesService.load();
     } else if (_route == AppRoute.productionCrabManagement ||
@@ -550,8 +554,13 @@ class _MainShellScreenState extends State<MainShellScreen>
       _iotDeviceService.loadUiDevices();
     }
     if (route == AppRoute.devices) {
-      _rasFlowService.startLiveRefresh(_session.selectedFarm.id);
-      _areaEnvironmentService.startLiveRefresh(_session.selectedFarm.id);
+      if (_session.allAreasSelected) {
+        _rasFlowService.stopLiveRefresh();
+        _areaEnvironmentService.stopLiveRefresh();
+      } else {
+        _rasFlowService.startLiveRefresh(_session.selectedFarm.id);
+        _areaEnvironmentService.startLiveRefresh(_session.selectedFarm.id);
+      }
     }
     if (route == AppRoute.controllers) {
       _controllerService.load();
@@ -819,7 +828,6 @@ class _MainShellScreenState extends State<MainShellScreen>
                 onLogout: _logout,
                 onProfile: _openProfile,
                 onUpgradeSensorKit: () => _navigate(AppRoute.devices),
-                onOpenDeviceSetup: () => _navigate(AppRoute.devices),
               ),
               Expanded(
                 child: Column(
@@ -1043,6 +1051,7 @@ class _MainShellScreenState extends State<MainShellScreen>
 
   Widget _buildBody() {
     if (_session.allAreasSelected &&
+        _route != AppRoute.devices &&
         _route != AppRoute.harvestSales &&
         _route != AppRoute.inboundLots &&
         _route != AppRoute.inboundLotDetail &&
@@ -1418,13 +1427,17 @@ class _MainShellScreenState extends State<MainShellScreen>
           session: _session,
         );
       case AppRoute.devices:
-        return RasControlPage(
+        return RasScopePage(
           service: _rasFlowService,
-          areaId: _session.selectedFarm.id,
-          areaName: _session.selectedFarm.name,
-          areaCode: _session.selectedFarm.code,
-          environment: _areaEnvironmentService,
-          onNavigate: _navigate,
+          onScopeChanged: _onFarmChanged,
+          singleArea: RasControlPage(
+            service: _rasFlowService,
+            areaId: _session.selectedFarm.id,
+            areaName: _session.selectedFarm.name,
+            areaCode: _session.selectedFarm.code,
+            environment: _areaEnvironmentService,
+            onNavigate: _navigate,
+          ),
         );
       case AppRoute.controllers:
         return ControllerManagementPage(
