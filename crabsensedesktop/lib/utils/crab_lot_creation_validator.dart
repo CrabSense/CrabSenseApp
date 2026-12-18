@@ -199,6 +199,35 @@ class CrabLotCreationValidator {
     return null;
   }
 
+  /// Converts Vietnamese kg input to whole grams for the existing lot rules.
+  /// The form uses dots for grouping and a comma for decimals.
+  static String? kilogramsToGramsText(String? raw) {
+    final value = _text(raw);
+    if (!RegExp(r'^-?[0-9.]+(?:,[0-9]*)?$').hasMatch(value)) return null;
+    final normalized = value.replaceAll('.', '');
+    final parts = normalized.split(',');
+    final whole = parts.first;
+    var fraction = parts.length > 1 ? parts[1] : '';
+    if (fraction.length > 3) {
+      if (fraction.substring(3).contains(RegExp(r'[1-9]'))) return null;
+      fraction = fraction.substring(0, 3);
+    }
+    final negative = whole.startsWith('-');
+    final digits = negative ? whole.substring(1) : whole;
+    if (digits.isEmpty) return null;
+    final grams = BigInt.parse(digits) * BigInt.from(1000) +
+        BigInt.parse(fraction.padRight(3, '0'));
+    return '${negative ? '-' : ''}$grams';
+  }
+
+  static String? validateTotalKilograms(String? raw) {
+    final grams = kilogramsToGramsText(raw);
+    if (grams == null) {
+      return 'Nhập kg hợp lệ, tối đa 3 chữ số thập phân.';
+    }
+    return validateTotalWeight(grams);
+  }
+
   static String? validateTotalWeight(String? raw) {
     final normalized = _weightDecimal(raw);
     if (_text(raw).isEmpty || parseDecimal(normalized) == 0) {
@@ -250,14 +279,18 @@ class CrabLotCreationValidator {
   /// Checks the average against each supplied bound using the precision
   /// supported by the backend (whole grams and hundredths of a gram).
   static String? validateWeightConsistency(
-    int quantity, String totalGrams, String minimum, String maximum,
+    int quantity,
+    String totalGrams,
+    String minimum,
+    String maximum,
   ) {
-    if (quantity <= 0 || validateTotalWeight(totalGrams) != null ||
+    if (quantity <= 0 ||
+        validateTotalWeight(totalGrams) != null ||
         validateWeightRange(minimum, maximum) != null) {
       return null;
     }
-    final totalHundredths = BigInt.from(parseWeightDecimal(totalGrams)!.round()) *
-        BigInt.from(100);
+    final totalHundredths =
+        BigInt.from(parseWeightDecimal(totalGrams)!.round()) * BigInt.from(100);
     final min = parseWeightDecimal(minimum);
     final max = parseWeightDecimal(maximum);
     final minHundredths = min == null ? null : (min * 100).round();

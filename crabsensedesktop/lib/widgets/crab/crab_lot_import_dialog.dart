@@ -89,7 +89,7 @@ class _CrabLotImportDialogState extends State<_CrabLotImportDialog> {
   final _name = TextEditingController();
   final _supplier = TextEditingController();
   final _quantity = TextEditingController();
-  final _totalGrams = TextEditingController();
+  final _totalKg = TextEditingController();
   final _minG = TextEditingController();
   final _maxG = TextEditingController();
   final _price = TextEditingController();
@@ -152,7 +152,7 @@ class _CrabLotImportDialogState extends State<_CrabLotImportDialog> {
       _name,
       _supplier,
       _quantity,
-      _totalGrams,
+      _totalKg,
       _minG,
       _maxG,
       _price,
@@ -170,8 +170,9 @@ class _CrabLotImportDialogState extends State<_CrabLotImportDialog> {
       _name.text = lot.name ?? '';
       _supplier.text = lot.supplierName ?? '';
       _quantity.text = '${lot.initialQuantity}';
-      _totalGrams.text = VietnameseWeightInputFormatter.fromNumber(
-        lot.totalWeightKg == null ? null : lot.totalWeightKg! * 1000,
+      _totalKg.text = VietnameseWeightInputFormatter.fromNumber(
+        lot.totalWeightKg,
+        decimals: 3,
       );
       _minG.text = VietnameseWeightInputFormatter.fromNumber(lot.weightMinGram);
       _maxG.text = VietnameseWeightInputFormatter.fromNumber(lot.weightMaxGram);
@@ -226,7 +227,7 @@ class _CrabLotImportDialogState extends State<_CrabLotImportDialog> {
     _name.dispose();
     _supplier.dispose();
     _quantity.dispose();
-    _totalGrams.dispose();
+    _totalKg.dispose();
     _minG.dispose();
     _maxG.dispose();
     _price.dispose();
@@ -295,7 +296,7 @@ class _CrabLotImportDialogState extends State<_CrabLotImportDialog> {
 
       setState(() {
         _loadingAreas = false;
-          _areaLoadError =
+        _areaLoadError =
             'Kh\u00F4ng x\u00E1c minh \u0111\u01B0\u1EE3c khu nu\u00F4i hi\u1EC7n t\u1EA1i.';
       });
     }
@@ -447,8 +448,11 @@ class _CrabLotImportDialogState extends State<_CrabLotImportDialog> {
   int? _parseInt(String raw) => CrabLotCreationValidator.parseInteger(raw);
 
   int get _qty => _parseInt(_quantity.text) ?? 0;
+  String get _totalGramsText =>
+      CrabLotCreationValidator.kilogramsToGramsText(_totalKg.text) ?? 'invalid';
+
   double? get _kg {
-    final grams = CrabLotCreationValidator.parseWeightDecimal(_totalGrams.text);
+    final grams = CrabLotCreationValidator.parseWeightDecimal(_totalGramsText);
     return grams == null ? null : grams / 1000;
   }
 
@@ -458,7 +462,7 @@ class _CrabLotImportDialogState extends State<_CrabLotImportDialog> {
 
   double? get _avgGram {
     if (CrabLotCreationValidator.validateQuantity(_quantity.text) != null ||
-        CrabLotCreationValidator.validateTotalWeight(_totalGrams.text) !=
+        CrabLotCreationValidator.validateTotalKilograms(_totalKg.text) !=
             null ||
         _totalForQuantityError != null) {
       return null;
@@ -470,12 +474,12 @@ class _CrabLotImportDialogState extends State<_CrabLotImportDialog> {
   }
 
   String? get _totalForQuantityError =>
-      CrabLotCreationValidator.validateTotalForQuantity(_qty, _totalGrams.text);
+      CrabLotCreationValidator.validateTotalForQuantity(_qty, _totalGramsText);
 
   String? get _weightError =>
       CrabLotCreationValidator.validateWeightRange(_minG.text, _maxG.text) ??
       CrabLotCreationValidator.validateWeightConsistency(
-          _qty, _totalGrams.text, _minG.text, _maxG.text);
+          _qty, _totalGramsText, _minG.text, _maxG.text);
 
   String? get _weightRelationError {
     if (CrabLotCreationValidator.validateIndividualWeight(_minG.text) != null ||
@@ -487,7 +491,7 @@ class _CrabLotImportDialogState extends State<_CrabLotImportDialog> {
 
   bool get _validWeights =>
       CrabLotCreationValidator.validateQuantity(_quantity.text) == null &&
-      CrabLotCreationValidator.validateTotalWeight(_totalGrams.text) == null &&
+      CrabLotCreationValidator.validateTotalKilograms(_totalKg.text) == null &&
       _totalForQuantityError == null &&
       _weightError == null;
 
@@ -929,7 +933,7 @@ class _CrabLotImportDialogState extends State<_CrabLotImportDialog> {
                             children: [
                               _label('Tổng trọng lượng', required: true),
                               TextFormField(
-                                controller: _totalGrams,
+                                controller: _totalKg,
                                 inputFormatters: const [
                                   VietnameseWeightInputFormatter()
                                 ],
@@ -938,12 +942,13 @@ class _CrabLotImportDialogState extends State<_CrabLotImportDialog> {
                                 keyboardType:
                                     const TextInputType.numberWithOptions(
                                         decimal: true),
-                                decoration: _dec(hint: '0', suffix: _unit('g')),
+                                decoration:
+                                    _dec(hint: '0', suffix: _unit('kg')),
                                 validator: (value) {
                                   if (value == null || value.trim().isEmpty)
                                     return null;
                                   return CrabLotCreationValidator
-                                      .validateTotalWeight(value);
+                                      .validateTotalKilograms(value);
                                 },
                               ),
                               if (_totalForQuantityError != null) ...[

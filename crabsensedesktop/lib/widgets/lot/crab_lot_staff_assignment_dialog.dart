@@ -1,3 +1,4 @@
+import '../../utils/vietnamese_weight_input_formatter.dart';
 import 'package:flutter/material.dart';
 
 import '../../models/crab_lot_inspection_models.dart';
@@ -140,7 +141,7 @@ class _CrabLotStaffAssignmentDialogState
       if (lot.totalWeightKg != null)
         _summaryRow(
           'Tổng khối lượng',
-          '${formatInt((lot.totalWeightKg! * 1000).round())} g',
+          '${VietnameseWeightInputFormatter.fromNumber(lot.totalWeightKg, decimals: 3)} kg',
         ),
       if (lot.weightMinGram != null && lot.weightMaxGram != null)
         _summaryRow(
@@ -339,7 +340,9 @@ class _CrabLotStaffAssignmentDialogState
                   ? null
                   : () {
                       FocusScope.of(context).unfocus();
-                      controller.isOpen ? controller.close() : controller.open();
+                      controller.isOpen
+                          ? controller.close()
+                          : controller.open();
                     },
               child: InputDecorator(
                 isFocused: controller.isOpen,

@@ -1,3 +1,4 @@
+import '../../utils/vietnamese_weight_input_formatter.dart';
 import 'package:flutter/material.dart';
 
 import '../../models/crab_individual.dart';
@@ -307,7 +308,7 @@ class CrabLotInboundDetailPanel extends StatelessWidget {
                                     'Tổng khối lượng',
                                     lot.totalWeightKg == null
                                         ? null
-                                        : '${_num(lot.totalWeightKg! * 1000)} g',
+                                        : '${VietnameseWeightInputFormatter.fromNumber(lot.totalWeightKg, decimals: 3)} kg',
                                   ),
                                   _kvIf(
                                     'Khoảng trọng lượng',

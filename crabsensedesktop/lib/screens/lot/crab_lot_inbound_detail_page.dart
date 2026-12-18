@@ -1,3 +1,4 @@
+import '../../utils/vietnamese_weight_input_formatter.dart';
 import 'dart:async';
 
 import 'package:flutter/material.dart';
@@ -380,7 +381,7 @@ class _CrabLotInboundDetailPageState extends State<CrabLotInboundDetailPage> {
                                   'Tổng trọng lượng',
                                   lot.totalWeightKg == null
                                       ? '—'
-                                      : '${_grams(lot.totalWeightKg! * 1000)} g'
+                                      : '${VietnameseWeightInputFormatter.fromNumber(lot.totalWeightKg, decimals: 3)} kg'
                                 ),
                                 (
                                   'Trung bình / con',
@@ -501,9 +502,6 @@ class _CrabLotInboundDetailPageState extends State<CrabLotInboundDetailPage> {
         .trim();
     return value.isEmpty ? null : value;
   }
-
-  String _grams(double value) =>
-      value.toStringAsFixed(2).replaceFirst(RegExp(r'\.?0+$'), '');
 
   Widget _infoGroup(double width, String title, IconData icon,
       List<(String, String)> fields) {
