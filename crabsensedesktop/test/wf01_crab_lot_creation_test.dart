@@ -11,6 +11,7 @@ import '../lib/models/auth_models.dart';
 import '../lib/models/production_models.dart';
 import '../lib/services/cloud_api_client.dart';
 import '../lib/services/crab_service.dart';
+import '../lib/services/crab_lot_inbound_service.dart';
 import '../lib/utils/crab_lot_creation_validator.dart';
 
 const _a = FarmSummary(id: 'area-a', code: 'A', name: 'Area A');
@@ -390,4 +391,42 @@ void main() {
       isFalse,
     );
   });
+  test('Inbound all areas includes assigned lots once and excludes unrelated lots', () async {
+    const allSession = AuthSession(
+      token: 'test-token',
+      user: _manager,
+      farms: [_a, _b],
+      selectedFarm: _a,
+      isOrgAdmin: false,
+      allAreasSelected: true,
+    );
+    final api = CloudApiClient(client: MockClient((request) async {
+      return _ok([
+        _lot('a', ['area-a']),
+        _lot('b', ['area-b']),
+        _lot('both', ['area-a', 'area-b']),
+        _lot('outside', ['other']),
+      ]);
+    }));
+    final inbound = CrabLotInboundService(session: allSession, api: api);
+    addTearDown(inbound.dispose);
+    await inbound.load();
+    expect(inbound.lots.map((lot) => lot.id), ['a', 'b', 'both']);
+    expect(inbound.canManageLot(inbound.lots.last), isTrue);
+
+    inbound.updateSession(const AuthSession(
+      token: 'test-token',
+      user: _manager,
+      farms: [_a, _b],
+      selectedFarm: _a,
+      isOrgAdmin: false,
+    ));
+    await inbound.load();
+    expect(inbound.lots.map((lot) => lot.id), ['a', 'both']);
+
+    inbound.updateSession(allSession);
+    await inbound.load();
+    expect(inbound.lots.map((lot) => lot.id), ['a', 'b', 'both']);
+  });
+
 }

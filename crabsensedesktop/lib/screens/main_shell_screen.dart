@@ -318,7 +318,12 @@ class _MainShellScreenState extends State<MainShellScreen>
       };
     });
     _applySessionToServices();
-    if (!all) _reloadSelectedFarmData();
+    if (!all) {
+      _reloadSelectedFarmData();
+    } else if (_route == AppRoute.inboundLots ||
+        _route == AppRoute.inboundLotDetail) {
+      _inboundLotService.load();
+    }
     CloudAuthService().persistSessionIfRemembered(_session);
   }
 
@@ -1024,7 +1029,9 @@ class _MainShellScreenState extends State<MainShellScreen>
   }
 
   Widget _buildBody() {
-    if (_session.allAreasSelected) {
+    if (_session.allAreasSelected &&
+        _route != AppRoute.inboundLots &&
+        _route != AppRoute.inboundLotDetail) {
       return AllAssignedAreasScreen(
         key: ValueKey(
             '${_session.token}:${_session.farms.map((f) => f.id).join(",")}:${_route.name}'),

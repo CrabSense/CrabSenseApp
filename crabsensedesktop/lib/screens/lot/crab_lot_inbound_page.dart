@@ -587,7 +587,9 @@ class _CrabLotInboundPageState extends State<CrabLotInboundPage> {
       if (warning != null && warning.isNotEmpty) warning,
     ];
 
-    final belongsToCurrentArea = lot.farmingAreaIds.contains(area);
+    final belongsToCurrentArea = inbound.allAreasSelected
+        ? lot.farmingAreaIds.any((id) => crabService.assignedFarms.any((farm) => farm.id == id))
+        : lot.farmingAreaIds.contains(area);
 
     if (!belongsToCurrentArea) {
       messages.add(
@@ -628,6 +630,13 @@ class _CrabLotInboundPageState extends State<CrabLotInboundPage> {
       messages.add(
         'Ch\u01B0a c\u1EADp nh\u1EADt \u0111\u01B0\u1EE3c danh s\u00E1ch nh\u1EADp h\u00E0ng. Vui l\u00F2ng t\u1EA3i l\u1EA1i danh s\u00E1ch.',
       );
+    }
+
+    if (inbound.allAreasSelected) {
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(content: Text(messages.join('\n'))),
+      );
+      return;
     }
 
     var refreshed = false;
