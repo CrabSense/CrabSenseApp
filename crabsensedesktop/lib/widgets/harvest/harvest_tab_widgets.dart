@@ -607,33 +607,43 @@ class HarvestSelectionBar extends StatelessWidget {
   }
 }
 
-class HarvestSlipTable extends StatelessWidget {
-  // Bật lại khi danh sách có thao tác hàng loạt cho các phiếu đã chọn.
-  static const _showSelection = false;
-
+class HarvestSlipTable extends StatefulWidget {
   const HarvestSlipTable({
     super.key,
     required this.service,
     required this.selectedId,
     required this.onSelect,
     required this.onAction,
-    required this.rowSelected,
-    required this.onToggleRow,
-    required this.onToggleAll,
   });
 
   final HarvestSalesService service;
   final String? selectedId;
   final ValueChanged<HarvestSlipDetail> onSelect;
   final void Function(HarvestSlipDetail slip, HarvestRowAction action) onAction;
-  final Set<String> rowSelected;
-  final void Function(HarvestSlipDetail slip, bool value) onToggleRow;
-  final ValueChanged<bool> onToggleAll;
+
+  @override
+  State<HarvestSlipTable> createState() => _HarvestSlipTableState();
+}
+
+class _HarvestSlipTableState extends State<HarvestSlipTable> {
+  static const _rowHeight = 58.0;
+  static const _actionWidth = 88.0;
+  static const _minDataWidth = 880.0;
+  final _horizontal = ScrollController();
+  final _vertical = ScrollController();
+
+  HarvestSalesService get service => widget.service;
+
+  @override
+  void dispose() {
+    _horizontal.dispose();
+    _vertical.dispose();
+    super.dispose();
+  }
 
   @override
   Widget build(BuildContext context) {
     final rows = service.pagedHarvests;
-    final allOnPage = rows.isNotEmpty && rows.every((r) => rowSelected.contains(r.id));
     return Container(
       decoration: mgmtCardDeco(radius: 16),
       clipBehavior: Clip.antiAlias,
@@ -666,143 +676,28 @@ class HarvestSlipTable extends StatelessWidget {
               ],
             ),
           ),
-          if (service.harvestsError != null)
-            Padding(
-              padding: const EdgeInsets.all(16),
-              child: _SectionError(
-                message: 'Không thể tải danh sách phiếu.',
-                onRetry: service.reloadHarvests,
-              ),
-            )
-          else if (service.harvestsLoading)
-            const _TableSkeleton()
-          else if (rows.isEmpty)
-            Padding(
-              padding: const EdgeInsets.fromLTRB(16, 0, 16, 16),
-              child: MgmtEmptyState(
-                icon: Icons.assignment_outlined,
-                title: 'Chưa có phiếu thu hoạch',
-                message: 'Tạo phiếu đầu tiên khi có cua đạt điều kiện.',
-              ),
-            )
-          else
-            SingleChildScrollView(
-              scrollDirection: Axis.horizontal,
-              child: ConstrainedBox(
-                constraints: const BoxConstraints(minWidth: 980),
-                child: DataTable(
-                  // Tắt checkbox tự sinh để hàng vẫn có thể mở chi tiết.
-                  showCheckboxColumn: false,
-                  headingRowHeight: 42,
-                  dataRowMinHeight: 52,
-                  dataRowMaxHeight: 64,
-                  headingTextStyle: bvText(
-                    fontSize: 11,
-                    fontWeight: FontWeight.w700,
-                    color: DashboardColors.textMuted,
-                    letterSpacing: 0.3,
-                  ),
-                  columns: [
-                    if (_showSelection) DataColumn(
-                      label: Checkbox(
-                        value: allOnPage,
-                        onChanged: (v) => onToggleAll(v == true),
-                        visualDensity: VisualDensity.compact,
-                      ),
+          Expanded(
+            child: service.harvestsError != null
+                ? SingleChildScrollView(
+                    padding: const EdgeInsets.all(16),
+                    child: _SectionError(
+                      message: 'Không thể tải danh sách phiếu.',
+                      onRetry: service.reloadHarvests,
                     ),
-                    const DataColumn(label: Text('MÃ PHIẾU')),
-                    const DataColumn(label: Text('THỜI GIAN')),
-                    const DataColumn(label: Text('KHU VỰC')),
-                    const DataColumn(label: Text('SỐ CUA')),
-                    const DataColumn(label: Text('TỔNG KL')),
-                    const DataColumn(label: Text('LOẠI SẢN PHẨM')),
-                    const DataColumn(label: Text('PHÂN LOẠI')),
-                    const DataColumn(label: Text('NGƯỜI THỰC HIỆN')),
-                    const DataColumn(label: Text('TRẠNG THÁI')),
-                    const DataColumn(label: Text('THAO TÁC')),
-                  ],
-                  rows: [
-                    for (final slip in rows)
-                      DataRow(
-                        selected: slip.id == selectedId,
-                        color: WidgetStateProperty.resolveWith((states) {
-                          if (slip.id == selectedId) {
-                            return DashboardColors.mint.withValues(alpha: 0.55);
-                          }
-                          if (states.contains(WidgetState.hovered)) {
-                            return DashboardColors.lightMint;
-                          }
-                          return null;
-                        }),
-                        onSelectChanged: (_) => onSelect(slip),
-                        cells: [
-                          if (_showSelection) DataCell(
-                            Checkbox(
-                              value: rowSelected.contains(slip.id),
-                              onChanged: (v) => onToggleRow(slip, v == true),
-                              visualDensity: VisualDensity.compact,
-                            ),
-                          ),
-                          DataCell(Text(slip.code, style: bvText(fontWeight: FontWeight.w800))),
-                          DataCell(Text(slip.harvestedAt == null ? slip.harvestDate : formatHarvestInstant(slip.harvestedAt, relative: true), style: bvText(fontSize: 12.5))),
-                          DataCell(
-                            Column(
-                              crossAxisAlignment: CrossAxisAlignment.start,
-                              mainAxisAlignment: MainAxisAlignment.center,
-                              children: [
-                                Text(
-                                  slip.areaCode.isNotEmpty ? slip.areaCode : (slip.farmingAreaId ?? slip.area),
-                                  style: bvText(fontWeight: FontWeight.w700, fontSize: 12.5),
-                                ),
-                                if (slip.area.isNotEmpty)
-                                  Text(slip.area, style: bvText(fontSize: 11, color: DashboardColors.textMuted)),
-                              ],
-                            ),
-                          ),
-                          DataCell(Text('${slip.quantity} con')),
-                          DataCell(Text('${slip.totalWeightKg.toStringAsFixed(2)} kg')),
-                          DataCell(Text(slip.productTypeLabel)),
-                          DataCell(Text(slip.classificationLabel)),
-                          DataCell(Text(slip.performedBy.isEmpty ? '—' : slip.performedBy)),
-                          DataCell(
-                            MgmtStatusBadge(
-                              label: slip.statusLabel,
-                              color: harvestUiStatusColor(slip.uiStatus),
-                            ),
-                          ),
-                          DataCell(
-                            PopupMenuButton<HarvestRowAction>(
-                              tooltip: '',
-                              icon: const Icon(Icons.more_vert_rounded, size: 18),
-                              onSelected: (a) => onAction(slip, a),
-                              itemBuilder: (_) => [
-                                const PopupMenuItem(value: HarvestRowAction.detail, child: Text('Xem chi tiết')),
-                                if (service.canDecide(slip)) ...[
-                                  const PopupMenuItem(value: HarvestRowAction.edit, child: Text('Duyệt phiếu')),
-                                  const PopupMenuItem(value: HarvestRowAction.cancel, child: Text('Từ chối phiếu')),
-                                ],
-                                if (service.canAdjustHarvest(slip)) const PopupMenuItem(value:HarvestRowAction.adjust,child:Text('Yêu cầu điều chỉnh')),
-                                if (service.canDeleteHarvest(slip)) const PopupMenuItem(value: HarvestRowAction.delete,child:Text('Xóa phiếu chưa thực hiện')),
-                                // Tạm ẩn thao tác khi tab Bán hàng đã tắt.
-                                // if (slip.canTransferToSale)
-                                //   const PopupMenuItem(
-                                //     value: HarvestRowAction.sale,
-                                //     child: Text('Chuyển sang bán hàng'),
-                                //   ),
-                                if (service.canConfirm(slip))
-                                  const PopupMenuItem(
-                                    value: HarvestRowAction.complete,
-                                    child: Text('Xác nhận kết quả'),
-                                  ),
-                              ],
-                            ),
-                          ),
-                        ],
-                      ),
-                  ],
-                ),
-              ),
-            ),
+                  )
+                : service.harvestsLoading
+                ? const SingleChildScrollView(child: _TableSkeleton())
+                : rows.isEmpty
+                ? const SingleChildScrollView(
+                    padding: EdgeInsets.fromLTRB(16, 0, 16, 16),
+                    child: MgmtEmptyState(
+                      icon: Icons.assignment_outlined,
+                      title: 'Chưa có phiếu thu hoạch',
+                      message: 'Tạo phiếu đầu tiên khi có cua đạt điều kiện.',
+                    ),
+                  )
+                : _table(rows),
+          ),
           Padding(
             padding: const EdgeInsets.fromLTRB(16, 8, 16, 14),
             child: Row(
@@ -814,8 +709,10 @@ class HarvestSlipTable extends StatelessWidget {
                     start: service.filteredHarvestCount == 0
                         ? 0
                         : service.page * service.pageSize + 1,
-                    end: ((service.page + 1) * service.pageSize)
-                        .clamp(0, service.filteredHarvestCount),
+                    end: ((service.page + 1) * service.pageSize).clamp(
+                      0,
+                      service.filteredHarvestCount,
+                    ),
                     total: service.filteredHarvestCount,
                     onPage: service.setPage,
                     itemLabel: 'phiếu',
@@ -824,7 +721,11 @@ class HarvestSlipTable extends StatelessWidget {
                 MgmtDropdown<int>(
                   width: 120,
                   valueLabel: '${service.pageSize} / trang',
-                  items: const [(10, '10 / trang'), (20, '20 / trang'), (50, '50 / trang')],
+                  items: const [
+                    (10, '10 / trang'),
+                    (20, '20 / trang'),
+                    (50, '50 / trang'),
+                  ],
                   onSelected: service.setPageSize,
                 ),
               ],
@@ -834,11 +735,274 @@ class HarvestSlipTable extends StatelessWidget {
       ),
     );
   }
+
+  Widget _table(List<HarvestSlipDetail> rows) {
+    return LayoutBuilder(
+      builder: (context, constraints) {
+        final dataWidth = (constraints.maxWidth - _actionWidth).clamp(
+          _minDataWidth,
+          double.infinity,
+        );
+        return ScrollConfiguration(
+          behavior: ScrollConfiguration.of(context).copyWith(scrollbars: false),
+          child: Column(
+            children: [
+              SizedBox(
+                height: 42,
+                child: Row(
+                  children: [
+                    Expanded(
+                      child: ClipRect(
+                        child: ListenableBuilder(
+                          listenable: _horizontal,
+                          child: SizedBox(width: dataWidth, child: _header()),
+                          builder: (context, child) => OverflowBox(
+                            alignment: Alignment.centerLeft,
+                            minWidth: dataWidth,
+                            maxWidth: dataWidth,
+                            child: Transform.translate(
+                              offset: Offset(
+                                _horizontal.hasClients
+                                    ? -_horizontal.offset
+                                    : 0,
+                                0,
+                              ),
+                              child: child,
+                            ),
+                          ),
+                        ),
+                      ),
+                    ),
+                    _actionCell(child: _heading('THAO TÁC')),
+                  ],
+                ),
+              ),
+              Expanded(
+                child: RawScrollbar(
+                  controller: _horizontal,
+                  thumbVisibility: true,
+                  thumbColor: DashboardColors.textMuted.withValues(alpha: 0.55),
+                  radius: const Radius.circular(4),
+                  thickness: 6,
+                  scrollbarOrientation: ScrollbarOrientation.bottom,
+                  padding: const EdgeInsets.only(right: _actionWidth),
+                  notificationPredicate: (notification) =>
+                      notification.metrics.axis == Axis.horizontal,
+                  child: Scrollbar(
+                    controller: _vertical,
+                    thumbVisibility: true,
+                    child: SingleChildScrollView(
+                      controller: _vertical,
+                      padding: const EdgeInsets.only(bottom: 8),
+                      child: Row(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [
+                          Expanded(
+                            child: SingleChildScrollView(
+                              controller: _horizontal,
+                              scrollDirection: Axis.horizontal,
+                              child: SizedBox(
+                                width: dataWidth,
+                                child: Column(
+                                  children: rows.map(_dataRow).toList(),
+                                ),
+                              ),
+                            ),
+                          ),
+                          Column(children: rows.map(_rowActions).toList()),
+                        ],
+                      ),
+                    ),
+                  ),
+                ),
+              ),
+            ],
+          ),
+        );
+      },
+    );
+  }
+
+  Widget _heading(String text) => Text(
+    text,
+    style: bvText(
+      fontSize: 11,
+      fontWeight: FontWeight.w700,
+      color: DashboardColors.textMuted,
+    ),
+  );
+
+  Widget _header() => SizedBox(
+    height: 42,
+    child: _cells([
+      _heading('MÃ PHIẾU'),
+      _heading('THỜI GIAN'),
+      _heading('KHU VỰC'),
+      _heading('SỐ CUA'),
+      _heading('TỔNG KL'),
+      _heading('LOẠI SẢN PHẨM'),
+      _heading('NGƯỜI THỰC HIỆN'),
+      _heading('TRẠNG THÁI'),
+    ]),
+  );
+
+  Widget _cells(List<Widget> cells) {
+    const widths = [11, 13, 20, 7, 8, 13, 13, 15];
+    return Row(
+      children: [
+        for (var index = 0; index < cells.length; index++)
+          Expanded(
+            flex: widths[index],
+            child: Padding(
+              padding: const EdgeInsets.symmetric(horizontal: 10),
+              child: cells[index],
+            ),
+          ),
+      ],
+    );
+  }
+
+  Color? _selectedColor(HarvestSlipDetail slip) => widget.selectedId == slip.id
+      ? DashboardColors.mint.withValues(alpha: 0.55)
+      : null;
+
+  Widget _dataRow(HarvestSlipDetail slip) {
+    final areaCode = slip.areaCode.ifEmpty(slip.farmingAreaId ?? slip.area);
+    return Material(
+      color: _selectedColor(slip) ?? Colors.transparent,
+      child: InkWell(
+        onTap: () => widget.onSelect(slip),
+        hoverColor: DashboardColors.lightMint,
+        child: SizedBox(
+          height: _rowHeight,
+          child: _cells([
+            Text(
+              slip.code,
+              maxLines: 1,
+              overflow: TextOverflow.ellipsis,
+              style: bvText(fontWeight: FontWeight.w800),
+            ),
+            Text(
+              slip.harvestedAt == null
+                  ? slip.harvestDate
+                  : formatHarvestInstant(slip.harvestedAt, relative: true),
+            ),
+            Tooltip(
+              message: areaCode,
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                mainAxisAlignment: MainAxisAlignment.center,
+                children: [
+                  Text(
+                    areaCode,
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                    style: bvText(fontWeight: FontWeight.w700, fontSize: 12.5),
+                  ),
+                  if (slip.area.isNotEmpty)
+                    Text(
+                      slip.area,
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                      style: bvText(
+                        fontSize: 11,
+                        color: DashboardColors.textMuted,
+                      ),
+                    ),
+                ],
+              ),
+            ),
+            Text('${slip.quantity} con'),
+            Text('${slip.totalWeightKg.toStringAsFixed(2)} kg'),
+            Text(slip.productTypeLabel),
+            Text(
+              slip.performedBy.ifEmpty('—'),
+              maxLines: 2,
+              overflow: TextOverflow.ellipsis,
+            ),
+            Align(
+              alignment: Alignment.centerLeft,
+              child: MgmtStatusBadge(
+                label: slip.statusLabel,
+                color: harvestUiStatusColor(slip.uiStatus),
+              ),
+            ),
+          ]),
+        ),
+      ),
+    );
+  }
+
+  Widget _actionCell({
+    required Widget child,
+    Color? color,
+    double height = 42,
+  }) => Container(
+    width: _actionWidth,
+    height: height,
+    alignment: Alignment.center,
+    decoration: BoxDecoration(
+      color: color,
+      border: Border(left: BorderSide(color: DashboardColors.lightMint)),
+    ),
+    child: child,
+  );
+
+  Widget _rowActions(HarvestSlipDetail slip) => _actionCell(
+    color: _selectedColor(slip),
+    height: _rowHeight,
+    child: PopupMenuButton<HarvestRowAction>(
+      tooltip: 'Thao tác ${slip.code}',
+      icon: const Icon(Icons.more_vert_rounded, size: 18),
+      onSelected: (action) => widget.onAction(slip, action),
+      itemBuilder: (_) => [
+        const PopupMenuItem(
+          value: HarvestRowAction.detail,
+          child: Text('Xem chi tiết'),
+        ),
+        if (service.canDecide(slip)) ...[
+          const PopupMenuItem(
+            value: HarvestRowAction.edit,
+            child: Text('Duyệt phiếu'),
+          ),
+          const PopupMenuItem(
+            value: HarvestRowAction.cancel,
+            child: Text('Từ chối phiếu'),
+          ),
+        ],
+        if (service.canAdjustHarvest(slip))
+          const PopupMenuItem(
+            value: HarvestRowAction.adjust,
+            child: Text('Yêu cầu điều chỉnh'),
+          ),
+        if (service.canDeleteHarvest(slip))
+          const PopupMenuItem(
+            value: HarvestRowAction.delete,
+            child: Text('Xóa phiếu chưa thực hiện'),
+          ),
+        if (service.canConfirm(slip))
+          const PopupMenuItem(
+            value: HarvestRowAction.complete,
+            child: Text('Xác nhận kết quả'),
+          ),
+      ],
+    ),
+  );
 }
 
-enum HarvestRowAction { detail, print, pdf, edit, cancel, sale, complete, delete, adjust }
+enum HarvestRowAction {
+  detail,
+  print,
+  pdf,
+  edit,
+  cancel,
+  sale,
+  complete,
+  delete,
+  adjust,
+}
 
-class HarvestDetailPanel extends StatelessWidget {
+class HarvestDetailPanel extends StatefulWidget {
   const HarvestDetailPanel({
     super.key,
     required this.slip,
@@ -859,8 +1023,22 @@ class HarvestDetailPanel extends StatelessWidget {
   final ValueChanged<HarvestLineItem>? onViewCrab;
 
   @override
+  State<HarvestDetailPanel> createState() => _HarvestDetailPanelState();
+}
+
+class _HarvestDetailPanelState extends State<HarvestDetailPanel> {
+  final _scroll = ScrollController();
+
+  @override
+  void dispose() {
+    _scroll.dispose();
+    super.dispose();
+  }
+
+  @override
   Widget build(BuildContext context) {
-    if (slip == null) {
+    final s = widget.slip;
+    if (s == null) {
       return Container(
         decoration: mgmtCardDeco(radius: 16),
         padding: const EdgeInsets.all(20),
@@ -880,7 +1058,7 @@ class HarvestDetailPanel extends StatelessWidget {
         ),
       );
     }
-    final s = slip!;
+
     return Container(
       decoration: mgmtCardDeco(radius: 16),
       child: Column(
@@ -897,7 +1075,7 @@ class HarvestDetailPanel extends StatelessWidget {
                   ),
                 ),
                 IconButton(
-                  onPressed: onClose,
+                  onPressed: widget.onClose,
                   icon: const Icon(Icons.close_rounded),
                   visualDensity: VisualDensity.compact,
                 ),
@@ -905,94 +1083,143 @@ class HarvestDetailPanel extends StatelessWidget {
             ),
           ),
           Expanded(
-            child: ListView(
-              padding: const EdgeInsets.fromLTRB(16, 0, 16, 16),
-              children: [
-                Wrap(
-                  spacing: 8,
-                  runSpacing: 4,
-                  crossAxisAlignment: WrapCrossAlignment.center,
+            child: ScrollConfiguration(
+              behavior: ScrollConfiguration.of(context)
+                  .copyWith(scrollbars: false),
+              child: Scrollbar(
+                controller: _scroll,
+                thumbVisibility: true,
+                child: ListView(
+                  controller: _scroll,
+                  padding: const EdgeInsets.fromLTRB(16, 0, 16, 16),
                   children: [
-                    Text(s.code, style: bvText(fontSize: 18, fontWeight: FontWeight.w800)),
-                    MgmtStatusBadge(
-                      label: s.statusLabel,
-                      color: harvestUiStatusColor(s.uiStatus),
-                    ),
-                  ],
-                ),
-                const SizedBox(height: 4),
-                Text(s.harvestedAt == null ? s.harvestDate : formatHarvestInstant(s.harvestedAt), style: bvText(fontSize: 12.5, color: DashboardColors.textMuted)),
-                const SizedBox(height: 14),
-                _kv('Khu vực', '${s.areaCode.ifEmpty(s.farmingAreaId ?? '')}\n(${s.area})'),
-                _kv('Người thực hiện', s.performedBy.isEmpty ? '—' : s.performedBy),
-                _kv('Số cua thu hoạch', '${s.quantity} con'),
-                _kv('Tổng trọng lượng', '${s.totalWeightKg.toStringAsFixed(2)} kg'),
-                _kv('Loại sản phẩm', s.productTypeLabel),
-                _kv('Phân loại', s.classificationLabel),
-                _kv('Ghi chú', (s.note == null || s.note!.trim().isEmpty) ? '—' : s.note!),
-                const SizedBox(height: 12),
-                Text(
-                  'Danh sách cua (${s.lines.length})',
-                  style: bvText(fontWeight: FontWeight.w800),
-                ),
-                const SizedBox(height: 8),
-                for (final line in s.lines) ...[
-                  _DetailCrabRow(line: line, onView: onViewCrab),
-                  const SizedBox(height: 8),
-                ],
-                const SizedBox(height: 8),
-                Text('Hình ảnh', style: bvText(fontWeight: FontWeight.w800)),
-                const SizedBox(height: 8),
-                if (s.photoUrls.isEmpty)
-                  Text('Không có hình ảnh.', style: bvText(color: DashboardColors.textMuted))
-                else
-                  Wrap(
-                    spacing: 8,
-                    runSpacing: 8,
-                    children: [
-                      for (final url in s.photoUrls.take(4))
-                        GestureDetector(
-                          onTap: () => showHarvestLightbox(context, url),
-                          child: ClipRRect(
-                            borderRadius: BorderRadius.circular(10),
-                            child: Image.network(
-                              url,
-                              width: 72,
-                              height: 72,
-                              fit: BoxFit.cover,
-                              errorBuilder: (context, error, stack) => Container(
-                                width: 72,
-                                height: 72,
-                                color: DashboardColors.lightMint,
-                                child: const Icon(Icons.image_outlined),
-                              ),
-                            ),
+                    Wrap(
+                      spacing: 8,
+                      runSpacing: 4,
+                      crossAxisAlignment: WrapCrossAlignment.center,
+                      children: [
+                        Text(
+                          s.code,
+                          style: bvText(
+                            fontSize: 18,
+                            fontWeight: FontWeight.w800,
                           ),
                         ),
+                        MgmtStatusBadge(
+                          label: s.statusLabel,
+                          color: harvestUiStatusColor(s.uiStatus),
+                        ),
+                      ],
+                    ),
+                    const SizedBox(height: 4),
+                    Text(
+                      s.harvestedAt == null
+                          ? s.harvestDate
+                          : formatHarvestInstant(s.harvestedAt),
+                      style: bvText(
+                        fontSize: 12.5,
+                        color: DashboardColors.textMuted,
+                      ),
+                    ),
+                    const SizedBox(height: 14),
+                    _kv(
+                      'Khu vực',
+                      '${s.areaCode.ifEmpty(s.farmingAreaId ?? '')}\n(${s.area})',
+                    ),
+                    _kv(
+                      'Người thực hiện',
+                      s.performedBy.isEmpty ? '—' : s.performedBy,
+                    ),
+                    _kv('Số cua thu hoạch', '${s.quantity} con'),
+                    _kv(
+                      'Tổng trọng lượng',
+                      '${s.totalWeightKg.toStringAsFixed(2)} kg',
+                    ),
+                    _kv('Loại sản phẩm', s.productTypeLabel),
+                    _kv(
+                      'Ghi chú',
+                      (s.note == null || s.note!.trim().isEmpty)
+                          ? '—'
+                          : s.note!,
+                    ),
+                    const SizedBox(height: 12),
+                    Text(
+                      'Danh sách cua (${s.lines.length})',
+                      style: bvText(fontWeight: FontWeight.w800),
+                    ),
+                    const SizedBox(height: 8),
+                    for (final line in s.lines) ...[
+                      _DetailCrabRow(line: line, onView: widget.onViewCrab),
+                      const SizedBox(height: 8),
                     ],
-                  ),
-                const SizedBox(height: 16),
-                // Tạm ẩn thao tác chuyển phiếu sang bán hàng.
-                // if (s.canTransferToSale)
-                //   MgmtPrimaryButton(
-                //     icon: Icons.shopping_cart_outlined,
-                //     label: 'Chuyển sang bán hàng',
-                //     onTap: onTransfer,
-                //   ),
-                if (s.canComplete) ...[
-                  const SizedBox(height: 8),
-                  MgmtPrimaryButton(
-                    icon: Icons.check_rounded,
-                    label: 'Xác nhận kết quả',
-                    onTap: onComplete,
-                  ),
-                ],
-                const SizedBox(height: 10),
-                if (s.rejectionReason?.isNotEmpty == true) Text('Lý do từ chối: ${s.rejectionReason}'),
-                if (s.adjustmentReason?.isNotEmpty == true) Text('Lý do điều chỉnh: ${s.adjustmentReason}'),
-                if (s.approvedQuantity != null) Text('Số cua đã duyệt: ${s.approvedQuantity}'),
-                if ((s.executionShortfallCount ?? 0)>0) Text('Thiếu so với duyệt: ${s.executionShortfallCount} · ${s.executionShortfallReason ?? "—"}'),
-              ],
+                    const SizedBox(height: 8),
+                    Text(
+                      'Hình ảnh',
+                      style: bvText(fontWeight: FontWeight.w800),
+                    ),
+                    const SizedBox(height: 8),
+                    if (s.photoUrls.isEmpty)
+                      Text(
+                        'Không có hình ảnh.',
+                        style: bvText(color: DashboardColors.textMuted),
+                      )
+                    else
+                      Wrap(
+                        spacing: 8,
+                        runSpacing: 8,
+                        children: [
+                          for (final url in s.photoUrls.take(4))
+                            GestureDetector(
+                              onTap: () => showHarvestLightbox(context, url),
+                              child: ClipRRect(
+                                borderRadius: BorderRadius.circular(10),
+                                child: Image.network(
+                                  url,
+                                  width: 72,
+                                  height: 72,
+                                  fit: BoxFit.cover,
+                                  errorBuilder: (context, error, stack) =>
+                                      Container(
+                                        width: 72,
+                                        height: 72,
+                                        color: DashboardColors.lightMint,
+                                        child: const Icon(Icons.image_outlined),
+                                      ),
+                                ),
+                              ),
+                            ),
+                        ],
+                      ),
+                    const SizedBox(height: 16),
+                    // Tạm ẩn thao tác chuyển phiếu sang bán hàng.
+                    // if (s.canTransferToSale)
+                    //   MgmtPrimaryButton(
+                    //     icon: Icons.shopping_cart_outlined,
+                    //     label: 'Chuyển sang bán hàng',
+                    //     onTap: onTransfer,
+                    //   ),
+                    if (s.canComplete) ...[
+                      const SizedBox(height: 8),
+                      MgmtPrimaryButton(
+                        icon: Icons.check_rounded,
+                        label: 'Xác nhận kết quả',
+                        onTap: widget.onComplete,
+                      ),
+                    ],
+                    const SizedBox(height: 10),
+                    if (s.rejectionReason?.isNotEmpty == true)
+                      Text('Lý do từ chối: ${s.rejectionReason}'),
+                    if (s.adjustmentReason?.isNotEmpty == true)
+                      Text('Lý do điều chỉnh: ${s.adjustmentReason}'),
+                    if (s.approvedQuantity != null)
+                      Text('Số cua đã duyệt: ${s.approvedQuantity}'),
+                    if ((s.executionShortfallCount ?? 0) > 0)
+                      Text(
+                        'Thiếu so với duyệt: ${s.executionShortfallCount} · ${s.executionShortfallReason ?? "—"}',
+                      ),
+                  ],
+                ),
+              ),
             ),
           ),
         ],
@@ -1006,7 +1233,10 @@ class HarvestDetailPanel extends StatelessWidget {
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          Text(k, style: bvText(fontSize: 11.5, color: DashboardColors.textMuted)),
+          Text(
+            k,
+            style: bvText(fontSize: 11.5, color: DashboardColors.textMuted),
+          ),
           Text(v, style: bvText(fontSize: 13, fontWeight: FontWeight.w600)),
         ],
       ),
@@ -1039,16 +1269,29 @@ class _DetailCrabRow extends StatelessWidget {
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
-                Text(line.crabCode.isEmpty ? '—' : line.crabCode, style: bvText(fontWeight: FontWeight.w800)),
+                Text(
+                  line.crabCode.isEmpty ? '—' : line.crabCode,
+                  style: bvText(fontWeight: FontWeight.w800),
+                ),
                 Text(
                   '${line.boxCode.isEmpty ? '—' : line.boxCode}  ·  ${line.crabType.ifEmpty('Cua biển')}$gender',
-                  style: bvText(fontSize: 11.5, color: DashboardColors.textMuted),
+                  style: bvText(
+                    fontSize: 11.5,
+                    color: DashboardColors.textMuted,
+                  ),
                 ),
                 Text(
                   'Trọng lượng thu hoạch: ${line.weightG} g',
                   style: bvText(fontSize: 12),
                 ),
-                Text('Kích thước: $size', style: bvText(fontSize: 12, color: DashboardColors.textMuted)),
+                Text(
+                  'Cỡ: ${line.grade.trim().toUpperCase().ifEmpty('—')}',
+                  style: bvText(fontSize: 12),
+                ),
+                Text(
+                  'Kích thước: $size',
+                  style: bvText(fontSize: 12, color: DashboardColors.textMuted),
+                ),
                 const SizedBox(height: 4),
                 _EligibilityBadge(
                   eligibility: line.passed
@@ -1062,7 +1305,11 @@ class _DetailCrabRow extends StatelessWidget {
             onPressed: onView == null ? null : () => onView!(line),
             child: Text(
               'Xem cua →',
-              style: bvText(fontSize: 12, fontWeight: FontWeight.w700, color: DashboardColors.brand),
+              style: bvText(
+                fontSize: 12,
+                fontWeight: FontWeight.w700,
+                color: DashboardColors.brand,
+              ),
             ),
           ),
         ],
