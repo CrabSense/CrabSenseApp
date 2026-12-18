@@ -15,8 +15,14 @@ class FarmDashboardOverview {
     required this.charts,
     required this.assistantHint,
     required this.statusMessage,
+    this.totalBoxes,
+    this.totalCrabs,
+    this.activeBoxes,
   });
 
+  final int? totalBoxes;
+  final int? totalCrabs;
+  final int? activeBoxes;
   final int? healthScore;
   final int? alertCount;
   final String devicesOnline;
@@ -45,12 +51,15 @@ class FarmDashboardOverview {
       healthScore: null,
       alertCount: dashboardCount(json['alertCount']),
       devicesOnline: '—',
-      primaryAreaId: (json['primaryAreaId'] ?? json['PrimaryAreaId'])?.toString(),
+      primaryAreaId:
+          (json['primaryAreaId'] ?? json['PrimaryAreaId'])?.toString(),
       summaryKpis: list('summaryKpis', DashboardKpiDto.fromJson),
       kpiRow1: list('kpiRow1', DashboardKpiDto.fromJson),
       kpiRow2: list('kpiRow2', DashboardKpiDto.fromJson),
-      statusSegments: list('statusSegments', DashboardStatusSegmentDto.fromJson),
-      environmentParams: list('environmentParams', DashboardEnvParamDto.fromJson),
+      statusSegments:
+          list('statusSegments', DashboardStatusSegmentDto.fromJson),
+      environmentParams:
+          list('environmentParams', DashboardEnvParamDto.fromJson),
       alerts: list('alerts', DashboardAlertDto.fromJson),
       charts: DashboardChartsDto.fromJson(
         json['charts'] is Map
@@ -74,6 +83,9 @@ class FarmDashboardOverview {
     DashboardKpiDto kpi(String label, int? value) =>
         DashboardKpiDto(label: label, value: value?.toString() ?? '—');
     return FarmDashboardOverview(
+      totalBoxes: totalBoxes,
+      totalCrabs: totalCrabs,
+      activeBoxes: activeBoxes,
       healthScore: null,
       alertCount: openAlerts,
       devicesOnline: '—', // No verified device denominator in overview.
@@ -137,8 +149,9 @@ class FarmDashboardOverview {
         _ => 'warning',
       };
       return DashboardAlertDto(
-        message: (m['title'] ?? m['Title'] ?? m['message'] ?? m['Message'] ?? '')
-            .toString(),
+        message:
+            (m['title'] ?? m['Title'] ?? m['message'] ?? m['Message'] ?? '')
+                .toString(),
         severity: mapped,
       );
     }).toList();
@@ -158,7 +171,8 @@ class DashboardKpiDto {
   final String? badge;
   final String? colorKey;
 
-  factory DashboardKpiDto.fromJson(Map<String, dynamic> json) => DashboardKpiDto(
+  factory DashboardKpiDto.fromJson(Map<String, dynamic> json) =>
+      DashboardKpiDto(
         label: (json['label'] ?? '').toString(),
         value: (json['value'] ?? '').toString(),
         badge: json['badge']?.toString(),
@@ -274,7 +288,8 @@ class DashboardChartsDto {
 }
 
 class DashboardBatchHealthSeriesDto {
-  const DashboardBatchHealthSeriesDto({required this.label, required this.values});
+  const DashboardBatchHealthSeriesDto(
+      {required this.label, required this.values});
 
   final String label;
   final List<double> values;
@@ -284,6 +299,44 @@ class DashboardBatchHealthSeriesDto {
     return DashboardBatchHealthSeriesDto(
       label: (json['label'] ?? '').toString(),
       values: raw is List ? raw.map((e) => (e as num).toDouble()).toList() : [],
+    );
+  }
+}
+
+/// Sum only verified counters from distinct authorized areas.
+class DashboardAreaTotals {
+  const DashboardAreaTotals({
+    required this.boxes,
+    required this.crabs,
+    required this.activeBoxes,
+    required this.openAlerts,
+  });
+
+  final int? boxes;
+  final int? crabs;
+  final int? activeBoxes;
+  final int? openAlerts;
+
+  factory DashboardAreaTotals.fromOverviews(
+      Iterable<FarmDashboardOverview?> overviews) {
+    final values = overviews.toList(growable: false);
+    int? sum(int? Function(FarmDashboardOverview) read) {
+      if (values.isEmpty) return null;
+      var total = 0;
+      for (final overview in values) {
+        if (overview == null) return null;
+        final value = read(overview);
+        if (value == null || value < 0) return null;
+        total += value;
+      }
+      return total;
+    }
+
+    return DashboardAreaTotals(
+      boxes: sum((o) => o.totalBoxes),
+      crabs: sum((o) => o.totalCrabs),
+      activeBoxes: sum((o) => o.activeBoxes),
+      openAlerts: sum((o) => o.alertCount),
     );
   }
 }

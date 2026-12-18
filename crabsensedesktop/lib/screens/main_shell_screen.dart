@@ -1039,6 +1039,7 @@ class _MainShellScreenState extends State<MainShellScreen>
         token: _session.token,
         api: _cloudApi,
         dashboard: _route == AppRoute.dashboard,
+        displayName: _session.user.displayName,
         section: _route.label,
         onSelect: _onFarmChanged,
         onDashboard: () => _navigate(AppRoute.dashboard),
