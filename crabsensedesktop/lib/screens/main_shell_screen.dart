@@ -49,6 +49,7 @@ import '../services/controller_service.dart';
 import 'alerts/alert_system_page.dart';
 import 'alerts/alert_scope_page.dart';
 import 'logs/farm_activity_log_page.dart';
+import 'logs/farm_log_scope_page.dart';
 import 'harvest/harvest_sales_page.dart';
 import 'ai/ai_insight_page.dart';
 import '../services/water_quality_service.dart';
@@ -337,6 +338,8 @@ class _MainShellScreenState extends State<MainShellScreen>
     } else if (_route == AppRoute.devices) {
       _rasFlowService.stopLiveRefresh();
       _areaEnvironmentService.stopLiveRefresh();
+    } else if (_route == AppRoute.farmLogs) {
+      _farmLogService.load();
     } else if (_route == AppRoute.harvestSales) {
       _harvestSalesService.load();
     } else if (_route == AppRoute.productionCrabManagement ||
@@ -1056,6 +1059,7 @@ class _MainShellScreenState extends State<MainShellScreen>
 
   Widget _buildBody() {
     if (_session.allAreasSelected &&
+        _route != AppRoute.farmLogs &&
         _route != AppRoute.harvestAssignments &&
         _route != AppRoute.alerts &&
         _route != AppRoute.waterAnalysis &&
@@ -1481,10 +1485,14 @@ class _MainShellScreenState extends State<MainShellScreen>
           ),
         );
       case AppRoute.farmLogs:
-        return FarmActivityLogPage(
-          service: _farmLogService,
-          layoutService: _farmLayoutService,
-          crabService: _crabService,
+        return FarmLogScopePage(
+          session: _session,
+          onScopeChanged: _onFarmChanged,
+          child: FarmActivityLogPage(
+            service: _farmLogService,
+            layoutService: _farmLayoutService,
+            crabService: _crabService,
+          ),
         );
       case AppRoute.harvestSales:
         return HarvestSalesPage(

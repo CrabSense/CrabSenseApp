@@ -85,12 +85,14 @@ class _FarmActivityLogPageState extends State<FarmActivityLogPage> {
                 ),
               ),
               FilledButton.icon(
-                onPressed: () => showAddFarmLogDialog(
-                  context,
-                  service,
-                  layout: widget.layoutService,
-                  crabService: widget.crabService,
-                ),
+                onPressed: service.allAreasSelected
+                    ? null
+                    : () => showAddFarmLogDialog(
+                          context,
+                          service,
+                          layout: widget.layoutService,
+                          crabService: widget.crabService,
+                        ),
                 icon: const Icon(Icons.add, size: 18),
                 label: const Text('Thêm nhật ký'),
               ),
@@ -100,7 +102,8 @@ class _FarmActivityLogPageState extends State<FarmActivityLogPage> {
             const SizedBox(height: 12),
             Text(
               service.error!,
-              style: GoogleFonts.notoSans(color: DashboardColors.risk, fontSize: 12),
+              style: GoogleFonts.notoSans(
+                  color: DashboardColors.risk, fontSize: 12),
             ),
           ],
           const SizedBox(height: 16),
