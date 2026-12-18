@@ -320,6 +320,8 @@ class _MainShellScreenState extends State<MainShellScreen>
     _applySessionToServices();
     if (!all) {
       _reloadSelectedFarmData();
+    } else if (_route == AppRoute.rowManagement) {
+      _rowManagementService.load();
     } else if (_route == AppRoute.boxManagement || _route == AppRoute.boxDetail) {
       _boxManagementService.load();
     } else if (_route == AppRoute.areaManagement ||
@@ -654,14 +656,6 @@ class _MainShellScreenState extends State<MainShellScreen>
 
   /// "Xem dãy →" trên card khu: mở Quản lý dãy đã lọc theo khu đó.
   void _openRowsOfArea(AreaRecord area) {
-    if (_session.allAreasSelected) {
-      final matches = _session.farms.where((farm) => farm.id == area.id);
-      if (matches.isEmpty) {
-        _snack('Bạn không còn quyền truy cập khu này.');
-        return;
-      }
-      _onFarmChanged(matches.first);
-    }
     _rowManagementService.setAreaFilter(area.id);
     _navigate(AppRoute.rowManagement);
   }
@@ -1050,6 +1044,7 @@ class _MainShellScreenState extends State<MainShellScreen>
         _route != AppRoute.farmManagement &&
         _route != AppRoute.areaManagement &&
         _route != AppRoute.areaDetail &&
+        _route != AppRoute.rowManagement &&
         _route != AppRoute.boxManagement &&
         _route != AppRoute.boxDetail) {
       return AllAssignedAreasScreen(
@@ -1185,6 +1180,7 @@ class _MainShellScreenState extends State<MainShellScreen>
           service: _rowManagementService,
           productionService: _productionManagementService,
           onNavigate: _navigate,
+          onScopeChanged: _onFarmChanged,
           onViewBoxes: _openBoxesOfRow,
         );
       case AppRoute.boxManagement:

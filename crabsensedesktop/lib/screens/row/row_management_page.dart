@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 
 import '../../models/farm_record.dart';
+import '../../models/auth_models.dart';
 import '../../models/row_list_item.dart';
 import '../../models/row_status.dart';
 import '../../navigation/app_route.dart';
@@ -36,12 +37,14 @@ class RowManagementPage extends StatefulWidget {
     required this.service,
     required this.productionService,
     this.onNavigate,
+    this.onScopeChanged,
     this.onViewBoxes,
   });
 
   final RowManagementService service;
   final ProductionManagementService productionService;
   final void Function(AppRoute route)? onNavigate;
+  final ValueChanged<FarmSummary>? onScopeChanged;
 
   /// "Xem hộp →": mở Quản lý hộp đã lọc theo dãy này.
   final void Function(RowListItem row)? onViewBoxes;
@@ -72,7 +75,13 @@ class _RowManagementPageState extends State<RowManagementPage> {
     super.dispose();
   }
 
-  void _onUpdate() => setState(() {});
+  void _onUpdate() {
+    if (!mounted) return;
+    if (_searchCtrl.text != widget.service.search) {
+      _searchCtrl.text = widget.service.search;
+    }
+    setState(() {});
+  }
 
   // ── Actions ──────────────────────────────────────────────────────────────
 
@@ -214,7 +223,7 @@ class _RowManagementPageState extends State<RowManagementPage> {
     String pct(int v, int of) => of == 0 ? '0%' : '${(v * 100 / of).round()}%';
 
     final areaLabel = svc.areaFilterId == null
-        ? 'Tất cả khu'
+        ? 'Tất cả khu được phân công'
         : svc.areas
                 .where((a) => a.id == svc.areaFilterId)
                 .map((a) => a.areaName)
@@ -231,6 +240,31 @@ class _RowManagementPageState extends State<RowManagementPage> {
             onArea: () => widget.onNavigate?.call(AppRoute.farmManagement),
           ),
           const SizedBox(height: 14),
+
+          if (widget.onScopeChanged != null && svc.session.farms.isNotEmpty) ...[
+            Wrap(
+              crossAxisAlignment: WrapCrossAlignment.center,
+              spacing: 12,
+              runSpacing: 8,
+              children: [
+                Text('Phạm vi khu', style: bvText(fontSize: 14, fontWeight: FontWeight.w700)),
+                MgmtDropdown<FarmSummary>(
+                  width: 260,
+                  leading: Icons.location_on_outlined,
+                  valueLabel: svc.session.allAreasSelected
+                      ? 'Tất cả khu được phân công'
+                      : svc.session.selectedFarm.name,
+                  items: [
+                    if (svc.session.user.role == UserRoles.farmManager)
+                      (FarmSummary.allAssigned, 'Tất cả khu được phân công'),
+                    for (final farm in svc.session.farms) (farm, farm.name),
+                  ],
+                  onSelected: widget.onScopeChanged!,
+                ),
+              ],
+            ),
+            const SizedBox(height: 16),
+          ],
 
           // KPI
           LayoutBuilder(
@@ -285,7 +319,8 @@ class _RowManagementPageState extends State<RowManagementPage> {
                 leading: Icons.home_outlined,
                 valueLabel: areaLabel,
                 items: [
-                  ('', 'Tất cả khu'),
+                  if (svc.session.allAreasSelected)
+                    ('', 'Tất cả khu được phân công'),
                   for (final a in svc.areas) (a.id, a.areaName),
                 ],
                 onSelected: (v) => svc.setAreaFilter(v.isEmpty ? null : v),
