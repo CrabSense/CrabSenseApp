@@ -47,6 +47,7 @@ import 'devices/controller_management_page.dart';
 import 'devices/controller_scope_page.dart';
 import '../services/controller_service.dart';
 import 'alerts/alert_system_page.dart';
+import 'alerts/alert_scope_page.dart';
 import 'logs/farm_activity_log_page.dart';
 import 'harvest/harvest_sales_page.dart';
 import 'ai/ai_insight_page.dart';
@@ -1054,6 +1055,7 @@ class _MainShellScreenState extends State<MainShellScreen>
 
   Widget _buildBody() {
     if (_session.allAreasSelected &&
+        _route != AppRoute.alerts &&
         _route != AppRoute.waterAnalysis &&
         _route != AppRoute.environment &&
         _route != AppRoute.controllers &&
@@ -1467,10 +1469,14 @@ class _MainShellScreenState extends State<MainShellScreen>
           ),
         );
       case AppRoute.alerts:
-        return AlertSystemPage(
-          service: _alertService,
+        return AlertScopePage(
           session: _session,
-          onNavigate: _navigate,
+          onScopeChanged: _onFarmChanged,
+          singleArea: AlertSystemPage(
+            service: _alertService,
+            session: _session,
+            onNavigate: _navigate,
+          ),
         );
       case AppRoute.farmLogs:
         return FarmActivityLogPage(
