@@ -13,6 +13,7 @@ import '../../../authentication/presentation/bloc/auth_bloc.dart';
 import '../../../authentication/presentation/bloc/auth_state.dart';
 import '../utils/harvest_size.dart';
 import '../utils/harvest_time.dart';
+import 'harvest_feedback.dart';
 
 /// Màn hình dành riêng cho Staff xử lý Assignment thu hoạch trực tuyến.
 ///
@@ -259,20 +260,10 @@ class _HarvestAssignmentsScreenState extends State<HarvestAssignmentsScreen> {
     });
     try {
       await action();
-    } on DioException catch (e) {
-      // Ưu tiên thông báo lỗi từ API; nếu không có thì hướng dẫn tải lại,
-      // tránh coi một yêu cầu thất bại là thao tác thành công.
-      if (mounted && version == _version)
-        setState(
-          () => _error =
-              (e.response?.data is Map
-                      ? (e.response!.data as Map)['message']
-                      : null)
-                  ?.toString() ??
-              'Không thể kết nối. Tải lại trước khi thử lại.',
-        );
     } catch (e) {
-      if (mounted && version == _version) setState(() => _error = '$e');
+      if (mounted && version == _version) {
+        setState(() => _error = harvestErrorMessage(e));
+      }
     } finally {
       if (mounted && version == _version) setState(() => _busy = false);
     }
@@ -849,16 +840,37 @@ class _HarvestAssignmentsScreenState extends State<HarvestAssignmentsScreen> {
       return;
     }
     if (!mounted || _detail?['id'] != taskId) return;
-    final result = await showDialog<_LineResult>(
+    await showDialog<void>(
       context: context,
-      builder: (_) => _LineEditor(line: line, sizeConfig: config),
+      barrierDismissible: false,
+      builder: (_) => _LineEditor(
+        line: line,
+        sizeConfig: config,
+        onSave: (result) => _saveLine(
+          result,
+          taskId: taskId,
+          lineId: lineId,
+          crabId: crabId,
+          areaId: areaId,
+        ),
+      ),
     );
-    if (result == null ||
+  }
+
+  Future<String?> _saveLine(
+    _LineResult result, {
+    required String taskId,
+    required String lineId,
+    required String crabId,
+    required String areaId,
+  }) async {
+    if (_busy ||
         !mounted ||
         _detail?['id'] != taskId ||
         !_allowed(_detail!) ||
-        _status(_detail!) != 'inprogress')
-      return;
+        _status(_detail!) != 'inprogress') {
+      return 'Nhiệm vụ đã thay đổi. Hãy mở lại nhiệm vụ trước khi lưu.';
+    }
     if (result.body['outcome'] == 'Died') {
       final confirmed = await showDialog<bool>(
         context: context,
@@ -880,8 +892,9 @@ class _HarvestAssignmentsScreenState extends State<HarvestAssignmentsScreen> {
           ],
         ),
       );
-      if (confirmed != true || !mounted) return;
+      if (confirmed != true || !mounted) return '';
     }
+    var saved = false;
     await _run(() async {
       final body = Map<String, dynamic>.from(result.body);
       if (body['outcome'] == 'Died') {
@@ -890,6 +903,7 @@ class _HarvestAssignmentsScreenState extends State<HarvestAssignmentsScreen> {
           lineId: lineId,
         );
         if (alreadyRecorded) {
+          saved = true;
           await _fetchDetail(taskId);
           return;
         }
@@ -957,24 +971,33 @@ class _HarvestAssignmentsScreenState extends State<HarvestAssignmentsScreen> {
         try {
           final res = await _api.post<dynamic>(
             '/harvest-assignments/$taskId/results',
-            data: {'lines': [body]},
+            data: {
+              'lines': [body],
+            },
           );
           _data(res.data);
           break;
         } on DioException catch (error) {
           if (body['outcome'] != 'Harvested' ||
               error.response?.statusCode != 409 ||
-              !error.response!.data.toString().contains(harvestSizeChangedMessage)) {
+              !error.response!.data.toString().contains(
+                harvestSizeChangedMessage,
+              )) {
             rethrow;
           }
           final updated = await FarmHarvestSizeConfig.load(_api, areaId);
           if (!mounted || _detail?['id'] != taskId) return;
-          final size = harvestSizeCode(body['weightGram'] as num?, updated.limits);
+          final size = harvestSizeCode(
+            body['weightGram'] as num?,
+            updated.limits,
+          );
           final accepted = await showDialog<bool>(
             context: context,
             builder: (dialogContext) => AlertDialog(
               title: const Text('Bảng cỡ đã thay đổi'),
-              content: Text('Cỡ hiện tại của cua là $size. Xác nhận gửi kết quả?'),
+              content: Text(
+                'Cỡ hiện tại của cua là $size. Xác nhận gửi kết quả?',
+              ),
               actions: [
                 TextButton(
                   onPressed: () => Navigator.pop(dialogContext, false),
@@ -991,8 +1014,10 @@ class _HarvestAssignmentsScreenState extends State<HarvestAssignmentsScreen> {
           body['sizeConfigVersion'] = updated.version;
         }
       }
+      saved = true;
       if (mounted && _user?.id == _owner) await _fetchDetail(taskId);
     });
+    return saved ? null : (_error ?? '');
   }
 
   Future<void> _complete() async {
@@ -1088,10 +1113,7 @@ class _HarvestAssignmentsScreenState extends State<HarvestAssignmentsScreen> {
         children: [
           if (_busy) const LinearProgressIndicator(),
           if (_error != null)
-            Text(
-              _error!,
-              style: TextStyle(color: Theme.of(context).colorScheme.error),
-            ),
+            HarvestFeedback(title: 'Không thể xử lý nhiệm vụ', message: _error!),
           if (detail == null) ...[
             DropdownButton<String>(
               isExpanded: true,
@@ -1252,9 +1274,14 @@ class _LineResult {
 /// Thu hoạch cần thông số thu hoạch; nuôi tiếp cần lý do; cua chết cần ghi nhận
 /// tử vong trước khi gửi kết quả Assignment.
 class _LineEditor extends StatefulWidget {
-  const _LineEditor({required this.line, required this.sizeConfig});
+  const _LineEditor({
+    required this.line,
+    required this.sizeConfig,
+    required this.onSave,
+  });
   final Map<String, dynamic> line;
   final FarmHarvestSizeConfig sizeConfig;
+  final Future<String?> Function(_LineResult result) onSave;
   @override
   State<_LineEditor> createState() => _LineEditorState();
 }
@@ -1316,6 +1343,9 @@ class _LineEditorState extends State<_LineEditor> {
   );
   final _photos = <XFile>[];
   String? _photoError;
+  String? _timeError;
+  String? _saveError;
+  bool _saving = false;
   late DateTime _at =
       DateTime.tryParse(
         widget.line['pendingHarvestedAt']?.toString() ?? '',
@@ -1369,13 +1399,14 @@ class _LineEditorState extends State<_LineEditor> {
     double max = 10000,
   }) => TextFormField(
     controller: c,
-    decoration: InputDecoration(labelText: title),
+    decoration: InputDecoration(labelText: title, errorMaxLines: 2),
     keyboardType: const TextInputType.numberWithOptions(decimal: true),
     validator: (v) {
       final n = _number(v);
-      return n == null || !n.isFinite || n <= 0 || n > max
-          ? 'Nhập số hợp lệ'
-          : null;
+      if (v == null || v.trim().isEmpty) return 'Vui lòng nhập $title.';
+      if (n == null || !n.isFinite || n <= 0) return 'Nhập số lớn hơn 0.';
+      if (n > max) return 'Giá trị tối đa là ${max.toInt()}.';
+      return null;
     },
   );
   Future<void> _pick() async {
@@ -1384,7 +1415,7 @@ class _LineEditorState extends State<_LineEditor> {
       if (mounted)
         setState(() => _photos.addAll(files.take(3 - _photos.length)));
     } catch (e) {
-      if (mounted) setState(() => _photoError = 'Không chọn được ảnh: $e');
+      if (mounted) setState(() => _photoError = 'Không chọn được ảnh. Hãy thử lại.');
     }
   }
 
@@ -1401,14 +1432,34 @@ class _LineEditorState extends State<_LineEditor> {
       initialTime: TimeOfDay.fromDateTime(_at),
     );
     if (t != null && mounted)
-      setState(() => _at = DateTime(d.year, d.month, d.day, t.hour, t.minute));
+      setState(() {
+        _at = DateTime(d.year, d.month, d.day, t.hour, t.minute);
+        _timeError = null;
+      });
   }
 
-  void _save() {
-    if (!_form.currentState!.validate()) return;
-    if ((_harvest || _died) && _at.isAfter(DateTime.now())) return;
-    Navigator.pop(
-      context,
+  Future<void> _save() async {
+    if (_saving) return;
+    final invalid = _form.currentState!.validateGranularly();
+    if (invalid.isNotEmpty) {
+      Scrollable.ensureVisible(
+        invalid.first.context,
+        duration: const Duration(milliseconds: 180),
+      );
+      return;
+    }
+    if ((_harvest || _died) && _at.isAfter(DateTime.now())) {
+      setState(
+        () => _timeError = 'Thời điểm ghi nhận phải trước hoặc bằng hiện tại.',
+      );
+      return;
+    }
+    FocusScope.of(context).unfocus();
+    setState(() {
+      _saving = true;
+      _saveError = null;
+    });
+    final error = await widget.onSave(
       _LineResult({
         'assignmentLineId': widget.line['id'] ?? widget.line['Id'],
         'outcome': _outcome,
@@ -1436,6 +1487,12 @@ class _LineEditorState extends State<_LineEditor> {
         },
       }, _harvest ? List.of(_photos) : []),
     );
+    if (!mounted) return;
+    setState(() {
+      _saving = false;
+      _saveError = error?.isNotEmpty == true ? error : null;
+    });
+    if (error == null) Navigator.pop(context);
   }
 
   static const _outcomeOptions = {
@@ -1490,13 +1547,19 @@ class _LineEditorState extends State<_LineEditor> {
   }
 
   @override
-  Widget build(BuildContext context) => AlertDialog(
+  Widget build(BuildContext context) => PopScope(
+    canPop: !_saving,
+    child: AbsorbPointer(absorbing: _saving, child: _buildDialog(context)),
+  );
+
+  Widget _buildDialog(BuildContext context) => AlertDialog(
     title: Text('Xử lý ${widget.line['crabCode']}'),
     content: SizedBox(
       width: 400,
       child: SingleChildScrollView(
         child: Form(
           key: _form,
+          autovalidateMode: AutovalidateMode.onUserInteraction,
           child: Column(
             mainAxisSize: MainAxisSize.min,
             spacing: 8,
@@ -1668,11 +1731,18 @@ class _LineEditorState extends State<_LineEditor> {
       ),
     ),
     actions: [
+      if (_timeError != null)
+        HarvestFeedback(title: 'Kiểm tra thời điểm', message: _timeError!),
+      if (_saveError != null)
+        HarvestFeedback(title: 'Chưa lưu được kết quả', message: _saveError!),
       TextButton(
         onPressed: () => Navigator.pop(context),
         child: const Text('Hủy'),
       ),
-      FilledButton(onPressed: _save, child: const Text('Lưu kết quả')),
+      FilledButton(
+        onPressed: _saving ? null : _save,
+        child: Text(_saving ? 'Đang lưu...' : 'Lưu kết quả'),
+      ),
     ],
   );
 }

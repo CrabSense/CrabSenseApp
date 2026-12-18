@@ -1,9 +1,11 @@
 import 'dart:typed_data';
 
 import 'package:flutter/material.dart';
+import '../../services/cloud_api_client.dart';
 import '../../services/harvest_sales_service.dart';
 import '../../utils/harvest_time.dart';
 import 'frozen_lot_tools.dart';
+import 'manager_harvest_feedback.dart';
 
 class FrozenManagerTab extends StatefulWidget {
   const FrozenManagerTab({super.key, required this.service, this.initialTargetId});
@@ -345,146 +347,276 @@ class _FrozenManagerTabState extends State<FrozenManagerTab> {
     return _inboundCrabDetails(transaction, lots);
   }
 
-  Future<void> _cancelOutbound(Map<String, dynamic> row) async {
+  Future<void> _cancelOutbound(Map<String, dynamic> row) =>
+      _showMovementDecision(row, cancel: true);
+
+  Future<void> _decide(
+    Map<String, dynamic> row,
+    bool approve, {
+    Map<String, dynamic>? lot,
+  }) => _showMovementDecision(row, approve: approve, lot: lot);
+
+  Future<void> _showMovementDecision(
+    Map<String, dynamic> row, {
+    bool approve = false,
+    bool cancel = false,
+    Map<String, dynamic>? lot,
+  }) async {
     if (_busy) return;
     final service = widget.service;
     final generation = service.scopeGeneration;
+    bool sameScope() =>
+        mounted &&
+        widget.service == service &&
+        generation == service.scopeGeneration;
+
+    final id = _value(row, 'id');
+    final outbound = _value(row, 'type').toLowerCase() == 'outbound';
+    final voucher = _value(row, 'harvestVoucherId');
+    final voucherInbound = !outbound && voucher.isNotEmpty && voucher != '—';
+    final action = cancel
+        ? 'Hủy phiếu xuất'
+        : approve
+        ? 'Duyệt phiếu'
+        : 'Từ chối phiếu';
+    final expectedStatus = cancel ? 'approved' : 'pendingapproval';
+    final successMessage = cancel
+        ? 'Đã hủy phiếu xuất.'
+        : !approve
+        ? 'Đã từ chối phiếu.'
+        : voucherInbound
+        ? 'Đã duyệt và cập nhật tồn kho từ Voucher thu hoạch.'
+        : outbound
+        ? 'Đã duyệt phiếu xuất. Staff có thể xác nhận giao trên Mobile.'
+        : 'Đã duyệt. Chờ Staff thực hiện trên Mobile.';
+
+    var current = row;
     var reason = '';
     var confirmed = false;
-    final cancellationReason = await showDialog<String>(
-      context: context,
-      builder: (dialogContext) => StatefulBuilder(
-        builder: (context, setDialogState) => AlertDialog(
-          title: const Text('Hủy phiếu xuất'),
-          scrollable: true,
-          content: SizedBox(
-            width: 400,
-            child: Column(
-              mainAxisSize: MainAxisSize.min,
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                Text('Phiếu ${_value(row, 'transactionCode')}'),
-                TextField(
-                  onChanged: (value) =>
-                      setDialogState(() => reason = value.trim()),
-                  maxLength: 500,
-                  maxLines: 3,
-                  decoration: const InputDecoration(labelText: 'Lý do hủy'),
-                ),
-                CheckboxListTile(
-                  contentPadding: EdgeInsets.zero,
-                  controlAffinity: ListTileControlAffinity.leading,
-                  title: const Text('Tôi xác nhận hàng chưa rời kho'),
-                  value: confirmed,
-                  onChanged: (value) =>
-                      setDialogState(() => confirmed = value == true),
-                ),
-              ],
-            ),
-          ),
-          actions: [
-            TextButton(
-              onPressed: () => Navigator.pop(dialogContext),
-              child: const Text('Quay lại'),
-            ),
-            FilledButton(
-              onPressed: confirmed && reason.isNotEmpty
-                  ? () => Navigator.pop(dialogContext, reason)
-                  : null,
-              child: const Text('Xác nhận hủy'),
-            ),
-          ],
-        ),
-      ),
-    );
-    if (!mounted ||
-        cancellationReason == null ||
-        _busy ||
-        widget.service != service ||
-        generation != service.scopeGeneration) {
-      return;
-    }
+    var working = false;
+    var checkRequired = false;
+    var outcomeUncertain = false;
+    String? reasonError;
+    String? submitError;
 
     setState(() => _busy = true);
     try {
-      await service.cancelFrozenOutbound(row, reason: cancellationReason);
-      if (!mounted ||
-          widget.service != service ||
-          generation != service.scopeGeneration) {
-        return;
-      }
-      _reload();
-      ScaffoldMessenger.of(context).showSnackBar(
-        const SnackBar(content: Text('Đã hủy phiếu xuất.')),
-      );
-    } catch (error) {
-      if (mounted &&
-          widget.service == service &&
-          generation == service.scopeGeneration) {
-        ScaffoldMessenger.of(context)
-            .showSnackBar(SnackBar(content: Text('$error')));
-      }
-    } finally {
-      if (mounted) setState(() => _busy = false);
-    }
-  }
-
-  Future<void> _decide(Map<String, dynamic> row, bool approve) async {
-    if (_busy) return;
-    final area = widget.service.areaId;
-    var reason = '';
-    final isVoucherInbound = _value(row, 'type').toLowerCase() == 'inbound' &&
-        _value(row, 'harvestVoucherId').isNotEmpty &&
-        _value(row, 'harvestVoucherId') != '—';
-    final isOutbound = _value(row, 'type').toLowerCase() == 'outbound';
-    final accepted = await showDialog<bool>(
+      final saved = await showDialog<bool>(
         context: context,
-        builder: (ctx) => AlertDialog(
-              title: Text(approve
-                  ? 'Duyệt phiếu nhập/xuất kho?'
-                  : 'Từ chối phiếu nhập/xuất kho'),
-              content: approve
-                  ? Text(isVoucherInbound
-                      ? '${_value(row, 'transactionCode')} — khi duyệt, barcode sẽ được xác nhận và tồn kho lô cập nhật ngay.'
-                      : isOutbound
-                          ? '${_value(row, 'transactionCode')} — sau khi duyệt, lô chuyển sang Reserved và không nhận thêm cua. Staff xác nhận giao trên Mobile.'
-                          : '${_value(row, 'transactionCode')} — chỉ phê duyệt; Staff cần thực hiện phiếu trên Mobile.')
-                  : TextField(
-                      onChanged: (v) => reason = v,
-                      maxLines: 3,
-                      decoration:
-                          const InputDecoration(labelText: 'Lý do bắt buộc')),
-              actions: [
-                TextButton(
-                    onPressed: () => Navigator.pop(ctx, false),
-                    child: const Text('Hủy')),
-                FilledButton(
-                    onPressed: () {
-                      if (approve || reason.trim().isNotEmpty)
-                        Navigator.pop(ctx, true);
-                    },
-                    child: Text(approve ? 'Duyệt' : 'Từ chối')),
-              ],
-            ));
-    if (!mounted || accepted != true || area != widget.service.areaId || _busy)
-      return;
-    setState(() => _busy = true);
-    try {
-      await widget.service.decideFrozen(row, approve: approve, reason: reason);
-      if (!mounted) return;
-      _reload();
-      ScaffoldMessenger.of(context).showSnackBar(SnackBar(
-          content: Text(approve
-              ? isVoucherInbound
-                  ? 'Đã duyệt và cập nhật tồn kho từ Voucher thu hoạch.'
-                  : isOutbound
-                      ? 'Đã duyệt phiếu xuất. Lô được giữ ở trạng thái Reserved.'
-                      : 'Đã duyệt. Chờ Staff thực hiện trên Mobile.'
-              : 'Đã từ chối phiếu.')));
-    } catch (e) {
-      if (mounted)
+        barrierDismissible: false,
+        builder: (dialogContext) => StatefulBuilder(
+          builder: (ctx, setDialogState) {
+            Future<void> checkStatus() async {
+              setDialogState(() => working = true);
+              try {
+                final latest = await service.loadFrozenTransaction(id);
+                final lots = approve && outbound
+                    ? await service.loadFrozenLots()
+                    : const <Map<String, dynamic>>[];
+                if (!ctx.mounted || !sameScope()) return;
+                setDialogState(() {
+                  current = latest;
+                  if (approve && outbound) {
+                    lot = lots
+                        .where(
+                          (item) =>
+                              _value(item, 'id') ==
+                              _value(latest, 'frozenLotId'),
+                        )
+                        .firstOrNull;
+                  }
+                  checkRequired = false;
+                  outcomeUncertain = false;
+                  submitError =
+                      _value(current, 'status').toLowerCase() == expectedStatus
+                      ? null
+                      : 'Trạng thái phiếu đã thay đổi. Đóng hộp thoại để xem dữ liệu mới.';
+                });
+                _reload();
+              } catch (error) {
+                if (ctx.mounted && sameScope()) {
+                  setDialogState(
+                    () => submitError = managerHarvestError(error),
+                  );
+                }
+              } finally {
+                if (ctx.mounted) setDialogState(() => working = false);
+              }
+            }
+
+            Future<void> submit() async {
+              if (working || checkRequired || !sameScope()) return;
+              if (!approve && reason.trim().isEmpty) {
+                setDialogState(() {
+                  reasonError = cancel
+                      ? 'Nhập lý do hủy phiếu.'
+                      : 'Nhập lý do từ chối.';
+                });
+                return;
+              }
+              setDialogState(() {
+                working = true;
+                submitError = null;
+              });
+              try {
+                if (cancel) {
+                  await service.cancelFrozenOutbound(current, reason: reason);
+                } else {
+                  await service.decideFrozen(
+                    current,
+                    approve: approve,
+                    reason: reason,
+                  );
+                }
+                if (ctx.mounted && sameScope())
+                  Navigator.pop(dialogContext, true);
+              } catch (error) {
+                if (ctx.mounted && sameScope()) {
+                  setDialogState(() {
+                    outcomeUncertain = error is! CloudApiException ||
+                        (error.statusCode ?? 400) >= 500;
+                    submitError = outcomeUncertain
+                        ? 'Chưa rõ máy chủ đã ghi nhận thao tác. Hãy tải lại phiếu trước khi gửi lại.'
+                        : managerHarvestError(error);
+                    checkRequired = true;
+                  });
+                }
+              } finally {
+                if (ctx.mounted) setDialogState(() => working = false);
+              }
+            }
+
+            final eligible =
+                _value(current, 'status').toLowerCase() == expectedStatus;
+            final currentLot = lot;
+            final stockMismatch =
+                approve &&
+                outbound &&
+                currentLot != null &&
+                (num.tryParse(_value(currentLot, 'quantity')) !=
+                        num.tryParse(_value(current, 'requestedQuantity')) ||
+                    num.tryParse(_value(currentLot, 'weightKg')) !=
+                        num.tryParse(_value(current, 'requestedWeightKg')));
+            final feedback =
+                submitError ??
+                (stockMismatch
+                    ? 'Tồn hiện tại không khớp phiếu. Hãy đối soát trước khi duyệt.'
+                    : null);
+            return PopScope(
+              canPop: !working,
+              child: AlertDialog(
+                title: Text(action),
+                scrollable: true,
+                content: SizedBox(
+                  width: 400,
+                  child: Column(
+                    mainAxisSize: MainAxisSize.min,
+                    crossAxisAlignment: CrossAxisAlignment.stretch,
+                    children: [
+                      Text('Phiếu ${_value(current, 'transactionCode')}'),
+                      Text(
+                        'Yêu cầu: ${_value(current, 'requestedQuantity')} cua · '
+                        '${_value(current, 'requestedWeightKg')} kg',
+                      ),
+                      if (currentLot != null)
+                        Text(
+                          'Tồn hiện tại: ${_value(currentLot, 'quantity')} cua · '
+                          '${_value(currentLot, 'weightKg')} kg',
+                        ),
+                      if (approve && outbound)
+                        const Text(
+                          'Sau khi duyệt, lô được giữ để Staff xuất toàn bộ trên Mobile.',
+                        ),
+                      if (approve && voucherInbound)
+                        const Text(
+                          'Khi duyệt, barcode được xác nhận và tồn kho cập nhật ngay.',
+                        ),
+                      if (!approve)
+                        TextField(
+                          enabled: !working,
+                          maxLines: 3,
+                          maxLength: 500,
+                          onChanged: (value) => setDialogState(() {
+                            reason = value;
+                            reasonError = null;
+                          }),
+                          decoration: InputDecoration(
+                            labelText: cancel ? 'Lý do hủy' : 'Lý do từ chối',
+                            errorText:
+                                cancel && confirmed && reason.trim().isEmpty
+                                ? 'Nhập lý do hủy phiếu.'
+                                : reasonError,
+                          ),
+                        ),
+                      if (cancel) ...[
+                        CheckboxListTile(
+                          contentPadding: EdgeInsets.zero,
+                          controlAffinity: ListTileControlAffinity.leading,
+                          title: const Text('Tôi xác nhận hàng chưa rời kho'),
+                          value: confirmed,
+                          onChanged: working
+                              ? null
+                              : (value) {
+                                  setDialogState(() {
+                                    confirmed = value == true;
+                                  });
+                                },
+                        ),
+                      ],
+                      if (feedback != null) ...[
+                        const SizedBox(height: 12),
+                        ManagerHarvestFeedback(
+                          title: outcomeUncertain
+                              ? 'Chưa xác định trạng thái phiếu'
+                              : 'Chưa thể xử lý phiếu',
+                          message: feedback,
+                          warning: outcomeUncertain,
+                        ),
+                      ],
+                      if (working) const LinearProgressIndicator(),
+                    ],
+                  ),
+                ),
+                actions: [
+                  TextButton(
+                    onPressed: working
+                        ? null
+                        : () => Navigator.pop(dialogContext),
+                    child: const Text('Đóng'),
+                  ),
+                  if (checkRequired || stockMismatch)
+                    TextButton(
+                      onPressed: working ? null : checkStatus,
+                      child: const Text('Tải lại phiếu'),
+                    ),
+                  FilledButton(
+                    onPressed:
+                        working ||
+                            checkRequired ||
+                            stockMismatch ||
+                            !eligible ||
+                            (cancel && (!confirmed || reason.trim().isEmpty))
+                        ? null
+                        : submit,
+                    child: Text(
+                      cancel
+                          ? 'Xác nhận hủy'
+                          : approve
+                          ? 'Duyệt'
+                          : 'Từ chối',
+                    ),
+                  ),
+                ],
+              ),
+            );
+          },
+        ),
+      );
+      if (saved == true && sameScope()) {
+        _reload();
         ScaffoldMessenger.of(context)
-            .showSnackBar(SnackBar(content: Text('$e')));
+            .showSnackBar(SnackBar(content: Text(successMessage)));
+      }
     } finally {
       if (mounted) setState(() => _busy = false);
     }
@@ -668,7 +800,9 @@ class _FrozenManagerTabState extends State<FrozenManagerTab> {
                                               onPressed: _busy ||
                                                       expiredLotIds.contains(_value(row, 'frozenLotId'))
                                                   ? null
-                                                  : () => _decide(row, true),
+                                                  : () => _decide(row, true,
+                                                      lot: lots.where((lot) =>
+                                                          _value(lot, 'id') == _value(row, 'frozenLotId')).firstOrNull),
                                               child: const Text('Duyệt')),
                                           OutlinedButton(
                                               onPressed: _busy

@@ -203,9 +203,10 @@ void main() {
     expect(tester.takeException(), isNull);
   });
 
-  testWidgets('expired lots block approval but allow cancelling approved outbound',
+  testWidgets('expired outbound keeps its cancellation reason after a conflict',
       (tester) async {
     var cancelled = false;
+    var cancelAttempts = 0;
     var lotReads = 0;
     var transactionReads = 0;
     final service = HarvestSalesService(
@@ -249,6 +250,16 @@ void main() {
           case '/api/frozen-lots/lot-a/crab-items':
             data = [];
             break;
+          case '/api/frozen-storage-transactions/out':
+            data = {
+              'id': 'out',
+              'frozenLotId': 'lot-a',
+              'farmingAreaId': farm.id,
+              'transactionCode': 'OUT-TEST',
+              'type': 'Outbound',
+              'status': 'Approved',
+            };
+            break;
           case '/api/frozen-storage-transactions/out/cancel':
             expect(request.method, 'POST');
             expect(request.headers['x-farm-id'], farm.id);
@@ -257,6 +268,11 @@ void main() {
               'confirmedNotDispatched': true,
             });
             expect(cancelled, isFalse);
+            if (++cancelAttempts == 1) {
+              return http.Response(
+                  '{"success":false,"message":"Phiếu vừa thay đổi."}', 409,
+                  headers: {'content-type': 'application/json; charset=utf-8'});
+            }
             cancelled = true;
             data = null;
             break;
@@ -289,9 +305,19 @@ void main() {
     await tester.tap(confirm);
     await tester.pumpAndSettle();
 
+    expect(cancelled, isFalse);
+    expect(find.text('Chưa thể xử lý phiếu'), findsOneWidget);
+    expect(find.text('  Lập lại phiếu  '), findsOneWidget);
+    expect(tester.widget<FilledButton>(confirm).onPressed, isNull);
+    await tester.tap(find.text('Tải lại phiếu'));
+    await tester.pumpAndSettle();
+    expect(tester.widget<FilledButton>(confirm).onPressed, isNotNull);
+    await tester.tap(confirm);
+    await tester.pumpAndSettle();
+
     expect(cancelled, isTrue);
-    expect(lotReads, 2);
-    expect(transactionReads, 2);
+    expect(lotReads, 3);
+    expect(transactionReads, 3);
     expect(cancel, findsNothing);
     expect(find.textContaining('OUT-TEST · Đã hủy'), findsOneWidget);
   });
