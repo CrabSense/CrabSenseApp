@@ -743,7 +743,6 @@ class _CrabLotInboundPageState extends State<CrabLotInboundPage> {
             supplierName: data.supplierName,
             notes: noteParts.join('\n'),
             quantity: data.quantity,
-            importDate: data.importDate,
             totalWeightKg: data.totalWeightKg,
             weightMinGram: data.weightMinGram,
             weightMaxGram: data.weightMaxGram,
@@ -751,7 +750,7 @@ class _CrabLotInboundPageState extends State<CrabLotInboundPage> {
             shippingCostVnd: editableLot.shippingCostVnd,
             otherCostVnd: editableLot.otherCostVnd,
             condition: data.condition,
-            deadOnArrival: data.deadOnArrival,
+            farmingAreaIds: data.farmingAreaIds,
           );
           if (updated == null || data.imagePaths.isEmpty) return updated;
           final withPhotos =
