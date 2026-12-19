@@ -2,6 +2,7 @@ part of 'harvest_assignments_screen.dart';
 
 extension _AssignmentEvidence on _HarvestAssignmentsScreenState {
   Future<void> _recordMortality({
+    required String taskId,
     required String lineId,
     required String crabId,
     required String mortalityDate,
@@ -20,6 +21,7 @@ extension _AssignmentEvidence on _HarvestAssignmentsScreenState {
         '/mortality',
         data: {
           'crabId': crabId,
+          'harvestAssignmentId': taskId,
           'mortalityDate': mortalityDate,
           'cause': 'Unknown',
           'notes': notes,
@@ -104,7 +106,9 @@ extension _AssignmentEvidence on _HarvestAssignmentsScreenState {
     final crab = _completedCrabInfo[_field(line, 'crabId')?.toString()];
     if (crab == null) return '';
 
-    final status = _crabStatus(_field(crab, 'crabStatus') ?? _field(crab, 'status'));
+    final status = _crabStatus(
+      _field(crab, 'crabStatus') ?? _field(crab, 'status'),
+    );
     final condition = _conditionLabel(_field(crab, 'condition'));
     final stage = _stageLabel(_field(crab, 'moltingStage'));
     final labels = [
