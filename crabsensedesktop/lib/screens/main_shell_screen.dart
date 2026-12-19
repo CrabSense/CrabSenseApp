@@ -477,11 +477,13 @@ class _MainShellScreenState extends State<MainShellScreen>
       return;
     }
     _onFarmChanged(farms.first);
-    _navigate(notification.targetType == 'harvest_assignment'
+    // Cua chưa giao chỉ mở danh sách phân công, không dùng mã cua làm mã nhiệm vụ.
+    final candidate = notification.targetType == 'harvest_candidate';
+    _navigate(candidate || notification.targetType == 'harvest_assignment'
         ? AppRoute.harvestAssignments
         : AppRoute.harvestSales);
     setState(() {
-      _workflowTargetId = notification.targetId;
+      _workflowTargetId = candidate ? null : notification.targetId;
       _workflowOpenCount++;
     });
   }

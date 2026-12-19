@@ -5,6 +5,11 @@ String workflowNotificationTitle({
   required String title,
   String? deepLink,
 }) {
+  // Giữ tiêu đề nhắc hạn từ máy chủ, tránh hiển thị như một lần giao việc mới.
+  if (typeCode == 'assignment_assigned' &&
+      (title == 'Nhiệm vụ thu hoạch đã hết hạn' || title == 'Hạn thu hoạch cua lột')) {
+    return title;
+  }
   final body = message.toLowerCase();
   if ((deepLink?.startsWith('/work/crab-lot-stocking') ?? false) ||
       body.contains('phân công thả cua')) {

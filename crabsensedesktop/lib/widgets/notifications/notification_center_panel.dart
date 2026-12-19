@@ -238,7 +238,7 @@ class _NotificationCenterPanel extends StatelessWidget {
         service.markRead(n);
         if (onOpenWorkflow != null &&
             (n.targetId?.isNotEmpty ?? false) &&
-            const {'harvest_assignment', 'frozen_inbound', 'frozen_outbound'}
+            const {'harvest_assignment', 'harvest_candidate', 'frozen_inbound', 'frozen_outbound'}
                 .contains(n.targetType)) {
           Navigator.of(context).pop();
           onOpenWorkflow!(n);

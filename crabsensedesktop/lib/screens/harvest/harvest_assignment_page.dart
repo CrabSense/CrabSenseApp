@@ -148,7 +148,9 @@ class _HarvestAssignmentPageState extends State<HarvestAssignmentPage> {
       setState(() {
         _assignments = assignments;
         _staff = staff;
-        _aiCandidates = candidates;
+        // Ưu tiên các box có hạn gần nhất, giữ thứ tự cũ khi cùng hạn.
+        _aiCandidates = [...candidates]..sort((a, b) =>
+            (_deadline(a) ?? DateTime(9999)).compareTo(_deadline(b) ?? DateTime(9999)));
         _selectedCrabIds.retainAll(
           candidates.map((row) => _candidateValue(row, 'crabId')).toSet(),
         );
@@ -172,6 +174,9 @@ class _HarvestAssignmentPageState extends State<HarvestAssignmentPage> {
     return (row[key] ?? row[pascal] ?? '').toString();
   }
 
+  DateTime? _deadline(Map<String, dynamic> row) =>
+      DateTime.tryParse(_candidateValue(row, 'moltingReviewExpiresAt'));
+
   void _syncCountdownTicker() {
     _countdownTicker?.cancel();
     final now = DateTime.now();
@@ -186,6 +191,8 @@ class _HarvestAssignmentPageState extends State<HarvestAssignmentPage> {
       final tick = DateTime.now();
       final previous = _countdownClock.value;
       _countdownClock.value = tick;
+      if (deadlines.any((end) => end.difference(previous).inMinutes >= 15 &&
+          end.difference(tick).inMinutes < 15)) setState(() {});
       if (!deadlines.any((deadline) => deadline.isAfter(tick))) timer.cancel();
       if (deadlines.any((deadline) =>
           deadline.isAfter(previous) && !deadline.isAfter(tick))) {
@@ -200,7 +207,10 @@ class _HarvestAssignmentPageState extends State<HarvestAssignmentPage> {
     final hours = remaining.inHours;
     final minutes = remaining.inMinutes.remainder(60);
     final seconds = remaining.inSeconds.remainder(60);
-    return 'Còn ${hours.toString().padLeft(2, '0')}:'
+    final level = remaining.inMinutes < 15 ? 'Không thể giao' :
+        remaining <= const Duration(minutes: 30) ? 'Khẩn cấp' :
+        remaining <= const Duration(hours: 1) ? 'Ưu tiên' : 'Bình thường';
+    return '$level · Còn ${hours.toString().padLeft(2, '0')}:'
         '${minutes.toString().padLeft(2, '0')}:'
         '${seconds.toString().padLeft(2, '0')}';
   }
@@ -325,7 +335,7 @@ class _HarvestAssignmentPageState extends State<HarvestAssignmentPage> {
 
     final area = widget.areaId;
     final version = ++_submitVersion;
-    final submittedIds = _selectedCrabIds.toList(growable: false);
+    final submittedIds = _selectedCrabIds.toList();
     final generation = widget.service.scopeGeneration;
 
     if (!_staff.any((staff) => staff.id == _selectedStaffId) ||
@@ -348,7 +358,56 @@ class _HarvestAssignmentPageState extends State<HarvestAssignmentPage> {
     });
 
     try {
+      // Kiểm tra lại khi nhấn giao vì thời gian vẫn trôi trong lúc chọn.
+      final now = DateTime.now();
+      final invalid = <String>[];
+      final urgent = <String>[];
+      final moltIds = <String>[];
+      for (final row in _aiCandidates) {
+        final id = _candidateValue(row, 'crabId');
+        if (!submittedIds.contains(id)) continue;
+        final end = _deadline(row);
+        if (end == null) {
+          if (_candidateValue(row, 'detectionType').toLowerCase() == 'molt') {
+            invalid.add(_candidateValue(row, 'boxCode'));
+            submittedIds.remove(id);
+          }
+          continue;
+        }
+        final box = _candidateValue(row, 'boxCode');
+        if (end.difference(now).inMinutes < 15) {
+          submittedIds.remove(id);
+          invalid.add(box);
+          continue;
+        }
+        moltIds.add(id);
+        if (end.difference(now) <= const Duration(minutes: 30)) urgent.add(box);
+      }
+      if (submittedIds.isEmpty) {
+        setState(() => _error = 'Không còn cua đủ 15 phút để phân công.');
+        return;
+      }
+      if (urgent.isNotEmpty || invalid.isNotEmpty) {
+        final confirm = await showDialog<bool>(
+          context: context,
+          builder: (ctx) => AlertDialog(
+            title: const Text('Xác nhận phân công thu hoạch'),
+            content: Text([
+              if (invalid.isNotEmpty) 'Loại box thiếu cảnh báo hợp lệ hoặc còn dưới 15 phút: ${invalid.join(", ")}.',
+              if (urgent.isNotEmpty) 'Khẩn cấp, còn tối đa 30 phút: ${urgent.join(", ")}.',
+            ].join('\n')),
+            actions: [
+              TextButton(onPressed: () => Navigator.pop(ctx, false), child: const Text('Quay lại')),
+              FilledButton(onPressed: () => Navigator.pop(ctx, true), child: Text('Giao ${submittedIds.length} con')),
+            ],
+          ),
+        );
+        if (!mounted || confirm != true || version != _submitVersion ||
+            area != widget.areaId || generation != widget.service.scopeGeneration) return;
+      }
       final result = await widget.service.createAssignment(
+        moltCrabIds: moltIds,
+        confirmUrgent: urgent.isNotEmpty,
         farmingAreaId: area,
         assignedToUserId: _selectedStaffId!,
         crabIds: submittedIds,
@@ -647,6 +706,11 @@ class _HarvestAssignmentPageState extends State<HarvestAssignmentPage> {
                                             _selectedCrabIds.contains(crabId),
                                         onChanged: _loading ||
                                                 _submitting ||
+                                                (reviewDeadline == null &&
+                                                    _candidateValue(candidate, 'detectionType').toLowerCase() == 'molt') ||
+                                                (reviewDeadline != null &&
+                                                    reviewDeadline.difference(DateTime.now()).inMinutes < 15 &&
+                                                    !_selectedCrabIds.contains(crabId)) ||
                                                 crabId.isEmpty
                                             ? null
                                             : (checked) {
@@ -697,6 +761,9 @@ class _HarvestAssignmentPageState extends State<HarvestAssignmentPage> {
                                                   'Trạng thái: $statusLabel',
                                               ].join(' · '),
                                             ),
+                                            if (reviewDeadline == null &&
+                                                _candidateValue(candidate, 'detectionType').toLowerCase() == 'molt')
+                                              const Text('Không có cảnh báo lột còn hiệu lực'),
                                             if (reviewDeadline != null)
                                               ValueListenableBuilder<DateTime>(
                                                 valueListenable: _countdownClock,

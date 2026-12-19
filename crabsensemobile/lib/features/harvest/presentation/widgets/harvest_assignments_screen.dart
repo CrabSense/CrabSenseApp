@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'dart:typed_data';
 
 import 'package:dio/dio.dart';
@@ -106,6 +107,8 @@ class _HarvestAssignmentsScreenState extends State<HarvestAssignmentsScreen> {
     'planned' => 'Đã lên kế hoạch',
     'inprogress' => 'Đang thực hiện',
     'completed' => 'Hoàn tất',
+    'expired' => 'Hết hạn',
+    'partiallycompleted' => 'Hoàn thành một phần',
     'cancelled' => 'Đã hủy',
     _ => 'Chưa rõ trạng thái',
   };
@@ -181,7 +184,9 @@ class _HarvestAssignmentsScreenState extends State<HarvestAssignmentsScreen> {
         'assigned' => 'Chờ nhận',
         'inprogress' => 'Đang thực hiện',
         'completed' => 'Hoàn tất',
-        'cancelled' => 'Đã hủy',
+        'expired' => 'Hết hạn',
+    'partiallycompleted' => 'Hoàn thành một phần',
+    'cancelled' => 'Đã hủy',
         'pendingreview' => 'Chờ duyệt',
         _ => 'Chưa rõ trạng thái',
       };
@@ -202,11 +207,39 @@ class _HarvestAssignmentsScreenState extends State<HarvestAssignmentsScreen> {
     'died' => 'Đã chết',
     'ineligible' => 'Không đủ điều kiện',
     'skipped' => 'Đã loại khỏi nhiệm vụ',
+    'expired' => 'Hết hạn',
+    'partiallycompleted' => 'Hoàn thành một phần',
     'cancelled' => 'Đã hủy',
     _ => 'Chưa rõ trạng thái',
   };
-  List<Map<String, dynamic>> get _lines =>
-      _detail == null ? [] : _rows(_detail!['lines']);
+  Timer? _deadlineTimer;
+  DateTime? _deadline(Map<String, dynamic> line) =>
+      DateTime.tryParse('${line['moltDeadlineUtc'] ?? line['MoltDeadlineUtc']}');
+
+  String _remaining(Map<String, dynamic> line) {
+    final end = _deadline(line);
+    if (end == null || !_activeLine(line) || _outcome(line).isNotEmpty) return '';
+    final left = end.difference(DateTime.now());
+    if (left <= Duration.zero) return '\nĐã hết hạn thu hoạch';
+    final label = left <= const Duration(minutes: 30) ? 'Khẩn cấp' :
+        left <= const Duration(hours: 1) ? 'Ưu tiên' : 'Thu hoạch';
+    return '\n$label · Còn ${left.inMinutes} phút ${left.inSeconds % 60} giây';
+  }
+
+  // Sắp theo deadline của từng cua để Staff xử lý box sắp hết hạn trước.
+  List<Map<String, dynamic>> get _lines {
+    if (_detail == null) return [];
+    final rows = [..._rows(_detail!['lines'])];
+    rows.sort((a, b) => (_deadline(a) ?? DateTime(9999))
+        .compareTo(_deadline(b) ?? DateTime(9999)));
+    return rows;
+  }
+
+  @override
+  void dispose() {
+    _deadlineTimer?.cancel();
+    super.dispose();
+  }
   bool _activeLine(Map<String, dynamic> line) =>
       const {'assigned', 'eligible', 'inprogress'}.contains(_status(line));
   bool _canEditLine(
@@ -215,15 +248,23 @@ class _HarvestAssignmentsScreenState extends State<HarvestAssignmentsScreen> {
   ) =>
       _status(assignment) == 'inprogress' &&
       _activeLine(line) &&
+      (_deadline(line)?.isAfter(DateTime.now()) ?? true) &&
       _outcome(line) != 'died';
   bool get _readyToSubmit =>
       _lines.isNotEmpty &&
+      _lines.any((line) => _outcome(line).isNotEmpty || _status(line) == 'skipped') &&
       _lines.every(
-        (line) => _outcome(line).isNotEmpty || _status(line) == 'skipped',
+        (line) => _outcome(line).isNotEmpty || const {'skipped', 'expired'}.contains(_status(line)) ||
+            (_deadline(line)?.isAfter(DateTime.now()) == false),
       );
   @override
   void initState() {
     super.initState();
+    _deadlineTimer = Timer.periodic(const Duration(seconds: 1), (_) {
+      if (_detail != null && _lines.any((l) => _activeLine(l) && _deadline(l) != null)) {
+        setState(() {});
+      }
+    });
     WidgetsBinding.instance.addPostFrameCallback((_) {
       if (!mounted) return;
       final target = widget.initialTargetId;
@@ -436,7 +477,7 @@ class _HarvestAssignmentsScreenState extends State<HarvestAssignmentsScreen> {
 
   // Chỉ nhiệm vụ đã hoàn tất hoặc đã hủy nằm trong nhóm đã kết thúc.
   bool _isFinished(Map<String, dynamic> task) =>
-      const {'completed', 'cancelled'}.contains(_status(task));
+      const {'completed', 'partiallycompleted', 'expired', 'cancelled'}.contains(_status(task));
 
   String _taskSubtitle(Map<String, dynamic> task) {
     final completed = _status(task) == 'completed';
@@ -777,7 +818,7 @@ class _HarvestAssignmentsScreenState extends State<HarvestAssignmentsScreen> {
                       title: Text('${line['crabCode']} · ${line['boxCode']}'),
                       subtitle: Text(
                     '${_outcome(line) == 'harvested' ? 'Đã thu hoạch' : '${_lineStatusLabel(line)} · ${_outcomeLabel(line)}'} · ${line['pendingWeightGram'] ?? "—"} g'
-                        '${_lineTimes(line)}'
+                        '${_remaining(line)}${_lineTimes(line)}'
                         '${_completedCrabSummary(line)}'
                         '${_outcome(line) == 'died' ? '\nĐã ghi nhận tử vong; không thể đổi sang thu hoạch.' : ''}',
                       ),
