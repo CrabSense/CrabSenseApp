@@ -1,9 +1,11 @@
 part of 'harvest_assignments_screen.dart';
 
+
 class _LineResult {
-  const _LineResult(this.body, this.photos);
+  const _LineResult(this.body, this.photos, this.uploaded);
   final Map<String, dynamic> body;
   final List<XFile> photos;
+  final Map<XFile, String> uploaded;
 }
 
 /// Hộp thoại nhập kết quả cho một cua trong Assignment.
@@ -11,9 +13,14 @@ class _LineResult {
 /// Thu hoạch cần thông số thu hoạch; nuôi tiếp cần lý do; cua chết cần ghi nhận
 /// tử vong trước khi gửi kết quả Assignment.
 class _LineEditor extends StatefulWidget {
-  const _LineEditor({required this.line, required this.sizeConfig});
+  const _LineEditor({
+    required this.line,
+    required this.sizeConfig,
+    required this.onSave,
+  });
   final Map<String, dynamic> line;
   final FarmHarvestSizeConfig sizeConfig;
+  final Future<String?> Function(_LineResult result) onSave;
   @override
   State<_LineEditor> createState() => _LineEditorState();
 }
@@ -43,7 +50,8 @@ class _LineEditorState extends State<_LineEditor> {
   bool get _continueRaising => _outcome == 'ContinueRaising';
   bool get _died => _outcome == 'Died';
   late bool _molt =
-      _continueRaising && widget.line['pendingMoltConfirmed'] == true;
+      (_continueRaising || _harvest) &&
+      widget.line['pendingMoltConfirmed'] == true;
   late bool _diedMoltObserved =
       _died && widget.line['pendingMoltConfirmed'] == true;
   late String? _currentCondition = _initialSelection(
@@ -74,7 +82,18 @@ class _LineEditorState extends State<_LineEditor> {
     text: 'Phát hiện chết khi kiểm tra Assignment',
   );
   final _photos = <XFile>[];
+  final _localPhotoBytes = <XFile, Uint8List>{};
+  final _uploadedPhotos = <XFile, String>{};
+  late final List<String> _savedPhotos = _photoReferences(
+    widget.line['pendingPhotoUrls'] ?? widget.line['PendingPhotoUrls'],
+  );
+  int get _photoCount => _savedPhotos.length + _photos.length;
+  final _photoField = GlobalKey();
+  bool _picking = false;
   String? _photoError;
+  String? _timeError;
+  String? _saveError;
+  bool _saving = false;
   late DateTime _at =
       DateTime.tryParse(
         widget.line['pendingHarvestedAt']?.toString() ?? '',
@@ -128,22 +147,61 @@ class _LineEditorState extends State<_LineEditor> {
     double max = 10000,
   }) => TextFormField(
     controller: c,
-    decoration: InputDecoration(labelText: title),
+    decoration: InputDecoration(labelText: title, errorMaxLines: 2),
     keyboardType: const TextInputType.numberWithOptions(decimal: true),
     validator: (v) {
       final n = _number(v);
-      return n == null || !n.isFinite || n <= 0 || n > max
-          ? 'Nhập số hợp lệ'
-          : null;
+      if (v == null || v.trim().isEmpty) return 'Vui lòng nhập $title.';
+      if (n == null || !n.isFinite || n <= 0) return 'Nhập số lớn hơn 0.';
+      if (n > max) return 'Giá trị tối đa là ${max.toInt()}.';
+      return null;
     },
   );
-  Future<void> _pick() async {
+  Future<void> _pick(ImageSource source) async {
+    if (_picking || _saving || _photoCount >= 3) return;
+    setState(() => _picking = true);
     try {
-      final files = await ImagePicker().pickMultiImage(imageQuality: 80);
-      if (mounted)
-        setState(() => _photos.addAll(files.take(3 - _photos.length)));
-    } catch (e) {
-      if (mounted) setState(() => _photoError = 'Không chọn được ảnh: $e');
+      final picker = ImagePicker();
+      final List<XFile> files;
+      if (source == ImageSource.camera || 3 - _photoCount == 1) {
+        final file = await picker.pickImage(source: source, imageQuality: 80);
+        files = file == null ? [] : [file];
+      } else {
+        files = await picker.pickMultiImage(
+          imageQuality: 80,
+          limit: 3 - _photoCount,
+        );
+      }
+      final remaining = 3 - _photoCount;
+      final previews = <XFile, Uint8List>{};
+      for (final file in files.take(remaining)) {
+        final bytes = await file.readAsBytes();
+        _harvestPhotoMime(bytes);
+        if (bytes.length > 8 * 1024 * 1024) {
+          throw StateError('Mỗi ảnh tối đa 8 MB.');
+        }
+        previews[file] = bytes;
+      }
+      if (!mounted) return;
+      setState(() {
+        if (files.isNotEmpty) {
+          _photoError = files.length > remaining
+              ? 'Mỗi con cua chỉ được lưu tối đa 3 ảnh thu hoạch.'
+              : null;
+        }
+        _photos.addAll(previews.keys);
+        _localPhotoBytes.addAll(previews);
+      });
+    } catch (error) {
+      if (mounted) {
+        setState(
+          () => _photoError = error is StateError
+              ? error.message
+              : 'Không mở được ảnh. Hãy thử lại.',
+        );
+      }
+    } finally {
+      if (mounted) setState(() => _picking = false);
     }
   }
 
@@ -160,41 +218,89 @@ class _LineEditorState extends State<_LineEditor> {
       initialTime: TimeOfDay.fromDateTime(_at),
     );
     if (t != null && mounted)
-      setState(() => _at = DateTime(d.year, d.month, d.day, t.hour, t.minute));
+      setState(() {
+        _at = DateTime(d.year, d.month, d.day, t.hour, t.minute);
+        _timeError = null;
+      });
   }
 
-  void _save() {
-    if (!_form.currentState!.validate()) return;
-    if ((_harvest || _died) && _at.isAfter(DateTime.now())) return;
-    Navigator.pop(
-      context,
-      _LineResult({
-        'assignmentLineId': widget.line['id'] ?? widget.line['Id'],
-        'outcome': _outcome,
-        if (_continueRaising) 'moltConfirmed': _molt,
-        if (_harvest) 'moltConfirmed': true,
-        if (_harvest) ...{
-          'weightGram': _number(_weight.text),
-          'sizeConfigVersion': widget.sizeConfig.version,
-          'carapaceLengthMm': _number(_length.text),
-          'carapaceWidthMm': _number(_width.text),
-          'isSoftshell': true,
-          'harvestedAt': _at.toUtc().toIso8601String(),
-          'notes': _notes.text,
-          'photoUrls': widget.line['pendingPhotoUrls'] ?? [],
+  Future<void> _save() async {
+    if (_saving || _picking) return;
+    final invalid = _form.currentState!.validateGranularly();
+    if (invalid.isNotEmpty) {
+      Scrollable.ensureVisible(
+        invalid.first.context,
+        duration: const Duration(milliseconds: 180),
+      );
+      return;
+    }
+    if ((_harvest || _died) && _at.isAfter(DateTime.now())) {
+      setState(
+        () => _timeError = 'Thời điểm ghi nhận phải trước hoặc bằng hiện tại.',
+      );
+      return;
+    }
+    if (_harvest && (_photoCount < 1 || _photoCount > 3)) {
+      FocusScope.of(context).unfocus();
+      setState(
+        () => _photoError = _photoCount == 0
+            ? 'Vui lòng chụp hoặc chọn ít nhất 1 ảnh thu hoạch.'
+            : 'Mỗi con cua chỉ được lưu tối đa 3 ảnh thu hoạch.',
+      );
+      WidgetsBinding.instance.addPostFrameCallback((_) {
+        final field = _photoField.currentContext;
+        if (field != null) {
+          Scrollable.ensureVisible(
+            field,
+            duration: const Duration(milliseconds: 180),
+          );
+        }
+      });
+      return;
+    }
+    FocusScope.of(context).unfocus();
+    setState(() {
+      _saving = true;
+      _saveError = null;
+    });
+    final error = await widget.onSave(
+      _LineResult(
+        {
+          'assignmentLineId': widget.line['id'] ?? widget.line['Id'],
+          'outcome': _outcome,
+          // Xác nhận đã lột và xác nhận vỏ còn mềm là hai lựa chọn riêng.
+          if (_continueRaising || _harvest) 'moltConfirmed': _molt,
+          if (_harvest) ...{
+            'weightGram': _number(_weight.text),
+            'sizeConfigVersion': widget.sizeConfig.version,
+            'carapaceLengthMm': _number(_length.text),
+            'carapaceWidthMm': _number(_width.text),
+            'isSoftshell': _soft,
+            'harvestedAt': _at.toUtc().toIso8601String(),
+            'notes': _notes.text,
+            'photoUrls': _savedPhotos,
+          },
+          if (_continueRaising) 'reason': _reason.text.trim(),
+          if (_continueRaising && _currentCondition != null)
+            'currentCondition': _currentCondition,
+          if (_continueRaising && _currentMoltingStage != null)
+            'currentMoltingStage': _currentMoltingStage,
+          if (_died) ...{
+            'mortalityDate': _at.toUtc().toIso8601String(),
+            'mortalityNotes': _mortalityNotes.text.trim(),
+            'moltConfirmed': _diedMoltObserved,
+          },
         },
-        if (_continueRaising) 'reason': _reason.text.trim(),
-        if (_continueRaising && _currentCondition != null)
-          'currentCondition': _currentCondition,
-        if (_continueRaising && _currentMoltingStage != null)
-          'currentMoltingStage': _currentMoltingStage,
-        if (_died) ...{
-          'mortalityDate': _at.toUtc().toIso8601String(),
-          'mortalityNotes': _mortalityNotes.text.trim(),
-          'moltConfirmed': _diedMoltObserved,
-        },
-      }, _harvest ? List.of(_photos) : []),
+        _harvest ? List.of(_photos) : [],
+        _uploadedPhotos,
+      ),
     );
+    if (!mounted) return;
+    setState(() {
+      _saving = false;
+      _saveError = error?.isNotEmpty == true ? error : null;
+    });
+    if (error == null) Navigator.pop(context);
   }
 
   static const _outcomeOptions = {
@@ -249,13 +355,19 @@ class _LineEditorState extends State<_LineEditor> {
   }
 
   @override
-  Widget build(BuildContext context) => AlertDialog(
+  Widget build(BuildContext context) => PopScope(
+    canPop: !_saving,
+    child: AbsorbPointer(absorbing: _saving, child: _buildDialog(context)),
+  );
+
+  Widget _buildDialog(BuildContext context) => AlertDialog(
     title: Text('Xử lý ${widget.line['crabCode']}'),
     content: SizedBox(
       width: 400,
       child: SingleChildScrollView(
         child: Form(
           key: _form,
+          autovalidateMode: AutovalidateMode.onUserInteraction,
           child: Column(
             mainAxisSize: MainAxisSize.min,
             spacing: 8,
@@ -357,13 +469,24 @@ class _LineEditorState extends State<_LineEditor> {
                     child: Row(
                       children: [
                         const Expanded(child: Text('Cỡ')),
-                        Text(harvestSizeCode(_number(value.text), widget.sizeConfig.limits) ?? ''),
+                        Text(
+                          harvestSizeCode(
+                                _number(value.text),
+                                widget.sizeConfig.limits,
+                              ) ??
+                              '',
+                        ),
                       ],
                     ),
                   ),
                 ),
                 CheckboxListTile(
                   title: const Text('Cua đã lột'),
+                  value: _molt,
+                  onChanged: (v) => setState(() => _molt = v ?? false),
+                ),
+                CheckboxListTile(
+                  title: const Text('Vỏ mềm lúc thu hoạch'),
                   value: _soft,
                   onChanged: (v) => setState(() => _soft = v ?? false),
                 ),
@@ -376,20 +499,70 @@ class _LineEditorState extends State<_LineEditor> {
                   controller: _notes,
                   decoration: const InputDecoration(labelText: 'Ghi chú'),
                 ),
-                TextButton.icon(
-                  onPressed: _photos.length >= 3 ? null : _pick,
-                  icon: const Icon(Icons.photo_library),
-                  label: Text('Thêm ảnh (${_photos.length}/3)'),
+                Text(
+                  'Ảnh thu hoạch (bắt buộc) · $_photoCount/3',
+                  key: _photoField,
                 ),
-                for (final p in _photos.toList())
-                  ListTile(
-                    title: Text(p.name),
-                    trailing: IconButton(
-                      icon: const Icon(Icons.close),
-                      onPressed: () => setState(() => _photos.remove(p)),
+                Wrap(
+                  children: [
+                    TextButton.icon(
+                      onPressed: _saving || _picking || _photoCount >= 3
+                          ? null
+                          : () => _pick(ImageSource.camera),
+                      icon: const Icon(Icons.photo_camera_outlined),
+                      label: const Text('Chụp ảnh'),
+                    ),
+                    TextButton.icon(
+                      onPressed: _saving || _picking || _photoCount >= 3
+                          ? null
+                          : () => _pick(ImageSource.gallery),
+                      icon: const Icon(Icons.photo_library_outlined),
+                      label: const Text('Chọn ảnh'),
+                    ),
+                  ],
+                ),
+                if (_savedPhotos.isNotEmpty)
+                  _HarvestPhotoStrip(
+                    references: _savedPhotos,
+                    onRemove: _saving || _picking
+                        ? null
+                        : (url) => setState(() {
+                            _savedPhotos.remove(url);
+                            _photoError = null;
+                          }),
+                  ),
+                if (_photos.isNotEmpty)
+                  Wrap(
+                    spacing: 8,
+                    runSpacing: 8,
+                    children: [
+                      for (final photo in _photos)
+                        _EditablePhoto(
+                          image: _HarvestPhotoImage(
+                            bytes: _localPhotoBytes[photo]!,
+                            label: 'Ảnh vừa chụp hoặc chọn',
+                          ),
+                          onRemove: _saving || _picking
+                              ? null
+                              : () => setState(() {
+                                  _photos.remove(photo);
+                                  _uploadedPhotos.remove(photo);
+                                  _localPhotoBytes.remove(photo);
+                                  _photoError = null;
+                                }),
+                        ),
+                    ],
+                  ),
+                if (_photoError != null)
+                  Semantics(
+                    liveRegion: true,
+                    child: Text(
+                      _photoError!,
+                      style: TextStyle(
+                        color: Theme.of(context).colorScheme.error,
+                      ),
                     ),
                   ),
-                if (_photoError != null) Text(_photoError!),
               ] else if (_continueRaising)
                 TextFormField(
                   controller: _reason,
@@ -427,11 +600,174 @@ class _LineEditorState extends State<_LineEditor> {
       ),
     ),
     actions: [
+      if (_timeError != null)
+        HarvestFeedback(title: 'Kiểm tra thời điểm', message: _timeError!),
+      if (_saveError != null)
+        HarvestFeedback(title: 'Chưa lưu được kết quả', message: _saveError!),
       TextButton(
         onPressed: () => Navigator.pop(context),
         child: const Text('Hủy'),
       ),
-      FilledButton(onPressed: _save, child: const Text('Lưu kết quả')),
+      FilledButton(
+        onPressed: _saving ? null : _save,
+        child: Text(_saving ? 'Đang lưu...' : 'Lưu kết quả'),
+      ),
     ],
+  );
+}
+
+DioMediaType _harvestPhotoMime(Uint8List bytes) {
+  bool startsWith(List<int> signature, [int offset = 0]) =>
+      bytes.length >= offset + signature.length &&
+      Iterable<int>.generate(
+        signature.length,
+      ).every((index) => bytes[offset + index] == signature[index]);
+
+  if (startsWith([0xff, 0xd8, 0xff])) return DioMediaType('image', 'jpeg');
+  if (startsWith([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a])) {
+    return DioMediaType('image', 'png');
+  }
+  if (startsWith([0x52, 0x49, 0x46, 0x46]) &&
+      startsWith([0x57, 0x45, 0x42, 0x50], 8)) {
+    return DioMediaType('image', 'webp');
+  }
+  throw StateError('Ảnh phải có định dạng JPEG, PNG hoặc WebP.');
+}
+
+List<String> _photoReferences(Object? value) => value is List
+    ? value.whereType<String>().where((url) => url.trim().isNotEmpty).toList()
+    : [];
+
+class _HarvestPhotoStrip extends StatelessWidget {
+  const _HarvestPhotoStrip({required this.references, this.onRemove});
+
+  final List<String> references;
+  final ValueChanged<String>? onRemove;
+
+  @override
+  Widget build(BuildContext context) {
+    if (references.isEmpty) return const SizedBox.shrink();
+    return Padding(
+      padding: const EdgeInsets.only(bottom: 12),
+      child: Wrap(
+        spacing: 8,
+        runSpacing: 8,
+        children: [
+          for (final url in references.toSet())
+            _EditablePhoto(
+              key: ValueKey(url),
+              image: _HarvestPhotoPreview(url: url),
+              onRemove: onRemove == null ? null : () => onRemove!(url),
+            ),
+        ],
+      ),
+    );
+  }
+}
+
+class _EditablePhoto extends StatelessWidget {
+  const _EditablePhoto({super.key, required this.image, this.onRemove});
+
+  final Widget image;
+  final VoidCallback? onRemove;
+
+  @override
+  Widget build(BuildContext context) => Column(
+    mainAxisSize: MainAxisSize.min,
+    children: [
+      image,
+      if (onRemove != null)
+        IconButton(
+          tooltip: 'Bỏ ảnh này',
+          onPressed: onRemove,
+          icon: const Icon(Icons.close, size: 18),
+        ),
+    ],
+  );
+}
+
+class _HarvestPhotoPreview extends StatefulWidget {
+  const _HarvestPhotoPreview({super.key, required this.url});
+
+  final String url;
+
+  @override
+  State<_HarvestPhotoPreview> createState() => _HarvestPhotoPreviewState();
+}
+
+class _HarvestPhotoPreviewState extends State<_HarvestPhotoPreview> {
+  late Future<Uint8List> _bytes = _load();
+
+  Future<Uint8List> _load() async {
+    final path = Uri.tryParse(widget.url)?.path ?? '';
+    final match = RegExp(
+      r'^/api/media/([0-9a-fA-F-]{36})/content$',
+    ).firstMatch(path);
+    if (match == null)
+      throw StateError('Đường dẫn ảnh thu hoạch không hợp lệ.');
+    final result = await sl<ApiClient>().get<List<int>>(
+      '/media/${match[1]}/content',
+      options: Options(responseType: ResponseType.bytes),
+    );
+    final bytes = result.data;
+    if (bytes == null || bytes.isEmpty)
+      throw StateError('Ảnh thu hoạch trống.');
+    return Uint8List.fromList(bytes);
+  }
+
+  @override
+  Widget build(BuildContext context) => FutureBuilder<Uint8List>(
+    future: _bytes,
+    builder: (context, snapshot) {
+      if (snapshot.hasError) {
+        return IconButton(
+          tooltip: 'Tải lại ảnh thu hoạch',
+          onPressed: () => setState(() => _bytes = _load()),
+          icon: const Icon(Icons.broken_image_outlined),
+        );
+      }
+      final bytes = snapshot.data;
+      if (bytes == null) {
+        return const SizedBox.square(
+          dimension: 56,
+          child: Center(child: CircularProgressIndicator(strokeWidth: 2)),
+        );
+      }
+      return _HarvestPhotoImage(bytes: bytes, label: 'Ảnh thu hoạch');
+    },
+  );
+}
+
+class _HarvestPhotoImage extends StatelessWidget {
+  const _HarvestPhotoImage({required this.bytes, required this.label});
+
+  final Uint8List bytes;
+  final String label;
+
+  @override
+  Widget build(BuildContext context) => InkWell(
+    onTap: () => showDialog<void>(
+      context: context,
+      builder: (context) => AlertDialog(
+        title: const Text('Ảnh thu hoạch'),
+        content: Image.memory(bytes, fit: BoxFit.contain),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.pop(context),
+            child: const Text('Đóng'),
+          ),
+        ],
+      ),
+    ),
+    child: ClipRRect(
+      borderRadius: BorderRadius.circular(8),
+      child: Image.memory(
+        bytes,
+        width: 64,
+        height: 64,
+        fit: BoxFit.cover,
+        semanticLabel: label,
+      ),
+    ),
   );
 }
