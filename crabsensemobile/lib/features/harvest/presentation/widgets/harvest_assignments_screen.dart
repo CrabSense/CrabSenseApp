@@ -14,6 +14,7 @@ import '../../../authentication/presentation/bloc/auth_bloc.dart';
 import '../../../authentication/presentation/bloc/auth_state.dart';
 import '../utils/harvest_size.dart';
 import '../utils/harvest_time.dart';
+import 'harvest_feedback.dart';
 
 part 'assignment_line_editor.dart';
 part 'assignment_submission.dart';
@@ -132,7 +133,8 @@ class _HarvestAssignmentsScreenState extends State<HarvestAssignmentsScreen> {
         CrabCondition.empty => null,
         final CrabCondition condition => condition.displayStatus.label,
         // Các phiếu cũ có thể lưu ghi chú tình trạng bằng tiếng Việt.
-        null => raw != null && RegExp(r'[^\x00-\x7F]').hasMatch(raw) ? raw : null,
+        null =>
+          raw != null && RegExp(r'[^\x00-\x7F]').hasMatch(raw) ? raw : null,
       },
     };
   }
@@ -173,6 +175,7 @@ class _HarvestAssignmentsScreenState extends State<HarvestAssignmentsScreen> {
       subtitle: subtitle.isEmpty ? null : Text(subtitle.join('\n')),
     );
   }
+
   String _assignmentStatusLabel(Map<String, dynamic> row) =>
       switch (_status(row)) {
         'assigned' => 'Chờ nhận',
@@ -264,20 +267,10 @@ class _HarvestAssignmentsScreenState extends State<HarvestAssignmentsScreen> {
     });
     try {
       await action();
-    } on DioException catch (e) {
-      // Ưu tiên thông báo lỗi từ API; nếu không có thì hướng dẫn tải lại,
-      // tránh coi một yêu cầu thất bại là thao tác thành công.
-      if (mounted && version == _version)
-        setState(
-          () => _error =
-              (e.response?.data is Map
-                      ? (e.response!.data as Map)['message']
-                      : null)
-                  ?.toString() ??
-              'Không thể kết nối. Tải lại trước khi thử lại.',
-        );
     } catch (e) {
-      if (mounted && version == _version) setState(() => _error = '$e');
+      if (mounted && version == _version) {
+        setState(() => _error = harvestErrorMessage(e));
+      }
     } finally {
       if (mounted && version == _version) setState(() => _busy = false);
     }
@@ -468,7 +461,8 @@ class _HarvestAssignmentsScreenState extends State<HarvestAssignmentsScreen> {
     final status = _field(detail, 'status') == null
         ? _voucherStatus(voucher)
         : _voucherStatus(detail!);
-    final time = _timeField(detail, 'harvestDate', 'Thu hoạch') ??
+    final time =
+        _timeField(detail, 'harvestDate', 'Thu hoạch') ??
         _timeField(voucher, 'harvestDate', 'Thu hoạch');
     final quantity =
         voucher['totalQuantity'] ?? voucher['TotalQuantity'] ?? '—';
@@ -652,9 +646,9 @@ class _HarvestAssignmentsScreenState extends State<HarvestAssignmentsScreen> {
         children: [
           if (_busy) const LinearProgressIndicator(),
           if (_error != null)
-            Text(
-              _error!,
-              style: TextStyle(color: Theme.of(context).colorScheme.error),
+            HarvestFeedback(
+              title: 'Không thể xử lý nhiệm vụ',
+              message: _error!,
             ),
           if (detail == null) ...[
             DropdownButton<String>(
@@ -705,7 +699,9 @@ class _HarvestAssignmentsScreenState extends State<HarvestAssignmentsScreen> {
               Card(
                 child: ListTile(
                   title: Text(_areaLabel(task['farmingAreaId']?.toString())),
-                  subtitle: Text('${_taskSubtitle(task)}\n${task['assignmentCode']}'),
+                  subtitle: Text(
+                    '${_taskSubtitle(task)}\n${task['assignmentCode']}',
+                  ),
                   trailing: const Icon(Icons.chevron_right),
                   onTap: _busy
                       ? null
@@ -746,7 +742,10 @@ class _HarvestAssignmentsScreenState extends State<HarvestAssignmentsScreen> {
             if (detail['reviewNotes'] != null)
               Text('Phản hồi Manager: ${detail['reviewNotes']}'),
             if (audit is List && audit.isNotEmpty) ...[
-              Text('Lịch sử nhiệm vụ', style: Theme.of(context).textTheme.titleMedium),
+              Text(
+                'Lịch sử nhiệm vụ',
+                style: Theme.of(context).textTheme.titleMedium,
+              ),
               for (final event in _rows(audit)) _auditTile(event),
             ],
             if (_status(detail) == 'assigned')
@@ -771,26 +770,39 @@ class _HarvestAssignmentsScreenState extends State<HarvestAssignmentsScreen> {
               ),
             for (final line in _lines)
               Card(
-                child: ListTile(
-                  title: Text('${line['crabCode']} · ${line['boxCode']}'),
-                  subtitle: Text(
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    ListTile(
+                      title: Text('${line['crabCode']} · ${line['boxCode']}'),
+                      subtitle: Text(
                     '${_outcome(line) == 'harvested' ? 'Đã thu hoạch' : '${_lineStatusLabel(line)} · ${_outcomeLabel(line)}'} · ${line['pendingWeightGram'] ?? "—"} g'
-                    '${_lineTimes(line)}'
-                    '${_completedCrabSummary(line)}'
-                    '${_outcome(line) == 'died' ? '\nĐã ghi nhận tử vong; không thể đổi sang thu hoạch.' : ''}',
-                  ),
-                  trailing: _canEditLine(line, detail)
-                      ? TextButton.icon(
-                          onPressed: _busy ? null : () => _edit(line),
-                          icon: const Icon(Icons.edit_outlined),
-                          label: const Text('Xử lý'),
-                        )
-                      : _outcome(line) == 'died'
-                      ? const Icon(Icons.lock_outline)
-                      : null,
-                  onTap: _busy || !_canEditLine(line, detail)
-                      ? null
-                      : () => _edit(line),
+                        '${_lineTimes(line)}'
+                        '${_completedCrabSummary(line)}'
+                        '${_outcome(line) == 'died' ? '\nĐã ghi nhận tử vong; không thể đổi sang thu hoạch.' : ''}',
+                      ),
+                      trailing: _canEditLine(line, detail)
+                          ? TextButton.icon(
+                              onPressed: _busy ? null : () => _edit(line),
+                              icon: const Icon(Icons.edit_outlined),
+                              label: const Text('Xử lý'),
+                            )
+                          : _outcome(line) == 'died'
+                          ? const Icon(Icons.lock_outline)
+                          : null,
+                      onTap: _busy || !_canEditLine(line, detail)
+                          ? null
+                          : () => _edit(line),
+                    ),
+                    Padding(
+                      padding: const EdgeInsets.only(left: 16, right: 16),
+                      child: _HarvestPhotoStrip(
+                        references: _photoReferences(
+                          _field(line, 'pendingPhotoUrls'),
+                        ),
+                      ),
+                    ),
+                  ],
                 ),
               ),
             if (_status(detail) == 'inprogress')

@@ -31,16 +31,37 @@ extension _AssignmentSubmission on _HarvestAssignmentsScreenState {
       return;
     }
     if (!mounted || _detail?['id'] != taskId) return;
-    final result = await showDialog<_LineResult>(
+    await showDialog<void>(
       context: context,
-      builder: (_) => _LineEditor(line: line, sizeConfig: config),
+      barrierDismissible: false,
+      builder: (_) => _LineEditor(
+        line: line,
+        sizeConfig: config,
+        onSave: (result) => _saveLine(
+          result,
+          taskId: taskId,
+          lineId: lineId,
+          crabId: crabId,
+          areaId: areaId,
+        ),
+      ),
     );
-    if (result == null ||
+  }
+
+  Future<String?> _saveLine(
+    _LineResult result, {
+    required String taskId,
+    required String lineId,
+    required String crabId,
+    required String areaId,
+  }) async {
+    if (_busy ||
         !mounted ||
         _detail?['id'] != taskId ||
         !_allowed(_detail!) ||
-        _status(_detail!) != 'inprogress')
-      return;
+        _status(_detail!) != 'inprogress') {
+      return 'Nhiệm vụ đã thay đổi. Hãy mở lại nhiệm vụ trước khi lưu.';
+    }
     if (result.body['outcome'] == 'Died') {
       final confirmed = await showDialog<bool>(
         context: context,
@@ -62,8 +83,9 @@ extension _AssignmentSubmission on _HarvestAssignmentsScreenState {
           ],
         ),
       );
-      if (confirmed != true || !mounted) return;
+      if (confirmed != true || !mounted) return '';
     }
+    var saved = false;
     await _run(() async {
       final body = Map<String, dynamic>.from(result.body);
       if (body['outcome'] == 'Died') {
@@ -72,6 +94,7 @@ extension _AssignmentSubmission on _HarvestAssignmentsScreenState {
           lineId: lineId,
         );
         if (alreadyRecorded) {
+          saved = true;
           await _fetchDetail(taskId);
           return;
         }
@@ -81,6 +104,7 @@ extension _AssignmentSubmission on _HarvestAssignmentsScreenState {
           throw StateError('Thiếu thông tin ghi nhận tử vong.');
         }
         await _recordMortality(
+          taskId: taskId,
           lineId: lineId,
           crabId: crabId,
           mortalityDate: mortalityDate,
@@ -90,18 +114,25 @@ extension _AssignmentSubmission on _HarvestAssignmentsScreenState {
             ? 'Đã ghi nhận tử vong; có dấu hiệu cua đã lột trước khi chết'
             : 'Đã ghi nhận tử vong';
       }
-      if (result.photos.isNotEmpty) {
+      final newPhotos = result.photos
+          .where((photo) => !result.uploaded.containsKey(photo))
+          .toList();
+      if (newPhotos.isNotEmpty) {
         // Ảnh được tải lên trước; chỉ gửi kết quả sau khi nhận đủ URL ảnh.
         // Nhờ vậy payload kết quả không lưu URL rỗng hoặc thiếu ảnh.
         final form = FormData();
-        for (final photo in result.photos) {
+        for (final photo in newPhotos) {
           final bytes = await photo.readAsBytes();
           if (bytes.length > 8 * 1024 * 1024)
             throw StateError('Mỗi ảnh tối đa 8 MB.');
           form.files.add(
             MapEntry(
               'files',
-              MultipartFile.fromBytes(bytes, filename: photo.name),
+              MultipartFile.fromBytes(
+                bytes,
+                filename: photo.name,
+                contentType: _harvestPhotoMime(bytes),
+              ),
             ),
           );
         }
@@ -125,11 +156,19 @@ extension _AssignmentSubmission on _HarvestAssignmentsScreenState {
             )
             .where((u) => u.isNotEmpty)
             .toList();
-        if (urls.length != result.photos.length)
+        if (urls.length != newPhotos.length)
           throw StateError(
             'Không xác nhận được toàn bộ ảnh. Chưa gửi kết quả.',
           );
-        body['photoUrls'] = [...((body['photoUrls'] as List?) ?? []), ...urls];
+        for (var index = 0; index < newPhotos.length; index++) {
+          result.uploaded[newPhotos[index]] = urls[index];
+        }
+      }
+      if (result.photos.isNotEmpty) {
+        body['photoUrls'] = {
+          ...((body['photoUrls'] as List?) ?? []),
+          for (final photo in result.photos) result.uploaded[photo]!,
+        }.toList();
       }
       if (!mounted || !_allowed(_detail!))
         throw StateError('Phiên đã thay đổi.');
@@ -139,24 +178,33 @@ extension _AssignmentSubmission on _HarvestAssignmentsScreenState {
         try {
           final res = await _api.post<dynamic>(
             '/harvest-assignments/$taskId/results',
-            data: {'lines': [body]},
+            data: {
+              'lines': [body],
+            },
           );
           _data(res.data);
           break;
         } on DioException catch (error) {
           if (body['outcome'] != 'Harvested' ||
               error.response?.statusCode != 409 ||
-              !error.response!.data.toString().contains(harvestSizeChangedMessage)) {
+              !error.response!.data.toString().contains(
+                harvestSizeChangedMessage,
+              )) {
             rethrow;
           }
           final updated = await FarmHarvestSizeConfig.load(_api, areaId);
           if (!mounted || _detail?['id'] != taskId) return;
-          final size = harvestSizeCode(body['weightGram'] as num?, updated.limits);
+          final size = harvestSizeCode(
+            body['weightGram'] as num?,
+            updated.limits,
+          );
           final accepted = await showDialog<bool>(
             context: context,
             builder: (dialogContext) => AlertDialog(
               title: const Text('Bảng cỡ đã thay đổi'),
-              content: Text('Cỡ hiện tại của cua là $size. Xác nhận gửi kết quả?'),
+              content: Text(
+                'Cỡ hiện tại của cua là $size. Xác nhận gửi kết quả?',
+              ),
               actions: [
                 TextButton(
                   onPressed: () => Navigator.pop(dialogContext, false),
@@ -173,8 +221,10 @@ extension _AssignmentSubmission on _HarvestAssignmentsScreenState {
           body['sizeConfigVersion'] = updated.version;
         }
       }
+      saved = true;
       if (mounted && _user?.id == _owner) await _fetchDetail(taskId);
     });
+    return saved ? null : (_error ?? '');
   }
 
   Future<void> _complete() async {

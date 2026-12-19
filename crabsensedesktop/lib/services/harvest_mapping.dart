@@ -24,10 +24,15 @@ extension _HarvestMapping on HarvestSalesService {
             boxId: (m['boxId'] ?? m['BoxId'] ?? '').toString(),
             batchId: (m['batchId'] ?? m['BatchId'] ?? '').toString(),
             weightG: (m['weightGram'] ?? m['WeightGram'] as num?)?.toInt() ?? 0,
+            widthMm: _num(m, ['carapaceWidthMm', 'CarapaceWidthMm'])?.toDouble(),
+            lengthMm: _num(m, ['carapaceLengthMm', 'CarapaceLengthMm'])?.toDouble(),
             grade: (m['grade'] ?? m['Grade'] ?? '').toString(),
             condition:
                 (m['conditionLabel'] ?? m['ConditionLabel'] ?? '').toString(),
             photoCount: photos is List ? photos.length : 0,
+            photoUrls: photos is List
+                ? photos.whereType<String>().where((url) => url.isNotEmpty).toList()
+                : const [],
             areaName: (m['areaName'] ?? m['AreaName'] ?? '').toString(),
             rowName: (m['rowName'] ?? m['RowName'] ?? '').toString(),
             lotCode: (m['lotCode'] ?? m['LotCode'] ?? '').toString(),

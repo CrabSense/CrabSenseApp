@@ -1,14 +1,21 @@
 import 'dart:async';
+import 'dart:developer' as developer;
 import 'dart:typed_data';
 
 import 'package:flutter/material.dart';
+import 'package:http/http.dart' as http;
 
 import '../../models/harvest_assignment.dart';
 import '../../models/crab_status.dart';
+
+
+import '../../services/cloud_api_client.dart';
 import '../../services/harvest_assignment_service.dart';
 import '../../theme/dashboard_theme.dart';
 import '../../utils/harvest_time.dart';
 import '../../widgets/shared/mgmt_ui.dart';
+import 'manager_harvest_feedback.dart';
+import 'manager_assignment_action_dialog.dart';
 
 part 'assignment_history.dart';
 
@@ -50,8 +57,12 @@ class _HarvestAssignmentPageState extends State<HarvestAssignmentPage> {
   List<HarvestAssignmentStaff> _staff = [];
   String? _selectedStaffId;
   String? _error;
+  String? _staffError;
+  String? _candidateError;
+  String? _conflictingCrabCode;
   bool _loading = false;
   bool _submitting = false;
+  bool _openingAssignment = false;
   int _loadVersion = 0;
   int _submitVersion = 0;
   List<Map<String, dynamic>> _assignments = [];
@@ -86,6 +97,9 @@ class _HarvestAssignmentPageState extends State<HarvestAssignmentPage> {
       _notesController.clear();
       _selectedStaffId = null;
       _selectedCrabIds.clear();
+      _staffError = null;
+      _candidateError = null;
+      _conflictingCrabCode = null;
       _staff = [];
       _aiCandidates = [];
       _candidateImageFutures.clear();
@@ -111,6 +125,9 @@ class _HarvestAssignmentPageState extends State<HarvestAssignmentPage> {
     setState(() {
       _loading = true;
       _error = null;
+      _staffError = null;
+      _candidateError = null;
+      _conflictingCrabCode = null;
     });
 
     try {
@@ -293,10 +310,16 @@ class _HarvestAssignmentPageState extends State<HarvestAssignmentPage> {
   }
 
   Future<void> _submit() async {
-    if (_submitting ||
-        _loading ||
-        _selectedStaffId == null ||
-        _selectedCrabIds.isEmpty) {
+    if (_submitting || _loading) return;
+    if (_selectedStaffId == null || _selectedCrabIds.isEmpty) {
+      setState(() {
+        _staffError = _selectedStaffId == null
+            ? 'Chọn nhân viên nhận việc.'
+            : null;
+        _candidateError = _selectedCrabIds.isEmpty
+            ? 'Chọn ít nhất một con cua.'
+            : null;
+      });
       return;
     }
 
@@ -311,12 +334,17 @@ class _HarvestAssignmentPageState extends State<HarvestAssignmentPage> {
             (candidate) => _candidateValue(candidate, 'crabId') == id,
           ),
         )) {
+      setState(
+        () => _error =
+            'Danh sách nhân viên hoặc cua đã thay đổi. Hãy tải lại dữ liệu.',
+      );
       return;
     }
 
     setState(() {
       _submitting = true;
       _error = null;
+      _conflictingCrabCode = null;
     });
 
     try {
@@ -327,36 +355,49 @@ class _HarvestAssignmentPageState extends State<HarvestAssignmentPage> {
         notes: _notesController.text,
       );
 
-      final code = (result['assignmentCode'] ??
-              result['AssignmentCode'] ??
-              'Nhiệm vụ mới')
-          .toString();
+      final code =
+          (result['assignmentCode'] ??
+                  result['AssignmentCode'] ??
+                  'Nhiệm vụ mới')
+              .toString();
 
       if (!mounted ||
           area != widget.areaId ||
           version != _submitVersion ||
-          generation != widget.service.scopeGeneration) return;
+          generation != widget.service.scopeGeneration)
+        return;
 
       // Bỏ cua vừa giao khỏi danh sách hiện tại để tránh chọn lại ngay.
       setState(() {
         _aiCandidates.removeWhere(
-          (candidate) => submittedIds.contains(
-            _candidateValue(candidate, 'crabId'),
-          ),
+          (candidate) =>
+              submittedIds.contains(_candidateValue(candidate, 'crabId')),
         );
         _selectedCrabIds.clear();
         _selectedStaffId = null;
         _notesController.clear();
       });
 
-      ScaffoldMessenger.of(context).showSnackBar(
-        SnackBar(content: Text('Đã giao nhiệm vụ $code.')),
-      );
+      ScaffoldMessenger.of(context)
+          .showSnackBar(SnackBar(content: Text('Đã giao nhiệm vụ $code.')));
       await _loadData();
     } catch (e) {
       // Hiển thị lỗi BE, ví dụ cua đã nằm trong task khác.
-      if (mounted && version == _submitVersion && area == widget.areaId)
-        setState(() => _error = '$e');
+      if (mounted &&
+          version == _submitVersion &&
+          area == widget.areaId &&
+          generation == widget.service.scopeGeneration) {
+        final message = managerHarvestError(e);
+        final conflict = RegExp(
+          r'^Cua (.+) đang nằm trong một task chưa hoàn tất\.$',
+        ).firstMatch(message);
+        setState(() {
+          _error = conflict == null
+              ? message
+              : 'Cua ${conflict[1]} đã có nhiệm vụ đang xử lý. Bỏ chọn cua này rồi giao lại.';
+          _conflictingCrabCode = conflict?[1];
+        });
+      }
     } finally {
       if (mounted && version == _submitVersion && area == widget.areaId)
         setState(() => _submitting = false);
@@ -367,12 +408,18 @@ class _HarvestAssignmentPageState extends State<HarvestAssignmentPage> {
     final query = _searchController.text.trim().toLowerCase();
     if (query.isEmpty) return _aiCandidates;
 
-    return _aiCandidates.where((candidate) {
-      return _candidateValue(candidate, 'crabCode')
-              .toLowerCase()
-              .contains(query) ||
-          _candidateValue(candidate, 'boxCode').toLowerCase().contains(query);
-    }).toList(growable: false);
+    return _aiCandidates
+        .where((candidate) {
+          return _candidateValue(
+                candidate,
+                'crabCode',
+              ).toLowerCase().contains(query) ||
+              _candidateValue(
+                candidate,
+                'boxCode',
+              ).toLowerCase().contains(query);
+        })
+        .toList(growable: false);
   }
 
   @override
@@ -466,7 +513,9 @@ class _HarvestAssignmentPageState extends State<HarvestAssignmentPage> {
                   else
                     DropdownButtonFormField<String>(
                       value: _selectedStaffId,
-                      decoration: _decoration('Chọn nhân viên'),
+                      decoration: _decoration('Chọn nhân viên').copyWith(
+                        errorText: _staffError,
+                      ),
                       items: [
                         for (final staff in _staff)
                           DropdownMenuItem(
@@ -483,6 +532,7 @@ class _HarvestAssignmentPageState extends State<HarvestAssignmentPage> {
                           : (value) {
                               setState(() {
                                 _selectedStaffId = value;
+                                _staffError = null;
                                 _error = null;
                               });
                             },
@@ -496,6 +546,8 @@ class _HarvestAssignmentPageState extends State<HarvestAssignmentPage> {
                       color: DashboardColors.textPrimary,
                     ),
                   ),
+                  if (_candidateError != null)
+                    Text(_candidateError!, style: bvText(color: Theme.of(context).colorScheme.error)),
                   const SizedBox(height: 8),
 
                   // Tìm kiếm nằm ngoài ListView nên không cuộn theo danh sách.
@@ -586,7 +638,10 @@ class _HarvestAssignmentPageState extends State<HarvestAssignmentPage> {
                                             true;
 
                                     return Material(
-                                      color: Colors.transparent,
+                                      color: _conflictingCrabCode ==
+                                              _candidateValue(candidate, 'crabCode')
+                                          ? DashboardColors.risk.withValues(alpha: 0.09)
+                                          : Colors.transparent,
                                       child: CheckboxListTile(
                                         value:
                                             _selectedCrabIds.contains(crabId),
@@ -599,10 +654,12 @@ class _HarvestAssignmentPageState extends State<HarvestAssignmentPage> {
                                                   if (checked == true) {
                                                     _selectedCrabIds
                                                         .add(crabId);
+                                                    _candidateError = null;
                                                   } else {
                                                     _selectedCrabIds
                                                         .remove(crabId);
                                                   }
+                                                  _conflictingCrabCode = null;
                                                   _error = null;
                                                 });
                                               },
@@ -615,6 +672,9 @@ class _HarvestAssignmentPageState extends State<HarvestAssignmentPage> {
                                               CrossAxisAlignment.start,
                                           mainAxisSize: MainAxisSize.min,
                                           children: [
+                                            if (_conflictingCrabCode == _candidateValue(candidate, 'crabCode'))
+                                              Text('Đã có nhiệm vụ đang xử lý.',
+                                                style: bvText(color: Theme.of(context).colorScheme.error)),
                                             Text(
                                               [
                                                 if (uncertain)
@@ -759,12 +819,9 @@ class _HarvestAssignmentPageState extends State<HarvestAssignmentPage> {
 
                   if (_error != null) ...[
                     const SizedBox(height: 8),
-                    Text(
-                      _error!,
-                      style: bvText(
-                        color: DashboardColors.risk,
-                        fontWeight: FontWeight.w600,
-                      ),
+                    ManagerHarvestFeedback(
+                      title: 'Chưa thể giao nhiệm vụ',
+                      message: _error!,
                     ),
                   ],
                 ],
@@ -780,7 +837,7 @@ class _HarvestAssignmentPageState extends State<HarvestAssignmentPage> {
             width: double.infinity,
             padding: const EdgeInsets.all(16),
             decoration: BoxDecoration(
-              color: Colors.white,
+              color: DashboardColors.card,
               border: Border(
                 top: BorderSide(color: DashboardColors.cardBorder),
               ),
@@ -800,9 +857,7 @@ class _HarvestAssignmentPageState extends State<HarvestAssignmentPage> {
                 ElevatedButton.icon(
                   onPressed: _loading ||
                           _submitting ||
-                          _staff.isEmpty ||
-                          _selectedStaffId == null ||
-                          _selectedCrabIds.isEmpty
+                          _staff.isEmpty
                       ? null
                       : _submit,
                   icon: _submitting
@@ -813,7 +868,8 @@ class _HarvestAssignmentPageState extends State<HarvestAssignmentPage> {
                         )
                       : const Icon(Icons.assignment_turned_in_outlined),
                   label: Text(
-                    _submitting ? 'Đang giao...' : 'Giao nhiệm vụ',
+                    _submitting ? 'Đang lưu...' :
+                      'Giao nhiệm vụ',
                   ),
                   style: ElevatedButton.styleFrom(
                     backgroundColor: DashboardColors.brand,

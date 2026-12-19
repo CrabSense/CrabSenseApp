@@ -1,8 +1,10 @@
 import '../lib/widgets/notifications/notification_center_panel.dart';
+import 'dart:async';
 import 'dart:convert';
 
 import 'package:flutter/material.dart';
 import '../lib/screens/harvest/harvest_assignment_page.dart';
+import '../lib/screens/harvest/manager_harvest_feedback.dart';
 
 import 'package:flutter_dotenv/flutter_dotenv.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -76,24 +78,54 @@ void main() {
     }
   });
 
-  testWidgets('Mở chi tiết đúng nhiệm vụ từ đích thông báo', (tester) async {
+  testWidgets('Tải lại chi tiết sau lỗi máy chủ và phản hồi sai ID', (tester) async {
     final notification = AppNotification.fromDto({
       'targetType': 'harvest_assignment',
       'targetId': 'assignment-42',
       'targetAreaId': farm.id,
     });
     final paths = <String>[];
+    final firstResponse = Completer<http.Response>();
+    var detailReads = 0;
     final api = CloudApiClient(client: MockClient((request) async {
       paths.add(request.url.path);
-      return request.url.path.endsWith('/assignment-42')
-          ? ok({
+      if (request.url.path.endsWith('/voucher-42')) {
+        return http.Response('{"success":false}', 404,
+            headers: {'content-type': 'application/json'});
+      }
+      if (!request.url.path.endsWith('/assignment-42')) return ok(<Object>[]);
+      detailReads++;
+      if (detailReads == 1) return firstResponse.future;
+      if (detailReads == 2) {
+        return ok({'id': 'foreign-task', 'farmingAreaId': farm.id, 'lines': []});
+      }
+      return ok({
               'id': 'assignment-42',
               'farmingAreaId': farm.id,
               'assignmentCode': 'HA-42',
               'status': 'Completed',
-              'lines': [],
-            })
-          : ok(<Object>[]);
+              'assignedByUserId': 'manager',
+              'assignedByName': 'Quản lý B',
+              'assignedToUserId': 'assigned-staff',
+              'assignedToName': 'Nhân viên C',
+              'vouchers': [
+                {'id': 'voucher-42', 'voucherCode': 'HAR-KIEM-THU'},
+              ],
+              'lines': [
+                {
+                  'crabCode': 'CRAB-TEST',
+                  'checkedByUserId': 'former-staff',
+                  'checkedByName': 'Nhân viên A',
+                },
+              ],
+              'workflowAudit': [
+                {
+                  'actorId': 'former-staff',
+                  'actorName': 'Nhân viên A',
+                  'action': 'completed',
+                },
+              ],
+            });
     }));
     await tester.pumpWidget(MaterialApp(home: Scaffold(
       body: HarvestAssignmentPage(
@@ -104,9 +136,63 @@ void main() {
         initialTargetId: notification.targetId,
       ),
     )));
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 300));
+    expect(find.text('Đang tải dữ liệu…'), findsOneWidget);
+    firstResponse.complete(http.Response(
+      '{"success":false,"message":"internal failure"}', 503,
+      headers: {'content-type': 'application/json'},
+    ));
     await tester.pumpAndSettle();
+    expect(find.text('Không tải được dữ liệu'), findsOneWidget);
+    expect(tester.getSize(find.byType(ManagerHarvestFeedback)).height, lessThan(160));
+    expect(find.textContaining('internal failure'), findsNothing);
+    await tester.tap(find.text('Thử lại'));
+    await tester.pumpAndSettle();
+    expect(find.text('Dữ liệu trả về không hợp lệ. Hãy thử tải lại.'), findsOneWidget);
+    await tester.tap(find.text('Thử lại'));
+    await tester.pumpAndSettle();
+    expect(detailReads, 3);
     expect(paths, contains('/api/harvest-assignments/assignment-42'));
     expect(find.widgetWithText(AlertDialog, 'HA-42'), findsOneWidget);
+    expect(find.text('Người kiểm tra: Nhân viên A'), findsOneWidget);
+    expect(find.text('Người giao việc: Quản lý B'), findsOneWidget);
+    expect(find.text('Người xử lý: Nhân viên A'), findsNWidgets(2));
+    expect(find.text('Người xử lý: Nhân viên C'), findsNothing);
+    final voucher = find.textContaining('HAR-KIEM-THU');
+    await tester.ensureVisible(voucher);
+    await tester.tap(voucher);
+    await tester.pumpAndSettle();
+    expect(find.text('Không tìm thấy dữ liệu. Hãy kiểm tra lại danh sách.'),
+        findsOneWidget);
+    expect(find.text('Thử lại'), findsNothing);
+    await tester.tap(find.text('Đóng').last);
+    await tester.pumpAndSettle();
+    expect(find.widgetWithText(AlertDialog, 'HA-42'), findsOneWidget);
+  });
+
+  testWidgets('Chi tiết bị từ chối quyền chỉ cho đóng', (tester) async {
+    final api = CloudApiClient(client: MockClient((request) async {
+      if (!request.url.path.endsWith('/assignment-403')) return ok(<Object>[]);
+      return http.Response('{"success":false}', 403,
+          headers: {'content-type': 'application/json'});
+    }));
+    await tester.pumpWidget(MaterialApp(home: Scaffold(
+      body: HarvestAssignmentPage(
+        service: HarvestAssignmentService(session: session, api: api),
+        areaId: farm.id,
+        areaLabel: farm.name,
+        isManager: true,
+        initialTargetId: 'assignment-403',
+      ),
+    )));
+    await tester.pumpAndSettle();
+    expect(find.text('Bạn không có quyền xem dữ liệu này trong khu hiện tại.'),
+        findsOneWidget);
+    expect(find.text('Thử lại'), findsNothing);
+    await tester.tap(find.text('Đóng'));
+    await tester.pumpAndSettle();
+    expect(find.byType(AlertDialog), findsNothing);
   });
 
   test('latest notification for each box returns candidates newest first',

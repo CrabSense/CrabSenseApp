@@ -40,6 +40,44 @@ class HarvestAssignmentService {
     return name.isEmpty ? null : name;
   }
 
+  bool isSignedInUser(Object? id) =>
+      id?.toString().trim().toLowerCase() == _session.user.id.toLowerCase();
+
+  Future<int> loadAssignmentSizeVersion(String area) async {
+    _requireArea(area);
+    final generation = _generation;
+    final config = await _api.fetchAssignmentHarvestSize(_session.token, area);
+    _checkScope(area, generation);
+    final version = config['version'] ?? config['Version'];
+    if (version is! int || version <= 0) {
+      throw const FormatException('Phiên bản bảng cỡ không hợp lệ.');
+    }
+    return version;
+  }
+
+  Future<void> performAssignment(
+    String area,
+    String id,
+    String action,
+    Map<String, dynamic> body, {
+    String? deadCrabId,
+  }) async {
+    _requireArea(area);
+    final generation = _generation;
+    if (deadCrabId != null) {
+      await _api.recordMortality(_session.token,
+        crabId: deadCrabId,
+        cause: 'Unknown',
+        notes: 'Phát hiện cua chết khi thực hiện nhiệm vụ thu hoạch.',
+        farmId: area,
+        harvestAssignmentId: id,
+      );
+      _checkScope(area, generation);
+    }
+    await _api.performHarvestAssignment(_session.token, id,
+        area: area, action: action, body: body);
+    _checkScope(area, generation);
+  }
 
   String get selectedAreaLabel {
     final area = _session.selectedFarm;
@@ -93,7 +131,8 @@ class HarvestAssignmentService {
     _checkScope(areaId, generation);
     if ((detail['farmingAreaId'] ?? detail['FarmingAreaId']).toString() !=
         areaId) {
-      throw CloudApiException('Nhiệm vụ không thuộc khu hiện tại.');
+      throw CloudApiException('Nhiệm vụ không thuộc khu hiện tại.',
+          statusCode: 403);
     }
     return detail;
   }
@@ -118,7 +157,8 @@ class HarvestAssignmentService {
         (detail['farmingAreaId'] ?? detail['FarmingAreaId'] ?? '').toString();
 
     if (voucherAreaId != areaId) {
-      throw CloudApiException('Phiếu thu hoạch không thuộc khu hiện tại.');
+      throw CloudApiException('Phiếu thu hoạch không thuộc khu hiện tại.',
+          statusCode: 403);
     }
 
     return detail;
@@ -476,9 +516,10 @@ class HarvestAssignmentService {
     required String assignedToUserId,
     required List<String> crabIds,
     String? notes,
+    bool selfPerform = false,
   }) {
     _requireArea(farmingAreaId);
-    if (assignedToUserId.trim().isEmpty) {
+    if (!selfPerform && assignedToUserId.trim().isEmpty) {
       throw CloudApiException('Vui lòng chọn nhân viên nhận việc.');
     }
     if (crabIds.isEmpty ||
@@ -493,6 +534,7 @@ class HarvestAssignmentService {
       assignedToUserId: assignedToUserId,
       crabIds: crabIds,
       notes: notes,
+      selfPerform: selfPerform,
     );
   }
 }

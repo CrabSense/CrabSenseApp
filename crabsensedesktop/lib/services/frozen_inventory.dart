@@ -85,6 +85,9 @@ extension FrozenInventory on HarvestSalesService {
         .toList(growable: false);
   }
 
+  Future<Uint8List> loadHarvestPhoto(String url) =>
+      _api.fetchHarvestPhoto(token, url, farmId: areaId);
+
   Future<Uint8List> loadFrozenBarcodePng(String barcodeValue) async {
     final area = areaId;
     final generation = _generation;

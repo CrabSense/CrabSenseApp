@@ -5,6 +5,7 @@ import '../utils/harvest_time.dart';
 import '../../../../core/di/injection.dart';
 import '../../../../core/network/api_client.dart';
 import 'package:mobile_scanner/mobile_scanner.dart';
+import 'harvest_feedback.dart';
 
 class FrozenOutboundCard extends StatefulWidget {
   const FrozenOutboundCard({super.key, required this.areaId, this.initialTargetId});
@@ -29,6 +30,9 @@ class _FrozenOutboundCardState extends State<FrozenOutboundCard> {
   bool _loading = false;
   bool _busy = false;
   String? _error;
+  String? _executionId;
+  String? _executionError;
+  bool _executionUncertain = false;
   late final MobileScannerController _barcodeController =
       MobileScannerController(formats: const [BarcodeFormat.code128]);
 
@@ -84,21 +88,6 @@ class _FrozenOutboundCardState extends State<FrozenOutboundCard> {
     return value.whereType<Map>().map(Map<String, dynamic>.from).toList();
   }
 
-  String _errorMessage(Object error) {
-    if (error is DioException) {
-      final body = error.response?.data;
-      if (body is Map) {
-        final message = body['message'] ?? body['Message'];
-        if (message != null) {
-          return message.toString();
-        }
-      }
-      return error.message ?? 'Không thể kết nối đến máy chủ.';
-    }
-
-    return error.toString();
-  }
-
   String _statusLabel(String status) => switch (status.trim().toLowerCase()) {
     'available' => 'Sẵn sàng xuất',
     'reserved' => 'Đã giữ cho phiếu xuất',
@@ -137,7 +126,7 @@ class _FrozenOutboundCardState extends State<FrozenOutboundCard> {
       });
     } on Object catch (error) {
       if (mounted) {
-        setState(() => _error = _errorMessage(error));
+        setState(() => _error = harvestErrorMessage(error));
       }
     } finally {
       if (mounted) {
@@ -191,7 +180,7 @@ class _FrozenOutboundCardState extends State<FrozenOutboundCard> {
         }
       });
     } on Object catch (error) {
-      if (mounted && area == widget.areaId) setState(() => _error = _errorMessage(error));
+      if (mounted && area == widget.areaId) setState(() => _error = harvestErrorMessage(error));
     } finally {
       if (mounted) setState(() => _loading = false);
     }
@@ -230,6 +219,7 @@ class _FrozenOutboundCardState extends State<FrozenOutboundCard> {
   Future<void> _runAction(
     Future<void> Function() action, {
     required String successMessage,
+    String? executionId,
   }) async {
     if (_busy) {
       return;
@@ -238,6 +228,10 @@ class _FrozenOutboundCardState extends State<FrozenOutboundCard> {
     setState(() {
       _busy = true;
       _error = null;
+      if (executionId != null) {
+        _executionId = executionId;
+        _executionError = null;
+      }
     });
 
     try {
@@ -263,7 +257,13 @@ class _FrozenOutboundCardState extends State<FrozenOutboundCard> {
         await _refresh();
       }
       if (mounted) {
-        setState(() => _error = _errorMessage(error));
+        setState(() {
+          if (executionId == null) {
+            _error = harvestErrorMessage(error);
+          } else if (!_executionUncertain) {
+            _executionError = harvestErrorMessage(error);
+          }
+        });
       }
     } finally {
       if (mounted) {
@@ -337,7 +337,7 @@ class _FrozenOutboundCardState extends State<FrozenOutboundCard> {
       if (mounted) {
         setState(() {
           _scanningLot = false;
-          _error = _errorMessage(error);
+          _error = harvestErrorMessage(error);
         });
       }
     }
@@ -435,12 +435,30 @@ class _FrozenOutboundCardState extends State<FrozenOutboundCard> {
     return voucherId.isNotEmpty && voucherId != '—';
   }
 
+  Future<void> _checkExecution() async {
+    await _refresh();
+    if (!mounted || _error != null) return;
+    if (_executionUncertain &&
+        !_transactions.any((row) => _text(row, 'id') == _executionId)) {
+      setState(() => _error = 'Chưa tìm thấy phiếu để kiểm tra trạng thái.');
+      return;
+    }
+    setState(() {
+      _executionUncertain = false;
+      _executionError = null;
+      _executionId = null;
+    });
+  }
+
   Future<void> _executeOutbound(
     Map<String, dynamic> displayedTransaction,
   ) async {
     final transactionId = _text(displayedTransaction, 'id');
     final lotId = _text(displayedTransaction, 'frozenLotId');
-    if (transactionId.isEmpty || lotId.isEmpty || _busy) {
+    if (transactionId.isEmpty ||
+        lotId.isEmpty ||
+        _busy ||
+        _executionUncertain) {
       return;
     }
 
@@ -448,9 +466,12 @@ class _FrozenOutboundCardState extends State<FrozenOutboundCard> {
       context: context,
       builder: (dialogContext) => AlertDialog(
         title: const Text('Xác nhận giao toàn bộ lô?'),
-        content: Text(displayedTransaction['notes']?.toString().contains('[FC snapshot] ') == true
-            ? 'Giao toàn bộ cua có barcode trong lô. Không thể giao một phần.'
-            : 'Phiếu chưa có danh sách barcode. Lô tồn tổng hợp sẽ được xuất theo số lượng và khối lượng đã duyệt. Xác nhận đã đối soát toàn bộ lô?'),
+        content: Text(
+          'Phiếu đã duyệt: ${_text(displayedTransaction, 'approvedQuantity').isEmpty ? _text(displayedTransaction, 'requestedQuantity') : _text(displayedTransaction, 'approvedQuantity')} cua · '
+          '${_text(displayedTransaction, 'approvedWeightKg').isEmpty ? _text(displayedTransaction, 'requestedWeightKg') : _text(displayedTransaction, 'approvedWeightKg')} kg\n\n'
+          '${_text(displayedTransaction, 'notes').contains('[FC snapshot] ') ? 'Giao toàn bộ cua có barcode trong lô.' : 'Lô tồn tổng hợp được xuất theo số lượng và khối lượng đã duyệt.'}\n'
+              'Chỉ xác nhận khi toàn bộ lô đã rời kho.',
+        ),
         actions: [
           TextButton(
             onPressed: () => Navigator.pop(dialogContext, false),
@@ -468,102 +489,114 @@ class _FrozenOutboundCardState extends State<FrozenOutboundCard> {
       return;
     }
 
-    await _runAction(() async {
-      final transaction = await _loadLatestTransaction(transactionId);
-      final lot = await _loadLatestLot(lotId);
+    await _runAction(
+      () async {
+        final transaction = await _loadLatestTransaction(transactionId);
+        final lot = await _loadLatestLot(lotId);
 
-      if (_text(transaction, 'type').toLowerCase() != 'outbound' ||
-          _text(transaction, 'status').toLowerCase() != 'approved') {
-        throw StateError('Chỉ thực hiện được phiếu xuất đã được duyệt.');
-      }
+        if (_text(transaction, 'type').toLowerCase() != 'outbound' ||
+            _text(transaction, 'status').toLowerCase() != 'approved') {
+          throw StateError('Chỉ thực hiện được phiếu xuất đã được duyệt.');
+        }
 
-      final lotStatus = _text(lot, 'status').toLowerCase();
-      if (lotStatus == 'expired') {
-        await _refresh();
-        throw StateError(
-          'Lô cấp đông đã quá hạn. Liên hệ Manager để hủy phiếu.',
-        );
-      }
-      if (lotStatus != 'reserved') {
-        throw StateError(
-          'Lô chưa ở trạng thái Reserved. Hãy tải lại sau khi Manager duyệt.',
-        );
-      }
-
-      final quantity = _number(lot, 'quantity').toInt();
-      final weightKg = _number(lot, 'weightKg');
-
-      final approvedQuantity = _number(transaction, 'approvedQuantity') > 0
-          ? _number(transaction, 'approvedQuantity').toInt()
-          : _number(transaction, 'requestedQuantity').toInt();
-      final approvedWeight = _number(transaction, 'approvedWeightKg') > 0
-          ? _number(transaction, 'approvedWeightKg')
-          : _number(transaction, 'requestedWeightKg');
-
-      if (quantity != approvedQuantity ||
-          _round3(weightKg) != _round3(approvedWeight)) {
-        throw StateError(
-          'Tồn lô không khớp số lượng/trọng lượng đã duyệt. '
-          'Không thể xuất tự động.',
-        );
-      }
-
-      final response = await _api.get<dynamic>(
-        '/frozen-lots/$lotId/crab-items',
-      );
-      final items = _rows(_data(response.data));
-      final availableItems = items
-          .where(
-            (item) => _text(item, 'stockState').toLowerCase() == 'available',
-          )
-          .toList();
-
-      final payload = <String, dynamic>{
-        'actualQuantity': quantity,
-        'actualWeightKg': weightKg,
-        'notes': 'Staff xác nhận giao toàn bộ lô.',
-      };
-
-      if (items.isNotEmpty) {
-        // Lô có barcode: gửi toàn bộ barcode Available, không cho chọn lẻ.
-        final barcodeWeightKg = _round3(
-          availableItems.fold<num>(
-                0,
-                (sum, item) => sum + _number(item, 'weightGram'),
-              ) /
-              1000,
-        );
-
-        if (availableItems.length != quantity ||
-            barcodeWeightKg != _round3(weightKg)) {
+        final lotStatus = _text(lot, 'status').toLowerCase();
+        if (lotStatus == 'expired') {
+          await _refresh();
           throw StateError(
-            'Barcode Available không khớp tồn lô. '
-            'Cần đối soát barcode trước khi giao.',
+            'Lô cấp đông đã quá hạn. Liên hệ Manager để hủy phiếu.',
+          );
+        }
+        if (lotStatus != 'reserved') {
+          throw StateError(
+            'Lô chưa ở trạng thái Reserved. Hãy tải lại sau khi Manager duyệt.',
           );
         }
 
-        final barcodeIds = availableItems
-            .map((item) => _text(item, 'id'))
-            .where((id) => id.isNotEmpty)
-            .toList();
+        final quantity = _number(lot, 'quantity').toInt();
+        final weightKg = _number(lot, 'weightKg');
 
-        if (barcodeIds.length != quantity) {
-          throw StateError('Danh sách barcode có ID không hợp lệ.');
+        final approvedQuantity = _number(transaction, 'approvedQuantity') > 0
+            ? _number(transaction, 'approvedQuantity').toInt()
+            : _number(transaction, 'requestedQuantity').toInt();
+        final approvedWeight = _number(transaction, 'approvedWeightKg') > 0
+            ? _number(transaction, 'approvedWeightKg')
+            : _number(transaction, 'requestedWeightKg');
+
+        if (quantity != approvedQuantity ||
+            _round3(weightKg) != _round3(approvedWeight)) {
+          throw StateError(
+            'Tồn lô không khớp số lượng/trọng lượng đã duyệt. '
+            'Liên hệ Manager để đối soát trước khi xuất.',
+          );
         }
 
-        payload['frozenCrabItemIds'] = barcodeIds;
-      } else if (_hasHarvestVoucher(lot)) {
-        // Lô có Voucher cần barcode; không cho bỏ qua bước kiểm tra.
-        throw StateError(
-          'Lô có Voucher thu hoạch nhưng không tải được barcode.',
+        final response = await _api.get<dynamic>(
+          '/frozen-lots/$lotId/crab-items',
         );
-      }
+        final items = _rows(_data(response.data));
+        final availableItems = items
+            .where(
+              (item) => _text(item, 'stockState').toLowerCase() == 'available',
+            )
+            .toList();
 
-      await _api.post<dynamic>(
-        '/frozen-storage-transactions/$transactionId/execute',
-        data: payload,
-      );
-    }, successMessage: 'Đã xác nhận giao hàng. Đang cập nhật tồn kho.');
+        final payload = <String, dynamic>{
+          'actualQuantity': quantity,
+          'actualWeightKg': weightKg,
+          'notes': 'Staff xác nhận giao toàn bộ lô.',
+        };
+
+        if (items.isNotEmpty) {
+          // Lô có barcode: gửi toàn bộ barcode Available, không cho chọn lẻ.
+          final barcodeWeightKg = _round3(
+            availableItems.fold<num>(
+                  0,
+                  (sum, item) => sum + _number(item, 'weightGram'),
+                ) /
+                1000,
+          );
+
+          if (availableItems.length != quantity ||
+              barcodeWeightKg != _round3(weightKg)) {
+            throw StateError(
+              'Barcode Available không khớp tồn lô. '
+              'Cần đối soát barcode trước khi giao.',
+            );
+          }
+
+          final barcodeIds = availableItems
+              .map((item) => _text(item, 'id'))
+              .where((id) => id.isNotEmpty)
+              .toList();
+
+          if (barcodeIds.length != quantity) {
+            throw StateError('Danh sách barcode có ID không hợp lệ.');
+          }
+
+          payload['frozenCrabItemIds'] = barcodeIds;
+        } else if (_hasHarvestVoucher(lot)) {
+          // Lô có Voucher cần barcode; không cho bỏ qua bước kiểm tra.
+          throw StateError(
+            'Lô có Voucher thu hoạch nhưng không tải được barcode.',
+          );
+        }
+
+        try {
+          final result = await _api.post<dynamic>(
+            '/frozen-storage-transactions/$transactionId/execute',
+            data: payload,
+          );
+          _data(result.data);
+        } on DioException catch (error) {
+          if (mounted && (error.response?.statusCode ?? 500) >= 500) {
+            setState(() => _executionUncertain = true);
+          }
+          rethrow;
+        }
+      },
+      executionId: transactionId,
+      successMessage: 'Đã xác nhận giao toàn bộ lô.',
+    );
   }
 
   Widget _lotCard(Map<String, dynamic> lot) {
@@ -605,6 +638,24 @@ class _FrozenOutboundCardState extends State<FrozenOutboundCard> {
         );
     final canExecute =
         type == 'outbound' && status == 'approved' && !expiredWhileApproved;
+    final showExecutionFeedback =
+        _executionId == _text(transaction, 'id') &&
+        (_executionUncertain || _executionError != null);
+    final lot = _lots.where((row) => _text(row, 'id') == lotId).firstOrNull;
+    final approvedQuantity =
+        transaction['approvedQuantity'] ??
+        transaction['ApprovedQuantity'] ??
+        _number(transaction, 'requestedQuantity');
+    final approvedWeight =
+        transaction['approvedWeightKg'] ??
+        transaction['ApprovedWeightKg'] ??
+        _number(transaction, 'requestedWeightKg');
+    final stockMismatch =
+        canExecute &&
+        lot != null &&
+        (_number(lot, 'quantity') != num.tryParse('$approvedQuantity') ||
+            _round3(_number(lot, 'weightKg')) !=
+                num.tryParse('$approvedWeight'));
     final expiryNote = expiredWhileApproved
         ? '\nLô đã quá hạn. Liên hệ Manager để hủy phiếu.'
         : '';
@@ -613,25 +664,76 @@ class _FrozenOutboundCardState extends State<FrozenOutboundCard> {
       'completed' => ('performedAt', 'Giao'),
       _ => ('createdAt', 'Gửi'),
     };
-    final time = harvestTimeLabel(_text(transaction, timeField), relative: true);
+    final time = harvestTimeLabel(
+      _text(transaction, timeField),
+      relative: true,
+    );
 
     return Card(
-      child: ListTile(
-        title: Text(
-          '${_text(transaction, 'transactionCode')} · '
-          '${_statusLabel(_text(transaction, 'status'))}',
-        ),
-        subtitle: Text(
-          'Yêu cầu: ${_text(transaction, 'requestedQuantity')} cua · '
-          '${_text(transaction, 'requestedWeightKg')} kg'
-          '${time == "—" ? "" : "\n$timeAction: $time"}$expiryNote',
-        ),
-        trailing: canExecute
-            ? FilledButton(
-                onPressed: _busy ? null : () => _executeOutbound(transaction),
-                child: const Text('Xác nhận giao'),
-              )
-            : null,
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          ListTile(
+            title: Text(
+              '${_text(transaction, 'transactionCode')} · '
+              '${_statusLabel(_text(transaction, 'status'))}',
+            ),
+            subtitle: Text(
+              '${status == 'approved' ? 'Đã duyệt' : 'Yêu cầu'}: $approvedQuantity cua · $approvedWeight kg'
+              '${status == 'approved' && lot != null ? "\nTồn hiện tại: ${_text(lot, 'quantity')} cua · ${_text(lot, 'weightKg')} kg" : ""}'
+              '${time == "—" ? "" : "\n$timeAction: $time"}$expiryNote',
+            ),
+          ),
+          if (showExecutionFeedback || stockMismatch || canExecute)
+            Padding(
+              padding: const EdgeInsets.fromLTRB(16, 0, 16, 12),
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.stretch,
+                children: [
+                  if (showExecutionFeedback || stockMismatch)
+                    HarvestFeedback(
+                      warning: showExecutionFeedback && _executionUncertain,
+                      title: showExecutionFeedback && _executionUncertain
+                          ? 'Chưa xác định trạng thái phiếu'
+                          : 'Không thể xuất lô',
+                      message: showExecutionFeedback && _executionUncertain
+                          ? 'Hãy kiểm tra trạng thái phiếu trước khi gửi lại.'
+                          : (_executionId == _text(transaction, 'id')
+                                    ? _executionError
+                                    : null) ??
+                                'Tồn hiện tại không khớp phiếu đã duyệt. Liên hệ Manager để đối soát.',
+                    ),
+                  Wrap(
+                    alignment: WrapAlignment.end,
+                    spacing: 8,
+                    children: [
+                      if (showExecutionFeedback || stockMismatch)
+                        TextButton(
+                          onPressed: _busy || _loading ? null : _checkExecution,
+                          child: Text(
+                            _executionUncertain
+                                ? 'Kiểm tra trạng thái'
+                                : 'Tải lại thông tin',
+                          ),
+                        ),
+                      if (canExecute)
+                        FilledButton(
+                          onPressed:
+                              _busy ||
+                                  _loading ||
+                                  stockMismatch ||
+                                  showExecutionFeedback ||
+                                  _executionUncertain
+                              ? null
+                              : () => _executeOutbound(transaction),
+                          child: const Text('Xác nhận giao'),
+                        ),
+                    ],
+                  ),
+                ],
+              ),
+            ),
+        ],
       ),
     );
   }
@@ -644,9 +746,20 @@ class _FrozenOutboundCardState extends State<FrozenOutboundCard> {
     // Phiếu mở từ thông báo luôn hiện trực tiếp, kể cả đã xuất hoặc bị từ chối.
     if (widget.initialTargetId != null) {
       if (_loading) return const LinearProgressIndicator();
-      if (_error != null) return Text(_error!);
-      if (outboundTransactions.isEmpty) return const Text('Không tìm thấy phiếu xuất.');
-      return _transactionCard(outboundTransactions.single);
+      return Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          if (_error != null)
+            HarvestFeedback(title: 'Không tải được phiếu xuất', message: _error!),
+          if (_error != null)
+            TextButton(onPressed: _busy ? null : _checkExecution,
+                child: const Text('Kiểm tra lại')),
+          if (outboundTransactions.isNotEmpty)
+            _transactionCard(outboundTransactions.single)
+          else if (_error == null)
+            const Text('Không tìm thấy phiếu xuất.'),
+        ],
+      );
     }
     // Gom phiếu còn chờ duyệt hoặc chờ giao vào phần cần theo dõi.
     final actionable = outboundTransactions.where((row) =>
@@ -718,10 +831,7 @@ class _FrozenOutboundCardState extends State<FrozenOutboundCard> {
             if (_loading) const LinearProgressIndicator(),
             if (_error != null) ...[
               const SizedBox(height: 8),
-              Text(
-                _error!,
-                style: TextStyle(color: Theme.of(context).colorScheme.error),
-              ),
+              HarvestFeedback(title: 'Không thể xử lý xuất kho', message: _error!),
             ],
             const SizedBox(height: 12),
             Text(

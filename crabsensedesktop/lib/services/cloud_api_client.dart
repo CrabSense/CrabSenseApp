@@ -891,7 +891,7 @@ class CloudApiClient {
         farmingAreaId.trim().isEmpty ||
         reason.trim().isEmpty ||
         reason.trim().length > 1000 ||
-        !const {'cancel', 'reassign', 'skip'}.contains(action) ||
+        !const {'cancel', 'reassign', 'skip', 'take-over'}.contains(action) ||
         (action == 'reassign' && (staffId ?? '').trim().isEmpty) ||
         (action == 'skip' && (lineId ?? '').trim().isEmpty)) {
       throw CloudApiException('Thiếu thông tin xử lý nhiệm vụ.');
@@ -910,6 +910,27 @@ class CloudApiClient {
             'reason': reason.trim(),
           if (action == 'reassign') 'assignedToUserId': staffId,
         }));
+    _throwIfFailed(response, _decode(response), uri.path);
+  }
+
+  Future<Map<String, dynamic>> fetchAssignmentHarvestSize(
+    String token, String area,
+  ) => _getDataMap(token, '/api/farms/$area/harvest-size-config');
+
+  Future<void> performHarvestAssignment(
+    String token, String id, {
+    required String area,
+    required String action,
+    required Map<String, dynamic> body,
+  }) async {
+    if (!const {'accept', 'results', 'complete'}.contains(action)) {
+      throw CloudApiException('Thao tác nhiệm vụ không hợp lệ.');
+    }
+    final uri = Uri.parse('$_base/api/harvest-assignments/$id/$action');
+    final response = await _client.post(uri,
+      headers: {...authHeaders(token, farmId: area), 'Content-Type': 'application/json'},
+      body: jsonEncode(body),
+    );
     _throwIfFailed(response, _decode(response), uri.path);
   }
 
@@ -963,6 +984,18 @@ class CloudApiClient {
           String token, String lotId, {required String farmingAreaId}) =>
       _getDataList(token, '/api/frozen-lots/$lotId/crab-items',
           farmingAreaId: farmingAreaId);
+
+  Future<Uint8List> fetchHarvestPhoto(String token, String url, {String? farmId}) async {
+    final path = Uri.tryParse(url)?.path ?? '';
+    final match = RegExp(r'^/api/media/([a-fA-F0-9-]{36})/content$').firstMatch(path);
+    if (match == null) throw CloudApiException('Đường dẫn ảnh thu hoạch không hợp lệ.');
+    final uri = Uri.parse('$_base/api/media/${match[1]}/content');
+    final response = await _client.get(uri, headers: authHeaders(token, farmId: farmId));
+    if (response.statusCode != 200 || response.bodyBytes.isEmpty) {
+      throw CloudApiException('Không tải được ảnh thu hoạch.', statusCode: response.statusCode);
+    }
+    return response.bodyBytes;
+  }
 
   Future<Uint8List> fetchFrozenBarcodePng(
     String token,
@@ -1025,6 +1058,7 @@ class CloudApiClient {
     required String farmingAreaId,
     String? storageLocation,
     required bool isOpenForInbound,
+    num? capacityKg,
   }) async {
     final uri = Uri.parse('$_base/api/frozen-lots');
     final res = await _client.post(
@@ -1033,11 +1067,12 @@ class CloudApiClient {
         ...authHeaders(token, farmId: farmingAreaId),
         'Content-Type': 'application/json',
       },
-      // BE tự sinh mã, ngày và tồn kho. Request tạo lô chỉ gửi ba trường này.
+      // Backend tự sinh mã, ngày và tồn kho.
       body: jsonEncode({
         'farmingAreaId': farmingAreaId,
         'storageLocation': storageLocation,
         'isOpenForInbound': isOpenForInbound,
+        if (capacityKg != null) 'capacityKg': capacityKg,
       }),
     );
     final body = _decode(res);
@@ -1061,6 +1096,7 @@ class CloudApiClient {
     required DateTime frozenDate,
     required DateTime expiryDate,
     String? grade,
+    num? capacityKg,
     String? storageLocation,
     required int quantity,
     required num weightKg,
@@ -1069,7 +1105,8 @@ class CloudApiClient {
       _writeFrozen(token, 'PUT', '/api/frozen-lots/$id', farmingAreaId, {
         'frozenDate': frozenDate.toIso8601String(),
         'expiryDate': expiryDate.toIso8601String(),
-        'grade': grade,
+        if (capacityKg == null || grade != null) 'grade': grade,
+        if (capacityKg != null) 'capacityKg': capacityKg,
         'storageLocation': storageLocation,
         'quantity': quantity,
         'weightKg': weightKg,
@@ -2335,6 +2372,7 @@ class CloudApiClient {
     DateTime? at,
     String? notes,
     String? farmId,
+    String? harvestAssignmentId,
   }) async {
     final uri = Uri.parse('$_base/api/mortality');
     final res = await _client.post(
@@ -2346,6 +2384,7 @@ class CloudApiClient {
       body: jsonEncode({
         'crabId': crabId,
         'cause': cause,
+        if (harvestAssignmentId != null) 'harvestAssignmentId': harvestAssignmentId,
         if (at != null) 'mortalityDate': at.toUtc().toIso8601String(),
         if (notes != null && notes.isNotEmpty) 'notes': notes,
       }),
@@ -2442,6 +2481,7 @@ class CloudApiClient {
     required String assignedToUserId,
     required List<String> crabIds,
     String? notes,
+    bool selfPerform = false,
   }) async {
     final uri = Uri.parse('$_base/api/harvest-assignments');
 
@@ -2453,7 +2493,7 @@ class CloudApiClient {
       },
       body: jsonEncode({
         'farmingAreaId': farmingAreaId,
-        'assignedToUserId': assignedToUserId,
+        if (selfPerform) 'selfPerform': true else 'assignedToUserId': assignedToUserId,
         'crabIds': crabIds,
         if (notes != null && notes.trim().isNotEmpty) 'notes': notes.trim(),
       }),

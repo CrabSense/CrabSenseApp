@@ -197,22 +197,12 @@ class HarvestTab extends StatefulWidget {
 
 class _HarvestTabState extends State<HarvestTab> {
   final _search = TextEditingController();
-  final _scroll = ScrollController();
-  final _selectedRows = <String>{};
   Timer? _debounce;
   HarvestSlipDetail? _detail;
-  bool _detailClosed = false;
 
-  void _selectDetail(HarvestSlipDetail slip) => setState(() {
-        _detail = slip;
-        _detailClosed = false;
-      });
+  void _selectDetail(HarvestSlipDetail slip) => setState(() => _detail = slip);
 
-  void _closeDetail() => setState(() {
-        _detail = null;
-        // Giữ trạng thái đóng dù danh sách vẫn còn phiếu.
-        _detailClosed = true;
-      });
+  void _closeDetail() => setState(() => _detail = null);
 
   HarvestSalesService get service => widget.service;
 
@@ -221,16 +211,12 @@ class _HarvestTabState extends State<HarvestTab> {
     super.initState();
     _search.text = service.search;
     _search.addListener(_onSearchChanged);
-    if (service.pagedHarvests.isNotEmpty) {
-      _detail = service.pagedHarvests.first;
-    }
   }
 
   @override
   void dispose() {
     _search.removeListener(_onSearchChanged);
     _search.dispose();
-    _scroll.dispose();
     _debounce?.cancel();
     super.dispose();
   }
@@ -367,10 +353,9 @@ class _HarvestTabState extends State<HarvestTab> {
     catch(e){if(mounted&&generation==service.scopeGeneration)ScaffoldMessenger.of(context).showSnackBar(SnackBar(content:Text('$e')));}
   }
   void _onRowAction(HarvestSlipDetail slip, HarvestRowAction action) {
-    _selectDetail(slip);
     switch (action) {
       case HarvestRowAction.detail:
-        break;
+        _selectDetail(slip);
       case HarvestRowAction.print:
         _toastSlip(slip, 'In phiếu');
       case HarvestRowAction.pdf:
@@ -393,139 +378,82 @@ class _HarvestTabState extends State<HarvestTab> {
   @override
   Widget build(BuildContext context) {
     final svc = service;
-    HarvestSlipDetail? detail = _detail;
-    if (detail != null) {
-      final still = svc.filteredHarvests.where((h) => h.id == detail!.id);
-      detail = still.isEmpty
-          ? (svc.pagedHarvests.isEmpty ? null : svc.pagedHarvests.first)
-          : still.first;
-    } else if (!_detailClosed && svc.pagedHarvests.isNotEmpty) {
-      detail = svc.pagedHarvests.first;
-    }
+    final selectedId = _detail?.id;
+    final detail = svc.filteredHarvests
+        .where((slip) => slip.id == selectedId)
+        .firstOrNull;
 
     return LayoutBuilder(
       builder: (context, box) {
-        final desktop = box.maxWidth >= 1100;
-        final tablet = box.maxWidth >= 800;
-        return ListView(
-          controller: _scroll,
-          padding: const EdgeInsets.fromLTRB(24, 16, 24, 28),
-          children: [
-            HarvestFilterToolbar(
-              search: _search,
-              service: svc,
-              onCreate: () => _create(),
-              onClearSearch: () => service.setSearch(''),
-              onExport: _export,
-            ),
-            if (svc.allAreasSelected)
-              Text('Đang xem tất cả khu được phân công. Chọn một khu để xử lý phiếu.',
-                style: bvText(fontSize: 12, color: DashboardColors.textMuted)),
-            const SizedBox(height: 14),
-            HarvestKpiRow(
-              kpi: svc.harvestKpi,
-              loading: svc.loading && svc.harvestKpi.harvestable == 0,
-              onTap: _onKpi,
-            ),
-            const SizedBox(height: 14),
-            if (desktop)
-              SizedBox(
-                height: 620,
+        final split = box.maxWidth >= 1100;
+        final table = HarvestSlipTable(
+          service: svc,
+          selectedId: detail?.id,
+          onSelect: (slip) {
+            if (split) {
+              _selectDetail(slip);
+            } else {
+              _openDetailSheet(slip);
+            }
+          },
+          onAction: (slip, action) {
+            if (!split && action == HarvestRowAction.detail) {
+              _openDetailSheet(slip);
+            } else {
+              _onRowAction(slip, action);
+            }
+          },
+        );
+        return Padding(
+          padding: const EdgeInsets.fromLTRB(24, 16, 24, 20),
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              HarvestFilterToolbar(
+                search: _search,
+                service: svc,
+                onCreate: _create,
+                onClearSearch: () => service.setSearch(''),
+                onExport: _export,
+              ),
+              if (svc.allAreasSelected)
+                Text(
+                  'Đang xem tất cả khu được phân công. Chọn một khu để xử lý phiếu.',
+                  style: bvText(fontSize: 12, color: DashboardColors.textMuted),
+                ),
+              const SizedBox(height: 14),
+              HarvestKpiRow(
+                kpi: svc.harvestKpi,
+                loading: svc.loading && svc.harvestKpi.harvestable == 0,
+                onTap: _onKpi,
+              ),
+              const SizedBox(height: 14),
+              Expanded(
                 child: Row(
                   crossAxisAlignment: CrossAxisAlignment.stretch,
                   children: [
-                    Expanded(
-                      flex: 7,
-                      child: HarvestSlipTable(
-                        service: svc,
-                        selectedId: detail?.id,
-                        onSelect: _selectDetail,
-                        onAction: _onRowAction,
-                        rowSelected: _selectedRows,
-                        onToggleRow: (s, v) => setState(() {
-                          if (v) {
-                            _selectedRows.add(s.id);
-                          } else {
-                            _selectedRows.remove(s.id);
-                          }
-                        }),
-                        onToggleAll: (v) => setState(() {
-                          if (v) {
-                            _selectedRows.addAll(svc.pagedHarvests.map((e) => e.id));
-                          } else {
-                            for (final e in svc.pagedHarvests) {
-                              _selectedRows.remove(e.id);
-                            }
-                          }
-                        }),
+                    Expanded(flex: 7, child: table),
+                    if (split && detail != null) ...[
+                      const SizedBox(width: 12),
+                      Expanded(
+                        flex: 3,
+                        child: HarvestDetailPanel(
+                          key: ValueKey(detail.id),
+                          slip: detail,
+                          loadPhoto: svc.loadHarvestPhoto,
+                          onClose: _closeDetail,
+                          onTransfer: () => _transfer(detail),
+                          onComplete: () => _complete(detail),
+                          onPrint: () => _toastSlip(detail, 'In phiếu'),
+                          onPdf: () => _toastSlip(detail, 'Tải PDF'),
+                        ),
                       ),
-                    ),
-                    if (detail != null) const SizedBox(width: 12),
-                    if (detail != null) Expanded(
-                      flex: 3,
-                      child: HarvestDetailPanel(
-                        slip: detail,
-                        onClose: _closeDetail,
-                        onTransfer: () {
-                          if (detail != null) _transfer(detail);
-                        },
-                        onComplete: () {
-                          if (detail != null) _complete(detail);
-                        },
-                        onPrint: () {
-                          if (detail != null) _toastSlip(detail, 'In phiếu');
-                        },
-                        onPdf: () {
-                          if (detail != null) _toastSlip(detail, 'Tải PDF');
-                        },
-                      ),
-                    ),
+                    ],
                   ],
                 ),
-              )
-            else ...[
-              HarvestSlipTable(
-                service: svc,
-                selectedId: detail?.id,
-                onSelect: (s) {
-                  _selectDetail(s);
-                  if (!tablet) _openDetailSheet(s);
-                },
-                onAction: _onRowAction,
-                rowSelected: _selectedRows,
-                onToggleRow: (s, v) => setState(() {
-                  if (v) {
-                    _selectedRows.add(s.id);
-                  } else {
-                    _selectedRows.remove(s.id);
-                  }
-                }),
-                onToggleAll: (v) => setState(() {
-                  if (v) {
-                    _selectedRows.addAll(svc.pagedHarvests.map((e) => e.id));
-                  } else {
-                    for (final e in svc.pagedHarvests) {
-                      _selectedRows.remove(e.id);
-                    }
-                  }
-                }),
               ),
-              if (tablet && detail != null) ...[
-                const SizedBox(height: 12),
-                SizedBox(
-                  height: 480,
-                  child: HarvestDetailPanel(
-                    slip: detail,
-                    onClose: _closeDetail,
-                    onTransfer: () => _transfer(detail!),
-                    onComplete: () => _complete(detail!),
-                    onPrint: () => _toastSlip(detail!, 'In phiếu'),
-                    onPdf: () => _toastSlip(detail!, 'Tải PDF'),
-                  ),
-                ),
-              ],
             ],
-          ],
+          ),
         );
       },
     );
@@ -540,6 +468,7 @@ class _HarvestTabState extends State<HarvestTab> {
         height: MediaQuery.of(ctx).size.height * 0.88,
         child: HarvestDetailPanel(
           slip: slip,
+          loadPhoto: service.loadHarvestPhoto,
           onClose: () => Navigator.pop(ctx),
           onTransfer: () {
             Navigator.pop(ctx);
