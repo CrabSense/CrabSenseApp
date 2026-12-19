@@ -515,6 +515,8 @@ class HarvestAssignmentService {
     required String farmingAreaId,
     required String assignedToUserId,
     required List<String> crabIds,
+    List<String> moltCrabIds = const [],
+    bool confirmUrgent = false,
     String? notes,
     bool selfPerform = false,
   }) {
@@ -533,6 +535,8 @@ class HarvestAssignmentService {
       farmingAreaId: farmingAreaId,
       assignedToUserId: assignedToUserId,
       crabIds: crabIds,
+      moltCrabIds: moltCrabIds,
+      confirmUrgent: confirmUrgent,
       notes: notes,
       selfPerform: selfPerform,
     );

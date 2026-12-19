@@ -78,6 +78,63 @@ void main() {
     }
   });
 
+  testWidgets('Manager bấm thông báo hết hạn mở đúng nhiệm vụ đã đóng', (tester) async {
+    const title = 'Nhiệm vụ thu hoạch đã hết hạn';
+    final reads = <String>[];
+    final api = CloudApiClient(client: MockClient((request) async {
+      final path = request.url.path;
+      if (path == '/api/notifications/me') {
+        return ok([{
+          'id': 'notice-1', 'title': title, 'typeCode': 'assignment_assigned',
+          'body': 'Nhiệm vụ thu hoạch TH-99 đã hết hạn.',
+          'targetType': 'harvest_assignment', 'targetId': 'expired-99',
+          'targetAreaId': farm.id,
+        }]);
+      }
+      if (path.endsWith('/expired-99')) {
+        reads.add(path);
+        return ok({
+          'id': 'expired-99', 'assignmentCode': 'TH-99', 'status': 'Expired',
+          'farmingAreaId': farm.id, 'assignedByUserId': 'manager',
+          'assignedToUserId': 'staff', 'vouchers': [],
+          'lines': [{'crabCode': 'CRAB-99', 'status': 'Expired'}],
+        });
+      }
+      // Danh sách đang mở trống, chi tiết phải được tải trực tiếp theo ID.
+      return ok(<Object>[]);
+    }));
+    final center = NotificationCenterService(session: session, api: api);
+    addTearDown(center.dispose);
+    await tester.runAsync(center.load);
+    AppNotification? target;
+    await tester.pumpWidget(MaterialApp(home: Scaffold(body: Builder(
+      builder: (context) => TextButton(
+        onPressed: () => showNotificationCenter(context, center,
+            onOpenWorkflow: (notice) => target = notice),
+        child: const Text('Mở thông báo'),
+      ),
+    ))));
+    await tester.tap(find.text('Mở thông báo'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text(title));
+    await tester.pumpAndSettle();
+    expect(target?.targetType, 'harvest_assignment');
+    expect(target?.targetAreaId, farm.id);
+    expect(target?.targetId, 'expired-99');
+    // Truyền đúng dữ liệu panel trả về vào trang phân công của Manager.
+    await tester.pumpWidget(MaterialApp(home: Scaffold(body: HarvestAssignmentPage(
+      service: HarvestAssignmentService(session: session, api: api),
+      areaId: target!.targetAreaId!, areaLabel: farm.name, isManager: true,
+      initialTargetId: target!.targetId,
+    ))));
+    await tester.pumpAndSettle();
+    expect(reads, ['/api/harvest-assignments/expired-99']);
+    expect(find.textContaining('CRAB-99'), findsOneWidget);
+    expect(find.textContaining('Hết hạn'), findsWidgets);
+    expect(find.text('Giao lại'), findsNothing);
+    expect(find.text('Xử lý'), findsNothing);
+  });
+
   testWidgets('Tải lại chi tiết sau lỗi máy chủ và phản hồi sai ID', (tester) async {
     final notification = AppNotification.fromDto({
       'targetType': 'harvest_assignment',

@@ -909,6 +909,7 @@ class CloudApiClient {
           else
             'reason': reason.trim(),
           if (action == 'reassign') 'assignedToUserId': staffId,
+          if (action == 'reassign') 'confirmUrgent': true,
         }));
     _throwIfFailed(response, _decode(response), uri.path);
   }
@@ -2481,6 +2482,8 @@ class CloudApiClient {
     required String farmingAreaId,
     required String assignedToUserId,
     required List<String> crabIds,
+    List<String> moltCrabIds = const [],
+    bool confirmUrgent = false,
     String? notes,
     bool selfPerform = false,
   }) async {
@@ -2496,6 +2499,8 @@ class CloudApiClient {
         'farmingAreaId': farmingAreaId,
         if (selfPerform) 'selfPerform': true else 'assignedToUserId': assignedToUserId,
         'crabIds': crabIds,
+        if (moltCrabIds.isNotEmpty) 'moltCrabIds': moltCrabIds,
+        if (confirmUrgent) 'confirmUrgent': true,
         if (notes != null && notes.trim().isNotEmpty) 'notes': notes.trim(),
       }),
     );

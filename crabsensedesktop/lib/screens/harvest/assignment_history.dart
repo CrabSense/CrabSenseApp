@@ -197,8 +197,12 @@ extension _AssignmentHistory on _HarvestAssignmentPageState {
         return 'Chờ nhận';
       case 'inprogress':
         return 'Đang thực hiện';
+      case 'partiallycompleted':
+        return 'Hoàn thành một phần';
       case 'completed':
         return 'Hoàn tất';
+      case 'expired':
+        return 'Hết hạn';
       case 'cancelled':
         return 'Đã hủy';
       case 'pendingreview':
@@ -260,6 +264,8 @@ extension _AssignmentHistory on _HarvestAssignmentPageState {
       };
 
   List<String> _lineTimes(Map line) => [
+        if (_timeLabel(line, 'moltDeadlineUtc', 'Hạn thu hoạch') case final time?) time,
+        if (_timeLabel(line, 'expiredAtUtc', 'Hết hạn lúc') case final time?) time,
         if (_timeLabel(line, 'checkedAt', 'Kiểm tra lúc') case final time?) time,
         if ((_timeLabel(line, 'harvestedAt', 'Thu hoạch lúc') ??
                 _timeLabel(line, 'pendingHarvestedAt', 'Giờ ghi nhận'))
@@ -286,6 +292,8 @@ extension _AssignmentHistory on _HarvestAssignmentPageState {
         return 'Không đủ điều kiện';
       case 'skipped':
         return 'Đã loại khỏi nhiệm vụ';
+      case 'expired':
+        return 'Hết hạn';
       case 'cancelled':
         return 'Đã hủy';
       default:
@@ -476,7 +484,7 @@ extension _AssignmentHistory on _HarvestAssignmentPageState {
           final readyToComplete = canWork && lines is List && lines.isNotEmpty &&
               lines.whereType<Map>().every((line) =>
                   _field(line, 'outcome') != null ||
-                  _field(line, 'status')?.toString().toLowerCase() == 'skipped');
+                  const {'skipped', 'expired'}.contains(_field(line, 'status')?.toString().toLowerCase()));
           final unworked =
               open &&
               _field(detail, 'submittedAt') == null &&
@@ -563,6 +571,7 @@ extension _AssignmentHistory on _HarvestAssignmentPageState {
                       for (final line in lines.whereType<Map>())
                         ListTile(
                           trailing: canWork &&
+                              (DateTime.tryParse('${_field(line, "moltDeadlineUtc")}')?.isAfter(DateTime.now()) ?? true) &&
                               const {'assigned', 'eligible', 'inprogress'}.contains(
                                   _field(line, 'status')?.toString().toLowerCase()) &&
                               _field(line, 'outcome')?.toString().toLowerCase() != 'died'
@@ -990,6 +999,7 @@ extension _AssignmentHistory on _HarvestAssignmentPageState {
                             ? 'Chỉ dùng khi cua đã được ghi nhận chết, thất lạc hoặc đổi vị trí. Kết quả cũ được giữ lại, không đưa dòng này vào phiếu.'
                             : 'Chỉ thực hiện khi nhiệm vụ chưa có kết quả. Không thay đổi trạng thái cua hoặc hộp.'),
                         if (action == 'reassign') ...[
+                          const Text('Hạn thu hoạch giữ nguyên. Xác nhận giao khẩn cấp nếu còn từ 15 đến 30 phút.'),
                           DropdownButton<String>(
                               isExpanded: true,
                               value: staffId,
