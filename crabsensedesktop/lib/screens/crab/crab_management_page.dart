@@ -4,6 +4,7 @@ import 'dart:io';
 import 'package:file_picker/file_picker.dart';
 import 'package:flutter/material.dart';
 
+import '../../models/auth_models.dart';
 import '../../models/crab_individual.dart';
 import '../../models/crab_status.dart';
 import '../../navigation/app_route.dart';
@@ -21,12 +22,14 @@ class CrabManagementPage extends StatefulWidget {
     super.key,
     required this.service,
     this.onNavigate,
+    this.onScopeChanged,
     this.onOpenDetail,
     this.onOpenArea,
     this.onOpenBoxes,
   });
 
   final CrabService service;
+  final ValueChanged<FarmSummary>? onScopeChanged;
   final void Function(AppRoute route)? onNavigate;
   final void Function(CrabIndividual crab)? onOpenDetail;
   final void Function(String areaId)? onOpenArea;
@@ -269,6 +272,33 @@ class _CrabManagementPageState extends State<CrabManagementPage> {
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
           _header(),
+          if (widget.onScopeChanged != null && _svc.assignedFarms.isNotEmpty) ...[
+            const SizedBox(height: 12),
+            Wrap(
+              spacing: 12,
+              runSpacing: 8,
+              crossAxisAlignment: WrapCrossAlignment.center,
+              children: [
+                Text('Phạm vi khu', style: bvText(fontSize: 14, fontWeight: FontWeight.w700)),
+                MgmtDropdown<FarmSummary>(
+                  width: 260,
+                  leading: Icons.location_on_outlined,
+                  valueLabel: _svc.allAreasSelected ? 'Tất cả khu được phân công' : _svc.session.selectedFarm.name,
+                  items: [
+                    if (_svc.session.user.role == UserRoles.farmManager)
+                      (FarmSummary.allAssigned, 'Tất cả khu được phân công'),
+                    for (final farm in _svc.assignedFarms) (farm, farm.name),
+                  ],
+                  onSelected: widget.onScopeChanged!,
+                ),
+              ],
+            ),
+            if (_svc.allAreasSelected) ...[
+              const SizedBox(height: 6),
+              Text('Chọn một khu cụ thể để thực hiện thao tác quản lý.',
+                style: bvText(fontSize: 12, color: DashboardColors.textMuted)),
+            ],
+          ],
           const SizedBox(height: 12),
           _kpis(),
           const SizedBox(height: 12),
@@ -719,7 +749,7 @@ class _CrabManagementPageState extends State<CrabManagementPage> {
       return MgmtEmptyState(
         icon: Icons.warning_amber_rounded,
         title: 'Không thể tải danh sách cua.',
-        message: 'Vui lòng thử lại.',
+        message: _svc.error ?? 'Vui lòng thử lại.',
         action: MgmtPrimaryButton(label: 'Thử lại', onTap: _svc.load),
       );
     }

@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 
 import '../theme/dashboard_theme.dart';
+import 'box_status.dart';
 
 enum CrabGender {
   unknown,
@@ -21,21 +22,15 @@ enum CrabHealthStatus {
   molting,
   atRisk;
 
-  String get label => switch (this) {
-        CrabHealthStatus.healthy => 'Khỏe mạnh',
-        CrabHealthStatus.good => 'Tốt',
-        CrabHealthStatus.monitoring => 'Theo dõi',
-        CrabHealthStatus.molting => 'Đang lột xác',
-        CrabHealthStatus.atRisk => 'Nguy cơ',
-      };
+  BoxStatus get displayStatus => switch (this) {
+    CrabHealthStatus.healthy || CrabHealthStatus.good => BoxStatus.normal,
+    CrabHealthStatus.monitoring => BoxStatus.watch,
+    CrabHealthStatus.molting => BoxStatus.molting,
+    CrabHealthStatus.atRisk => BoxStatus.alert,
+  };
 
-  Color get color => switch (this) {
-        CrabHealthStatus.healthy => DashboardColors.healthy,
-        CrabHealthStatus.good => DashboardColors.cyan,
-        CrabHealthStatus.monitoring => DashboardColors.monitoring,
-        CrabHealthStatus.molting => DashboardColors.molting,
-        CrabHealthStatus.atRisk => DashboardColors.risk,
-      };
+  String get label => displayStatus.label;
+  Color get color => displayStatus.color;
 }
 
 /// Bộ lọc chip nhanh trên màn Quản lý Cua.
@@ -95,24 +90,14 @@ enum CrabLifecycleStatus {
 
 /// Sức khỏe hiển thị — không gồm “Đang lột xác”.
 enum CrabDisplayHealth {
-  healthy,
-  monitoring,
-  weak,
-  alert;
+  healthy(BoxStatus.normal),
+  monitoring(BoxStatus.watch),
+  alert(BoxStatus.alert);
 
-  String get label => switch (this) {
-        CrabDisplayHealth.healthy => 'Khỏe mạnh',
-        CrabDisplayHealth.monitoring => 'Theo dõi',
-        CrabDisplayHealth.weak => 'Bệnh / Yếu',
-        CrabDisplayHealth.alert => 'Cảnh báo',
-      };
-
-  Color get color => switch (this) {
-        CrabDisplayHealth.healthy => DashboardColors.brand,
-        CrabDisplayHealth.monitoring => const Color(0xFFF5B700),
-        CrabDisplayHealth.weak => DashboardColors.risk,
-        CrabDisplayHealth.alert => const Color(0xFFF97316),
-      };
+  const CrabDisplayHealth(this.status);
+  final BoxStatus status;
+  String get label => status.label;
+  Color get color => status.color;
 }
 
 enum CrabDevelopmentStage {

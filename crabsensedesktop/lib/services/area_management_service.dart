@@ -31,12 +31,27 @@ class AreaManagementService extends ChangeNotifier {
   int page = 0;
   static const int pageSize = 8;
 
+  int _generation = 0;
+  bool _disposed = false;
+
+  bool _canView(AreaRecord area) {
+    if (!_session.allAreasSelected) return area.id == farmId;
+    // The API returns the owner's authorized areas, including newly created ones.
+    return _session.isFarmOwner || _session.farms.any((f) => f.id == area.id);
+  }
+
+  bool get allAreasMode => _session.allAreasSelected;
   AuthSession get session => _session;
   String get farmId => _session.selectedFarm.id;
   String get token => _session.token;
 
   void updateSession(AuthSession session) {
+    ++_generation;
     _session = session;
+    loading = false;
+    error = null;
+    search = '';
+    statusFilter = AreaStatusFilter.all;
     areas = [];
     summary = const AreaSummaryStats(
       total: 0,
@@ -100,35 +115,50 @@ class AreaManagementService extends ChangeNotifier {
   }
 
   Future<void> load() async {
+    if (_disposed) return;
+    final generation = ++_generation;
+    bool current() => !_disposed && generation == _generation;
     loading = true;
     error = null;
     notifyListeners();
     try {
       final result = await _api.fetchAreasWithSummary(token, '');
-      areas = result.areas;
-      summary = result.summary;
-      if (areas.isNotEmpty && summary.total == 0) {
-        summary = AreaSummaryStats(
-          total: areas.length,
-          active: areas.where((a) => a.status == 'active').length,
-          maintenance: areas.where((a) => a.status == 'maintenance').length,
-          disabled: areas.where((a) => a.status == 'disabled').length,
-          totalBoxes: areas.fold(0, (s, a) => s + a.boxCount),
-        );
-      }
-      error = null;
-    } on CloudApiException catch (e) {
-      error = e.message;
+      if (!current()) return;
+      areas = result.areas.where(_canView).toList();
+      summary = AreaSummaryStats(
+        total: areas.length,
+        active: areas.where((a) => a.status == 'active').length,
+        maintenance: areas
+            .where((a) => a.status == 'maintenance' || a.status == 'suspended')
+            .length,
+        disabled: areas
+            .where((a) => a.status == 'disabled' || a.status == 'closed')
+            .length,
+        totalBoxes: areas.fold<int>(0, (sum, a) => sum + a.boxCount),
+      );
+      page = page.clamp(0, totalPages - 1);
     } catch (e) {
-      error = '$e';
+      if (!current()) return;
+      areas = [];
+      summary = const AreaSummaryStats(
+          total: 0, active: 0, maintenance: 0, disabled: 0, totalBoxes: 0);
+      error = e is CloudApiException ? e.message : '$e';
     } finally {
-      loading = false;
-      notifyListeners();
+      if (current()) {
+        loading = false;
+        notifyListeners();
+      }
     }
   }
 
-  Future<String> fetchNextAreaCode() =>
-      _api.fetchNextAreaCode(token, farmId);
+  @override
+  void dispose() {
+    _disposed = true;
+    ++_generation;
+    super.dispose();
+  }
+
+  Future<String> fetchNextAreaCode() => _api.fetchNextAreaCode(token, farmId);
 
   Future<AreaRecord> createArea({
     required String areaName,
@@ -141,7 +171,8 @@ class AreaManagementService extends ChangeNotifier {
     double? longitude,
   }) async {
     if (!_session.isFarmOwner) {
-      throw CloudApiException('Cấu trúc khu nuôi do Farm Admin quản lý trên Web.');
+      throw CloudApiException(
+          'Cấu trúc khu nuôi do Farm Admin quản lý trên Web.');
     }
     final a = await _api.createArea(
       token,
@@ -170,8 +201,9 @@ class AreaManagementService extends ChangeNotifier {
     double? latitude,
     double? longitude,
   }) async {
-    if (!_session.isFarmOwner) {
-      throw CloudApiException('Cấu trúc khu nuôi do Farm Admin quản lý trên Web.');
+    if (!_session.isFarmOwner || !_canView(item)) {
+      throw CloudApiException(
+          'Cấu trúc khu nuôi do Farm Admin quản lý trên Web.');
     }
     final a = await _api.updateArea(
       token,
@@ -191,14 +223,19 @@ class AreaManagementService extends ChangeNotifier {
   }
 
   Future<void> deleteArea(AreaRecord item, {bool cascade = false}) async {
-    if (!_session.isFarmOwner) {
-      throw CloudApiException('Cấu trúc khu nuôi do Farm Admin quản lý trên Web.');
+    if (!_session.isFarmOwner || !_canView(item)) {
+      throw CloudApiException(
+          'Cấu trúc khu nuôi do Farm Admin quản lý trên Web.');
     }
     await _api.deleteArea(token, item.id, cascade: cascade);
     await load();
   }
 
   Future<({AreaRecord detail, List<RowRecord> rows, List<BoxRecord> boxes})>
-      loadAreaDetail(String areaId) =>
-          _api.fetchAreaDetail(token, areaId);
+      loadAreaDetail(String areaId) {
+    if (!areas.any((a) => a.id == areaId && _canView(a))) {
+      throw CloudApiException('Bạn không có quyền xem khu này.');
+    }
+    return _api.fetchAreaDetail(token, areaId);
+  }
 }

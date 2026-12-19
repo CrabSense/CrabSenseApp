@@ -2,6 +2,7 @@ import '../models/crab_lot_inspection_models.dart';
 
 abstract final class CrabLotInspectionValidator {
   static const int maxQuantity = 2147483647;
+  static const int maxActualQuantity = 999;
   static const int maxNotesLength = 2000;
 
   static int? parseQuantity(String? input) {
@@ -23,10 +24,40 @@ abstract final class CrabLotInspectionValidator {
   static String? validateActualQuantity(String? input) {
     final quantity = parseQuantity(input);
 
-    if (quantity == null || quantity <= 0) {
-      return 'Số lượng thực tế phải là số nguyên lớn hơn 0.';
+    if (quantity == null || quantity <= 0 || quantity > maxActualQuantity) {
+      return 'Tổng số cua phải từ 1 đến 999 con.';
     }
 
+    return null;
+  }
+
+  static String? validateCountField(String? input, {required bool live}) {
+    final raw = (input ?? '').trim();
+    if (raw.isEmpty) return 'Vui lòng nhập số lượng.';
+    if (raw.startsWith('-')) {
+      return live
+          ? 'Số lượng thực nhận không được âm.'
+          : 'Số lượng cua chết phải lớn hơn hoặc bằng 0.';
+    }
+    final value = parseQuantity(raw);
+    if (value == null) return 'Số lượng cua phải là số nguyên.';
+    if (value > maxActualQuantity) return 'Tối đa 999 con.';
+    return null;
+  }
+
+  static String? validateCountTotal(int? live, int? dead) {
+    if (live == null || dead == null) return null;
+    return validateActualQuantity((live + dead).toString());
+  }
+
+  static String? validateReceivedCounts(int? received, int? dead) {
+    if (received == null || dead == null) return null;
+    if (received < 1 || received > maxActualQuantity) {
+      return 'Số lượng thực nhận phải từ 1 đến 999 con.';
+    }
+    if (dead < 0 || dead > received) {
+      return 'Số cua chết không được vượt quá số thực nhận.';
+    }
     return null;
   }
 

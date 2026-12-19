@@ -17,12 +17,16 @@ class MockOperationRepository implements OperationRepository {
   Either<Failure, OperationLog>? updateResult;
 
   @override
-  Future<Either<Failure, OperationLog>> createOperationLog(OperationLog log) async {
+  Future<Either<Failure, OperationLog>> createOperationLog(
+    OperationLog log,
+  ) async {
     return createResult ?? Right(log);
   }
 
   @override
-  Future<Either<Failure, OperationLog>> updateOperationLog(OperationLog log) async {
+  Future<Either<Failure, OperationLog>> updateOperationLog(
+    OperationLog log,
+  ) async {
     return updateResult ?? Right(log);
   }
 
@@ -64,9 +68,9 @@ void main() {
   });
 
   OperationBloc buildBloc() => OperationBloc(
-        createOperationLog: createUseCase,
-        updateOperationLog: updateUseCase,
-      );
+    createOperationLog: createUseCase,
+    updateOperationLog: updateUseCase,
+  );
 
   group('OperationBloc', () {
     test('initial state is OperationInitial', () {
@@ -78,7 +82,11 @@ void main() {
       build: buildBloc,
       act: (bloc) => bloc.add(const LoadOperationForm()),
       expect: () => [
-        isA<OperationFormState>().having((s) => s.isEditMode, 'isEditMode', false),
+        isA<OperationFormState>().having(
+          (s) => s.isEditMode,
+          'isEditMode',
+          false,
+        ),
       ],
     );
 
@@ -113,17 +121,31 @@ void main() {
       act: (bloc) {
         bloc.add(const LoadOperationForm());
         bloc.add(const OperationBoxIdsChanged(rawInput: 'BOX-101'));
-        bloc.add(const SubmitOperationLog(
-          operatorId: 'op-1',
-          operatorName: 'Operator One',
-          userRole: UserRole.farmStaff,
-        ));
+        bloc.add(
+          const SubmitOperationLog(
+            operatorId: 'op-1',
+            operatorName: 'Operator One',
+            userRole: UserRole.farmStaff,
+          ),
+        );
       },
       expect: () => [
         isA<OperationFormState>(),
-        isA<OperationFormState>().having((s) => s.rawBoxInput, 'rawBoxInput', 'BOX-101'),
-        isA<OperationFormState>().having((s) => s.isSubmitting, 'isSubmitting', true),
-        isA<OperationFormState>().having((s) => s.isSubmitted, 'isSubmitted', true),
+        isA<OperationFormState>().having(
+          (s) => s.rawBoxInput,
+          'rawBoxInput',
+          'BOX-101',
+        ),
+        isA<OperationFormState>().having(
+          (s) => s.isSubmitting,
+          'isSubmitting',
+          true,
+        ),
+        isA<OperationFormState>().having(
+          (s) => s.isSubmitted,
+          'isSubmitted',
+          true,
+        ),
       ],
     );
 
@@ -131,24 +153,71 @@ void main() {
       'handles offline submission by setting isOffline: true',
       build: buildBloc,
       setUp: () {
+        mockRepo.createResult = const Left(
+          NetworkFailure('queued', 'QUEUED_OFFLINE'),
+        );
+      },
+      act: (bloc) {
+        bloc.add(const LoadOperationForm());
+        bloc.add(const OperationBoxIdsChanged(rawInput: 'BOX-102'));
+        bloc.add(
+          const SubmitOperationLog(
+            operatorId: 'op-1',
+            operatorName: 'Operator One',
+            userRole: UserRole.farmStaff,
+          ),
+        );
+      },
+      expect: () => [
+        isA<OperationFormState>(),
+        isA<OperationFormState>().having(
+          (s) => s.rawBoxInput,
+          'rawBoxInput',
+          'BOX-102',
+        ),
+        isA<OperationFormState>().having(
+          (s) => s.isSubmitting,
+          'isSubmitting',
+          true,
+        ),
+        isA<OperationFormState>()
+            .having((s) => s.isSubmitted, 'isSubmitted', true)
+            .having((s) => s.isOffline, 'isOffline', true),
+      ],
+    );
+
+    blocTest<OperationBloc, OperationState>(
+      'R408 does not show offline success without durable queue confirmation',
+      build: buildBloc,
+      setUp: () {
         mockRepo.createResult = const Left(NetworkFailure());
       },
       act: (bloc) {
         bloc.add(const LoadOperationForm());
         bloc.add(const OperationBoxIdsChanged(rawInput: 'BOX-102'));
-        bloc.add(const SubmitOperationLog(
-          operatorId: 'op-1',
-          operatorName: 'Operator One',
-          userRole: UserRole.farmStaff,
-        ));
+        bloc.add(
+          const SubmitOperationLog(
+            operatorId: 'op-1',
+            operatorName: 'Operator One',
+            userRole: UserRole.farmStaff,
+          ),
+        );
       },
       expect: () => [
         isA<OperationFormState>(),
-        isA<OperationFormState>().having((s) => s.rawBoxInput, 'rawBoxInput', 'BOX-102'),
-        isA<OperationFormState>().having((s) => s.isSubmitting, 'isSubmitting', true),
+        isA<OperationFormState>().having(
+          (s) => s.rawBoxInput,
+          'rawBoxInput',
+          'BOX-102',
+        ),
+        isA<OperationFormState>().having(
+          (s) => s.isSubmitting,
+          'isSubmitting',
+          true,
+        ),
         isA<OperationFormState>()
-            .having((s) => s.isSubmitted, 'isSubmitted', true)
-            .having((s) => s.isOffline, 'isOffline', true),
+            .having((s) => s.isSubmitted, 'isSubmitted', false)
+            .having((s) => s.isOffline, 'isOffline', false),
       ],
     );
 
@@ -158,16 +227,26 @@ void main() {
       act: (bloc) {
         bloc.add(const LoadOperationForm());
         bloc.add(const OperationBoxIdsChanged(rawInput: 'BOX-103'));
-        bloc.add(const SubmitOperationLog(
-          operatorId: 'op-1',
-          operatorName: 'Operator One',
-          userRole: UserRole.unknown,
-        ));
+        bloc.add(
+          const SubmitOperationLog(
+            operatorId: 'op-1',
+            operatorName: 'Operator One',
+            userRole: UserRole.unknown,
+          ),
+        );
       },
       expect: () => [
         isA<OperationFormState>(),
-        isA<OperationFormState>().having((s) => s.rawBoxInput, 'rawBoxInput', 'BOX-103'),
-        isA<OperationFormState>().having((s) => s.isSubmitting, 'isSubmitting', true),
+        isA<OperationFormState>().having(
+          (s) => s.rawBoxInput,
+          'rawBoxInput',
+          'BOX-103',
+        ),
+        isA<OperationFormState>().having(
+          (s) => s.isSubmitting,
+          'isSubmitting',
+          true,
+        ),
         isA<OperationFormState>().having(
           (s) => s.submissionError,
           'submissionError',

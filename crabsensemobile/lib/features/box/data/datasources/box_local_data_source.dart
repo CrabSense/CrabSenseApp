@@ -107,6 +107,7 @@ class BoxLocalDataSourceImpl implements BoxLocalDataSource {
         averageWeight: row.averageWeight,
         status: row.status,
         createdAt: row.createdAt,
+        cachedAt: row.cachedAt,
         lastVideoAt: row.lastVideoAt,
       );
     } on CacheException {
@@ -145,6 +146,7 @@ class BoxLocalDataSourceImpl implements BoxLocalDataSource {
         averageWeight: row.averageWeight,
         status: row.status,
         createdAt: row.createdAt,
+        cachedAt: row.cachedAt,
         lastVideoAt: row.lastVideoAt,
       );
     } on CacheException {
@@ -178,6 +180,7 @@ class BoxLocalDataSourceImpl implements BoxLocalDataSource {
               averageWeight: row.averageWeight,
               status: row.status,
               createdAt: row.createdAt,
+              cachedAt: row.cachedAt,
               lastVideoAt: row.lastVideoAt,
             ),
           )
@@ -308,6 +311,7 @@ class BoxLocalDataSourceImpl implements BoxLocalDataSource {
           averageWeight: row.averageWeight,
           status: row.status,
           createdAt: row.createdAt,
+          cachedAt: row.cachedAt,
           lastVideoAt: row.lastVideoAt,
         ),
       );

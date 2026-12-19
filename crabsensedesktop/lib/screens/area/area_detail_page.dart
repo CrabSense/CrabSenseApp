@@ -24,7 +24,6 @@ import 'area_boxes_tab.dart';
 import 'area_cameras_tab.dart';
 import 'area_environment_tab.dart';
 import 'area_history_tab.dart';
-import 'camera_link_dialog.dart';
 
 const _kCamFallback = 'assets/images/maps.png';
 
@@ -195,51 +194,6 @@ class _AreaDetailPageState extends State<AreaDetailPage> with WidgetsBindingObse
     final age=_liveVerifiedAt==null ? null : DateTime.now().difference(_liveVerifiedAt!);
     return _foreground && _liveArea==widget.areaId && _liveToken==_token &&
         age!=null && !age.isNegative && age<const Duration(seconds:15) ? _live : const [];
-  }
-
-  Future<void> _addCamera() async {
-    final saved = await showCameraLinkDialog(
-      context,
-      api: _api,
-      token: _token,
-      areaId: widget.areaId,
-    );
-    if (saved && mounted) await _loadCameras();
-  }
-
-  Future<void> _editCamera(CameraDevice cam) async {
-    final saved = await showCameraLinkDialog(
-      context,
-      api: _api,
-      token: _token,
-      areaId: widget.areaId,
-      deviceId: cam.id,
-      code: cam.cameraCode,
-      name: cam.name,
-      ipAddress: cam.ipAddress,
-      streamUrl: cam.streamUrl,
-      resolution: null,
-    );
-    if (saved && mounted) await _loadCameras();
-  }
-
-  Future<void> _deleteCamera(CameraDevice cam) async {
-    final label = cam.name.trim().isEmpty ? cam.cameraCode : '${cam.cameraCode} · ${cam.name}';
-    if (!await confirmDelete(
-      context,
-      title: 'Xóa camera?',
-      message: '$label sẽ bị gỡ khỏi khu này.',
-    )) {
-      return;
-    }
-    if (!mounted) return;
-    try {
-      await _api.deleteController(_token, cam.id);
-      if (mounted) await _loadCameras();
-    } catch (e) {
-      if (!mounted) return;
-      ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text('$e')));
-    }
   }
 
   Future<void> _loadCameras() async {
@@ -501,7 +455,7 @@ class _AreaDetailPageState extends State<AreaDetailPage> with WidgetsBindingObse
                 onOpenBox: widget.onOpenBox,
                 onOpenCrab: widget.onOpenCrab,
                 onOpenAlerts: () => widget.onNavigate?.call(AppRoute.alerts),
-                onAddCamera: null,
+                canManageDevices: widget.service.session.user.isSystemAdmin,
               ),
             _Tab.history => AreaHistoryTab(
                 key: ValueKey('hist-${widget.areaId}'),

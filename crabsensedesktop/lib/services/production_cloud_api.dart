@@ -718,6 +718,7 @@ extension ProductionCloudApi on CloudApiClient {
     String? condition,
     int? deadOnArrival,
     String? status,
+    List<String>? farmingAreaIds,
   }) async {
     // Workflow transitions belong to dedicated WF-01 operations.
     // Keep the parameter for source compatibility, but never send it.
@@ -732,6 +733,7 @@ extension ProductionCloudApi on CloudApiClient {
       uri,
       headers: {...authHeaders(token), 'Content-Type': 'application/json'},
       body: jsonEncode({
+        if (farmingAreaIds != null) 'farmingAreaIds': farmingAreaIds,
         if (name != null) 'name': name,
         if (importDate != null)
           'importDate': importDate.toUtc().toIso8601String(),
@@ -1184,6 +1186,11 @@ extension ProductionCloudApi on CloudApiClient {
     return _parseList(res, 'items', CrabManagementListItem.fromJson);
   }
 
+  // The server scopes an unfiltered request to the manager's assigned areas.
+  Future<List<CrabManagementListItem>> fetchCrabManagementList(
+    String token, {String? areaId}
+  ) => _fetchAllCrabs(token, farmId: areaId);
+
   Future<
       ({
         CrabManagementSummaryDto summary,
@@ -1235,6 +1242,7 @@ extension ProductionCloudApi on CloudApiClient {
             growthStage: c.growthStage,
             profileNote: c.profileNote,
             batchStartDate: c.batchStartDate,
+            stockedAt: c.stockedAt,
             updatedAt: c.updatedAt,
             moltingStartedAt: c.moltingStartedAt,
           ),
@@ -1968,6 +1976,7 @@ CrabManagementListItem _withRowFromBox(
     growthStage: c.growthStage,
     profileNote: c.profileNote,
     batchStartDate: c.batchStartDate,
+    stockedAt: c.stockedAt,
     updatedAt: c.updatedAt,
     moltingStartedAt: c.moltingStartedAt,
   );

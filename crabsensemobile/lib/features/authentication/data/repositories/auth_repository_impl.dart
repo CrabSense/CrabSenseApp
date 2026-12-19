@@ -1,11 +1,9 @@
+import 'dart:async';
 import 'package:dartz/dartz.dart';
-import 'package:dio/dio.dart';
 import 'package:flutter/foundation.dart' show kIsWeb;
 import 'package:local_auth/local_auth.dart';
-import '../../../../core/di/injection.dart';
 import '../../../../core/errors/exceptions.dart';
 import '../../../../core/errors/failures.dart';
-import '../../../../core/network/api_client.dart';
 import '../../../../core/network/network_info.dart';
 import '../../domain/entities/user.dart';
 import '../../domain/repositories/auth_repository.dart';
@@ -18,8 +16,7 @@ import '../models/user_model.dart';
 /// Orchestrates remote and local data sources to deliver authentication
 /// operations that satisfy Clean Architecture requirements:
 ///
-/// - Always stores JWT tokens in [AuthLocalDataSource] (FlutterSecureStorage)
-///   per Requirement 1.6 and security requirement 23.4.
+/// - Stores tokens in memory or secure storage according to Remember Me.
 /// - Clears all tokens on logout — tokens are NEVER logged.
 /// - Maps data-layer exceptions to domain [Failure] types so that callers
 ///   never depend on infrastructure details.
@@ -33,11 +30,23 @@ class AuthRepositoryImpl implements AuthRepository {
     required this.localDataSource,
     required this.networkInfo,
     required this.localAuth,
+    this.onSignedIn,
+    this.onSigningOut,
   });
 
   final AuthRemoteDataSource remoteDataSource;
   final AuthLocalDataSource localDataSource;
   final NetworkInfo networkInfo;
+  final Future<void> Function()? onSignedIn;
+  final Future<void> Function()? onSigningOut;
+
+  Future<void> _notifySession(Future<void> Function()? callback) async {
+    try {
+      await callback?.call().timeout(const Duration(seconds: 5));
+    } catch (_) {
+      // Notification delivery must never block authentication or local cleanup.
+    }
+  }
 
   /// Platform biometric authenticator (local_auth).
   final LocalAuthentication localAuth;
@@ -55,6 +64,7 @@ class AuthRepositoryImpl implements AuthRepository {
         return const Left(AuthenticationFailure('Mobile chỉ dành cho Farm Staff.'));
       }
       await _persistAuthResponse(response);
+      unawaited(_notifySession(onSignedIn));
       return Right(response.user.toEntity());
     } on ServerException catch (e) {
       return Left(_mapServerException(e));
@@ -70,46 +80,28 @@ class AuthRepositoryImpl implements AuthRepository {
   }
 
   @override
-  Future<Either<Failure, User>> loginWithGoogle({String? idToken}) async {
+  Future<Either<Failure, void>> logout() async {
+    await _notifySession(onSigningOut);
+    // Local cleanup must still run when connectivity checks fail.
     try {
-      final response = await remoteDataSource.loginWithGoogle(idToken: idToken);
-      if (!response.user.role.canUseMobile) {
-        await localDataSource.clearAuthData();
-        return const Left(AuthenticationFailure('Mobile chỉ dành cho Farm Staff.'));
+      if (await networkInfo.isConnected) {
+        final token = await localDataSource.getAccessToken();
+        await remoteDataSource.logout(token);
       }
-      await _persistAuthResponse(response);
-      return Right(response.user.toEntity());
-    } on ServerException catch (e) {
-      return Left(_mapServerException(e));
-    } on NetworkException catch (e) {
-      return Left(NetworkFailure(e.message, e.code));
-    } on ParseException catch (e) {
-      return Left(ParseFailure(e.message, e.field));
+    } on Exception {
+      // Remote logout is best-effort.
+    }
+
+    try {
+      await _forgetSession();
+      return const Right(null);
     } on CacheException catch (e) {
       return Left(CacheFailure(e.message, e.code));
     }
   }
 
-  @override
-  Future<Either<Failure, void>> logout() async {
-    // Attempt server-side token invalidation; tolerate network failure.
-    if (await networkInfo.isConnected) {
-      try {
-        final token = await localDataSource.getAccessToken();
-        await remoteDataSource.logout(token);
-      } on Exception {
-        // Silently ignore — local cleanup always proceeds.
-      }
-    }
-
-    try {
-      await localDataSource.clearAuthData();
-      sl<ApiClient>().dio.options.headers.remove('Authorization');
-      sl<Dio>().options.headers.remove('Authorization');
-      return const Right(null);
-    } on CacheException catch (e) {
-      return Left(CacheFailure(e.message, e.code));
-    }
+  Future<void> _forgetSession() async {
+    await localDataSource.clearAuthData();
   }
 
   @override
@@ -118,9 +110,13 @@ class AuthRepositoryImpl implements AuthRepository {
       return const Left(NetworkFailure('No internet connection. Please check your network.'));
     }
 
+    String? storedRefreshToken;
     try {
-      final storedRefreshToken = await localDataSource.getRefreshToken();
+      storedRefreshToken = await localDataSource.getRefreshToken();
       final response = await remoteDataSource.refreshToken(storedRefreshToken);
+      if (storedRefreshToken != await localDataSource.getRefreshToken()) {
+        return const Left(AuthenticationFailure.tokenExpired());
+      }
       if (!response.user.role.canUseMobile) {
         await localDataSource.clearAuthData();
         return const Left(AuthenticationFailure('Mobile chỉ dành cho Farm Staff.'));
@@ -130,7 +126,14 @@ class AuthRepositoryImpl implements AuthRepository {
     } on CacheException catch (e) {
       return Left(CacheFailure(e.message, e.code));
     } on ServerException catch (e) {
-      if (e.statusCode == 401) {
+      if (e.statusCode == 401 || e.statusCode == 403) {
+        try {
+          if (storedRefreshToken == await localDataSource.getRefreshToken()) {
+            await localDataSource.clearAuthData();
+          }
+        } on CacheException catch (error) {
+          return Left(CacheFailure(error.message, error.code));
+        }
         return const Left(AuthenticationFailure.tokenExpired());
       }
       return Left(_mapServerException(e));
@@ -138,6 +141,8 @@ class AuthRepositoryImpl implements AuthRepository {
       return Left(NetworkFailure(e.message, e.code));
     } on ParseException catch (e) {
       return Left(ParseFailure(e.message, e.field));
+    } on FormatException catch (e) {
+      return Left(ParseFailure(e.message));
     }
   }
 
@@ -239,6 +244,8 @@ class AuthRepositoryImpl implements AuthRepository {
         currentPassword: currentPassword,
         newPassword: newPassword,
       );
+      await _notifySession(onSigningOut);
+      await _forgetSession();
       return const Right(null);
     } on CacheException catch (e) {
       return Left(CacheFailure(e.message, e.code));
@@ -292,7 +299,7 @@ class AuthRepositoryImpl implements AuthRepository {
 
   /// Persists all fields from an [AuthResponse] to secure storage.
   ///
-  /// Tokens are stored via FlutterSecureStorage (Keychain / Keystore).
+  /// The selected Remember Me mode controls persistence.
   /// Values are NEVER logged — security requirement 23.4.
   Future<void> _persistAuthResponse(AuthResponse response) async {
     await Future.wait([
@@ -302,9 +309,7 @@ class AuthRepositoryImpl implements AuthRepository {
       localDataSource.saveAccessTokenExpiry(response.accessTokenExpiresAt),
       localDataSource.saveRefreshTokenExpiry(response.refreshTokenExpiresAt),
     ]);
-    final bearer = 'Bearer ${response.accessToken}';
-    sl<ApiClient>().dio.options.headers['Authorization'] = bearer;
-    sl<Dio>().options.headers['Authorization'] = bearer;
+    // Both Dio clients read the current token in AuthInterceptor per request.
   }
 
   /// Converts a [ServerException] to the most specific [Failure] subtype.

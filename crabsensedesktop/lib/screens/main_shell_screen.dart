@@ -21,6 +21,7 @@ import 'lot/crab_lot_inbound_page.dart';
 import 'lot/crab_lot_inbound_detail_page.dart';
 import '../services/crab_lot_inbound_service.dart';
 import 'dashboard_screen.dart';
+import 'all_assigned_areas_screen.dart';
 import 'reports/manager_reports_page.dart';
 import 'farm/farm_layout_page.dart';
 import '../services/farm_layout_service.dart';
@@ -33,16 +34,22 @@ import '../services/row_management_service.dart';
 import '../services/box_management_service.dart';
 import 'health/health_monitoring_page.dart';
 import 'environment/realtime_monitor_page.dart';
+import 'environment/realtime_scope_page.dart';
 import 'environment/water_bench_monitor_page.dart';
+import 'environment/water_analysis_scope_page.dart';
 import '../services/water_analysis_service.dart';
 import '../models/box_list_item.dart';
 import 'box/box_detail_page.dart';
 import '../widgets/box/detail/box_crab_tab.dart';
 import 'devices/ras_control_page.dart';
+import 'devices/ras_scope_page.dart';
 import 'devices/controller_management_page.dart';
+import 'devices/controller_scope_page.dart';
 import '../services/controller_service.dart';
 import 'alerts/alert_system_page.dart';
+import 'alerts/alert_scope_page.dart';
 import 'logs/farm_activity_log_page.dart';
+import 'logs/farm_log_scope_page.dart';
 import 'harvest/harvest_sales_page.dart';
 import 'ai/ai_insight_page.dart';
 import '../services/water_quality_service.dart';
@@ -66,8 +73,10 @@ import '../services/cloud_auth_service.dart';
 import '../services/connectivity_link_service.dart';
 import '../services/farm_dashboard_service.dart';
 import 'login_screen.dart';
+import 'account_dialog.dart';
 import '../services/harvest_assignment_service.dart';
 import 'harvest/harvest_assignment_page.dart';
+import 'harvest/harvest_assignment_scope_page.dart';
 
 class MainShellScreen extends StatefulWidget {
   const MainShellScreen({
@@ -83,7 +92,8 @@ class MainShellScreen extends StatefulWidget {
   State<MainShellScreen> createState() => _MainShellScreenState();
 }
 
-class _MainShellScreenState extends State<MainShellScreen> with WidgetsBindingObserver {
+class _MainShellScreenState extends State<MainShellScreen>
+    with WidgetsBindingObserver {
   late AuthSession _session;
   final _cloudApi = CloudApiClient();
   final _batchService = BatchService();
@@ -143,6 +153,7 @@ class _MainShellScreenState extends State<MainShellScreen> with WidgetsBindingOb
     super.initState();
     WidgetsBinding.instance.addObserver(this);
     _session = widget.session;
+    LiveSession.current = _session;
     _crabService = CrabService(session: _session);
     _inboundLotService = CrabLotInboundService(session: _session);
     _farmDashboardService = FarmDashboardService(session: _session);
@@ -281,10 +292,19 @@ class _MainShellScreenState extends State<MainShellScreen> with WidgetsBindingOb
   }
 
   void _onFarmChanged(FarmSummary farm) {
-    if (farm.id == _session.selectedFarm.id) return;
+    final all = farm.isAllAssigned;
+    if (all &&
+        (_session.user.role != UserRoles.farmManager || _session.farms.isEmpty))
+      return;
+    if (!all && !_session.farms.any((f) => f.id == farm.id)) return;
+    if (all == _session.allAreasSelected &&
+        (all || farm.id == _session.selectedFarm.id)) return;
     setState(() {
       _workflowTargetId = null;
-      _session = _session.copyWith(selectedFarm: farm);
+      _session = _session.copyWith(
+        selectedFarm: all ? _session.selectedFarm : farm,
+        allAreasSelected: all,
+      );
       _selectedAreaId = null;
       _selectedBoxItem = null;
       _selectedCrabId = null;
@@ -305,7 +325,32 @@ class _MainShellScreenState extends State<MainShellScreen> with WidgetsBindingOb
       };
     });
     _applySessionToServices();
-    _reloadSelectedFarmData();
+    if (!all) {
+      _reloadSelectedFarmData();
+    } else if (_route == AppRoute.rowManagement) {
+      _rowManagementService.load();
+    } else if (_route == AppRoute.boxManagement || _route == AppRoute.boxDetail) {
+      _boxManagementService.load();
+    } else if (_route == AppRoute.areaManagement ||
+        _route == AppRoute.farmManagement ||
+        _route == AppRoute.areaDetail) {
+      _areaManagementService.load();
+    } else if (_route == AppRoute.devices) {
+      _rasFlowService.stopLiveRefresh();
+      _areaEnvironmentService.stopLiveRefresh();
+    } else if (_route == AppRoute.aiInsight) {
+      _aiAssistantService.load();
+    } else if (_route == AppRoute.farmLogs) {
+      _farmLogService.load();
+    } else if (_route == AppRoute.harvestSales) {
+      _harvestSalesService.load();
+    } else if (_route == AppRoute.productionCrabManagement ||
+        _route == AppRoute.individuals) {
+      _crabService.load();
+    } else if (_route == AppRoute.inboundLots ||
+        _route == AppRoute.inboundLotDetail) {
+      _inboundLotService.load();
+    }
     CloudAuthService().persistSessionIfRemembered(_session);
   }
 
@@ -403,9 +448,18 @@ class _MainShellScreenState extends State<MainShellScreen> with WidgetsBindingOb
       connectivity: _connectivityLinkService,
       onOpenDeviceSetup: () => _navigate(AppRoute.devices),
       onSettingsTap: () => _navigate(AppRoute.devices),
-      farms: _session.farms,
-      selectedFarm: _session.selectedFarm,
-      onFarmChanged: (_session.isOrgAdmin || _session.farms.length > 1)
+      farms: [
+        if (_session.user.role == UserRoles.farmManager &&
+            _session.farms.isNotEmpty)
+          FarmSummary.allAssigned,
+        ..._session.farms,
+      ],
+      selectedFarm: _session.allAreasSelected
+          ? FarmSummary.allAssigned
+          : _session.selectedFarm,
+      onFarmChanged: (_session.user.role == UserRoles.farmManager ||
+              _session.isOrgAdmin ||
+              _session.farms.length > 1)
           ? _onFarmChanged
           : null,
     );
@@ -416,14 +470,16 @@ class _MainShellScreenState extends State<MainShellScreen> with WidgetsBindingOb
 
   void _openWorkflowNotification(AppNotification notification) {
     // Ưu tiên khu của đối tượng để dịch vụ desktop tải đúng dữ liệu.
-    final farms = _session.farms.where((farm) => farm.id == notification.targetAreaId);
+    final farms =
+        _session.farms.where((farm) => farm.id == notification.targetAreaId);
     if (farms.isEmpty) {
       _snack('Bạn không còn quyền truy cập khu nuôi của thông báo.');
       return;
     }
     _onFarmChanged(farms.first);
     _navigate(notification.targetType == 'harvest_assignment'
-        ? AppRoute.harvestAssignments : AppRoute.harvestSales);
+        ? AppRoute.harvestAssignments
+        : AppRoute.harvestSales);
     setState(() {
       _workflowTargetId = notification.targetId;
       _workflowOpenCount++;
@@ -508,8 +564,13 @@ class _MainShellScreenState extends State<MainShellScreen> with WidgetsBindingOb
       _iotDeviceService.loadUiDevices();
     }
     if (route == AppRoute.devices) {
-      _rasFlowService.startLiveRefresh(_session.selectedFarm.id);
-      _areaEnvironmentService.startLiveRefresh(_session.selectedFarm.id);
+      if (_session.allAreasSelected) {
+        _rasFlowService.stopLiveRefresh();
+        _areaEnvironmentService.stopLiveRefresh();
+      } else {
+        _rasFlowService.startLiveRefresh(_session.selectedFarm.id);
+        _areaEnvironmentService.startLiveRefresh(_session.selectedFarm.id);
+      }
     }
     if (route == AppRoute.controllers) {
       _controllerService.load();
@@ -517,7 +578,7 @@ class _MainShellScreenState extends State<MainShellScreen> with WidgetsBindingOb
       _farmLogService.load();
       _rowManagementService.load();
     }
-    if (route == AppRoute.environment) {
+    if (route == AppRoute.environment && !_session.allAreasSelected) {
       _waterQualityService.refresh();
       _controllerService.load();
       _alertService.load();
@@ -716,11 +777,29 @@ class _MainShellScreenState extends State<MainShellScreen> with WidgetsBindingOb
     });
   }
 
-  Future<void> _logout() async {
-    final token = _session.token;
+  Future<void> _openProfile() async {
+    final result = await showDialog<AccountResult>(
+      context: context,
+      barrierDismissible: false,
+      builder: (_) =>
+          AccountDialog(api: _cloudApi, token: LiveSession.tokenOf(_session)),
+    );
+    if (!mounted || result == null) return;
+    final updated = result.user;
+    if (updated == null) {
+      await _logout(revoked: true);
+      return;
+    }
+    setState(() => _session = _session.copyWith(user: updated));
+    _applySessionToServices();
+    await CloudAuthService().persistSessionIfRemembered(_session);
+  }
+
+  Future<void> _logout({bool revoked = false}) async {
+    final token = LiveSession.tokenOf(_session);
     final auth = CloudAuthService();
     await auth.clearSession(keepUsername: true);
-    await auth.logoutRemote(token);
+    if (!revoked) await auth.logoutRemote(token);
     if (!mounted) return;
     Navigator.of(context).pushAndRemoveUntil(
       MaterialPageRoute(builder: (_) => const LoginScreen()),
@@ -757,8 +836,8 @@ class _MainShellScreenState extends State<MainShellScreen> with WidgetsBindingOb
                 selected: sidebarRoute,
                 onSelect: _navigate,
                 onLogout: _logout,
+                onProfile: _openProfile,
                 onUpgradeSensorKit: () => _navigate(AppRoute.devices),
-                onOpenDeviceSetup: () => _navigate(AppRoute.devices),
               ),
               Expanded(
                 child: Column(
@@ -981,6 +1060,41 @@ class _MainShellScreenState extends State<MainShellScreen> with WidgetsBindingOb
   }
 
   Widget _buildBody() {
+    if (_session.allAreasSelected &&
+        _route != AppRoute.aiInsight &&
+        _route != AppRoute.farmLogs &&
+        _route != AppRoute.harvestAssignments &&
+        _route != AppRoute.alerts &&
+        _route != AppRoute.waterAnalysis &&
+        _route != AppRoute.environment &&
+        _route != AppRoute.controllers &&
+        _route != AppRoute.devices &&
+        _route != AppRoute.harvestSales &&
+        _route != AppRoute.inboundLots &&
+        _route != AppRoute.inboundLotDetail &&
+        _route != AppRoute.farmAreas &&
+        _route != AppRoute.farmManagement &&
+        _route != AppRoute.areaManagement &&
+        _route != AppRoute.areaDetail &&
+        _route != AppRoute.rowManagement &&
+        _route != AppRoute.boxManagement &&
+        _route != AppRoute.boxDetail &&
+        _route != AppRoute.productionCrabManagement &&
+        _route != AppRoute.crabManagementDetail &&
+        _route != AppRoute.individuals) {
+      return AllAssignedAreasScreen(
+        key: ValueKey(
+            '${_session.token}:${_session.farms.map((f) => f.id).join(",")}:${_route.name}'),
+        farms: _session.farms,
+        token: _session.token,
+        api: _cloudApi,
+        dashboard: _route == AppRoute.dashboard,
+        displayName: _session.user.displayName,
+        section: _route.label,
+        onSelect: _onFarmChanged,
+        onDashboard: () => _navigate(AppRoute.dashboard),
+      );
+    }
     switch (_route) {
       case AppRoute.dashboard:
         return DashboardContent(
@@ -1021,6 +1135,7 @@ class _MainShellScreenState extends State<MainShellScreen> with WidgetsBindingOb
         );
       case AppRoute.farmAreas:
         return FarmLayoutPage(
+          key: ValueKey("farm-map:${_session.allAreasSelected}:${_session.selectedFarm.id}"),
           farmLayoutService: _farmLayoutService,
           rasFlowService: _rasFlowService,
           areaService: _areaManagementService,
@@ -1041,6 +1156,7 @@ class _MainShellScreenState extends State<MainShellScreen> with WidgetsBindingOb
       case AppRoute.areaManagement:
         return AreaManagementPage(
           service: _areaManagementService,
+          onScopeChanged: _onFarmChanged,
           onNavigate: _navigate,
           onOpenDetail: (a) => _openAreaDetail(a.id),
           onViewRows: _openRowsOfArea,
@@ -1099,6 +1215,7 @@ class _MainShellScreenState extends State<MainShellScreen> with WidgetsBindingOb
           service: _rowManagementService,
           productionService: _productionManagementService,
           onNavigate: _navigate,
+          onScopeChanged: _onFarmChanged,
           onViewBoxes: _openBoxesOfRow,
         );
       case AppRoute.boxManagement:
@@ -1110,6 +1227,7 @@ class _MainShellScreenState extends State<MainShellScreen> with WidgetsBindingOb
           cameraService: _cameraDeviceService,
           iotService: _iotDeviceService,
           onNavigate: _navigate,
+          onScopeChanged: _onFarmChanged,
           onBoxTap: (item, {int tab = 0}) {
             _selectedBoxItem = item;
             _boxDetailTab = tab;
@@ -1214,6 +1332,7 @@ class _MainShellScreenState extends State<MainShellScreen> with WidgetsBindingOb
       case AppRoute.productionCrabManagement:
         return CrabManagementPage(
           service: _crabService,
+          onScopeChanged: _onFarmChanged,
           onNavigate: _navigate,
           onOpenDetail: _openCrabManagementDetail,
           onOpenArea: _openAreaDetail,
@@ -1230,6 +1349,7 @@ class _MainShellScreenState extends State<MainShellScreen> with WidgetsBindingOb
         if (crabId == null) {
           return CrabManagementPage(
             service: _crabService,
+            onScopeChanged: _onFarmChanged,
             onNavigate: _navigate,
             onOpenDetail: _openCrabManagementDetail,
             onOpenArea: _openAreaDetail,
@@ -1310,67 +1430,100 @@ class _MainShellScreenState extends State<MainShellScreen> with WidgetsBindingOb
           ),
         );
       case AppRoute.environment:
-        return RealtimeMonitorPage(
-          service: _waterQualityService,
-          alertService: _alertService,
-          controllerService: _controllerService,
+        return RealtimeScopePage(
           session: _session,
-          onNavigate: _navigate,
+          onScopeChanged: _onFarmChanged,
+          singleArea: RealtimeMonitorPage(
+            service: _waterQualityService,
+            alertService: _alertService,
+            controllerService: _controllerService,
+            session: _session,
+            onNavigate: _navigate,
+          ),
         );
       case AppRoute.waterAnalysis:
-        return WaterBenchMonitorPage(
-          key: ValueKey(
-              'water-bench:${_session.user.id}:${_session.selectedFarm.id}'),
+        return WaterAnalysisScopePage(
           session: _session,
+          onScopeChanged: _onFarmChanged,
+          singleArea: WaterBenchMonitorPage(
+            key: ValueKey('water-bench:${_session.user.id}:${_session.selectedFarm.id}'),
+            session: _session,
+          ),
         );
       case AppRoute.devices:
-        return RasControlPage(
+        return RasScopePage(
           service: _rasFlowService,
-          areaId: _session.selectedFarm.id,
-          areaName: _session.selectedFarm.name,
-          areaCode: _session.selectedFarm.code,
-          environment: _areaEnvironmentService,
-          onNavigate: _navigate,
+          onScopeChanged: _onFarmChanged,
+          singleArea: RasControlPage(
+            service: _rasFlowService,
+            areaId: _session.selectedFarm.id,
+            areaName: _session.selectedFarm.name,
+            areaCode: _session.selectedFarm.code,
+            environment: _areaEnvironmentService,
+            onNavigate: _navigate,
+          ),
         );
       case AppRoute.controllers:
-        return ControllerManagementPage(
+        return ControllerScopePage(
           service: _controllerService,
-          areaName: _session.selectedFarm.name,
-          areaCode: _session.selectedFarm.code,
-          alertService: _alertService,
-          farmLogService: _farmLogService,
-          rowService: _rowManagementService,
-          onNavigate: _navigate,
+          onScopeChanged: _onFarmChanged,
+          singleArea: ControllerManagementPage(
+            service: _controllerService,
+            areaName: _session.selectedFarm.name,
+            areaCode: _session.selectedFarm.code,
+            alertService: _alertService,
+            farmLogService: _farmLogService,
+            rowService: _rowManagementService,
+            onNavigate: _navigate,
+          ),
         );
       case AppRoute.alerts:
-        return AlertSystemPage(
-          service: _alertService,
+        return AlertScopePage(
           session: _session,
-          onNavigate: _navigate,
+          onScopeChanged: _onFarmChanged,
+          singleArea: AlertSystemPage(
+            service: _alertService,
+            session: _session,
+            onNavigate: _navigate,
+          ),
         );
       case AppRoute.farmLogs:
-        return FarmActivityLogPage(
-          service: _farmLogService,
-          layoutService: _farmLayoutService,
-          crabService: _crabService,
+        return FarmLogScopePage(
+          session: _session,
+          onScopeChanged: _onFarmChanged,
+          child: FarmActivityLogPage(
+            service: _farmLogService,
+            layoutService: _farmLayoutService,
+            crabService: _crabService,
+          ),
         );
       case AppRoute.harvestSales:
         return HarvestSalesPage(
           key: ValueKey(_workflowOpenCount),
           initialTargetId: _workflowTargetId,
           service: _harvestSalesService,
+          onScopeChanged: _onFarmChanged,
           onNavigate: _navigate,
         );
       case AppRoute.aiInsight:
-        return AiInsightPage(service: _aiAssistantService);
+        return AiInsightPage(
+          service: _aiAssistantService,
+          session: _session,
+          onScopeChanged: _onFarmChanged,
+        );
       case AppRoute.harvestAssignments:
-        return HarvestAssignmentPage(
-          key: ValueKey(_workflowOpenCount),
-          initialTargetId: _workflowTargetId,
+        return HarvestAssignmentScopePage(
+          session: _session,
           service: _harvestAssignmentService,
-          areaId: _session.selectedFarm.id,
-          areaLabel: _harvestAssignmentService.selectedAreaLabel,
-          isManager: _session.user.role == UserRoles.farmManager,
+          onScopeChanged: _onFarmChanged,
+          singleArea: HarvestAssignmentPage(
+            key: ValueKey('${_session.selectedFarm.id}:$_workflowOpenCount'),
+            initialTargetId: _workflowTargetId,
+            service: _harvestAssignmentService,
+            areaId: _session.selectedFarm.id,
+            areaLabel: _harvestAssignmentService.selectedAreaLabel,
+            isManager: _session.user.role == UserRoles.farmManager,
+          ),
         );
     }
   }

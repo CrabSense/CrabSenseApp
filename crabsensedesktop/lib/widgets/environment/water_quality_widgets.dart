@@ -5,7 +5,6 @@ import 'package:flutter/material.dart';
 import 'package:google_fonts/google_fonts.dart';
 
 import '../../models/water_quality.dart';
-import '../../services/water_quality_service.dart';
 import '../../theme/dashboard_theme.dart';
 import '../dashboard/glass_card.dart';
 import '../shared/ai_assistant_avatar.dart';
@@ -831,101 +830,4 @@ class WaterAlertLegend extends StatelessWidget {
       ),
     );
   }
-}
-
-class WaterQualityFilterBar extends StatelessWidget {
-  const WaterQualityFilterBar({super.key, required this.service});
-
-  final WaterQualityService service;
-
-  @override
-  Widget build(BuildContext context) {
-    return Wrap(
-      spacing: 12,
-      runSpacing: 12,
-      alignment: WrapAlignment.end,
-      children: [
-        _filter(
-          'Khu nuôi',
-          service.area.isEmpty ? 'Tất cả' : service.area,
-          [if (service.area.isNotEmpty) service.area else 'Tất cả'],
-          service.setArea,
-        ),
-        _filter(
-          'Thiết bị',
-          service.device.isEmpty ? 'Tất cả' : service.device,
-          [
-            'Tất cả',
-            if (service.device.isNotEmpty) service.device,
-          ],
-          service.setDevice,
-        ),
-        _filter(
-          'Thời gian',
-          service.timeRange,
-          WaterQualityFilterOptions.times,
-          service.setTimeRange,
-        ),
-        _filter(
-          'Trạng thái',
-          service.statusFilter,
-          WaterQualityFilterOptions.statuses,
-          service.setStatusFilter,
-        ),
-      ],
-    );
-  }
-
-  Widget _filter(
-    String label,
-    String value,
-    List<String> items,
-    ValueChanged<String> onChanged,
-  ) {
-    return SizedBox(
-      width: 160,
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          Text(
-            label,
-            style: GoogleFonts.notoSans(
-              color: DashboardColors.textMuted,
-              fontSize: 10,
-            ),
-          ),
-          const SizedBox(height: 4),
-          DropdownButtonFormField<String>(
-            initialValue: items.contains(value) ? value : items.first,
-            dropdownColor: DashboardColors.card,
-            style: GoogleFonts.notoSans(color: DashboardColors.textPrimary, fontSize: 12),
-            decoration: InputDecoration(
-              contentPadding: const EdgeInsets.symmetric(horizontal: 10, vertical: 8),
-              filled: true,
-              fillColor: DashboardColors.darkNavy,
-              border: OutlineInputBorder(
-                borderRadius: BorderRadius.circular(8),
-                borderSide: BorderSide(color: DashboardColors.cardBorder),
-              ),
-              enabledBorder: OutlineInputBorder(
-                borderRadius: BorderRadius.circular(8),
-                borderSide: BorderSide(color: DashboardColors.cardBorder),
-              ),
-            ),
-            items: items
-                .map((o) => DropdownMenuItem(value: o, child: Text(o)))
-                .toList(),
-            onChanged: (v) {
-              if (v != null) onChanged(v);
-            },
-          ),
-        ],
-      ),
-    );
-  }
-}
-
-abstract final class WaterQualityFilterOptions {
-  static const times = ['24h', '7 ngày', '30 ngày'];
-  static const statuses = ['Tất cả', 'Bình thường', 'Cảnh báo', 'Offline'];
 }

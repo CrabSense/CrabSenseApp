@@ -1,5 +1,7 @@
 import 'package:flutter/material.dart';
+import 'package:go_router/go_router.dart';
 
+import '../../../app/routes.dart';
 import '../../../core/theme/app_colors.dart';
 import '../../crab_lot_inspection/domain/models/crab_lot_inspection_models.dart';
 import '../../crab_lot_inspection/presentation/providers/crab_lot_inspection_provider.dart';
@@ -25,6 +27,9 @@ class _InboundTasksScreenState extends State<InboundTasksScreen> {
   bool _openingStocking = false;
   DateTime _selectedDate = DateUtils.dateOnly(DateTime.now());
   int _selectedTab = 0;
+  static const _taskPageSize = 20;
+  int _inspectionLimit = _taskPageSize;
+  int _stockingLimit = _taskPageSize;
 
   @override
   void initState() {
@@ -141,7 +146,11 @@ class _InboundTasksScreenState extends State<InboundTasksScreen> {
       confirmText: 'Chọn',
     );
     if (picked != null && mounted) {
-      setState(() => _selectedDate = DateUtils.dateOnly(picked));
+      setState(() {
+        _selectedDate = DateUtils.dateOnly(picked);
+        _inspectionLimit = _taskPageSize;
+        _stockingLimit = _taskPageSize;
+      });
     }
   }
 
@@ -151,13 +160,18 @@ class _InboundTasksScreenState extends State<InboundTasksScreen> {
       '${date.year}';
 
   @override
-  Widget build(BuildContext context) => Scaffold(
+  Widget build(BuildContext context) => PopScope<Object?>(
+    canPop: false,
+    onPopInvokedWithResult: (didPop, _) {
+      if (!didPop) context.go(RoutePaths.dashboard);
+    },
+    child: Scaffold(
     backgroundColor: const Color(0xFFF6FAF7),
     appBar: AppBar(
       automaticallyImplyLeading: false,
       leading: IconButton(
         tooltip: 'Quay lại',
-        onPressed: () => Navigator.of(context).maybePop(),
+        onPressed: () => context.go(RoutePaths.dashboard),
         color: Colors.white,
         icon: const Icon(Icons.arrow_back_rounded),
       ),
@@ -267,15 +281,20 @@ class _InboundTasksScreenState extends State<InboundTasksScreen> {
               provider: _inspectionProvider,
               selectedDate: _selectedDate,
               onOpenTask: _openInspection,
+              visibleLimit: _inspectionLimit,
+              onLoadMore: () => setState(() => _inspectionLimit += _taskPageSize),
             )
           else
             CrabLotStockingTasksSection(
               provider: _stockingProvider,
               selectedDate: _selectedDate,
               onOpenTask: _openStocking,
+              visibleLimit: _stockingLimit,
+              onLoadMore: () => setState(() => _stockingLimit += _taskPageSize),
             ),
         ],
       ),
+    ),
     ),
   );
 }

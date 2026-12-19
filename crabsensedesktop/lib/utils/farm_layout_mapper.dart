@@ -1,5 +1,6 @@
 import '../models/box_status.dart';
 import '../models/crab_box.dart';
+import '../models/crab_condition.dart';
 import '../models/farm_layout.dart';
 import '../models/production_models.dart';
 
@@ -23,16 +24,8 @@ BoxStatus mapBoxApiStatus(String status) {
 /// Tình trạng xấu nhất của cua trong hộp (BE trả `crabCondition`).
 /// Hộp đang nuôi luôn có status `active`, nên nếu chỉ đọc `status` thì mọi hộp
 /// đều xanh — màu phải lấy từ đây mới thấy được cua bệnh / đang lột.
-BoxStatus mapCrabCondition(String? condition) {
-  final c = condition?.trim().toLowerCase() ?? '';
-  return switch (c) {
-    'problem' => BoxStatus.alert, // có vấn đề → đỏ
-    'weak' => BoxStatus.watch, // yếu → theo dõi (amber)
-    'premolt' || 'molting' || 'softshell' => BoxStatus.molting, // lột → tím
-    'dead' || 'harvested' || 'sold' => BoxStatus.empty, // chết/bán → trống hộp
-    _ => BoxStatus.normal,
-  };
-}
+BoxStatus mapCrabCondition(String? condition) =>
+    CrabConditionX.parse(condition: condition, hasCrab: true).displayStatus;
 
 /// Mức nghiêm trọng để gộp trạng thái hộp + tình trạng cua: lấy mức xấu hơn.
 int _severity(BoxStatus s) => switch (s) {
@@ -54,16 +47,15 @@ bool isInactiveCrab(String? crabStatus, String? crabCondition) {
 
 /// Trạng thái hiển thị (màu) của một hộp: kết hợp status hộp + tình trạng cua.
 BoxStatus boxUiStatus(BoxRecord box) {
-  var uiStatus = mapBoxApiStatus(box.status);
-  if (box.crabCount <= 0 && isInactiveCrab(box.crabStatus, box.crabCondition)) {
-    uiStatus = BoxStatus.empty;
-  } else if (box.crabCount > 0) {
-    // Hộp đang có cua: màu theo tình trạng xấu nhất của cua, nhưng hộp
-    // đang `watch`/`quarantine` vẫn phải giữ mức Theo dõi / Cảnh báo.
-    final boxLevel = uiStatus == BoxStatus.empty ? BoxStatus.normal : uiStatus;
-    uiStatus = _worstOf(mapCrabCondition(box.crabCondition), boxLevel);
-  }
-  return uiStatus;
+  final condition = CrabConditionX.parse(
+    condition: box.crabCondition,
+    crabStatus: box.crabStatus,
+    moltingStage: box.crabMoltingStage,
+    hasCrab: box.hasCrab,
+  ).displayStatus;
+  if (condition == BoxStatus.empty) return condition;
+  if (box.alertCount > 0) return BoxStatus.alert;
+  return _worstOf(condition, mapBoxApiStatus(box.status));
 }
 
 FarmMapBox toFarmMapBox({
@@ -73,8 +65,7 @@ FarmMapBox toFarmMapBox({
 }) {
   final uiStatus = boxUiStatus(box);
   final code = box.boxCode.trim().isNotEmpty ? box.boxCode : box.id;
-  final showCrab = box.crabCount > 0 || (uiStatus != BoxStatus.empty && box.hasCrab);
-  final crabCount = box.crabCount > 0 ? box.crabCount : (showCrab ? 1 : 0);
+  final crabCount = uiStatus == BoxStatus.empty ? 0 : (box.crabCount > 0 ? box.crabCount : 1);
 
   final display = uiStatus == BoxStatus.empty
       ? CrabBox(id: code, zone: area.areaCode, status: uiStatus)

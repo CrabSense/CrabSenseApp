@@ -9,13 +9,15 @@ enum BoxStatus {
   molting,
   alert,
   deceased,
-  empty,
+  empty;
+
+  static const displayable = [normal, watch, molting, alert, empty];
 }
 
 extension BoxStatusX on BoxStatus {
   String get label => switch (this) {
         BoxStatus.normal => 'Bình thường',
-        BoxStatus.watch => 'Theo dõi',
+        BoxStatus.watch => 'Cần theo dõi',
         BoxStatus.molting => 'Lột xác',
         BoxStatus.alert => 'Cảnh báo',
         BoxStatus.deceased => 'Hộp trống',

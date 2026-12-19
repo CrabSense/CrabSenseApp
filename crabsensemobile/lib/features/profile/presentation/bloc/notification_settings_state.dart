@@ -32,7 +32,12 @@ class NotificationSettingsLoading extends NotificationSettingsState {
 ///
 /// Requirements: 14.9
 class NotificationSettingsLoaded extends NotificationSettingsState {
-  const NotificationSettingsLoaded({required this.preferences, this.isSaving = false});
+  const NotificationSettingsLoaded({
+    required this.preferences,
+    this.isSaving = false,
+    this.pending = false,
+  });
+  final bool pending;
 
   /// Current notification preferences.
   final NotificationPreferences preferences;
@@ -40,14 +45,18 @@ class NotificationSettingsLoaded extends NotificationSettingsState {
   /// True while an updated value is being written to local storage.
   final bool isSaving;
 
-  NotificationSettingsLoaded copyWith({NotificationPreferences? preferences, bool? isSaving}) =>
-      NotificationSettingsLoaded(
-        preferences: preferences ?? this.preferences,
-        isSaving: isSaving ?? this.isSaving,
-      );
+  NotificationSettingsLoaded copyWith({
+    NotificationPreferences? preferences,
+    bool? isSaving,
+    bool? pending,
+  }) => NotificationSettingsLoaded(
+    preferences: preferences ?? this.preferences,
+    isSaving: isSaving ?? this.isSaving,
+    pending: pending ?? this.pending,
+  );
 
   @override
-  List<Object?> get props => [preferences, isSaving];
+  List<Object?> get props => [preferences, isSaving, pending];
 }
 
 /// State emitted when loading or saving preferences fails.

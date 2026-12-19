@@ -62,10 +62,7 @@ class ProfileRepositoryImpl implements ProfileRepository {
           userInfo?['name'] as String? ??
           userInfo?['username'] as String? ??
           'Chưa cập nhật';
-      final email =
-          userInfo?['email'] as String? ??
-          userInfo?['username'] as String? ??
-          '';
+      final email = userInfo?['email'] as String? ?? '';
       // Farm đang điều hành = farm được ghim ở Home/Boxes, không phải "khu đầu tiên"
       // trong danh sách (trước đây luôn ra Khu A dù đã chọn khu khác).
       FarmSummaryItem? pinnedFarm;
@@ -91,7 +88,7 @@ class ProfileRepositoryImpl implements ProfileRepository {
         fullName: fullName,
         email: email,
         phone: userInfo?['phone']?.toString() ?? '',
-        employeeId: userInfo?['employeeId']?.toString() ?? '',
+        employeeId: (userInfo?['userCode'] ?? userInfo?['employeeId'])?.toString() ?? '',
         role: userRole,
         currentFarm: currentFarmName,
         isOnline: true,
@@ -319,7 +316,6 @@ class ProfileRepositoryImpl implements ProfileRepository {
         'fullName': fullName,
         'email': email,
         'phone': phone,
-        'employeeId': employeeId,
         'avatarUrl': avatarUrl,
       },
     );
@@ -345,7 +341,7 @@ class ProfileRepositoryImpl implements ProfileRepository {
       fullName: raw['fullName']?.toString() ?? fullName,
       email: raw['email']?.toString() ?? email,
       phone: raw['phone']?.toString() ?? phone ?? '',
-      employeeId: raw['employeeId']?.toString() ?? employeeId ?? '',
+      employeeId: (raw['userCode'] ?? raw['employeeId'])?.toString() ?? '',
       role: userRole,
       currentFarm: _cachedData?.profile.currentFarm ?? 'Chưa có trang trại',
       isOnline: true,

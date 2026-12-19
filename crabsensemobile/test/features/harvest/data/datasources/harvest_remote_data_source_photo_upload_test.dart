@@ -1,4 +1,8 @@
 import 'dart:io';
+import 'package:drift/native.dart';
+import 'package:crabsensemobile/core/database/database.dart' as db;
+import 'package:crabsensemobile/features/operation_logs/data/operation_outbox.dart';
+import 'package:crabsensemobile/features/harvest/data/harvest_store.dart';
 
 import 'package:crabsensemobile/core/constants/api_constants.dart';
 import 'package:crabsensemobile/core/errors/failures.dart';
@@ -79,7 +83,7 @@ class _FakeApiClient extends ApiClient {
 HarvestModel _model(List<String> photoUrls) => HarvestModel(
   id: 'harvest-1',
   boxId: 'BOX-0049',
-  farmId: '',
+  farmId: 'area',
   totalWeight: 0.24,
   crabCount: 1,
   qualityGrade: QualityGrade.gradeA,
@@ -94,11 +98,82 @@ HarvestModel _model(List<String> photoUrls) => HarvestModel(
 );
 
 void main() {
+  late HarvestStore store;
+  setUp(() {
+    final database = db.AppDatabase.forTesting(NativeDatabase.memory());
+    addTearDown(database.close);
+    store = HarvestStore(
+      database,
+      OperationOutbox(database, () async => (owner: 'op-1', areas: ['area'])),
+    );
+  });
+  test(
+    'same filenames do not overwrite evidence and one failed upload does not block the next',
+    () async {
+      final dir = Directory.systemTemp.createTempSync('harvest_retry_');
+      addTearDown(() => dir.deleteSync(recursive: true));
+      final paths = <String>[];
+      for (final i in [1, 2]) {
+        final file = File('${dir.path}/$i/crab.jpg')
+          ..createSync(recursive: true)
+          ..writeAsBytesSync([i]);
+        paths.add(file.path);
+      }
+      await store.enqueue('op-1', 'area', 'voucher-1', paths);
+      final sent = await store.retry((id, name, bytes) async {
+        if (bytes.first == 1) throw Exception('offline');
+        return 'https://example.org/2';
+      });
+      expect(sent['voucher-1'], ['https://example.org/2']);
+      expect(await store.pending('voucher-1', 'op-1'), isTrue);
+      final retried = await store.retry(
+        (id, name, bytes) async => 'https://example.org/${bytes.first}',
+      );
+      expect(retried['voucher-1'], ['https://example.org/1']);
+      expect(await store.pending('voucher-1', 'op-1'), isFalse);
+    },
+  );
+
+  test('cache scoped by owner and area', () async {
+    await store.save([_model([])]);
+    expect(await store.cached(area: 'area'), hasLength(1));
+    expect(await store.cached(area: 'different'), isEmpty);
+    final other = HarvestStore(
+      store.database,
+      OperationOutbox(
+        store.database,
+        () async => (owner: 'other', areas: ['area']),
+      ),
+    );
+    expect(await other.cached(), isEmpty);
+  });
+
+  test('voucher maps weight size and box from the actual line', () {
+    final record = HarvestModel.fromJson({
+      'lines': [
+        {'grade': 'XXL', 'boxId': 'box'},
+      ],
+    });
+    expect(record.qualityGrade.toCode(), 'XXL');
+    expect(record.boxId, 'box');
+  });
+
+  test('summary preserves kilograms and quantity from API', () {
+    final summary = HarvestSummaryModel.fromJson({
+      'farmingAreaId': 'area',
+      'totalWeightKg': 1.25,
+      'totalQuantity': 5,
+    });
+    expect(summary.totalWeight, 1.25);
+    expect(summary.totalCrabCount, 5);
+  });
+
   group('recordHarvest — ảnh thu hoạch', () {
     test('ảnh đã là URL công khai thì gửi thẳng, không upload lại', () async {
       final api = _FakeApiClient();
       final dataSource = HarvestRemoteDataSourceImpl(
         apiClient: api,
+        store: store,
         logger: Logger(level: Level.off),
       );
       const url = 'https://drive.google.com/uc?export=view&id=ABC';
@@ -126,6 +201,7 @@ void main() {
         final api = _FakeApiClient();
         final dataSource = HarvestRemoteDataSourceImpl(
           apiClient: api,
+          store: store,
           logger: Logger(level: Level.off),
         );
 
@@ -154,14 +230,28 @@ void main() {
       final api = _FakeApiClient(failUpload: true);
       final dataSource = HarvestRemoteDataSourceImpl(
         apiClient: api,
+        store: store,
         logger: Logger(level: Level.off),
       );
 
       final saved = await dataSource.recordHarvest(_model([file.path]));
 
       expect(api.requests.first.path, ApiConstants.recordHarvest);
-      expect(saved.photoUrls, [file.path]);
-      expect(saved.isSynced, isTrue);
+      expect(saved.id, 'voucher-1');
+      expect(saved.isSynced, isFalse);
+      expect(await store.pending(saved.id, 'op-1'), isTrue);
+      await file.delete();
+      final retry = _FakeApiClient();
+      await HarvestRemoteDataSourceImpl(
+        apiClient: retry,
+        store: store,
+        logger: Logger(level: Level.off),
+      ).retryPhotos();
+      expect(
+        retry.requests.single.path,
+        ApiConstants.harvestVoucherImages(saved.id),
+      );
+      expect(await store.pending(saved.id, 'op-1'), isFalse);
     });
   });
 }

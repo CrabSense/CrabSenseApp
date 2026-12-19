@@ -231,6 +231,8 @@ void main() {
             'typeCode': 'crab_molting',
             'body': 'Molting alert at BOX-0002.',
             'createdAt': newestAlert.toIso8601String(),
+            'moltingReviewExpiresAt':
+                oldAlert.add(const Duration(hours: 3)).toIso8601String(),
             'isRead': true,
             'evidenceImageUrl': '/ai/detections/$detectionId/image',
           },
@@ -303,6 +305,11 @@ void main() {
     expect(
       candidates.map((row) => row['boxCode']).toList(),
       ['BOX-0004', 'BOX-0002', 'BOX-0003', 'BOX-0001'],
+    );
+    expect(
+      candidates.singleWhere(
+          (row) => row['crabId'] == 'crab-molting')['moltingReviewExpiresAt'],
+      oldAlert.add(const Duration(hours: 3)).toIso8601String(),
     );
     expect(
       candidates.singleWhere(
@@ -469,5 +476,25 @@ void main() {
     );
 
     expect(sentRequest, isTrue);
+  });
+
+  test('confirm action posts the manager-selected condition', () async {
+    final api = CloudApiClient(client: MockClient((req) async {
+      expect(req.method, 'POST');
+      expect(req.url.path, '/api/notifications/notification-1/confirm-molting');
+      expect(jsonDecode(req.body), {
+        'crabId': 'crab-1',
+        'condition': 'softshell',
+      });
+      return ok({});
+    }));
+
+    final service = HarvestAssignmentService(session: session, api: api);
+    await service.confirmMoltingCandidate(
+      farmingAreaId: farm.id,
+      notificationId: 'notification-1',
+      crabId: 'crab-1',
+      condition: 'softshell',
+    );
   });
 }

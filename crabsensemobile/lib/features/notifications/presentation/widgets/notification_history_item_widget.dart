@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 
 import '../../../../../app/theme.dart';
 import '../../../../../shared/services/notification_service.dart';
+import '../../../../../shared/services/workflow_notification_labels.dart';
 import '../../domain/entities/notification_history_item.dart';
 
 /// Widget that displays a single notification history item.
@@ -101,7 +102,7 @@ class NotificationHistoryItemWidget extends StatelessWidget {
                         ),
                         const SizedBox(width: 4),
                         Text(
-                          _formatTimestamp(item.receivedAt),
+                          'Gửi ${_formatTimestamp(item.receivedAt)}',
                           style: theme.textTheme.labelSmall?.copyWith(
                             color: CrabSenseColors.textSecondary,
                             fontWeight: FontWeight.w500,
@@ -149,12 +150,14 @@ class NotificationHistoryItemWidget extends StatelessWidget {
     );
   }
 
-  String get _localizedTitle => switch (item.typeCode) {
-    'assignment_assigned' => 'Yêu cầu kiểm tra lô cua',
-    'assignment_changed' => 'Phân công kiểm tra đã cập nhật',
-    'assignment_completed' => 'Đã hoàn thành kiểm tra',
-    _ => item.title,
-  };
+  String get _localizedTitle {
+    return workflowNotificationTitle(
+      typeCode: item.typeCode,
+      message: item.message,
+      title: item.title,
+      deepLink: item.deepLink,
+    );
+  }
 
   /// Formats [receivedAt] as a relative or absolute string.
   ///

@@ -3,7 +3,9 @@ import 'package:google_fonts/google_fonts.dart';
 
 import '../services/cloud_auth_service.dart';
 import '../utils/ascii_input_formatter.dart';
-import 'farm_select_screen.dart';
+import '../models/auth_models.dart';
+import '../services/cloud_api_client.dart';
+import 'main_shell_screen.dart';
 import 'login_waves.dart';
 
 /// Palette theo UI_Login.png — xanh lá / teal / navy.
@@ -16,7 +18,6 @@ abstract final class _LoginInk {
   static const leaf = Color(0xFF147E75);
   static const fieldFill = Color(0xFFF3F6F5);
   static const fieldBorder = Color(0xFFD0DDD6);
-  static const card = Color(0xFFFFFFF8);
   static const onImage = Color(0xFF0F2A1C);
 
   static List<Shadow> get softGlow => [
@@ -64,6 +65,7 @@ class _LoginScreenState extends State<LoginScreen> {
   }
 
   Future<void> _handleLogin() async {
+    if (_isLoading) return;
     if (!_formKey.currentState!.validate()) return;
 
     setState(() {
@@ -77,28 +79,57 @@ class _LoginScreenState extends State<LoginScreen> {
     );
 
     if (!mounted) return;
-    setState(() => _isLoading = false);
 
     if (result.success) {
-      if (!_rememberMe) {
-        await _authService.clearSession(keepUsername: false);
+      try {
+        final me = await _authService.fetchMe(result.token!);
+        if (!mounted) return;
+        if (me.user.id != result.user!.id ||
+            !UserRoles.canUseDesktop(me.user.role)) {
+          throw CloudApiException('Tài khoản không được truy cập Desktop.');
+        }
+        final farms = me.farms
+            .where((farm) => !farm.isUnassigned && !farm.isAllAssigned)
+            .toList();
+        final selected = _authService.resolveDefaultFarm(farms, me);
+        if (selected == null) {
+          throw CloudApiException(
+              'Chưa có khu nuôi được phân công. Vui lòng liên hệ quản trị viên trang trại.');
+        }
+        final session = AuthSession(
+          token: result.token!,
+          refreshToken: result.refreshToken,
+          user: me.user,
+          farms: farms,
+          selectedFarm: selected,
+          allAreasSelected: me.user.role == UserRoles.farmManager,
+          isOrgAdmin: me.isOrgAdmin,
+        );
+        if (_rememberMe) {
+          await _authService.persistSession(session,
+              username: _usernameController.text.trim());
+        } else {
+          await _authService.clearSession(keepUsername: false);
+        }
+        if (!mounted) return;
+        Navigator.of(context).pushReplacement(
+          MaterialPageRoute(builder: (_) => MainShellScreen(session: session)),
+        );
+        return;
+      } catch (e) {
+        if (!mounted) return;
+        setState(() {
+          _isLoading = false;
+          _loginError = e is CloudApiException
+              ? e.message
+              : 'Không tải được khu nuôi được phân công. Vui lòng thử lại.';
+        });
+        return;
       }
-      if (!mounted) return;
-      Navigator.of(context).pushReplacement(
-        MaterialPageRoute(
-          builder: (_) => FarmSelectScreen(
-            token: result.token!,
-            refreshToken: result.refreshToken,
-            user: result.user!,
-            persistSession: _rememberMe,
-            username: _usernameController.text.trim(),
-          ),
-        ),
-      );
-      return;
     }
 
     setState(() {
+      _isLoading = false;
       _loginError = result.errorMessage ??
           'Tên đăng nhập hoặc mật khẩu không chính xác. Vui lòng kiểm tra và thử lại.';
     });
@@ -501,7 +532,8 @@ class _FeatureRow extends StatelessWidget {
                         color: Color(0xFFDFF3EA),
                         shape: BoxShape.circle,
                       ),
-                      child: Icon(item.$1, color: const Color(0xFF147E75), size: 22),
+                      child: Icon(item.$1,
+                          color: const Color(0xFF147E75), size: 22),
                     ),
                     const SizedBox(width: 10),
                     Expanded(
@@ -559,191 +591,212 @@ class _LoginCard extends StatelessWidget {
     final hasAuthError = loginError != null;
 
     return Container(
-          decoration: BoxDecoration(
-            color: Colors.white,
-            borderRadius: BorderRadius.circular(28),
-            border: Border.all(color: const Color(0xFFE1EFEB)),
-            boxShadow: const [
-              BoxShadow(
-                color: Color(0x1A164850),
-                blurRadius: 50,
-                offset: Offset(0, 20),
-              ),
-            ],
+      decoration: BoxDecoration(
+        color: Colors.white,
+        borderRadius: BorderRadius.circular(28),
+        border: Border.all(color: const Color(0xFFE1EFEB)),
+        boxShadow: const [
+          BoxShadow(
+            color: Color(0x1A164850),
+            blurRadius: 50,
+            offset: Offset(0, 20),
           ),
-          clipBehavior: Clip.antiAlias,
-          child: Padding(
-                padding: const EdgeInsets.fromLTRB(32, 26, 32, 26),
-                child: Form(
-                  key: formKey,
-                  child: Column(
-                    mainAxisSize: MainAxisSize.min,
-                    crossAxisAlignment: CrossAxisAlignment.stretch,
-                    children: [
-                      Text(
-                        'Đăng nhập quản trị',
-                        textAlign: TextAlign.center,
-                        style: GoogleFonts.beVietnamPro(
-                          fontSize: 26,
-                          fontWeight: FontWeight.w800,
-                          color: const Color(0xFF153B56),
+        ],
+      ),
+      clipBehavior: Clip.antiAlias,
+      child: Padding(
+        padding: const EdgeInsets.fromLTRB(32, 26, 32, 26),
+        child: Form(
+          key: formKey,
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              Text(
+                'Đăng nhập quản trị',
+                textAlign: TextAlign.center,
+                style: GoogleFonts.beVietnamPro(
+                  fontSize: 26,
+                  fontWeight: FontWeight.w800,
+                  color: const Color(0xFF153B56),
+                ),
+              ),
+              const SizedBox(height: 8),
+              Text(
+                'Theo dõi hệ thống ngay trên bảng quản trị.',
+                textAlign: TextAlign.center,
+                style: GoogleFonts.beVietnamPro(
+                  fontSize: 13,
+                  color: _LoginInk.body,
+                  height: 1.4,
+                ),
+              ),
+              const SizedBox(height: 16),
+              Center(
+                child: SizedBox(
+                  width: 120,
+                  height: 3,
+                  child: DecoratedBox(
+                    decoration: BoxDecoration(
+                      color: const Color(0xFFE4EEEB),
+                      borderRadius: BorderRadius.circular(999),
+                    ),
+                    child: Center(
+                      child: Container(
+                        width: 60,
+                        height: 3,
+                        decoration: BoxDecoration(
+                          color: const Color(0xFF147E75),
+                          borderRadius: BorderRadius.circular(999),
                         ),
                       ),
-                      const SizedBox(height: 8),
-                      Text(
-                        'Theo dõi hệ thống ngay trên bảng quản trị.',
-                        textAlign: TextAlign.center,
-                        style: GoogleFonts.beVietnamPro(
-                          fontSize: 13,
-                          color: _LoginInk.body,
-                          height: 1.4,
-                        ),
-                      ),
-                      const SizedBox(height: 16),
-                      Center(
-                        child: SizedBox(
-                          width: 120,
-                          height: 3,
-                          child: DecoratedBox(
-                            decoration: BoxDecoration(
-                              color: const Color(0xFFE4EEEB),
-                              borderRadius: BorderRadius.circular(999),
-                            ),
-                            child: Center(
-                              child: Container(
-                                width: 60,
-                                height: 3,
-                                decoration: BoxDecoration(
-                                  color: const Color(0xFF147E75),
-                                  borderRadius: BorderRadius.circular(999),
-                                ),
-                              ),
-                            ),
-                          ),
-                        ),
-                      ),
-                      const SizedBox(height: 24),
-                      const _FieldLabel('Tên đăng nhập'),
-                      const SizedBox(height: 7),
-                      _AuthTextField(
-                        controller: usernameController,
-                        hint: 'Tên tài khoản quản trị',
-                        icon: Icons.person_outline_rounded,
-                        showAuthError: hasAuthError,
-                        onChanged: (_) => onFieldChanged(),
-                        validator: (v) {
-                          if (v == null || v.trim().isEmpty) {
-                            return 'Vui lòng nhập tên đăng nhập';
-                          }
-                          return null;
-                        },
-                      ),
-                      const SizedBox(height: 14),
-                      const _FieldLabel('Mật khẩu'),
-                      const SizedBox(height: 7),
-                      _AuthTextField(
-                        controller: passwordController,
-                        hint: 'Nhập mật khẩu',
-                        icon: Icons.lock_outline_rounded,
-                        obscureText: obscurePassword,
-                        showAuthError: hasAuthError,
-                        onChanged: (_) => onFieldChanged(),
-                        suffix: IconButton(
-                          icon: Icon(
-                            obscurePassword
-                                ? Icons.visibility_outlined
-                                : Icons.visibility_off_outlined,
-                            color: _LoginInk.muted,
-                            size: 20,
-                          ),
-                          onPressed: onTogglePassword,
-                        ),
-                        validator: (v) {
-                          if (v == null || v.isEmpty) {
-                            return 'Vui lòng nhập mật khẩu';
-                          }
-                          return null;
-                        },
-                      ),
-                      const SizedBox(height: 12),
-                      Row(
-                        children: [
-                          SizedBox(
-                            height: 24,
-                            width: 24,
-                            child: Checkbox(
-                              value: rememberMe,
-                              onChanged: onRememberMeChanged,
-                              activeColor: _LoginInk.brand,
-                              side: const BorderSide(color: Color(0xFFB5C9BF)),
-                              materialTapTargetSize:
-                                  MaterialTapTargetSize.shrinkWrap,
-                              visualDensity: VisualDensity.compact,
-                            ),
-                          ),
-                          const SizedBox(width: 6),
-                          Text(
-                            'Ghi nhớ đăng nhập',
-                            style: GoogleFonts.beVietnamPro(
-                              fontSize: 12.5,
-                              color: _LoginInk.body,
-                            ),
-                          ),
-                          const Spacer(),
-                          TextButton(
-                            onPressed: () {},
-                            style: TextButton.styleFrom(
-                              foregroundColor: const Color(0xFF147E75),
-                              padding: EdgeInsets.zero,
-                              minimumSize: Size.zero,
-                              tapTargetSize: MaterialTapTargetSize.shrinkWrap,
-                            ),
-                            child: Text(
-                              'Quên mật khẩu?',
-                              style: GoogleFonts.beVietnamPro(
-                                fontSize: 12.5,
-                                fontWeight: FontWeight.w600,
-                              ),
-                            ),
-                          ),
-                        ],
-                      ),
-                      if (loginError != null) ...[
-                        const SizedBox(height: 16),
-                        _LoginErrorAlert(
-                          message: loginError!,
-                          onDismiss: onDismissError,
-                        ),
-                      ],
-                      const SizedBox(height: 16),
-                      _LoginButton(isLoading: isLoading, onPressed: onLogin),
-                      const SizedBox(height: 16),
-                      Row(
-                        children: [
-                          const Expanded(
-                            child: Divider(color: Color(0xFFD5DED8)),
-                          ),
-                          Padding(
-                            padding: const EdgeInsets.symmetric(horizontal: 12),
-                            child: Text(
-                              'hoặc',
-                              style: GoogleFonts.beVietnamPro(
-                                fontSize: 12,
-                                color: _LoginInk.muted,
-                              ),
-                            ),
-                          ),
-                          const Expanded(
-                            child: Divider(color: Color(0xFFD5DED8)),
-                          ),
-                        ],
-                      ),
-                      const SizedBox(height: 14),
-                      _RegisterButton(onPressed: () {}),
-                    ],
+                    ),
                   ),
                 ),
+              ),
+              const SizedBox(height: 24),
+              const _FieldLabel('Tên đăng nhập'),
+              const SizedBox(height: 7),
+              _AuthTextField(
+                controller: usernameController,
+                username: true,
+                hint: 'Tên tài khoản quản trị',
+                icon: Icons.person_outline_rounded,
+                showAuthError: hasAuthError,
+                onChanged: (_) => onFieldChanged(),
+                onSubmitted: (_) => onLogin(),
+                validator: (v) {
+                  if (v == null || v.trim().isEmpty) {
+                    return 'Vui lòng nhập tên đăng nhập';
+                  }
+                  return null;
+                },
+              ),
+              const SizedBox(height: 14),
+              const _FieldLabel('Mật khẩu'),
+              const SizedBox(height: 7),
+              _AuthTextField(
+                controller: passwordController,
+                hint: 'Nhập mật khẩu',
+                icon: Icons.lock_outline_rounded,
+                obscureText: obscurePassword,
+                showAuthError: hasAuthError,
+                onChanged: (_) => onFieldChanged(),
+                onSubmitted: (_) => onLogin(),
+                suffix: IconButton(
+                  icon: Icon(
+                    obscurePassword
+                        ? Icons.visibility_outlined
+                        : Icons.visibility_off_outlined,
+                    color: _LoginInk.muted,
+                    size: 20,
+                  ),
+                  onPressed: onTogglePassword,
+                ),
+                validator: (v) {
+                  if (v == null || v.isEmpty) {
+                    return 'Vui lòng nhập mật khẩu';
+                  }
+                  return null;
+                },
+              ),
+              const SizedBox(height: 12),
+              Row(
+                children: [
+                  SizedBox(
+                    height: 24,
+                    width: 24,
+                    child: Checkbox(
+                      value: rememberMe,
+                      onChanged: onRememberMeChanged,
+                      activeColor: _LoginInk.brand,
+                      side: const BorderSide(color: Color(0xFFB5C9BF)),
+                      materialTapTargetSize: MaterialTapTargetSize.shrinkWrap,
+                      visualDensity: VisualDensity.compact,
+                    ),
+                  ),
+                  const SizedBox(width: 6),
+                  Expanded(
+                    child: Text(
+                      'Ghi nhớ đăng nhập',
+                      style: GoogleFonts.beVietnamPro(
+                        fontSize: 12.5,
+                        color: _LoginInk.body,
+                      ),
+                    ),
+                  ),
+                  const SizedBox(width: 8),
+                  TextButton(
+                    onPressed: () => showDialog<void>(
+                      context: context,
+                      builder: (ctx) => AlertDialog(
+                        scrollable: true,
+                        title: const Text('Đặt lại mật khẩu'),
+                        content: const Text(
+                          '1. Liên hệ quản trị viên trang trại qua kênh nội bộ. Cung cấp tên đăng nhập để xác minh danh tính. Không gửi mật khẩu cũ.\n\n'
+                          '2. Nhận mật khẩu mới từ quản trị viên qua kênh riêng.\n\n'
+                          '3. Đăng nhập và chọn Hồ sơ → Đổi mật khẩu để đặt mật khẩu riêng.',
+                        ),
+                        actions: [
+                          TextButton(
+                              onPressed: () => Navigator.pop(ctx),
+                              child: const Text('Đã hiểu')),
+                        ],
+                      ),
+                    ),
+                    style: TextButton.styleFrom(
+                      foregroundColor: const Color(0xFF147E75),
+                      padding: EdgeInsets.zero,
+                      minimumSize: Size.zero,
+                      tapTargetSize: MaterialTapTargetSize.shrinkWrap,
+                    ),
+                    child: Text(
+                      'Quên mật khẩu?',
+                      style: GoogleFonts.beVietnamPro(
+                        fontSize: 12.5,
+                        fontWeight: FontWeight.w600,
+                      ),
+                    ),
+                  ),
+                ],
+              ),
+              if (loginError != null) ...[
+                const SizedBox(height: 16),
+                _LoginErrorAlert(
+                  message: loginError!,
+                  onDismiss: onDismissError,
+                ),
+              ],
+              const SizedBox(height: 16),
+              _LoginButton(isLoading: isLoading, onPressed: onLogin),
+              const SizedBox(height: 16),
+              Row(
+                children: [
+                  const Expanded(
+                    child: Divider(color: Color(0xFFD5DED8)),
+                  ),
+                  Padding(
+                    padding: const EdgeInsets.symmetric(horizontal: 12),
+                    child: Text(
+                      'hoặc',
+                      style: GoogleFonts.beVietnamPro(
+                        fontSize: 12,
+                        color: _LoginInk.muted,
+                      ),
+                    ),
+                  ),
+                  const Expanded(
+                    child: Divider(color: Color(0xFFD5DED8)),
+                  ),
+                ],
+              ),
+              const SizedBox(height: 14),
+              const Text(
+                  'Liên hệ quản trị viên trang trại để được cấp tài khoản.'),
+            ],
           ),
+        ),
+      ),
     );
   }
 }
@@ -849,38 +902,42 @@ class _AuthTextField extends StatelessWidget {
     required this.hint,
     required this.icon,
     this.obscureText = false,
+    this.username = false,
     this.suffix,
     this.validator,
     this.showAuthError = false,
     this.onChanged,
+    this.onSubmitted,
   });
 
   final TextEditingController controller;
   final String hint;
   final IconData icon;
   final bool obscureText;
+  final bool username;
   final Widget? suffix;
   final String? Function(String?)? validator;
   final bool showAuthError;
   final ValueChanged<String>? onChanged;
+  final ValueChanged<String>? onSubmitted;
 
   static const _errorBorder = Color(0xFFFECACA);
   static const _errorFocus = Color(0xFFF87171);
 
   @override
   Widget build(BuildContext context) {
-    final borderColor =
-        showAuthError ? _errorBorder : _LoginInk.fieldBorder;
+    final borderColor = showAuthError ? _errorBorder : _LoginInk.fieldBorder;
     final focusColor = showAuthError ? _errorFocus : _LoginInk.teal;
 
     return TextFormField(
       controller: controller,
       obscureText: obscureText,
-      // Tài khoản/mật khẩu là ASCII: bộ gõ Telex biến `ow` thành `ơ` (owner →
-      // ơner) và đăng nhập sai dù gõ đúng.
-      inputFormatters: const [AsciiTextInputFormatter()],
+      // Preserve the exact password, including UTF-8 characters, even when visible.
+      inputFormatters: username ? const [AsciiTextInputFormatter()] : null,
       validator: validator,
       onChanged: onChanged,
+      onFieldSubmitted: onSubmitted,
+      textInputAction: TextInputAction.done,
       style: GoogleFonts.beVietnamPro(
         fontSize: 14.5,
         color: _LoginInk.title,
@@ -890,7 +947,8 @@ class _AuthTextField extends StatelessWidget {
         hintText: hint,
         hintStyle: GoogleFonts.beVietnamPro(color: _LoginInk.muted),
         filled: true,
-        fillColor: showAuthError ? const Color(0xFFFFF7F7) : _LoginInk.fieldFill,
+        fillColor:
+            showAuthError ? const Color(0xFFFFF7F7) : _LoginInk.fieldFill,
         contentPadding: const EdgeInsets.symmetric(vertical: 16),
         prefixIcon: Icon(
           icon,
@@ -992,45 +1050,6 @@ class _LoginButton extends StatelessWidget {
   }
 }
 
-class _RegisterButton extends StatelessWidget {
-  const _RegisterButton({required this.onPressed});
-
-  final VoidCallback onPressed;
-
-  @override
-  Widget build(BuildContext context) {
-    return SizedBox(
-      height: 48,
-      width: double.infinity,
-      child: OutlinedButton(
-        onPressed: onPressed,
-        style: OutlinedButton.styleFrom(
-          foregroundColor: _LoginInk.title,
-          backgroundColor: Colors.white,
-          side: const BorderSide(color: Color(0xFFC5D2CA)),
-          shape: RoundedRectangleBorder(
-            borderRadius: BorderRadius.circular(13),
-          ),
-        ),
-        child: Row(
-          mainAxisAlignment: MainAxisAlignment.center,
-          children: [
-            Text(
-              'Chưa có tài khoản? Đăng ký',
-              style: GoogleFonts.beVietnamPro(
-                fontSize: 13,
-                fontWeight: FontWeight.w600,
-              ),
-            ),
-            const SizedBox(width: 6),
-            const Icon(Icons.arrow_forward_rounded, size: 18),
-          ],
-        ),
-      ),
-    );
-  }
-}
-
 class _LoginFooter extends StatelessWidget {
   const _LoginFooter();
 
@@ -1093,4 +1112,3 @@ class _LoginFooter extends StatelessWidget {
     );
   }
 }
-

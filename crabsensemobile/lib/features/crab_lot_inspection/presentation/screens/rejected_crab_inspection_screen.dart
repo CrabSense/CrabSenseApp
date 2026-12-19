@@ -65,8 +65,6 @@ class _RejectedCrabInspectionScreenState
         children: [
           Text(
             label,
-            maxLines: 2,
-            overflow: TextOverflow.ellipsis,
             style: const TextStyle(
               color: CrabSenseColors.textSecondary,
               fontSize: 12,
@@ -247,11 +245,11 @@ class _RejectedCrabInspectionScreenState
                   const SizedBox(height: 12),
                   Row(
                     children: [
-                      _metric('Tổng số cua', report.actualQuantity),
+                      _metric('Số cua thực nhận', report.actualQuantity),
                       const SizedBox(width: 8),
-                      _metric('Cua chết', report.actualDeadOnArrival),
+                      _metric('Số cua chết thực tế', report.actualDeadOnArrival),
                       const SizedBox(width: 8),
-                      _metric('Cua sống', report.actualLiveQuantity),
+                      _metric('Số cua sống thực tế', report.actualLiveQuantity),
                     ],
                   ),
                   const SizedBox(height: 12),

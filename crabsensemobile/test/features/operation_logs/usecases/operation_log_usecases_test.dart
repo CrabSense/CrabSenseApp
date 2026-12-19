@@ -175,7 +175,7 @@ void main() {
     test('fails when user role is Sales (unauthorized)', () async {
       final params = UpdateOperationLogParams(
         log: validLog,
-        userRole: UserRole.farmManager,
+        userRole: UserRole.parse('Sales'),
       );
 
       final result = await updateUseCase(params);

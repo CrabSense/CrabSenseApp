@@ -10,6 +10,7 @@ import 'package:go_router/go_router.dart';
 import 'package:flutter/cupertino.dart';
 
 import '../../../../app/routes.dart';
+import '../../../../core/device_preferences.dart';
 import '../../../../core/di/injection.dart';
 import '../../../../core/theme/app_colors.dart';
 import '../../../../shared/widgets/backgrounds/fe_wave_background.dart';
@@ -47,7 +48,13 @@ class _CrabHomeScreenState extends ConsumerState<CrabHomeScreen> {
   @override
   void initState() {
     super.initState();
-    _activityPoll = Timer.periodic(const Duration(seconds: 15), (_) {
+    DevicePreferences.instance.addListener(_startPolling);
+    _startPolling();
+  }
+
+  void _startPolling() {
+    _activityPoll?.cancel();
+    _activityPoll = Timer.periodic(Duration(seconds: DevicePreferences.instance.refreshSeconds), (_) {
       if (!mounted) return;
       ref.read(homeStateProvider.notifier).refresh();
     });
@@ -55,6 +62,7 @@ class _CrabHomeScreenState extends ConsumerState<CrabHomeScreen> {
 
   @override
   void dispose() {
+    DevicePreferences.instance.removeListener(_startPolling);
     _activityPoll?.cancel();
     super.dispose();
   }
@@ -143,7 +151,7 @@ class _CrabHomeScreenState extends ConsumerState<CrabHomeScreen> {
                 children: [
                   _overview(data),
                   const SizedBox(height: 14),
-                  _tasksAndQuick(data, isFarmStaff: isFarmStaff),
+                  _tasksCard(data, isFarmStaff: isFarmStaff),
                   const SizedBox(height: 14),
                   if (data.recentActivities.isNotEmpty) ...[
                     _recentActivityCard(data),
@@ -572,7 +580,7 @@ class _CrabHomeScreenState extends ConsumerState<CrabHomeScreen> {
             data.boxStatusCounts['normal'],
             data.boxStatusCounts['total'],
           ),
-          const Color(0xFF16A66A),
+          CrabSenseColors.statusNormal,
         ),
         _Legend(
           'Cần theo dõi',
@@ -580,7 +588,7 @@ class _CrabHomeScreenState extends ConsumerState<CrabHomeScreen> {
             data.boxStatusCounts['watch'],
             data.boxStatusCounts['total'],
           ),
-          const Color(0xFFF09A27),
+          CrabSenseColors.statusWatch,
         ),
         _Legend(
           'Lột xác',
@@ -588,7 +596,7 @@ class _CrabHomeScreenState extends ConsumerState<CrabHomeScreen> {
             data.boxStatusCounts['molting'],
             data.boxStatusCounts['total'],
           ),
-          const Color(0xFF8B5CF6),
+          CrabSenseColors.molt,
         ),
         _Legend(
           'Cảnh báo',
@@ -596,7 +604,7 @@ class _CrabHomeScreenState extends ConsumerState<CrabHomeScreen> {
             data.boxStatusCounts['alert'],
             data.boxStatusCounts['total'],
           ),
-          const Color(0xFFE34850),
+          CrabSenseColors.statusRisk,
         ),
         _Legend(
           'Hộp trống',
@@ -604,7 +612,7 @@ class _CrabHomeScreenState extends ConsumerState<CrabHomeScreen> {
             data.boxStatusCounts['empty'],
             data.boxStatusCounts['total'],
           ),
-          const Color(0xFF9AA7B2),
+          CrabSenseColors.statusIdle,
         ),
         _Legend(
           'Chưa xác định',
@@ -642,19 +650,6 @@ class _CrabHomeScreenState extends ConsumerState<CrabHomeScreen> {
       _boxStatusHistoryCard(data),
     ],
   );
-  Widget _tasksAndQuick(HomeStateData data, {required bool isFarmStaff}) {
-    return IntrinsicHeight(
-      child: Row(
-        crossAxisAlignment: CrossAxisAlignment.stretch,
-        children: [
-          Expanded(child: _tasksCard(data, isFarmStaff: isFarmStaff)),
-          const SizedBox(width: 14),
-          Expanded(child: _quickActions()),
-        ],
-      ),
-    );
-  }
-
   void _openActivityLog() {
     final items =
         ref.read(homeStateProvider).valueOrNull?.recentActivities ??
@@ -955,11 +950,11 @@ class _CrabHomeScreenState extends ConsumerState<CrabHomeScreen> {
 
   Widget _statusHistoryLegend(BoxStatusHistoryDay latest) {
     final entries = [
-      ('Bình thường', latest.normal, const Color(0xFF16A66A)),
-      ('Cần theo dõi', latest.watch, const Color(0xFFF09A27)),
-      ('Lột xác', latest.molting, const Color(0xFF8B5CF6)),
-      ('Cảnh báo', latest.alert, const Color(0xFFE34850)),
-      ('Hộp trống', latest.empty, const Color(0xFF9AA7B2)),
+      ('Bình thường', latest.normal, CrabSenseColors.statusNormal),
+      ('Cần theo dõi', latest.watch, CrabSenseColors.statusWatch),
+      ('Lột xác', latest.molting, CrabSenseColors.molt),
+      ('Cảnh báo', latest.alert, CrabSenseColors.statusRisk),
+      ('Hộp trống', latest.empty, CrabSenseColors.statusIdle),
     ];
 
     return SingleChildScrollView(
@@ -997,11 +992,11 @@ class _CrabHomeScreenState extends ConsumerState<CrabHomeScreen> {
 
   Widget _statusHistorySummary(BoxStatusHistoryDay latest) {
     final entries = [
-      ('Bình thường', latest.normal, const Color(0xFF16A66A)),
-      ('Cần theo dõi', latest.watch, const Color(0xFFF09A27)),
-      ('Lột xác', latest.molting, const Color(0xFF8B5CF6)),
-      ('Cảnh báo', latest.alert, const Color(0xFFE34850)),
-      ('Hộp trống', latest.empty, const Color(0xFF9AA7B2)),
+      ('Bình thường', latest.normal, CrabSenseColors.statusNormal),
+      ('Cần theo dõi', latest.watch, CrabSenseColors.statusWatch),
+      ('Lột xác', latest.molting, CrabSenseColors.molt),
+      ('Cảnh báo', latest.alert, CrabSenseColors.statusRisk),
+      ('Hộp trống', latest.empty, CrabSenseColors.statusIdle),
     ];
 
     return Row(
@@ -1092,27 +1087,27 @@ class _CrabHomeScreenState extends ConsumerState<CrabHomeScreen> {
             _Legend(
               'Bình thường',
               homeCountLabel(data.boxStatusCounts['normal']),
-              const Color(0xFF16A66A),
+              CrabSenseColors.statusNormal,
             ),
             _Legend(
               'Cần theo dõi',
               homeCountLabel(data.boxStatusCounts['watch']),
-              Color(0xFFF09A27),
+              CrabSenseColors.statusWatch,
             ),
             _Legend(
               'Lột xác',
               homeCountLabel(data.boxStatusCounts['molting']),
-              Color(0xFF7B3FE4),
+              CrabSenseColors.molt,
             ),
             _Legend(
               'Cảnh báo',
               homeCountLabel(data.boxStatusCounts['alert']),
-              Color(0xFFE34850),
+              CrabSenseColors.statusRisk,
             ),
             _Legend(
               'Hộp trống',
               homeCountLabel(data.boxStatusCounts['empty']),
-              Color(0xFF9AA6B2),
+              CrabSenseColors.statusIdle,
             ),
             _Legend(
               'Chưa xác định',
@@ -1328,68 +1323,6 @@ class _CrabHomeScreenState extends ConsumerState<CrabHomeScreen> {
             ),
           ),
         ],
-      ],
-    ),
-  );
-
-  Widget _quickActions() => _card(
-    title: 'Thao tác nhanh',
-    child: Column(
-      children: [
-        Row(
-          children: [
-            Expanded(
-              child: SizedBox(
-                height: 80,
-                child: _Quick(
-                  'Farm Box',
-                  Icons.inventory_2_rounded,
-                  () => context.push(RoutePaths.boxes),
-                ),
-              ),
-            ),
-            const SizedBox(width: 8),
-            Expanded(
-              child: SizedBox(
-                height: 80,
-                child: _Quick('Chất lượng\nnước', Icons.water_drop_rounded, () {
-                  final id = ref.read(selectedFarmProvider).id;
-                  context.push(
-                    id != null && id.isNotEmpty
-                        ? RoutePaths.waterQualityForFarm(id)
-                        : RoutePaths.waterQuality,
-                  );
-                }),
-              ),
-            ),
-          ],
-        ),
-        const SizedBox(height: 12),
-        Row(
-          children: [
-            Expanded(
-              child: SizedBox(
-                height: 80,
-                child: _Quick(
-                  'Pha nước\n& khoáng',
-                  Icons.science_rounded,
-                  () => context.push(RoutePaths.mineralDosing),
-                ),
-              ),
-            ),
-            const SizedBox(width: 8),
-            Expanded(
-              child: SizedBox(
-                height: 80,
-                child: _Quick(
-                  'AI lột\nxác',
-                  Icons.auto_awesome_rounded,
-                  () => context.push(RoutePaths.aiCenter),
-                ),
-              ),
-            ),
-          ],
-        ),
       ],
     ),
   );
@@ -1764,46 +1697,6 @@ class _ProgressLine extends StatelessWidget {
   );
 }
 
-class _Quick extends StatelessWidget {
-  const _Quick(this.label, this.icon, this.onTap);
-  final String label;
-  final IconData icon;
-  final VoidCallback onTap;
-  @override
-  Widget build(BuildContext context) => InkWell(
-    onTap: onTap,
-    borderRadius: BorderRadius.circular(14),
-    child: SizedBox(
-      width: double.infinity,
-      child: Column(
-        children: [
-          Container(
-            width: 48,
-            height: 48,
-            decoration: BoxDecoration(
-              color: const Color(0xFFEAF5EE),
-              borderRadius: BorderRadius.circular(14),
-            ),
-            alignment: Alignment.center,
-            child: Icon(icon, size: 28, color: CrabSenseColors.primary),
-          ),
-          const SizedBox(height: 6),
-          Text(
-            label,
-            textAlign: TextAlign.center,
-            maxLines: 2,
-            style: const TextStyle(
-              color: Color(0xFF123968),
-              fontSize: 9,
-              fontWeight: FontWeight.w600,
-            ),
-          ),
-        ],
-      ),
-    ),
-  );
-}
-
 class _Alert extends StatelessWidget {
   const _Alert(this.text, this.time, this.color, this.icon);
   final String text;
@@ -2008,11 +1901,11 @@ class _BoxStatusHistoryPainter extends CustomPainter {
       days.map((day) => day.empty).toList(),
     ];
     final colors = [
-      const Color(0xFF16A66A),
-      const Color(0xFFF09A27),
-      const Color(0xFF8B5CF6),
-      const Color(0xFFEF5350),
-      const Color(0xFF9AA7B2),
+      CrabSenseColors.statusNormal,
+      CrabSenseColors.statusWatch,
+      CrabSenseColors.molt,
+      CrabSenseColors.statusRisk,
+      CrabSenseColors.statusIdle,
     ];
     final maxValue = values.expand((series) => series).fold<int>(1, math.max);
     final grid = Paint()
@@ -2143,11 +2036,11 @@ class _DonutPainter extends CustomPainter {
   @override
   void paint(Canvas canvas, Size size) {
     final colors = [
-      const Color(0xFF16A66A),
-      const Color(0xFFF09A27),
-      const Color(0xFF7B3FE4),
-      const Color(0xFFE34850),
-      const Color(0xFF9AA6B2),
+      CrabSenseColors.statusNormal,
+      CrabSenseColors.statusWatch,
+      CrabSenseColors.molt,
+      CrabSenseColors.statusRisk,
+      CrabSenseColors.statusIdle,
       const Color(0xFF56636D),
     ];
     final values = [

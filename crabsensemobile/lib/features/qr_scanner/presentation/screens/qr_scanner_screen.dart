@@ -426,12 +426,12 @@ class _QRScannerScreenState extends ConsumerState<QRScannerScreen> {
         if (state is ScanQueuedOffline) {
           ScaffoldMessenger.of(context).showSnackBar(
             SnackBar(
-              content: const Text('Dữ liệu ngoại tuyến — đã lưu để đồng bộ.'),
+              content: const Text('Đã lưu lượt quét. Khi có mạng, hãy thử lại hoặc quét lại mã này.'),
               action: SnackBarAction(
-                label: 'Đồng bộ',
-                onPressed: () => context.read<ScannerBloc>().add(
-                  const SyncWhenOnlineRequested(),
-                ),
+                label: 'Thử lại',
+                onPressed: () {
+                  if (mounted) context.read<ScannerBloc>().add(FetchBoxData(rawValue: state.qrCode));
+                },
               ),
             ),
           );

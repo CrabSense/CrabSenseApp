@@ -194,14 +194,14 @@ class _BoxFormDialogState extends State<BoxFormDialog> {
       return;
     }
     setState(() => _saving = true);
-    final vol = double.tryParse(_volume.text.trim());
+    final vol = double.tryParse(_volume.text.trim().replaceAll(',', '.'));
     final pos = _position.text.trim().isEmpty ? null : _position.text.trim();
     try {
       if (_areaId != null) widget.svc.selectArea(_areaId);
       widget.svc.selectRow(_rowId);
 
       if (widget.isCreate) {
-        final qty = int.tryParse(_count.text.trim()) ?? 1;
+        final qty = int.parse(_count.text.trim());
         final created = await widget.svc.createBoxes(
           count: qty,
           positionPrefix: pos,
@@ -492,6 +492,13 @@ class _BoxFormDialogState extends State<BoxFormDialog> {
                                 decimal: true,
                               ),
                               decoration: _fieldDecoration(hint: 'VD: 120'),
+                              validator: (input) {
+                                final text = (input ?? '').trim();
+                                if (text.isEmpty) return null;
+                                final value = double.tryParse(text.replaceAll(',', '.'));
+                                return value == null || !value.isFinite || value < 0
+                                    ? 'Nhập thể tích hợp lệ.' : null;
+                              },
                               style: GoogleFonts.notoSans(
                                 color: DashboardColors.textPrimary,
                               ),

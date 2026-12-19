@@ -1,5 +1,7 @@
 // ignore_for_file: lines_longer_than_80_chars
 
+import 'dart:typed_data';
+import '../harvest_store.dart';
 import 'package:dio/dio.dart' show FormData, MultipartFile;
 import 'package:logger/logger.dart';
 
@@ -52,7 +54,16 @@ abstract class HarvestRemoteDataSource {
 
 /// Dio-backed implementation of [HarvestRemoteDataSource].
 class HarvestRemoteDataSourceImpl implements HarvestRemoteDataSource {
-  HarvestRemoteDataSourceImpl({required this.apiClient, required this.logger});
+  HarvestRemoteDataSourceImpl({
+    required this.apiClient,
+    required this.logger,
+    required this.store,
+  });
+  final HarvestStore store;
+
+  Future<void> retryPhotos() async {
+    await store.retry(_sendPhoto);
+  }
 
   final ApiClient apiClient;
   final Logger logger;
@@ -65,6 +76,14 @@ class HarvestRemoteDataSourceImpl implements HarvestRemoteDataSource {
 
     // Tạo phiếu TRƯỚC: mã HAR-xxx do BE sinh, chỉ khi có id mới biết thư mục
     // {khu}/ThuHoach/{mã phiếu} để đẩy ảnh vào đúng chỗ.
+    final access = await store.access();
+    if (access.owner != model.operatorId ||
+        !access.areas.contains(model.farmId)) {
+      throw const ServerException(
+        message: 'Sai tài khoản hoặc khu nuôi.',
+        statusCode: 403,
+      );
+    }
     final result = await apiClient.safePost<Map<String, dynamic>>(
       ApiConstants.recordHarvest,
       data: _voucherBody(model),
@@ -84,27 +103,48 @@ class HarvestRemoteDataSourceImpl implements HarvestRemoteDataSource {
     final payload = envelope['data'];
     final body = payload is Map ? payload : envelope;
     final voucherId = (body['id'] ?? body['Id'])?.toString();
-    var photoUrls = const <String>[];
-    if (voucherId != null && voucherId.isNotEmpty) {
+    if (voucherId == null || voucherId.isEmpty) {
+      throw const ParseException(
+        message: 'Chưa nhận được mã phiếu từ máy chủ.',
+      );
+    }
+    final local = model.photoUrls.where((url) => !_uploaded(url)).toList();
+    var pending = false;
+    var refs = model.photoUrls;
+    if (local.isNotEmpty) {
       try {
-        photoUrls = await _uploadLocalPhotos(voucherId, model.photoUrls);
-      } on Exception catch (e) {
-        // Phiếu đã tạo xong; ném lỗi ở đây sẽ khiến lần sync sau tạo TRÙNG phiếu
-        // (và cộng đôi sản lượng). Giữ ảnh local trên máy, ghi log để upload lại
-        // qua POST /harvest-vouchers/{id}/images khi có mạng ổn định.
-        // ponytail: chấp nhận ảnh chưa lên Drive nếu upload lỗi; nâng cấp = lưu
-        // voucherId + hàng đợi retry ảnh trong DB local.
-        logger.w('HarvestRemote: upload ảnh phiếu $voucherId lỗi — $e');
+        await store.enqueue(access.owner, model.farmId, voucherId, local);
+        final sent = await store.retry(_sendPhoto);
+        pending = await store.pending(voucherId, access.owner);
+        refs = [
+          ...model.photoUrls.where(_uploaded),
+          ...?sent[voucherId],
+          if (pending) ...local,
+        ];
+      } on Exception {
+        pending = true;
+        logger.w('Cần kiểm tra ảnh của phiếu đã ghi.');
       }
     }
-
+    if (!await store.session.stillSignedIn(access)) {
+      throw const ServerException(
+        message: 'Phiên làm việc đã thay đổi.',
+        statusCode: 401,
+      );
+    }
     return model.copyWith(
-      photoUrls: photoUrls.isEmpty ? model.photoUrls : photoUrls,
-      isSynced: true,
+      id: voucherId,
+      photoUrls: refs,
+      isSynced: !pending,
       isDirty: false,
       syncedAt: DateTime.now(),
     );
   }
+
+  static bool _uploaded(String url) =>
+      url.startsWith('https://') ||
+      url.startsWith('http://') ||
+      url.startsWith('/api/media/');
 
   @override
   Future<List<HarvestModel>> getHarvestHistory({
@@ -123,26 +163,33 @@ class HarvestRemoteDataSourceImpl implements HarvestRemoteDataSource {
     final queryParams = <String, dynamic>{'page': page, 'limit': limit};
 
     if (farmId != null && farmId.isNotEmpty) {
-      queryParams['farmId'] = farmId;
+      queryParams['farmingAreaId'] = farmId;
     }
     if (boxId != null && boxId.isNotEmpty) {
       queryParams['boxId'] = boxId;
     }
     if (startDate != null) {
-      queryParams['startDate'] = startDate.toIso8601String();
+      queryParams['startDate'] = startDate.toUtc().toIso8601String();
     }
     if (endDate != null) {
-      queryParams['endDate'] = endDate.toIso8601String();
+      queryParams['endDate'] = endDate.toUtc().toIso8601String();
     }
     if (qualityGrade != null) {
       queryParams['qualityGrade'] = qualityGrade.toCode();
     }
 
+    final session = await store.session.readAccess();
     final result = await apiClient.safeGet<Map<String, dynamic>>(
       ApiConstants.harvestHistory,
       queryParameters: queryParams,
     );
 
+    if (!await store.session.stillSignedIn(session)) {
+      throw const ServerException(
+        message: 'Phiên làm việc đã thay đổi.',
+        statusCode: 401,
+      );
+    }
     _checkFailure(result.failure, 'harvest history');
 
     final items = _extractList(result.data.data, 'getHarvestHistory');
@@ -162,16 +209,23 @@ class HarvestRemoteDataSourceImpl implements HarvestRemoteDataSource {
     );
 
     final queryParams = <String, dynamic>{
-      'farmId': farmId,
-      'startDate': startDate.toIso8601String(),
-      'endDate': endDate.toIso8601String(),
+      'farmingAreaId': farmId,
+      'from': startDate.toUtc().toIso8601String(),
+      'to': endDate.toUtc().toIso8601String(),
     };
 
+    final session = await store.session.readAccess();
     final result = await apiClient.safeGet<Map<String, dynamic>>(
       ApiConstants.harvestSummary,
       queryParameters: queryParams,
     );
 
+    if (!await store.session.stillSignedIn(session)) {
+      throw const ServerException(
+        message: 'Phiên làm việc đã thay đổi.',
+        statusCode: 401,
+      );
+    }
     _checkFailure(result.failure, 'harvest summary for farm $farmId');
 
     final body = result.data.data;
@@ -183,17 +237,27 @@ class HarvestRemoteDataSourceImpl implements HarvestRemoteDataSource {
       );
     }
 
-    return HarvestSummaryModel.fromJson(_unwrapData(body));
+    return HarvestSummaryModel.fromJson({
+      ..._unwrapData(body),
+      'farmingAreaId': farmId,
+    });
   }
 
   @override
   Future<HarvestModel> getHarvestById(String id) async {
     logger.d('HarvestRemote: getHarvestById id=$id');
 
+    final session = await store.session.readAccess();
     final result = await apiClient.safeGet<Map<String, dynamic>>(
       ApiConstants.harvestDetails(id),
     );
 
+    if (!await store.session.stillSignedIn(session)) {
+      throw const ServerException(
+        message: 'Phiên làm việc đã thay đổi.',
+        statusCode: 401,
+      );
+    }
     _checkFailure(result.failure, 'harvest details for id $id');
 
     final body = result.data.data;
@@ -214,6 +278,12 @@ class HarvestRemoteDataSourceImpl implements HarvestRemoteDataSource {
   void _checkFailure(Failure? failure, String context) {
     if (failure == null) return;
 
+    if (failure is AuthenticationFailure || failure is PermissionFailure) {
+      throw ServerException(
+        message: failure.message,
+        statusCode: failure is PermissionFailure ? 403 : 401,
+      );
+    }
     if (failure is NetworkFailure) {
       throw NetworkException(message: failure.message, code: failure.code);
     }
@@ -243,43 +313,16 @@ class HarvestRemoteDataSourceImpl implements HarvestRemoteDataSource {
   ///
   /// BE chỉ tạo MediaAsset từ file thô, không nhận path — nên nếu bỏ qua bước này
   /// thì ảnh thu hoạch chỉ nằm trong cache điện thoại và mất khi Android dọn.
-  Future<List<String>> _uploadLocalPhotos(
+  Future<String> _sendPhoto(
     String voucherId,
-    List<String> photoRefs,
+    String filename,
+    Uint8List bytes,
   ) async {
     final urls = <String>[];
-    final localPaths = <String>[];
-    for (final ref in photoRefs) {
-      final value = ref.trim();
-      if (value.isEmpty) continue;
-      if (value.startsWith('http://') || value.startsWith('https://')) {
-        urls.add(value);
-      } else {
-        localPaths.add(value);
-      }
-    }
-    if (localPaths.isEmpty) return urls;
-
     final form = FormData();
-    for (final path in localPaths) {
-      try {
-        form.files.add(
-          MapEntry(
-            'files',
-            await MultipartFile.fromFile(
-              path,
-              filename: path.split(RegExp(r'[\\/]')).last,
-            ),
-          ),
-        );
-      } on Exception catch (e) {
-        throw ServerException(
-          message: 'Không đọc được ảnh $path: $e',
-          code: 'PHOTO_READ_ERROR',
-        );
-      }
-    }
-
+    form.files.add(
+      MapEntry('files', MultipartFile.fromBytes(bytes, filename: filename)),
+    );
     final upload = await apiClient.safePost<dynamic>(
       ApiConstants.harvestVoucherImages(voucherId),
       data: form,
@@ -308,7 +351,7 @@ class HarvestRemoteDataSourceImpl implements HarvestRemoteDataSource {
         code: 'PHOTO_UPLOAD_EMPTY',
       );
     }
-    return urls;
+    return urls.first;
   }
 
   Map<String, dynamic> _voucherBody(HarvestModel model) {
@@ -322,12 +365,14 @@ class HarvestRemoteDataSourceImpl implements HarvestRemoteDataSource {
     // nếu gửi path lên BE sẽ bị lưu thành photoUrls rác.
     final photoUrls = model.photoUrls
         .map((u) => u.trim())
-        .where((u) => u.startsWith('http://') || u.startsWith('https://'))
+        .where(_uploaded)
         .toList(growable: false);
     return {
+      'requestId': model.id,
       'harvestDate': model.harvestDate.toUtc().toIso8601String(),
       'status': 'Completed',
-      if (model.sizeConfigVersion != null) 'sizeConfigVersion': model.sizeConfigVersion,
+      if (model.sizeConfigVersion != null)
+        'sizeConfigVersion': model.sizeConfigVersion,
       if (notes != null && notes.isNotEmpty) 'notes': notes,
       if (guid.hasMatch(farmId)) 'farmingAreaId': farmId,
       if (model.operatorName.trim().isNotEmpty)
@@ -336,10 +381,10 @@ class HarvestRemoteDataSourceImpl implements HarvestRemoteDataSource {
       'lines': [
         {
           if (guid.hasMatch(crabId)) 'crabId': crabId,
+          if (guid.hasMatch(model.boxId)) 'expectedBoxId': model.boxId,
           'weightGram': model.totalWeight * 1000,
-          // Xác nhận lột độc lập với cỡ. Giữ tín hiệu từ bản ghi ngoại tuyến cũ.
-          'isSoftshell':
-              model.moltConfirmed || model.qualityGrade == QualityGrade.gradeC,
+          // Xác nhận lột độc lập với cỡ.
+          'isSoftshell': model.moltConfirmed,
           'carapaceLengthMm': model.carapaceLengthMm,
           'carapaceWidthMm': model.carapaceWidthMm,
           'moltConfirmed': model.moltConfirmed,

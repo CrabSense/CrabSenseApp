@@ -9,6 +9,7 @@ import 'package:uuid/uuid.dart';
 import '../../core/database/database.dart' as db;
 import '../../core/errors/exceptions.dart';
 import 'sync_queue_item.dart';
+import '../../features/operation_logs/data/operation_outbox.dart';
 
 /// Contract for Sync Queue Management service.
 ///
@@ -58,10 +59,27 @@ abstract class SyncService {
 class SyncServiceImpl implements SyncService {
   SyncServiceImpl({
     required this.database,
+    this.operationOutbox,
     required this.logger,
   });
 
   final db.AppDatabase database;
+  final OperationOutbox? operationOutbox;
+
+  Expression<bool> _pending(db.$SyncQueueTable t) =>
+      t.status.isIn(['pending', 'failed']) |
+      (t.operationType.isIn(OperationOutbox.kinds) &
+          t.status.equals('processing') &
+          (t.lastAttemptAt.isNull() |
+              t.lastAttemptAt.isSmallerThanValue(
+                DateTime.now().subtract(const Duration(minutes: 15)),
+              )));
+
+  Future<List<SyncQueueItem>> _visible(List<db.SyncQueueData> rows) async {
+    final items = rows.where((r)=>r.operationType!='record_harvest').map(SyncQueueItem.fromDrift).toList();
+    return operationOutbox == null ? items : operationOutbox!.visible(items);
+  }
+
   final Logger logger;
   static const _uuid = Uuid();
 
@@ -103,19 +121,27 @@ class SyncServiceImpl implements SyncService {
     }
   }
 
+  // Protect every outstanding edit, including in-flight rows excluded from upload retries.
+  Future<List<SyncQueueItem>> pendingEntityWrites() async {
+    final rows = await (database.select(database.syncQueue)
+        ..where((t) => t.entityType.isIn(['box', 'crab', 'transfer']) &
+            t.status.isNotIn(['completed'])))
+        .get();
+    return rows.map(SyncQueueItem.fromDrift).toList();
+  }
+
   @override
   Future<List<SyncQueueItem>> getPendingItems({int limit = 50}) async {
     try {
       final query = database.select(database.syncQueue)
-        ..where((t) => t.status.equals(SyncItemStatus.pending.code) | t.status.equals(SyncItemStatus.failed.code))
+        ..where(_pending)
         ..orderBy([
           (t) => OrderingTerm(expression: t.priority, mode: OrderingMode.asc),
           (t) => OrderingTerm(expression: t.createdAt, mode: OrderingMode.asc),
-        ])
-        ..limit(limit);
+        ]);
 
       final rows = await query.get();
-      return rows.map(SyncQueueItem.fromDrift).toList(growable: false);
+      return (await _visible(rows)).take(limit).toList(growable: false);
     } on Exception catch (e) {
       logger.e('SyncService: Failed to fetch pending sync items: $e');
       throw CacheException(
@@ -128,7 +154,9 @@ class SyncServiceImpl implements SyncService {
   @override
   Future<void> markProcessing(String id) async {
     try {
-      await (database.update(database.syncQueue)..where((t) => t.id.equals(id))).write(
+      await (database.update(
+        database.syncQueue,
+      )..where((t) => t.id.equals(id))).write(
         db.SyncQueueCompanion(
           status: Value(SyncItemStatus.processing.code),
           lastAttemptAt: Value(DateTime.now()),
@@ -148,8 +176,12 @@ class SyncServiceImpl implements SyncService {
   Future<void> markCompleted(String id) async {
     try {
       // Remove completed item from queue to prevent queue bloat
-      await (database.delete(database.syncQueue)..where((t) => t.id.equals(id))).go();
-      logger.d('SyncService: Marked item $id as completed (removed from queue)');
+      await (database.delete(
+        database.syncQueue,
+      )..where((t) => t.id.equals(id))).go();
+      logger.d(
+        'SyncService: Marked item $id as completed (removed from queue)',
+      );
     } on Exception catch (e) {
       logger.e('SyncService: Failed to mark item $id as completed: $e');
       throw CacheException(
@@ -162,7 +194,8 @@ class SyncServiceImpl implements SyncService {
   @override
   Future<void> markFailed(String id, String errorMessage) async {
     try {
-      final query = database.select(database.syncQueue)..where((t) => t.id.equals(id));
+      final query = database.select(database.syncQueue)
+        ..where((t) => t.id.equals(id));
       final rows = await query.get();
 
       if (rows.isEmpty) return;
@@ -170,7 +203,9 @@ class SyncServiceImpl implements SyncService {
       final currentItem = rows.first;
       final newRetryCount = currentItem.retryCount + 1;
 
-      await (database.update(database.syncQueue)..where((t) => t.id.equals(id))).write(
+      await (database.update(
+        database.syncQueue,
+      )..where((t) => t.id.equals(id))).write(
         db.SyncQueueCompanion(
           status: Value(SyncItemStatus.failed.code),
           retryCount: Value(newRetryCount),
@@ -194,10 +229,9 @@ class SyncServiceImpl implements SyncService {
   @override
   Future<int> getPendingCount() async {
     try {
-      final query = database.select(database.syncQueue)
-        ..where((t) => t.status.equals(SyncItemStatus.pending.code) | t.status.equals(SyncItemStatus.failed.code));
+      final query = database.select(database.syncQueue)..where(_pending);
       final rows = await query.get();
-      return rows.length;
+      return (await _visible(rows)).length;
     } on Exception catch (e) {
       logger.e('SyncService: Failed to get pending count: $e');
       return 0;
@@ -206,15 +240,18 @@ class SyncServiceImpl implements SyncService {
 
   @override
   Stream<int> watchPendingCount() {
-    final query = database.select(database.syncQueue)
-      ..where((t) => t.status.equals(SyncItemStatus.pending.code) | t.status.equals(SyncItemStatus.failed.code));
-    return query.watch().map((rows) => rows.length);
+    final query = database.select(database.syncQueue)..where(_pending);
+    return query.watch().asyncMap(
+      (rows) async => (await _visible(rows)).length,
+    );
   }
 
   @override
   Future<void> remove(String id) async {
     try {
-      await (database.delete(database.syncQueue)..where((t) => t.id.equals(id))).go();
+      await (database.delete(
+        database.syncQueue,
+      )..where((t) => t.id.equals(id))).go();
       logger.d('SyncService: Removed item $id from queue');
     } on Exception catch (e) {
       logger.e('SyncService: Failed to remove item $id: $e');

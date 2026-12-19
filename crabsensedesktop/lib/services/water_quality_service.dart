@@ -36,14 +36,13 @@ class WaterQualityService extends ChangeNotifier {
   }
 
   static const _pollInterval = Duration(seconds: 3);
-  static const _staleAfter = Duration(minutes: 2);
+  static const _staleAfter = Duration(minutes: 5);
 
   static const chartRangeLabels = ['1H', '6H', '24H', '7 Ngày', '30 Ngày'];
   static const chartRangeMinutes = [60, 6 * 60, 24 * 60, 7 * 24 * 60, 30 * 24 * 60];
 
   List<WaterSensorReading> _readings = [];
   List<RealtimeChartPoint> _chartSeries = [];
-  List<RealtimeTableRow> _recentRows = [];
   List<RealtimeDeviceLink> _devices = [];
   String? _historySensorId;
   int _historyGeneration = 0;
@@ -80,7 +79,6 @@ class WaterQualityService extends ChangeNotifier {
     _readings = [];
     _devices = [];
     _chartSeries = [];
-    _recentRows = [];
     _lastRealtimeAt = null;
     _lastCloudOkAt = null;
     _deviceCode = null;
@@ -112,7 +110,6 @@ class WaterQualityService extends ChangeNotifier {
     if(expectedRevision!=historyRevision || table==null || table.rows.isEmpty) return null;
     return table.toCsv();
   }
-  List<RealtimeTableRow> get recentRows => List.unmodifiable(_recentRows);
   List<RealtimeDeviceLink> get devices => List.unmodifiable(_devices);
   String? get areaFilterId => _areaFilterId ?? _session.selectedFarm.id;
   String? get deviceFilter => _deviceFilter;
@@ -149,7 +146,7 @@ class WaterQualityService extends ChangeNotifier {
   bool get isFresh {
     final at = _lastRealtimeAt;
     if (at == null) return false;
-    return DateTime.now().difference(at) < _staleAfter;
+    return DateTime.now().difference(at) <= _staleAfter;
   }
 
   bool get isLive => _cloudLive && isFresh && _readings.isNotEmpty;
@@ -237,7 +234,7 @@ class WaterQualityService extends ChangeNotifier {
   }
 
   Future<void> refresh({bool full = true}) async {
-    if (_disposed || (!full && _realtimeBusy)) return;
+    if (_disposed || _session.allAreasSelected || (!full && _realtimeBusy)) return;
     final generation = ++_generation;
     final area = areaFilterId;
     final token = _session.token;
@@ -291,7 +288,6 @@ class WaterQualityService extends ChangeNotifier {
       _readings = [];
       _devices = [];
       _clearHistory(resetSelection: true);
-      _recentRows = [];
       _lastRealtimeAt = null;
       _lastCloudOkAt = null;
       _deviceCode = null;
@@ -446,15 +442,6 @@ class WaterQualityService extends ChangeNotifier {
   String get timeRange => chartRangeLabel;
   String get statusFilter => 'Tất cả';
   List<WaterSensorReading> get filteredReadings => readings;
-  List<WaterTrendPoint> get trendPoints => const [];
-  List<WaterHistoryRow> get history => const [];
-  String get aiInsight => '';
-  List<String> get aiRecommendations => const [];
-  void setArea(String v) {}
-  void setDevice(String v) {}
-  void setTimeRange(String v) => refresh(full: true);
-  void setStatusFilter(String v) {}
-
   List<WaterSensorReading> _scoped(List<WaterSensorReading> src) {
     var list = src;
     final device = _deviceFilter;
@@ -468,7 +455,7 @@ class WaterQualityService extends ChangeNotifier {
                 r.type == WaterSensorType.ph ||
                 r.type == WaterSensorType.tds ||
                 r.type == WaterSensorType.salinity ||
-                r.type == WaterSensorType.dissolvedOxygen)
+                r.type == WaterSensorType.waterLevel)
             .toList();
       case 'temp':
         list = list.where((r) => r.type == WaterSensorType.temperature).toList();
@@ -477,6 +464,8 @@ class WaterQualityService extends ChangeNotifier {
             .where((r) =>
                 r.type != WaterSensorType.temperature &&
                 r.type != WaterSensorType.ph &&
+                r.type != WaterSensorType.salinity &&
+                r.type != WaterSensorType.waterLevel &&
                 r.type != WaterSensorType.tds)
             .toList();
     }
@@ -543,25 +532,6 @@ class WaterQualityService extends ChangeNotifier {
     if (m <= 360) return const Duration(minutes: 8);
     if (m <= 1440) return const Duration(minutes: 20);
     return const Duration(hours: 3);
-  }
-
-  Future<void> refreshRecent() async {
-    _recentRows = [];
-    _notifyDeferred();
-  }
-
-  String exportRecentCsv() {
-    final buf = StringBuffer('Thoi gian,Nhiet do,pH,TDS,Trang thai\n');
-    for (final r in _recentRows) {
-      buf.writeln(
-        '${r.at.toIso8601String()},'
-        '${r.temperature?.toString() ?? ''},'
-        '${r.ph?.toString() ?? ''},'
-        '${r.tds?.toString() ?? ''},'
-        '${r.status}',
-      );
-    }
-    return buf.toString();
   }
 
   void setChartMetric(WaterSensorType type) {

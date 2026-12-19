@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:crabsensemobile/core/database/database.dart';
 import 'package:crabsensemobile/shared/services/sync_queue_item.dart';
 import 'package:crabsensemobile/shared/services/sync_service.dart';
@@ -216,24 +218,30 @@ void main() {
     });
 
     test('watchPendingCount emits reactive updates when items are added and completed', () async {
-      expectLater(
-        syncService.watchPendingCount(),
-        emitsInOrder([0, 1, 2, 1]),
-      );
+      final counts = StreamIterator(syncService.watchPendingCount());
+      addTearDown(counts.cancel);
+      Future<void> expectCount(int value) async {
+        expect(await counts.moveNext().timeout(const Duration(seconds: 5)), isTrue);
+        expect(counts.current, value);
+      }
 
+      await expectCount(0);
       final item1 = await syncService.enqueue(
         entityType: SyncEntityType.harvest,
         operationType: 'op1',
         entityId: 'h1',
         payload: {},
       );
+      await expectCount(1);
       await syncService.enqueue(
         entityType: SyncEntityType.sale,
         operationType: 'op2',
         entityId: 's1',
         payload: {},
       );
+      await expectCount(2);
       await syncService.markCompleted(item1.id);
+      await expectCount(1);
     });
   });
 }

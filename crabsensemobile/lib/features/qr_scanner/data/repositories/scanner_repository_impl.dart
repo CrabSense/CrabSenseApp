@@ -82,7 +82,25 @@ class ScannerRepositoryImpl implements ScannerRepository {
     }
 
     try {
+      final epoch = ScannerLocalDataSourceImpl.sessionEpoch;
       final quick = await _remote.fetchQuickResultByQr(rawValue.trim());
+      if (epoch != ScannerLocalDataSourceImpl.sessionEpoch) {
+        return Left(ServerFailure('Phiên đăng nhập đã thay đổi.'));
+      }
+      // Only a verified lookup of this sticker can complete a queued scan.
+      final code = ValidateQRCodeUseCase.boxCode(rawValue);
+      final pending = await getPendingScans();
+      for (final scan in pending.getOrElse(() => const <ScanResult>[])) {
+        if (epoch != ScannerLocalDataSourceImpl.sessionEpoch) {
+          return Left(ServerFailure('Phiên đăng nhập đã thay đổi.'));
+        }
+        if (scan.id != null && code != null && ValidateQRCodeUseCase.boxCode(scan.rawValue) == code) {
+          await markScanSynced(scan.id!);
+        }
+      }
+      if (epoch != ScannerLocalDataSourceImpl.sessionEpoch) {
+        return Left(ServerFailure('Phiên đăng nhập đã thay đổi.'));
+      }
       await _local.cacheQuickResult(quick);
       await _local.saveScanHistory(
         ScanHistoryEntry(

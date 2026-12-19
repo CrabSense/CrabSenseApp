@@ -1,3 +1,4 @@
+import 'package:crabsensemobile/features/water_quality/data/datasources/water_quality_remote_data_source.dart';
 import 'dart:async';
 
 import 'package:crabsensemobile/features/water_quality/data/models/scoped_history_snapshot.dart';
@@ -23,6 +24,21 @@ ScopedHistorySnapshot response(ScopedHistoryQuery q) {
 }
 
 void main() {
+  test('live and history agree on level and TDS units and exclude DO',(){
+    final now=DateTime.now().toUtc().toIso8601String();
+    WaterQuality? decode(String type,String unit,num value)=>decodeLiveWaterReading({
+      'farmingAreaId':fixture.area,'isActive':true,'dataQuality':'Realtime','sensorId':fixture.sensor,
+      'latestValue':value,'unit':unit,'sensorType':type,'status':'Online',
+      'latestMeasuredAt':now,'lastReceivedAt':now,
+    },farmId:fixture.area);
+    expect(decode('DO','mg/L',5),isNull);
+    expect(decode('waterLevel','%',101),isNull);
+    expect(decode('salinity','ppm',20),isNull);
+    for(final r in [decode('waterLevel','cm',0)!,decode('tds','ppm',200)!]){
+      expect(historySensors(fixture.area,null,[r]).single.metric.unit,r.liveMetric!.unit);
+    }
+  });
+
   test('selects only explicit area/row and preserves zero without merging sensors', () {
     final readings = [reading(), reading(area: fixture.point)];
     expect(historySensors('default', null, readings), isEmpty);
@@ -34,7 +50,7 @@ void main() {
     expect(series.points.single.value, 0);
     expect(series.points.single.at, fixture.query().from);
     final wrong = HistorySensor(fixture.area, fixture.row, fixture.sensor,
-      HistoryMetric.oxygen);
+      HistoryMetric.levelCm);
     expect(() => HistorySeries.fromSnapshot(wrong, response(fixture.query())),
       throwsFormatException);
   });

@@ -65,6 +65,24 @@ void main() {
 
   tearDown(() => mockSecureStorage.clear());
 
+  test('temporary sign-in removes previous session and keeps refreshes in RAM', () async {
+    await dataSource.saveAccessToken('old');
+    await dataSource.saveRefreshToken('old-refresh');
+    await dataSource.configurePersistence(false);
+    await dataSource.saveAccessToken('temporary');
+    await dataSource.saveRefreshToken('rotated');
+    await dataSource.saveAccessTokenExpiry(DateTime.now().add(const Duration(hours: 1)));
+    expect(await dataSource.isAuthenticated(), isTrue);
+    expect(await dataSource.getRefreshToken(), 'rotated');
+    expect(mockSecureStorage._storage, isEmpty);
+    final restart = AuthLocalDataSourceImpl(secureStorage: mockSecureStorage);
+    expect(await restart.isAuthenticated(), isFalse);
+    await dataSource.configurePersistence(true);
+    expect(await dataSource.isAuthenticated(), isFalse);
+    await dataSource.saveAccessToken('remembered');
+    expect(await restart.getAccessToken(), 'remembered');
+  });
+
   // ── saveAccessToken / getAccessToken ─────────────────────────────────────
 
   group('saveAccessToken', () {

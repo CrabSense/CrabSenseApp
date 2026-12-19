@@ -30,6 +30,8 @@ abstract class AlertsCommandRepository {
 
   Future<AlertsStateData> switchFarm(String farmId);
 
+  Future<AlertsStateData> loadMore(AlertsStateData current);
+
   AlertsStateData applyLocalFilters({
     required AlertsStateData current,
     String? searchQuery,
@@ -56,6 +58,8 @@ abstract class AlertsCommandRepository {
     String alertId, {
     required String userId,
     required String userName,
+    String? reason,
+    String? action,
     String? note,
   });
 

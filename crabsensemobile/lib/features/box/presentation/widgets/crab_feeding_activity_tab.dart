@@ -10,7 +10,7 @@ import '../../../../core/constants/api_constants.dart';
 import '../../../../core/di/injection.dart';
 import '../../../../core/network/api_client.dart';
 
-// â”€â”€ Design tokens â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€
+// ── Design tokens ─────────────────────────────────────────────────────────────
 
 const Color _p = Color(0xFF12A87A); // primary
 const Color _pDark = Color(0xFF087F5B);
@@ -30,21 +30,21 @@ const Color _redL = Color(0xFFFEE2E2);
 const Color _greenL = Color(0xFFDCFCE7);
 const Color _shadow = Color(0x14000000);
 
-// â”€â”€ Thresholds â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€
+// ── Thresholds ────────────────────────────────────────────────────────────────
 const double _feedWatchThreshold = 50.0; // %
 const int _activityLowThreshold = 30;
 const int _activityHighThreshold = 71;
 
-// â”€â”€ Period enum â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€
+// ── Period enum ───────────────────────────────────────────────────────────────
 
 enum _Period { h24, d7, d30, custom }
 
 extension _PeriodX on _Period {
   String get label => switch (this) {
-    _Period.h24 => '24 giá»',
+    _Period.h24 => '24 giờ',
     _Period.d7 => '7 ngĂ y',
     _Period.d30 => '30 ngĂ y',
-    _Period.custom => 'Tuá»³ chá»‰nh',
+    _Period.custom => 'Tuỳ chỉnh',
   };
   Duration get duration => switch (this) {
     _Period.h24 => const Duration(hours: 24),
@@ -54,7 +54,7 @@ extension _PeriodX on _Period {
   };
 }
 
-// â”€â”€ Models â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€
+// ── Models ────────────────────────────────────────────────────────────────────
 
 class _TrendPoint {
   const _TrendPoint({required this.date, required this.value});
@@ -85,9 +85,9 @@ class _FeedEvent {
   final String foodName;
   final double servedGram;
   final double eatenGram;
-  final double feedingPercent; // 0â€“100
-  final int? activityBefore; // 0â€“100
-  final int? activityAfter; // 0â€“100
+  final double feedingPercent; // 0–100
+  final int? activityBefore; // 0–100
+  final int? activityAfter; // 0–100
   final String operatorName;
   final String source; // MANUAL | AI_CAMERA | MANUAL_AI | SYSTEM
   final String? note;
@@ -120,7 +120,7 @@ class _FeedEvent {
             (j['fedAt'] ?? j['timestamp'] ?? '').toString(),
           )?.toLocal() ??
           DateTime.now(),
-      foodName: (food['name'] ?? j['foodType'] ?? j['food'] ?? 'ChÆ°a ghi')
+      foodName: (food['name'] ?? j['foodType'] ?? j['food'] ?? 'Chưa ghi')
           .toString(),
       servedGram: served,
       eatenGram: eaten,
@@ -157,9 +157,9 @@ class _Summary {
   });
 
   final int feedingCount;
-  final double finishRate; // 0â€“100
-  final double avgFeedingPercent; // 0â€“100
-  final double avgActivityScore; // 0â€“100
+  final double finishRate; // 0–100
+  final double avgFeedingPercent; // 0–100
+  final double avgActivityScore; // 0–100
   final int? prevFeedingCount;
   final double? prevFinishRate;
 
@@ -191,7 +191,7 @@ class _Summary {
   }
 }
 
-// â”€â”€ Main tab widget â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€
+// ── Main tab widget ───────────────────────────────────────────────────────────
 
 class CrabFeedingActivityTab extends StatefulWidget {
   const CrabFeedingActivityTab({required this.crabId, super.key});
@@ -238,7 +238,7 @@ class _CrabFeedingActivityTabState extends State<CrabFeedingActivityTab> {
     _fetchAll();
   }
 
-  // â”€â”€ Date range â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€
+  // ── Date range ──────────────────────────────────────────────────────────────
 
   DateTimeRange get _range {
     if (_period == _Period.custom && _customRange != null) return _customRange!;
@@ -248,10 +248,10 @@ class _CrabFeedingActivityTabState extends State<CrabFeedingActivityTab> {
 
   String get _rangeLabel {
     final fmt = DateFormat('dd/MM/yyyy');
-    return '${fmt.format(_range.start)} â†’ ${fmt.format(_range.end)}';
+    return '${fmt.format(_range.start)} → ${fmt.format(_range.end)}';
   }
 
-  // â”€â”€ Fetch â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€
+  // ── Fetch ───────────────────────────────────────────────────────────────────
 
   Future<void> _fetchAll() async {
     setState(() {
@@ -368,7 +368,7 @@ class _CrabFeedingActivityTabState extends State<CrabFeedingActivityTab> {
     return {'from': r.start.toIso8601String(), 'to': r.end.toIso8601String()};
   }
 
-  // â”€â”€ Build â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€
+  // ── Build ───────────────────────────────────────────────────────────────────
 
   @override
   Widget build(BuildContext context) {
@@ -407,7 +407,7 @@ class _CrabFeedingActivityTabState extends State<CrabFeedingActivityTab> {
     );
   }
 
-  // â”€â”€ Section header â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€
+  // ── Section header ──────────────────────────────────────────────────────────
 
   Widget _buildSectionHeader(BuildContext context) {
     return Row(
@@ -422,7 +422,7 @@ class _CrabFeedingActivityTabState extends State<CrabFeedingActivityTab> {
                   const Text('đŸ´', style: TextStyle(fontSize: 18)),
                   const SizedBox(width: 8),
                   Text(
-                    'Ä‚n & Váº­n Ä‘á»™ng',
+                    'Ăn & Vận động',
                     style: GoogleFonts.nunito(
                       fontSize: 17,
                       fontWeight: FontWeight.w800,
@@ -433,7 +433,7 @@ class _CrabFeedingActivityTabState extends State<CrabFeedingActivityTab> {
               ),
               const SizedBox(height: 3),
               Text(
-                'Theo dĂµi lá»‹ch sá»­ cho Äƒn, má»©c Äƒn vĂ  má»©c Ä‘á»™ váº­n Ä‘á»™ng\ncá»§a cua theo thá»i gian.',
+                'Theo dĂµi lịch sử cho ăn, mức ăn vĂ  mức độ vận động\ncủa cua theo thời gian.',
                 style: GoogleFonts.nunito(
                   fontSize: 12,
                   color: _txS,
@@ -539,7 +539,7 @@ class _CrabFeedingActivityTabState extends State<CrabFeedingActivityTab> {
     ),
   );
 
-  // â”€â”€ KPI row â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€
+  // ── KPI row ─────────────────────────────────────────────────────────────────
 
   Widget _buildKpiRow() {
     if (_loadingKpi) {
@@ -576,31 +576,31 @@ class _CrabFeedingActivityTabState extends State<CrabFeedingActivityTab> {
           children: [
             _KpiCard(
               emoji: 'đŸ´',
-              label: 'Láº§n cho Äƒn',
+              label: 'Lần cho ăn',
               value: '${_summary.feedingCount}',
               sub: prevCountDiff != null
-                  ? '${prevCountDiff >= 0 ? '+' : ''}$prevCountDiff láº§n so vá»›i ${_period == _Period.h24
+                  ? '${prevCountDiff >= 0 ? '+' : ''}$prevCountDiff lần so với ${_period == _Period.h24
                         ? '24h'
                         : _period == _Period.d7
                         ? '7 ngĂ y'
-                        : '30 ngĂ y'} trÆ°á»›c'
-                  : 'Trong ká»³ Ä‘Ă£ chá»n',
+                        : '30 ngĂ y'} trước'
+                  : 'Trong kỳ đĂ£ chọn',
               color: _blue,
               bgColor: _blueL,
             ),
             _KpiCard(
-              emoji: 'â—”',
-              label: 'Tá»· lá»‡ Äƒn háº¿t',
+              emoji: '◔',
+              label: 'Tỷ lệ ăn hết',
               value: '${_summary.finishRate.toStringAsFixed(0)}%',
               sub: prevFinishDiff != null
-                  ? '${prevFinishDiff >= 0 ? '+' : ''}${prevFinishDiff.toStringAsFixed(0)}% so vá»›i ká»³ trÆ°á»›c'
-                  : 'Ä‚n >= 80% kháº©u pháº§n',
+                  ? '${prevFinishDiff >= 0 ? '+' : ''}${prevFinishDiff.toStringAsFixed(0)}% so với kỳ trước'
+                  : 'Ăn >= 80% khẩu phần',
               color: const Color(0xFF0D9488),
               bgColor: const Color(0xFFCCFBF1),
             ),
             _KpiCard(
-              emoji: 'â–¥',
-              label: 'Má»©c Äƒn TB',
+              emoji: '▥',
+              label: 'Mức ăn TB',
               value: '${_summary.avgFeedingPercent.toStringAsFixed(0)}%',
               sub: _feedingTrendLabel(_summary.avgFeedingPercent),
               color: _p,
@@ -608,7 +608,7 @@ class _CrabFeedingActivityTabState extends State<CrabFeedingActivityTab> {
             ),
             _KpiCard(
               emoji: 'ă€½',
-              label: 'Váº­n Ä‘á»™ng TB',
+              label: 'Vận động TB',
               value: '${_summary.avgActivityScore.toStringAsFixed(0)} / 100',
               sub: actLabel,
               color: _activityColor(_summary.avgActivityScore.round()),
@@ -620,7 +620,7 @@ class _CrabFeedingActivityTabState extends State<CrabFeedingActivityTab> {
     );
   }
 
-  // â”€â”€ Charts â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€
+  // ── Charts ──────────────────────────────────────────────────────────────────
 
   Widget _buildChartsRow(BuildContext context) {
     return LayoutBuilder(
@@ -649,12 +649,12 @@ class _CrabFeedingActivityTabState extends State<CrabFeedingActivityTab> {
 
   Widget _buildFeedingChart() {
     return _ChartCard(
-      title: 'Má»©c Äƒn theo thá»i gian',
-      legendLabel: 'Má»©c Äƒn (%)',
+      title: 'Mức ăn theo thời gian',
+      legendLabel: 'Mức ăn (%)',
       legendColor: _p,
       loading: _loadingCharts,
       isEmpty: _feedingTrend.isEmpty,
-      emptyMsg: 'ChÆ°a Ä‘á»§ dá»¯ liá»‡u Ä‘á»ƒ táº¡o biá»ƒu Ä‘á»“.',
+      emptyMsg: 'Chưa đủ dữ liệu để tạo biểu đồ.',
       child: _FeedLineChart(
         points: _feedingTrend,
         lineColor: _p,
@@ -663,7 +663,7 @@ class _CrabFeedingActivityTabState extends State<CrabFeedingActivityTab> {
         yLabels: ['0%', '25%', '50%', '75%', '100%'],
         warningThreshold: _feedWatchThreshold,
         tooltipSuffix: '%',
-        tooltipTitle: 'Má»©c Äƒn',
+        tooltipTitle: 'Mức ăn',
         hoveredIndex: _hoveredIndex,
         onHover: (i) => setState(() => _hoveredIndex = i),
         period: _period,
@@ -673,12 +673,12 @@ class _CrabFeedingActivityTabState extends State<CrabFeedingActivityTab> {
 
   Widget _buildActivityChart() {
     return _ChartCard(
-      title: 'Má»©c váº­n Ä‘á»™ng theo thá»i gian',
-      legendLabel: 'Váº­n Ä‘á»™ng (Ä‘iá»ƒm)',
+      title: 'Mức vận động theo thời gian',
+      legendLabel: 'Vận động (điểm)',
       legendColor: _blue,
       loading: _loadingCharts,
       isEmpty: _activityTrend.isEmpty,
-      emptyMsg: 'ChÆ°a cĂ³ dá»¯ liá»‡u váº­n Ä‘á»™ng.',
+      emptyMsg: 'Chưa cĂ³ dữ liệu vận động.',
       child: _FeedLineChart(
         points: _activityTrend,
         lineColor: _blue,
@@ -687,7 +687,7 @@ class _CrabFeedingActivityTabState extends State<CrabFeedingActivityTab> {
         yLabels: ['0', '25', '50', '75', '100'],
         warningThreshold: _activityLowThreshold.toDouble(),
         tooltipSuffix: '',
-        tooltipTitle: 'Váº­n Ä‘á»™ng',
+        tooltipTitle: 'Vận động',
         hoveredIndex: _hoveredIndex,
         onHover: (i) => setState(() => _hoveredIndex = i),
         period: _period,
@@ -696,7 +696,7 @@ class _CrabFeedingActivityTabState extends State<CrabFeedingActivityTab> {
     );
   }
 
-  // â”€â”€ AI Insight â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€
+  // ── AI Insight ──────────────────────────────────────────────────────────────
 
   Widget _buildAiInsight() {
     if (_feedingTrend.isEmpty) return const SizedBox.shrink();
@@ -730,7 +730,7 @@ class _CrabFeedingActivityTabState extends State<CrabFeedingActivityTab> {
         ),
         child: Row(
           children: [
-            Text(isWarning ? 'â ' : 'âœ¨', style: const TextStyle(fontSize: 16)),
+            Text(isWarning ? 'â ' : '✨', style: const TextStyle(fontSize: 16)),
             const SizedBox(width: 8),
             Expanded(
               child: Column(
@@ -738,8 +738,8 @@ class _CrabFeedingActivityTabState extends State<CrabFeedingActivityTab> {
                 children: [
                   Text(
                     isWarning
-                        ? 'AI phĂ¡t hiá»‡n xu hÆ°á»›ng cáº§n theo dĂµi'
-                        : 'AI nháº­n Ä‘á»‹nh',
+                        ? 'AI phĂ¡t hiện xu hướng cần theo dĂµi'
+                        : 'AI nhận định',
                     style: GoogleFonts.nunito(
                       fontSize: 12,
                       fontWeight: FontWeight.w800,
@@ -749,11 +749,11 @@ class _CrabFeedingActivityTabState extends State<CrabFeedingActivityTab> {
                   Text(
                     isWarning
                         ? declining && actLow
-                              ? 'Má»©c Äƒn giáº£m 3 láº§n liĂªn tiáº¿p vĂ  váº­n Ä‘á»™ng tháº¥p. NĂªn kiá»ƒm tra tĂ¬nh tráº¡ng cua vĂ  mĂ´i trÆ°á»ng há»™p.'
+                              ? 'Mức ăn giảm 3 lần liĂªn tiếp vĂ  vận động thấp. NĂªn kiểm tra tĂ¬nh trạng cua vĂ  mĂ´i trường hộp.'
                               : declining
-                              ? 'Má»©c Äƒn giáº£m 3 láº§n liĂªn tiáº¿p. NĂªn kiá»ƒm tra tĂ¬nh tráº¡ng cua.'
-                              : 'Váº­n Ä‘á»™ng tháº¥p hÆ¡n ngÆ°á»¡ng bĂ¬nh thÆ°á»ng.'
-                        : 'Má»©c Äƒn vĂ  váº­n Ä‘á»™ng cá»§a cua nhĂ¬n chung á»•n Ä‘á»‹nh trong ká»³ Ä‘Ă£ chá»n.',
+                              ? 'Mức ăn giảm 3 lần liĂªn tiếp. NĂªn kiểm tra tĂ¬nh trạng cua.'
+                              : 'Vận động thấp hơn ngưỡng bĂ¬nh thường.'
+                        : 'Mức ăn vĂ  vận động của cua nhĂ¬n chung ổn định trong kỳ đĂ£ chọn.',
                     style: GoogleFonts.nunito(
                       fontSize: 11,
                       color: isWarning ? const Color(0xFF92400E) : _txS,
@@ -769,7 +769,7 @@ class _CrabFeedingActivityTabState extends State<CrabFeedingActivityTab> {
     );
   }
 
-  // â”€â”€ History table â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€
+  // ── History table ───────────────────────────────────────────────────────────
 
   Widget _buildHistorySection(BuildContext context) {
     return Column(
@@ -778,7 +778,7 @@ class _CrabFeedingActivityTabState extends State<CrabFeedingActivityTab> {
         Row(
           children: [
             Text(
-              'Lá»‹ch sá»­ cho Äƒn',
+              'Lịch sử cho ăn',
               style: GoogleFonts.nunito(
                 fontSize: 15,
                 fontWeight: FontWeight.w800,
@@ -787,7 +787,7 @@ class _CrabFeedingActivityTabState extends State<CrabFeedingActivityTab> {
             ),
             const SizedBox(width: 6),
             Text(
-              '(${_period == _Period.custom ? 'tuá»³ chá»‰nh' : _period.label} gáº§n nháº¥t)',
+              '(${_period == _Period.custom ? 'tuỳ chỉnh' : _period.label} gần nhất)',
               style: GoogleFonts.nunito(fontSize: 12, color: _txH),
             ),
             const Spacer(),
@@ -797,7 +797,7 @@ class _CrabFeedingActivityTabState extends State<CrabFeedingActivityTab> {
                 mainAxisSize: MainAxisSize.min,
                 children: [
                   Text(
-                    'Xem táº¥t cáº£ â†’',
+                    'Xem tất cả →',
                     style: GoogleFonts.nunito(
                       fontSize: 12,
                       color: _p,
@@ -813,7 +813,7 @@ class _CrabFeedingActivityTabState extends State<CrabFeedingActivityTab> {
               onPressed: () => _showAddFeedingModal(context),
               icon: const Icon(Icons.add_rounded, size: 14),
               label: Text(
-                'Ghi nháº­n',
+                'Ghi nhận',
                 style: GoogleFonts.nunito(
                   fontSize: 11,
                   fontWeight: FontWeight.w700,
@@ -858,7 +858,7 @@ class _CrabFeedingActivityTabState extends State<CrabFeedingActivityTab> {
         const Text('đŸ´', style: TextStyle(fontSize: 40)),
         const SizedBox(height: 12),
         Text(
-          'ChÆ°a cĂ³ dá»¯ liá»‡u cho Äƒn',
+          'Chưa cĂ³ dữ liệu cho ăn',
           style: GoogleFonts.nunito(
             fontSize: 14,
             fontWeight: FontWeight.w700,
@@ -867,7 +867,7 @@ class _CrabFeedingActivityTabState extends State<CrabFeedingActivityTab> {
         ),
         const SizedBox(height: 6),
         Text(
-          'CĂ¡c láº§n cho Äƒn cá»§a cua sáº½ xuáº¥t hiá»‡n táº¡i Ä‘Ă¢y.',
+          'CĂ¡c lần cho ăn của cua sẽ xuất hiện tại đĂ¢y.',
           style: GoogleFonts.nunito(fontSize: 12, color: _txS),
           textAlign: TextAlign.center,
         ),
@@ -876,7 +876,7 @@ class _CrabFeedingActivityTabState extends State<CrabFeedingActivityTab> {
           onPressed: () => _showAddFeedingModal(context),
           icon: const Icon(Icons.add_rounded, size: 14),
           label: Text(
-            '+ Ghi nháº­n láº§n cho Äƒn',
+            '+ Ghi nhận lần cho ăn',
             style: GoogleFonts.nunito(
               fontSize: 12,
               fontWeight: FontWeight.w700,
@@ -929,7 +929,7 @@ class _CrabFeedingActivityTabState extends State<CrabFeedingActivityTab> {
     );
   }
 
-  // â”€â”€ Pagination â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€
+  // ── Pagination ──────────────────────────────────────────────────────────────
 
   Widget _buildPagination() {
     if (_totalEvents == 0 || _loadingTable) return const SizedBox.shrink();
@@ -940,7 +940,7 @@ class _CrabFeedingActivityTabState extends State<CrabFeedingActivityTab> {
     return Row(
       children: [
         Text(
-          '$start â€“ $end cá»§a $_totalEvents láº§n cho Äƒn',
+          '$start – $end của $_totalEvents lần cho ăn',
           style: GoogleFonts.nunito(fontSize: 12, color: _txS),
         ),
         const Spacer(),
@@ -954,7 +954,7 @@ class _CrabFeedingActivityTabState extends State<CrabFeedingActivityTab> {
     );
   }
 
-  // â”€â”€ Add feeding modal â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€
+  // ── Add feeding modal ────────────────────────────────────────────────────────
 
   Future<void> _showAddFeedingModal(BuildContext context) async {
     await showModalBottomSheet<void>(
@@ -966,7 +966,7 @@ class _CrabFeedingActivityTabState extends State<CrabFeedingActivityTab> {
     );
   }
 
-  // â”€â”€ Row action menu â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€
+  // ── Row action menu ──────────────────────────────────────────────────────────
 
   Future<void> _showRowMenu(
     BuildContext ctx,
@@ -984,10 +984,10 @@ class _CrabFeedingActivityTabState extends State<CrabFeedingActivityTab> {
       shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
       color: _surf,
       items: [
-        _menuItem('detail', Icons.visibility_outlined, 'Xem chi tiáº¿t láº§n Äƒn'),
-        _menuItem('note', Icons.edit_outlined, 'Chá»‰nh sá»­a ghi chĂº'),
+        _menuItem('detail', Icons.visibility_outlined, 'Xem chi tiết lần ăn'),
+        _menuItem('note', Icons.edit_outlined, 'Chỉnh sửa ghi chĂº'),
         if (event.mediaUrl != null)
-          _menuItem('media', Icons.image_outlined, 'Xem hĂ¬nh áº£nh'),
+          _menuItem('media', Icons.image_outlined, 'Xem hĂ¬nh ảnh'),
         _menuItem('camera', Icons.videocam_outlined, 'Xem camera liĂªn quan'),
       ],
     ).then((action) {
@@ -996,7 +996,7 @@ class _CrabFeedingActivityTabState extends State<CrabFeedingActivityTab> {
     });
   }
 
-  // â”€â”€ Helpers â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€
+  // ── Helpers ──────────────────────────────────────────────────────────────────
 
   static dynamic _unwrap(dynamic raw) {
     dynamic body = raw;
@@ -1034,17 +1034,17 @@ class _CrabFeedingActivityTabState extends State<CrabFeedingActivityTab> {
   }
 
   String _feedingTrendLabel(double avg) {
-    if (_feedingTrend.length < 3) return 'KhĂ´ng Ä‘á»§ dá»¯ liá»‡u';
+    if (_feedingTrend.length < 3) return 'KhĂ´ng đủ dữ liệu';
     final last3 = _feedingTrend.sublist(_feedingTrend.length - 3);
     final isUp = last3.last.value > last3.first.value + 5;
     final isDown = last3.last.value < last3.first.value - 5;
-    if (isUp) return 'Xu hÆ°á»›ng tÄƒng';
-    if (isDown) return 'Xu hÆ°á»›ng giáº£m';
-    return 'á»”n Ä‘á»‹nh';
+    if (isUp) return 'Xu hướng tăng';
+    if (isDown) return 'Xu hướng giảm';
+    return 'Ổn định';
   }
 }
 
-// â”€â”€ KPI card â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€
+// ── KPI card ──────────────────────────────────────────────────────────────────
 
 class _KpiCard extends StatelessWidget {
   const _KpiCard({
@@ -1133,7 +1133,7 @@ class _KpiSkeleton extends StatelessWidget {
   );
 }
 
-// â”€â”€ Chart card wrapper â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€
+// ── Chart card wrapper ────────────────────────────────────────────────────────
 
 class _ChartCard extends StatelessWidget {
   const _ChartCard({
@@ -1229,7 +1229,7 @@ class _ChartSkeleton extends StatelessWidget {
   );
 }
 
-// â”€â”€ Line chart â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€
+// ── Line chart ────────────────────────────────────────────────────────────────
 
 class _FeedLineChart extends StatelessWidget {
   const _FeedLineChart({
@@ -1422,7 +1422,7 @@ class _FeedLineChart extends StatelessWidget {
   }
 }
 
-// â”€â”€ Table header â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€
+// ── Table header ──────────────────────────────────────────────────────────────
 
 class _TableHeader extends StatelessWidget {
   @override
@@ -1433,15 +1433,15 @@ class _TableHeader extends StatelessWidget {
         scrollDirection: Axis.horizontal,
         child: Row(
           children: [
-            _TH('THá»œI GIAN', 130),
-            _TH('THá»¨C Ä‚N', 100),
-            _TH('KHáº¨U PHáº¦N', 90),
-            _TH('ÄĂƒ Ä‚N', 80),
-            _TH('Má»¨C Ä‚N', 80),
-            _TH('Váº¬N Äá»˜NG (T/S)', 130),
+            _TH('THỜI GIAN', 130),
+            _TH('THỨC ĂN', 100),
+            _TH('KHẨU PHẦN', 90),
+            _TH('ĐĂƒ ĂN', 80),
+            _TH('MỨC ĂN', 80),
+            _TH('VẬN ĐỘNG (T/S)', 130),
             _TH('GHI CHĂ', 100),
-            _TH('NGÆ¯á»œI T.HIá»†N', 110),
-            _TH('HĂŒNH áº¢NH', 80),
+            _TH('NGƯỜI T.HIỆN', 110),
+            _TH('HĂŒNH ẢNH', 80),
             _TH('THAO TĂC', 70),
           ],
         ),
@@ -1472,7 +1472,7 @@ class _TH extends StatelessWidget {
   );
 }
 
-// â”€â”€ Table row â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€
+// ── Table row ─────────────────────────────────────────────────────────────────
 
 class _TableRow extends StatelessWidget {
   const _TableRow({
@@ -1490,7 +1490,7 @@ class _TableRow extends StatelessWidget {
   Widget build(BuildContext context) {
     final (feedBg, feedFg) = _feedBadge(event.feedingPercent);
     final actLabel =
-        '${_activityLabel(event.activityBefore)} â†’ ${_activityLabel(event.activityAfter)}';
+        '${_activityLabel(event.activityBefore)} → ${_activityLabel(event.activityAfter)}';
     final actColor = _activityColor(event.activityAfter ?? 0);
 
     return GestureDetector(
@@ -1501,7 +1501,7 @@ class _TableRow extends StatelessWidget {
           scrollDirection: Axis.horizontal,
           child: Row(
             children: [
-              // Thá»i gian
+              // Thời gian
               _TD(
                 130,
                 child: Column(
@@ -1523,7 +1523,7 @@ class _TableRow extends StatelessWidget {
                   ],
                 ),
               ),
-              // Thá»©c Äƒn
+              // Thức ăn
               _TD(
                 100,
                 child: Text(
@@ -1532,7 +1532,7 @@ class _TableRow extends StatelessWidget {
                   overflow: TextOverflow.ellipsis,
                 ),
               ),
-              // Kháº©u pháº§n
+              // Khẩu phần
               _TD(
                 90,
                 child: Text(
@@ -1540,7 +1540,7 @@ class _TableRow extends StatelessWidget {
                   style: GoogleFonts.nunito(fontSize: 12, color: _txM),
                 ),
               ),
-              // ÄĂ£ Äƒn
+              // ĐĂ£ ăn
               _TD(
                 80,
                 child: Text(
@@ -1548,7 +1548,7 @@ class _TableRow extends StatelessWidget {
                   style: GoogleFonts.nunito(fontSize: 12, color: _txM),
                 ),
               ),
-              // Má»©c Äƒn badge
+              // Mức ăn badge
               _TD(
                 80,
                 child: Container(
@@ -1570,7 +1570,7 @@ class _TableRow extends StatelessWidget {
                   ),
                 ),
               ),
-              // Váº­n Ä‘á»™ng
+              // Vận động
               _TD(
                 130,
                 child: Text(
@@ -1587,12 +1587,12 @@ class _TableRow extends StatelessWidget {
               _TD(
                 100,
                 child: Text(
-                  event.note?.isNotEmpty == true ? event.note! : 'â€”',
+                  event.note?.isNotEmpty == true ? event.note! : '—',
                   style: GoogleFonts.nunito(fontSize: 11, color: _txS),
                   overflow: TextOverflow.ellipsis,
                 ),
               ),
-              // NgÆ°á»i thá»±c hiá»‡n
+              // Người thực hiện
               _TD(
                 110,
                 child: Text(
@@ -1607,7 +1607,7 @@ class _TableRow extends StatelessWidget {
                   overflow: TextOverflow.ellipsis,
                 ),
               ),
-              // HĂ¬nh áº£nh
+              // HĂ¬nh ảnh
               _TD(
                 80,
                 child: event.mediaUrl != null
@@ -1626,7 +1626,7 @@ class _TableRow extends StatelessWidget {
                         ),
                       )
                     : Text(
-                        'â€”',
+                        '—',
                         style: GoogleFonts.nunito(fontSize: 12, color: _txH),
                       ),
               ),
@@ -1667,7 +1667,7 @@ class _TD extends StatelessWidget {
   );
 }
 
-// â”€â”€ Table skeleton â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€
+// ── Table skeleton ────────────────────────────────────────────────────────────
 
 class _TableSkeleton extends StatelessWidget {
   const _TableSkeleton({required this.rows});
@@ -1699,7 +1699,7 @@ class _TableSkeleton extends StatelessWidget {
   );
 }
 
-// â”€â”€ Feed event detail drawer â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€
+// ── Feed event detail drawer ──────────────────────────────────────────────────
 
 class _FeedEventDrawer extends StatelessWidget {
   const _FeedEventDrawer({required this.event, required this.onClose});
@@ -1742,7 +1742,7 @@ class _FeedEventDrawer extends StatelessWidget {
                     const SizedBox(width: 8),
                     Expanded(
                       child: Text(
-                        'Chi tiáº¿t láº§n cho Äƒn',
+                        'Chi tiết lần cho ăn',
                         style: GoogleFonts.nunito(
                           fontSize: 14,
                           fontWeight: FontWeight.w800,
@@ -1774,24 +1774,24 @@ class _FeedEventDrawer extends StatelessWidget {
                     crossAxisAlignment: CrossAxisAlignment.start,
                     children: [
                       _DrawerRow(
-                        'Thá»i gian',
+                        'Thời gian',
                         DateFormat('dd/MM/yyyy HH:mm').format(event.fedAt),
                       ),
-                      _DrawerRow('Thá»©c Äƒn', event.foodName),
+                      _DrawerRow('Thức ăn', event.foodName),
                       _DrawerRow(
-                        'Kháº©u pháº§n',
+                        'Khẩu phần',
                         '${event.servedGram.toStringAsFixed(0)} g',
                       ),
                       _DrawerRow(
-                        'ÄĂ£ Äƒn',
+                        'ĐĂ£ ăn',
                         '${event.eatenGram.toStringAsFixed(0)} g',
                       ),
                       _DrawerRow(
-                        'Thá»©c Äƒn dÆ°',
+                        'Thức ăn dư',
                         '${(event.servedGram - event.eatenGram).clamp(0, double.infinity).toStringAsFixed(0)} g',
                       ),
                       _DrawerRow(
-                        'Má»©c Äƒn',
+                        'Mức ăn',
                         '',
                         badge: Container(
                           padding: const EdgeInsets.symmetric(
@@ -1814,38 +1814,38 @@ class _FeedEventDrawer extends StatelessWidget {
                       ),
                       if (event.feedingDurationMinutes != null)
                         _DrawerRow(
-                          'Thá»i gian Äƒn',
+                          'Thời gian ăn',
                           '${event.feedingDurationMinutes} phĂºt',
                         ),
                       const Divider(height: 20, color: _bdr),
                       if (event.activityBefore != null)
                         _DrawerRow(
-                          'Váº­n Ä‘á»™ng trÆ°á»›c Äƒn',
+                          'Vận động trước ăn',
                           '${event.activityBefore} / 100  ${_activityLabel(event.activityBefore)}',
                         ),
                       if (event.activityAfter != null)
                         _DrawerRow(
-                          'Váº­n Ä‘á»™ng sau Äƒn',
+                          'Vận động sau ăn',
                           '${event.activityAfter} / 100  ${_activityLabel(event.activityAfter)}',
                         ),
                       const Divider(height: 20, color: _bdr),
                       _DrawerRow(
-                        'NgÆ°á»i thá»±c hiá»‡n',
+                        'Người thực hiện',
                         event.operatorName.isNotEmpty
                             ? event.operatorName
-                            : 'â€”',
+                            : '—',
                       ),
-                      _DrawerRow('Nguá»“n', _sourceLabel(event.source)),
+                      _DrawerRow('Nguồn', _sourceLabel(event.source)),
                       if (event.cameraId != null && event.cameraId!.isNotEmpty)
                         _DrawerRow('Camera', event.cameraId!),
                       _DrawerRow(
                         'Ghi chĂº',
-                        event.note?.isNotEmpty == true ? event.note! : 'â€”',
+                        event.note?.isNotEmpty == true ? event.note! : '—',
                       ),
                       if (event.mediaUrl != null) ...[
                         const Divider(height: 20, color: _bdr),
                         Text(
-                          'HĂ¬nh áº£nh / Video',
+                          'HĂ¬nh ảnh / Video',
                           style: GoogleFonts.nunito(
                             fontSize: 12,
                             fontWeight: FontWeight.w800,
@@ -1877,7 +1877,7 @@ class _FeedEventDrawer extends StatelessWidget {
                           onPressed: () {},
                           icon: const Icon(Icons.open_in_new_rounded, size: 14),
                           label: Text(
-                            'Xem video Ä‘áº§y Ä‘á»§ â†—',
+                            'Xem video đầy đủ ↗',
                             style: GoogleFonts.nunito(
                               fontSize: 12,
                               fontWeight: FontWeight.w600,
@@ -1895,7 +1895,7 @@ class _FeedEventDrawer extends StatelessWidget {
                         Padding(
                           padding: const EdgeInsets.only(top: 8),
                           child: Text(
-                            'KhĂ´ng cĂ³ hĂ¬nh áº£nh/video cho láº§n cho Äƒn nĂ y.',
+                            'KhĂ´ng cĂ³ hĂ¬nh ảnh/video cho lần cho ăn nĂ y.',
                             style: GoogleFonts.nunito(
                               fontSize: 11,
                               color: _txH,
@@ -1935,7 +1935,7 @@ class _DrawerRow extends StatelessWidget {
         badge ??
             Expanded(
               child: Text(
-                value.isEmpty ? 'â€”' : value,
+                value.isEmpty ? '—' : value,
                 style: GoogleFonts.nunito(
                   fontSize: 12,
                   fontWeight: FontWeight.w600,
@@ -1948,7 +1948,7 @@ class _DrawerRow extends StatelessWidget {
   );
 }
 
-// â”€â”€ Add feeding modal â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€
+// ── Add feeding modal ─────────────────────────────────────────────────────────
 
 class _AddFeedingModal extends StatefulWidget {
   const _AddFeedingModal({required this.crabId, required this.onSaved});
@@ -1963,7 +1963,7 @@ class _AddFeedingModalState extends State<_AddFeedingModal> {
   final _eatenCtrl = TextEditingController();
   final _noteCtrl = TextEditingController();
   DateTime _fedAt = DateTime.now();
-  String _foodType = 'CĂ¡ táº¡p';
+  String _foodType = 'CĂ¡ tạp';
   int? _actBefore;
   int? _actAfter;
   bool _saving = false;
@@ -1980,16 +1980,16 @@ class _AddFeedingModalState extends State<_AddFeedingModal> {
     final s = double.tryParse(_servedCtrl.text) ?? 0;
     final e = double.tryParse(_eatenCtrl.text) ?? 0;
     if (s <= 0) {
-      setState(() => _validError = 'Kháº©u pháº§n pháº£i > 0');
+      setState(() => _validError = 'Khẩu phần phải > 0');
       return;
     }
     if (e < 0) {
-      setState(() => _validError = 'LÆ°á»£ng Äƒn khĂ´ng Ä‘Æ°á»£c Ă¢m');
+      setState(() => _validError = 'Lượng ăn khĂ´ng được Ă¢m');
       return;
     }
     if (e > s) {
       setState(
-        () => _validError = 'â  LÆ°á»£ng Ä‘Ă£ Äƒn khĂ´ng Ä‘Æ°á»£c lá»›n hÆ¡n kháº©u pháº§n.',
+        () => _validError = 'â  Lượng đĂ£ ăn khĂ´ng được lớn hơn khẩu phần.',
       );
       return;
     }
@@ -2025,7 +2025,7 @@ class _AddFeedingModalState extends State<_AddFeedingModal> {
       if (mounted) {
         ScaffoldMessenger.of(context).showSnackBar(
           SnackBar(
-            content: Text('Lá»—i: $e', style: GoogleFonts.nunito()),
+            content: Text('Lỗi: $e', style: GoogleFonts.nunito()),
             backgroundColor: _red,
           ),
         );
@@ -2065,7 +2065,7 @@ class _AddFeedingModalState extends State<_AddFeedingModal> {
               child: Row(
                 children: [
                   Text(
-                    'Ghi nháº­n cho Äƒn',
+                    'Ghi nhận cho ăn',
                     style: GoogleFonts.nunito(
                       fontSize: 15,
                       fontWeight: FontWeight.w800,
@@ -2088,7 +2088,7 @@ class _AddFeedingModalState extends State<_AddFeedingModal> {
                 child: Column(
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
-                    _Label('Thá»i gian *'),
+                    _Label('Thời gian *'),
                     GestureDetector(
                       onTap: () async {
                         final picked = await showDateRangePicker(
@@ -2108,14 +2108,14 @@ class _AddFeedingModalState extends State<_AddFeedingModal> {
                       ),
                     ),
                     const SizedBox(height: 12),
-                    _Label('Loáº¡i thá»©c Äƒn *'),
+                    _Label('Loại thức ăn *'),
                     _DropdownField(
                       value: _foodType,
                       items: const [
-                        'CĂ¡ táº¡p',
+                        'CĂ¡ tạp',
                         'TĂ´m',
-                        'Cua nhá»',
-                        'Thá»©c Äƒn cĂ´ng nghiá»‡p',
+                        'Cua nhỏ',
+                        'Thức ăn cĂ´ng nghiệp',
                         'KhĂ¡c',
                       ],
                       onChanged: (v) => setState(() => _foodType = v!),
@@ -2127,7 +2127,7 @@ class _AddFeedingModalState extends State<_AddFeedingModal> {
                           child: Column(
                             crossAxisAlignment: CrossAxisAlignment.start,
                             children: [
-                              _Label('Kháº©u pháº§n (g) *'),
+                              _Label('Khẩu phần (g) *'),
                               _TextField(
                                 ctrl: _servedCtrl,
                                 hint: 'vd: 10',
@@ -2144,7 +2144,7 @@ class _AddFeedingModalState extends State<_AddFeedingModal> {
                           child: Column(
                             crossAxisAlignment: CrossAxisAlignment.start,
                             children: [
-                              _Label('LÆ°á»£ng Ä‘Ă£ Äƒn (g)'),
+                              _Label('Lượng đĂ£ ăn (g)'),
                               _TextField(
                                 ctrl: _eatenCtrl,
                                 hint: 'vd: 9',
@@ -2188,7 +2188,7 @@ class _AddFeedingModalState extends State<_AddFeedingModal> {
                             ),
                             const SizedBox(width: 6),
                             Text(
-                              'Má»©c Äƒn tá»± tĂ­nh: ${pct.toStringAsFixed(0)}%',
+                              'Mức ăn tự tĂ­nh: ${pct.toStringAsFixed(0)}%',
                               style: GoogleFonts.nunito(
                                 fontSize: 12,
                                 fontWeight: FontWeight.w600,
@@ -2206,7 +2206,7 @@ class _AddFeedingModalState extends State<_AddFeedingModal> {
                           child: Column(
                             crossAxisAlignment: CrossAxisAlignment.start,
                             children: [
-                              _Label('Váº­n Ä‘á»™ng trÆ°á»›c Äƒn (0â€“100)'),
+                              _Label('Vận động trước ăn (0–100)'),
                               _TextField(
                                 ctrl: TextEditingController(
                                   text: _actBefore?.toString(),
@@ -2224,7 +2224,7 @@ class _AddFeedingModalState extends State<_AddFeedingModal> {
                           child: Column(
                             crossAxisAlignment: CrossAxisAlignment.start,
                             children: [
-                              _Label('Váº­n Ä‘á»™ng sau Äƒn (0â€“100)'),
+                              _Label('Vận động sau ăn (0–100)'),
                               _TextField(
                                 ctrl: TextEditingController(
                                   text: _actAfter?.toString(),
@@ -2244,7 +2244,7 @@ class _AddFeedingModalState extends State<_AddFeedingModal> {
                       controller: _noteCtrl,
                       maxLines: 2,
                       style: GoogleFonts.nunito(fontSize: 13, color: _txM),
-                      decoration: _inputDeco('Nháº­p ghi chĂº...'),
+                      decoration: _inputDeco('Nhập ghi chĂº...'),
                     ),
                     const SizedBox(height: 20),
                     Row(
@@ -2261,7 +2261,7 @@ class _AddFeedingModalState extends State<_AddFeedingModal> {
                               padding: const EdgeInsets.symmetric(vertical: 12),
                             ),
                             child: Text(
-                              'Há»§y',
+                              'Hủy',
                               style: GoogleFonts.nunito(
                                 fontSize: 13,
                                 fontWeight: FontWeight.w700,
@@ -2292,7 +2292,7 @@ class _AddFeedingModalState extends State<_AddFeedingModal> {
                                     ),
                                   )
                                 : Text(
-                                    'LÆ°u láº§n cho Äƒn',
+                                    'Lưu lần cho ăn',
                                     style: GoogleFonts.nunito(
                                       fontSize: 13,
                                       fontWeight: FontWeight.w700,
@@ -2321,7 +2321,7 @@ class _AddFeedingModalState extends State<_AddFeedingModal> {
   }
 }
 
-// â”€â”€ Pagination button â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€
+// ── Pagination button ─────────────────────────────────────────────────────────
 
 class _PageBtn extends StatelessWidget {
   const _PageBtn({
@@ -2360,13 +2360,13 @@ class _PageBtn extends StatelessWidget {
   );
 }
 
-// â”€â”€ Shared helpers â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€
+// ── Shared helpers ────────────────────────────────────────────────────────────
 
 String _activityLabel(int? v) {
-  if (v == null) return 'â€”';
-  if (v <= _activityLowThreshold) return 'Tháº¥p';
+  if (v == null) return '—';
+  if (v <= _activityLowThreshold) return 'Thấp';
   if (v >= _activityHighThreshold) return 'Cao';
-  return 'BĂ¬nh thÆ°á»ng';
+  return 'BĂ¬nh thường';
 }
 
 Color _activityColor(int v) {
@@ -2391,8 +2391,8 @@ Color _activityBg(int v) {
 String _sourceLabel(String raw) => switch (raw) {
   'AI_CAMERA' => 'AI Camera',
   'MANUAL_AI' => 'Manual + AI Camera',
-  'SYSTEM' => 'Há»‡ thá»‘ng',
-  _ => 'Thá»§ cĂ´ng',
+  'SYSTEM' => 'Hệ thống',
+  _ => 'Thủ cĂ´ng',
 };
 
 PopupMenuItem<String> _menuItem(String value, IconData icon, String label) =>
@@ -2436,7 +2436,7 @@ InputDecoration _inputDeco(String hint) => InputDecoration(
   ),
 );
 
-// â”€â”€ Small form helpers â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€
+// ── Small form helpers ────────────────────────────────────────────────────────
 
 class _Label extends StatelessWidget {
   const _Label(this.text);

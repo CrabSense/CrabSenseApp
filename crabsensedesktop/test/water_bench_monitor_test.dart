@@ -90,6 +90,18 @@ Map<String,dynamic> evidenceFixture(){
 }
 
 void main() {
+  test('a rejected or unavailable review cannot surface as a current estimate',(){
+    for(final analyte in ['NO2','NO3','NH3']){
+      final result={'assessment':{'status':'estimate_review_required','estimatedValue':0,'unit':'mg/L $analyte'}};
+      BenchChannel channel(String status,bool unavailable)=>BenchChannel(analyte,null,result,null,null,{'status':status},unavailable);
+      expect(channel('pending_review',false).estimate,0);
+      expect(channel('rejected',false).estimate,isNull);
+      expect(channel('approved',true).estimate,isNull);
+    }
+    expect(benchUnit('NH3','mg/L NO3'),isFalse);
+    expect(benchUnit('NH3','mg/L TAN-N'),isTrue);
+  });
+
   setUp(() => dotenv.testLoad(fileInput:'CLOUD_API_URL=http://localhost:5080'));
   test('only scoped GET, exact identities and units; published reference distinct from estimate', () async {
     final svc=WaterBenchMonitorService(client:MockClient((r) async {

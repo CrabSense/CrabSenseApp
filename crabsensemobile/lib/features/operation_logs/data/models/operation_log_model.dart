@@ -42,20 +42,31 @@ class OperationLogModel extends OperationLog {
   ///
   /// Accepts both camelCase and snake_case field names for compatibility
   /// with different API response shapes.
-  factory OperationLogModel.fromJson(Map<String, dynamic> json) => OperationLogModel(
-    id: json['id'] as String,
-    type: _parseOperationType(json['type'] as String? ?? ''),
-    boxIds: _parseStringList(json['boxIds'] ?? json['box_ids']),
-    quantity: (json['quantity'] as num?)?.toDouble(),
-    unit: json['unit'] as String?,
-    notes: json['notes'] as String? ?? '',
-    photoUrls: _parseStringList(json['photoUrls'] ?? json['photo_urls']),
-    timestamp: _parseDateTime(json['timestamp'] as String? ?? json['created_at'] as String?),
-    operatorId: json['operatorId'] as String? ?? json['operator_id'] as String? ?? '',
-    operatorName: json['operatorName'] as String? ?? json['operator_name'] as String? ?? '',
-    isDirty: json['isDirty'] as bool? ?? json['is_dirty'] as bool? ?? false,
-    syncedAt: _parseDateTimeNullable(json['syncedAt'] as String? ?? json['synced_at'] as String?),
-  );
+  factory OperationLogModel.fromJson(Map<String, dynamic> json) =>
+      OperationLogModel(
+        id: json['id'] as String,
+        type: _parseOperationType(json['type'] as String? ?? ''),
+        boxIds: _parseStringList(json['boxIds'] ?? json['box_ids']),
+        quantity: (json['quantity'] as num?)?.toDouble(),
+        unit: json['unit'] as String?,
+        notes: json['notes'] as String? ?? '',
+        photoUrls: _parseStringList(json['photoUrls'] ?? json['photo_urls']),
+        timestamp: _parseDateTime(
+          json['timestamp'] as String? ?? json['created_at'] as String?,
+        ),
+        operatorId:
+            json['operatorId'] as String? ??
+            json['operator_id'] as String? ??
+            '',
+        operatorName:
+            json['operatorName'] as String? ??
+            json['operator_name'] as String? ??
+            '',
+        isDirty: json['isDirty'] as bool? ?? json['is_dirty'] as bool? ?? false,
+        syncedAt: _parseDateTimeNullable(
+          json['syncedAt'] as String? ?? json['synced_at'] as String?,
+        ),
+      );
 
   /// Creates an [OperationLogModel] from a Drift-generated [db.OperationLog] row.
   factory OperationLogModel.fromDrift(db.OperationLog row) => OperationLogModel(
@@ -114,7 +125,7 @@ class OperationLogModel extends OperationLog {
     'unit': unit,
     'notes': notes,
     'photoUrls': photoUrls,
-    'timestamp': timestamp.toIso8601String(),
+    'timestamp': timestamp.toUtc().toIso8601String(),
     'operatorId': operatorId,
     'operatorName': operatorName,
   };

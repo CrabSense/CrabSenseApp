@@ -5,6 +5,7 @@ import 'package:file_picker/file_picker.dart';
 import 'package:flutter/material.dart';
 
 import '../../models/harvest_sales.dart';
+import '../../models/auth_models.dart';
 import '../../navigation/app_route.dart';
 import '../../services/harvest_sales_service.dart';
 import '../../theme/dashboard_theme.dart';
@@ -13,16 +14,19 @@ import '../../widgets/harvest/harvest_tab_widgets.dart';
 // import '../../widgets/harvest/sales_tab_widgets.dart';
 import '../../widgets/shared/mgmt_ui.dart';
 import 'frozen_manager_tab.dart';
+import 'frozen_all_areas_view.dart';
 
 class HarvestSalesPage extends StatefulWidget {
   const HarvestSalesPage({
     super.key,
     required this.service,
     this.onNavigate,
+    this.onScopeChanged,
     this.initialTargetId,
   });
 
   final HarvestSalesService service;
+  final ValueChanged<FarmSummary>? onScopeChanged;
   final String? initialTargetId;
   final void Function(AppRoute route)? onNavigate;
 
@@ -60,6 +64,26 @@ class _HarvestSalesPageState extends State<HarvestSalesPage>
           padding: const EdgeInsets.fromLTRB(24, 8, 24, 0),
           child: _HarvestHeader(onNavigate: widget.onNavigate),
         ),
+        if (widget.onScopeChanged != null && service.session.farms.isNotEmpty)
+          Padding(
+            padding: const EdgeInsets.fromLTRB(24, 12, 24, 0),
+            child: Wrap(
+              spacing: 12, runSpacing: 8, crossAxisAlignment: WrapCrossAlignment.center,
+              children: [
+                Text('Phạm vi khu', style: bvText(fontSize: 14, fontWeight: FontWeight.w700)),
+                MgmtDropdown<FarmSummary>(
+                  width: 260, leading: Icons.location_on_outlined,
+                  valueLabel: service.allAreasSelected ? 'Tất cả khu được phân công' : service.areaName,
+                  items: [
+                    if (service.session.user.role == UserRoles.farmManager)
+                      (FarmSummary.allAssigned, 'Tất cả khu được phân công'),
+                    for (final farm in service.session.farms) (farm, farm.name),
+                  ],
+                  onSelected: widget.onScopeChanged!,
+                ),
+              ],
+            ),
+          ),
         Padding(
           padding: const EdgeInsets.fromLTRB(24, 8, 24, 0),
           child: TabBar(
@@ -85,7 +109,10 @@ class _HarvestSalesPageState extends State<HarvestSalesPage>
             controller: _tabs,
             children: [
               HarvestTab(service: service),
-              FrozenManagerTab(key: ValueKey(service.areaId), service: service, initialTargetId: widget.initialTargetId),
+              if (service.allAreasSelected)
+                FrozenAllAreasView(service: service, onSelect: widget.onScopeChanged)
+              else
+                FrozenManagerTab(key: ValueKey(service.areaId), service: service, initialTargetId: widget.initialTargetId),
               // SalesTab(service: service),
             ],
           ),
@@ -203,7 +230,14 @@ class _HarvestTabState extends State<HarvestTab> {
 
   void _onKpi(HarvestKpiFocus focus) => service.applyKpi(focus);
 
-  Future<void> _create() => showCreateHarvestSlipDialog(context, service);
+  Future<void> _create() async {
+    if (!service.canManageHarvest) {
+      ScaffoldMessenger.of(context).showSnackBar(const SnackBar(
+        content: Text('Chọn một khu cụ thể để thao tác thu hoạch.')));
+      return;
+    }
+    await showCreateHarvestSlipDialog(context, service);
+  }
 
   Future<void> _transfer(HarvestSlipDetail slip) async {
     if (!slip.canTransferToSale) return;
@@ -382,6 +416,11 @@ class _HarvestTabState extends State<HarvestTab> {
                 onClearSearch: () => service.setSearch(''),
                 onExport: _export,
               ),
+              if (svc.allAreasSelected)
+                Text(
+                  'Đang xem tất cả khu được phân công. Chọn một khu để xử lý phiếu.',
+                  style: bvText(fontSize: 12, color: DashboardColors.textMuted),
+                ),
               const SizedBox(height: 14),
               HarvestKpiRow(
                 kpi: svc.harvestKpi,

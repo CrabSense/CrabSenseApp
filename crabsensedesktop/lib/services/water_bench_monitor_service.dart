@@ -14,7 +14,7 @@ class WaterBenchMonitorService {
 
   String _scope(AuthSession session) {
     final area = session.selectedFarm.id;
-    if (!UserRoles.canUseDesktop(session.user.role) ||
+    if (session.allAreasSelected || !UserRoles.canUseDesktop(session.user.role) ||
         !benchGuid(area) || !session.farms.any((farm) => farm.id == area)) {
       throw CloudApiException('Không có quyền giám sát khu nuôi này.', statusCode: 403);
     }
@@ -51,6 +51,15 @@ class WaterBenchMonitorService {
 
   Future<BenchJson> sensorDiagnostics(AuthSession session) async =>
       _object(await _get(session, '${_scope(session)}/sensor-diagnostics'));
+
+  /// Read-only projection for an explicitly assigned area.
+  Future<BenchOverview> overviewForArea(AuthSession session, FarmSummary farm) async {
+    final assigned = session.farms.where((f) => f.id == farm.id).firstOrNull;
+    if (assigned == null) {
+      throw CloudApiException('Không có quyền giám sát khu nuôi này.', statusCode: 403);
+    }
+    return overview(session.copyWith(selectedFarm: assigned, allAreasSelected: false));
+  }
 
   Future<BenchOverview> overview(AuthSession session) async {
     final path = _scope(session);
@@ -91,7 +100,7 @@ class WaterBenchMonitorService {
         verifyBenchEstimate(batch, a, result!, receipts, evidence);
         try {
           review = _object(await _get(session, '$path/results/$a/review'));
-          if (review['assessmentId'] != benchMap(result?['assessment'])['id']) {
+          if (review['assessmentId'] != benchMap(result['assessment'])['id']) {
             review = null;
             unavailable = true;
           }

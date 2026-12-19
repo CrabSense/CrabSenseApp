@@ -1,5 +1,4 @@
 import 'package:flutter/material.dart';
-import 'package:flutter/services.dart';
 
 import '../../../../core/theme/app_colors.dart';
 import '../../domain/models/crab_lot_inspection_models.dart';
@@ -15,12 +14,14 @@ class CrabLotInspectionDetailScreen extends StatelessWidget {
     required this.provider,
     required this.task,
     required this.expectedScopeGeneration,
+    this.onBack,
     super.key,
   });
 
   final CrabLotInspectionProvider provider;
   final CrabLotInspectionTask task;
   final int expectedScopeGeneration;
+  final VoidCallback? onBack;
 
   bool _sameId(String first, String second) =>
       first.toLowerCase() == second.toLowerCase();
@@ -103,6 +104,7 @@ class CrabLotInspectionDetailScreen extends StatelessWidget {
       return Scaffold(
         backgroundColor: CrabSenseColors.background,
         appBar: AppBar(
+          leading: onBack == null ? null : BackButton(onPressed: onBack),
           title: const Text('Chi tiết kiểm tra'),
           actions: [
             IconButton(
@@ -577,11 +579,12 @@ class _InspectionSubmissionFormState extends State<_InspectionSubmissionForm> {
   final _formKey = GlobalKey<FormState>();
 
   final _quantity = TextEditingController();
-  final _deadOnArrival = TextEditingController();
+  final _deadOnArrival = TextEditingController(text: '0');
   final _conditionNotes = TextEditingController();
 
   CrabLotInspectionResult? _result;
   bool _sending = false;
+  bool _submitted = false;
   String? _message;
 
   CrabLotInspectionProvider get _provider => widget.provider;
@@ -597,26 +600,30 @@ class _InspectionSubmissionFormState extends State<_InspectionSubmissionForm> {
       identical(_provider.details, widget.snapshot) &&
       _provider.canSubmitReport(widget.task);
 
-  int? get _actualQuantity =>
+  int? get _receivedCount =>
       CrabLotInspectionValidator.parseQuantity(_quantity.text);
+
+  int? get _actualQuantity => _receivedCount;
 
   int? get _actualDOA =>
       CrabLotInspectionValidator.parseQuantity(_deadOnArrival.text);
 
   int? get _actualLiveQuantity {
-    final quantity = _actualQuantity;
+    final received = _receivedCount;
     final doa = _actualDOA;
 
-    if (quantity == null || quantity <= 0 || doa == null || doa > quantity) {
+    if (CrabLotInspectionValidator.validateReceivedCounts(received, doa) != null ||
+        received == null || doa == null) {
       return null;
     }
 
-    return quantity - doa;
+    return received - doa;
   }
 
   void _onInputChanged(String _) {
     setState(() {
       _message = null;
+      _submitted = false;
     });
   }
 
@@ -636,6 +643,7 @@ class _InspectionSubmissionFormState extends State<_InspectionSubmissionForm> {
       return;
     }
 
+    _submitted = true;
     if (!(_formKey.currentState?.validate() ?? false)) {
       return;
     }
@@ -711,7 +719,7 @@ class _InspectionSubmissionFormState extends State<_InspectionSubmissionForm> {
                 crossAxisAlignment: CrossAxisAlignment.start,
                 mainAxisAlignment: MainAxisAlignment.center,
                 children: [
-                  Text(label, maxLines: 2, overflow: TextOverflow.ellipsis, style: const TextStyle(color: CrabSenseColors.textSecondary, fontSize: 11)),
+                  Text(label, style: const TextStyle(color: CrabSenseColors.textSecondary, fontSize: 11)),
                   const SizedBox(height: 5),
                   Text('$value con', maxLines: 1, overflow: TextOverflow.ellipsis, style: const TextStyle(color: CrabSenseColors.textPrimary, fontWeight: FontWeight.w800, fontSize: 14)),
                 ],
@@ -781,11 +789,11 @@ class _InspectionSubmissionFormState extends State<_InspectionSubmissionForm> {
                     const SizedBox(height: 12),
                     Row(
                       children: [
-                        metric('Tổng số cua', quantity),
+                        metric('Số cua thực nhận', quantity),
                         const SizedBox(width: 8),
-                        metric('Cua chết', doa),
+                        metric('Số cua chết thực tế', doa),
                         const SizedBox(width: 8),
-                        metric('Cua sống', quantity - doa),
+                        metric('Số cua sống thực tế', quantity - doa),
                       ],
                     ),
                     const SizedBox(height: 10),
@@ -900,7 +908,6 @@ class _InspectionSubmissionFormState extends State<_InspectionSubmissionForm> {
     controller: controller,
     enabled: enabled,
     keyboardType: TextInputType.number,
-    inputFormatters: [FilteringTextInputFormatter.digitsOnly],
     maxLength: 10,
     decoration: InputDecoration(
       labelText: label,
@@ -908,6 +915,7 @@ class _InspectionSubmissionFormState extends State<_InspectionSubmissionForm> {
       counterText: '',
     ),
     validator: validator,
+    autovalidateMode: AutovalidateMode.onUserInteraction,
     onChanged: _onInputChanged,
   );
 
@@ -997,22 +1005,26 @@ class _InspectionSubmissionFormState extends State<_InspectionSubmissionForm> {
               children: [
                 _quantityField(
                   controller: _quantity,
-                  label: 'Số lượng cua sống thực tế *',
-                  validator: CrabLotInspectionValidator.validateActualQuantity,
+                  label: 'Số lượng cua thực nhận *',
+                  validator: (value) => !_submitted && (value ?? '').trim().isEmpty
+                      ? null
+                      : CrabLotInspectionValidator.validateCountField(value, live: true),
                   enabled: enabled,
                 ),
                 const SizedBox(height: 14),
                 _quantityField(
                   controller: _deadOnArrival,
                   label: 'Số lượng cua chết thực tế *',
-                  validator: (value) =>
-                      CrabLotInspectionValidator.validateActualDeadOnArrival(
-                        value,
-                        _actualQuantity,
-                      ),
+                  validator: (value) => !_submitted && (value ?? '').trim().isEmpty
+                      ? null
+                      : CrabLotInspectionValidator.validateCountField(value, live: false),
                   enabled: enabled,
                 ),
-                if (_actualQuantity != null && _actualDOA != null) ...[
+                if (CrabLotInspectionValidator.validateReceivedCounts(_receivedCount, _actualDOA) case final error?) ...[
+                  const SizedBox(height: 8),
+                  Text(error, style: TextStyle(color: Theme.of(context).colorScheme.error)),
+                ],
+                if (liveQuantity != null) ...[
                   const SizedBox(height: 14),
                   Container(
                     padding: const EdgeInsets.all(14),
@@ -1026,7 +1038,7 @@ class _InspectionSubmissionFormState extends State<_InspectionSubmissionForm> {
                         const Text('Tổng số cua sống thực tế'),
                         const SizedBox(height: 4),
                         Text(
-                          liveQuantity?.toString() ?? '—',
+                          liveQuantity.toString(),
                           style: Theme.of(context).textTheme.headlineSmall
                               ?.copyWith(
                                 color: CrabSenseColors.primary,
@@ -1036,6 +1048,10 @@ class _InspectionSubmissionFormState extends State<_InspectionSubmissionForm> {
                       ],
                     ),
                   ),
+                ],
+                if (liveQuantity != null && _receivedCount != widget.snapshot.declaredQuantity) ...[
+                  const SizedBox(height: 8),
+                  Text('Chênh lệch so với khai báo: ${_receivedCount! - widget.snapshot.declaredQuantity > 0 ? '+' : ''}${_receivedCount! - widget.snapshot.declaredQuantity} con (khai báo ${widget.snapshot.declaredQuantity} con).'),
                 ],
                 const SizedBox(height: 16),
                 const Text(

@@ -341,6 +341,13 @@ class AiRecommendationsTab extends StatelessWidget {
                         ),
                       ],
                     ),
+                    if (r.areaName.isNotEmpty) ...[
+                      const SizedBox(height: 4),
+                      Text(r.areaName, style: GoogleFonts.notoSans(
+                        color: DashboardColors.cyan, fontSize: 11,
+                        fontWeight: FontWeight.w600,
+                      )),
+                    ],
                     const SizedBox(height: 6),
                     Text(
                       r.detail,

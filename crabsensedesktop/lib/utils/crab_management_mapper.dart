@@ -57,21 +57,11 @@ CrabLifecycleStatus mapLifecycleStatus({
   return CrabLifecycleStatus.growing;
 }
 
-CrabDisplayHealth mapDisplayHealth(String? api) {
-  final s = (api ?? '').toLowerCase();
-  if (s.contains('alert') || s.contains('cảnh') || s == 'problem') return CrabDisplayHealth.alert;
-  if (s.contains('risk') ||
-      s.contains('weak') ||
-      s.contains('yếu') ||
-      s.contains('bệnh') ||
-      s.contains('sick')) {
-    return CrabDisplayHealth.weak;
-  }
-  if (s.contains('monitor') || s.contains('theo')) {
-    return CrabDisplayHealth.monitoring;
-  }
-  return CrabDisplayHealth.healthy;
-}
+CrabDisplayHealth mapDisplayHealth(String? api) => switch (mapHealthStatus(api)) {
+  CrabHealthStatus.monitoring => CrabDisplayHealth.monitoring,
+  CrabHealthStatus.atRisk => CrabDisplayHealth.alert,
+  _ => CrabDisplayHealth.healthy,
+};
 
 String lifeStatusToApi(CrabLifeStatus life) => switch (life) {
       CrabLifeStatus.pendingDeath => 'pendingDeath',
@@ -83,18 +73,18 @@ String lifeStatusToApi(CrabLifeStatus life) => switch (life) {
     };
 
 CrabHealthStatus mapHealthStatus(String? api) {
-  final s = (api ?? 'healthy').toLowerCase();
-  if (s.contains('molt')) return CrabHealthStatus.molting;
+  final s = (api ?? 'healthy').trim().toLowerCase();
+  if (s.contains('molt') || s == 'softshell') return CrabHealthStatus.molting;
   if (s == 'problem' || s.contains('risk') ||
       s.contains('nguy') ||
-      s.contains('weak') ||
-      s.contains('yếu') ||
+      s.contains('cảnh') || s == 'attention' || s == 'disease' || s == 'stress' ||
       s.contains('bệnh') ||
       s.contains('sick') ||
       s.contains('alert')) {
     return CrabHealthStatus.atRisk;
   }
-  if (s.contains('monitor') || s.contains('theo')) {
+  if (s.contains('monitor') || s.contains('theo') || s.contains('watch') ||
+      s.contains('weak') || s.contains('yếu')) {
     return CrabHealthStatus.monitoring;
   }
   if (s.contains('good') || s.contains('tốt')) return CrabHealthStatus.good;
@@ -143,7 +133,6 @@ String growthStageToApi(CrabDevelopmentStage s) => switch (s) {
 String healthDisplayToCondition(CrabDisplayHealth h) => switch (h) {
       CrabDisplayHealth.healthy => 'normal',
       CrabDisplayHealth.monitoring => 'weak',
-      CrabDisplayHealth.weak => 'problem',
       CrabDisplayHealth.alert => 'problem',
     };
 
@@ -199,6 +188,7 @@ CrabIndividual crabFromListItem(CrabManagementListItem item) {
     shellSizeCm: item.shellWidth ?? 0,
     carapaceLengthMm: item.shellLength ?? 0,
     releaseDate: release,
+    registeredAt: parseApiDate(item.stockedAt),
     moltCount: item.moltCount,
     lastMoltDate: parseApiDate(item.lastMoltDate),
     healthStatus: mapHealthStatus(item.healthStatus),

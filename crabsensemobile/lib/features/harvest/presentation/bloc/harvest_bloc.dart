@@ -2,7 +2,7 @@ import 'package:flutter_bloc/flutter_bloc.dart';
 import 'package:uuid/uuid.dart';
 
 import '../../../../core/constants/api_constants.dart';
-import '../../../../core/errors/failures.dart';
+
 import '../../../../core/network/api_client.dart';
 import '../../domain/entities/harvest.dart';
 import '../../domain/usecases/record_harvest_usecase.dart';
@@ -54,10 +54,12 @@ class HarvestBloc extends Bloc<HarvestEvent, HarvestState> {
   final RecordHarvestUseCase _recordHarvest;
   final ApiClient? _api;
   static const _uuid = Uuid();
+  String _requestId = _uuid.v4();
 
   // ── Load Form ─────────────────────────────────────────────────────────────
 
   void _onLoadForm(LoadHarvestForm event, Emitter<HarvestState> emit) {
+    _requestId = _uuid.v4();
     emit(
       HarvestFormState(
         boxId: event.boxId ?? '',
@@ -100,7 +102,14 @@ class HarvestBloc extends Bloc<HarvestEvent, HarvestState> {
   ) {
     final s = _formState;
     if (s == null) return;
-    emit(s.copyWith(farmId: event.farmId, farmLabel: event.farmLabel));
+    emit(
+      s.copyWith(
+        farmId: event.farmId,
+        farmLabel: event.farmLabel,
+        crabId: event.crabId,
+        boxId: event.boxCode,
+      ),
+    );
   }
 
   void _onWeightChanged(
@@ -191,7 +200,7 @@ class HarvestBloc extends Bloc<HarvestEvent, HarvestState> {
     Emitter<HarvestState> emit,
   ) async {
     final s = _formState;
-    if (s == null) return;
+    if (s == null || s.isSubmitting || s.isSubmitted) return;
 
     bool hasError = false;
     String? boxIdErr;
@@ -213,8 +222,8 @@ class HarvestBloc extends Bloc<HarvestEvent, HarvestState> {
     }
     final weightKg = grams == null ? null : grams / 1000;
 
-    final count = s.parsedCrabCount ?? 1;
-    if (count <= 0) {
+    final count = s.parsedCrabCount ?? 0;
+    if (count != 1) {
       crabCountErr = 'Mỗi hộp một con';
       hasError = true;
     }
@@ -255,8 +264,10 @@ class HarvestBloc extends Bloc<HarvestEvent, HarvestState> {
     }
 
     final harvest = Harvest(
-      id: 'harvest-${_uuid.v4()}',
-      boxId: s.boxId.trim(),
+      id: _requestId,
+      boxId: s.boxGuid?.trim().isNotEmpty == true
+          ? s.boxGuid!.trim()
+          : s.boxId.trim(),
       farmId: s.farmId.trim().isEmpty ? 'default-farm' : s.farmId.trim(),
       totalWeight: weightKg!,
       crabCount: count,
@@ -282,21 +293,7 @@ class HarvestBloc extends Bloc<HarvestEvent, HarvestState> {
 
     result.fold(
       (failure) {
-        if (failure is NetworkFailure && event.sizeConfigVersion == null) {
-          // Bản ghi cũ có thể dùng hàng chờ ngoại tuyến.
-          emit(
-            s.copyWith(
-              isSubmitting: false,
-              isSubmitted: true,
-              isOffline: true,
-              createdHarvest: harvest,
-            ),
-          );
-        } else {
-          emit(
-            s.copyWith(isSubmitting: false, submissionError: failure.message),
-          );
-        }
+        emit(s.copyWith(isSubmitting: false, submissionError: failure.message));
       },
       (savedHarvest) {
         emit(
@@ -362,6 +359,7 @@ class HarvestBloc extends Bloc<HarvestEvent, HarvestState> {
   // ── Reset ─────────────────────────────────────────────────────────────────
 
   void _onResetForm(ResetHarvestForm event, Emitter<HarvestState> emit) {
+    _requestId = _uuid.v4();
     emit(
       HarvestFormState(
         boxId: '',

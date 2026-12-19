@@ -2,6 +2,7 @@ import 'dart:convert';
 import 'dart:io';
 
 import '../models/auth_models.dart';
+import 'windows_session_cipher.dart';
 
 /// Lưu JWT + khu đang chọn trên máy (Windows: %APPDATA%\CrabSense).
 class AuthSessionStore {
@@ -29,15 +30,17 @@ class AuthSessionStore {
   Future<void> save(AuthSession session, {String? username}) async {
     final file = await _file();
     final payload = {
-      ...session.toJson(),
+      if (Platform.isWindows)
+        'protectedSession': WindowsSessionCipher.seal(jsonEncode(session.toJson())),
       'username': username ?? session.user.username ?? session.user.email,
     };
     await file.writeAsString(jsonEncode(payload), flush: true);
   }
 
   Future<void> saveIfPersisted(AuthSession session) async {
-    if (await exists()) {
-      await save(session);
+    final stored = await load();
+    if (stored != null && stored.session.user.id == session.user.id) {
+      await save(session, username: stored.username);
     }
   }
 
@@ -48,7 +51,16 @@ class AuthSessionStore {
       final raw = jsonDecode(await file.readAsString());
       if (raw is! Map) return null;
       final map = Map<String, dynamic>.from(raw);
-      final session = AuthSession.fromJson(map);
+      final encrypted = map['protectedSession'];
+      if (encrypted is! String || !Platform.isWindows) {
+        if (map.containsKey('token') || map.containsKey('refreshToken')) {
+          await clearTokensKeepUsername();
+        }
+        return null;
+      }
+      final session = AuthSession.fromJson(
+        jsonDecode(WindowsSessionCipher.open(encrypted)) as Map<String, dynamic>,
+      );
       if (session.token.trim().isEmpty) return null;
       final username = (map['username'] ?? session.user.username)?.toString();
       return (
@@ -79,7 +91,9 @@ class AuthSessionStore {
       Map<String, dynamic> map = {};
       if (await file.exists()) {
         final raw = jsonDecode(await file.readAsString());
-        if (raw is Map) map = Map<String, dynamic>.from(raw);
+        if (raw is Map && raw['protectedSession'] is String) {
+          map['protectedSession'] = raw['protectedSession'];
+        }
       }
       map['username'] = username.trim();
       await file.writeAsString(jsonEncode(map), flush: true);

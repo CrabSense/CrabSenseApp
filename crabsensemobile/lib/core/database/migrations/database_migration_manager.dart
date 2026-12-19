@@ -7,6 +7,7 @@ import 'migration_v1.dart';
 import 'migration_v2.dart';
 import 'migration_v3.dart';
 import 'migration_v4.dart';
+import 'migration_v5.dart';
 
 /// Encapsulates all database migration logic for the CrabSense local database.
 ///
@@ -20,6 +21,8 @@ import 'migration_v4.dart';
 /// |---------|------------------------------------------------------|
 /// | 1       | Initial schema — 9 tables + performance indexes      |
 /// | 2       | Added inspections table (Req 7.1-7.10)               |
+///
+/// Version 5 restores the foreign keys missing from older generated schemas.
 ///
 /// ### Adding future migrations
 ///
@@ -76,6 +79,9 @@ class DatabaseMigrationManager {
     }
     if (from < 4) {
       await MigrationV4.apply(db);
+    }
+    if (from < 5 && to >= 5) {
+      await MigrationV5.apply(m, db);
     }
   }
 }

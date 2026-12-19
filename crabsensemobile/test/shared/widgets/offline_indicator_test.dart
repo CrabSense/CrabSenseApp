@@ -3,7 +3,6 @@ import 'dart:async';
 import 'package:crabsensemobile/core/network/network_info.dart';
 import 'package:crabsensemobile/shared/bloc/sync/sync_bloc.dart';
 import 'package:crabsensemobile/shared/bloc/sync/sync_event.dart';
-import 'package:crabsensemobile/shared/bloc/sync/sync_state.dart';
 import 'package:crabsensemobile/shared/services/bidirectional_sync_manager.dart';
 import 'package:crabsensemobile/shared/services/conflict_resolver.dart';
 import 'package:crabsensemobile/shared/services/sync_progress.dart';
@@ -11,7 +10,6 @@ import 'package:crabsensemobile/shared/services/sync_queue_item.dart';
 import 'package:crabsensemobile/shared/services/sync_service.dart';
 import 'package:crabsensemobile/shared/widgets/sync/offline_banner.dart';
 import 'package:crabsensemobile/shared/widgets/sync/sync_app_bar_action.dart';
-import 'package:crabsensemobile/shared/widgets/sync/sync_status_bottom_sheet.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -121,19 +119,16 @@ void main() {
     fakeNetworkInfo = WidgetTestNetworkInfo();
     fakeSyncManager = WidgetTestSyncManager();
     fakeSyncService = WidgetTestSyncService();
+  });
 
+  Widget buildTestableWidget(Widget child) {
+    // Create the event subscriptions inside the widget test's async zone.
     syncBloc = SyncBloc(
       networkInfo: fakeNetworkInfo,
       syncManager: fakeSyncManager,
       syncService: fakeSyncService,
     );
-  });
-
-  tearDown(() {
-    syncBloc.close();
-  });
-
-  Widget buildTestableWidget(Widget child) {
+    addTearDown(syncBloc.close);
     return MaterialApp(
       home: BlocProvider<SyncBloc>.value(
         value: syncBloc,
@@ -153,69 +148,91 @@ void main() {
     );
   }
 
-  testWidgets('SyncAppBarAction displays offline badge when network is offline', (tester) async {
-    fakeNetworkInfo.connected = false;
-    syncBloc.add(const SyncStarted());
-    await tester.pumpAndSettle();
+  testWidgets(
+    'SyncAppBarAction displays offline badge when network is offline',
+    (tester) async {
+      fakeNetworkInfo.connected = false;
+      await tester.pumpWidget(buildTestableWidget(const SizedBox.shrink()));
+      syncBloc.add(const SyncStarted());
+      await tester.pumpAndSettle();
 
-    expect(find.byKey(const Key('appbar_offline_indicator')), findsOneWidget);
-    expect(find.text('Offline'), findsWidgets);
-  });
+      expect(find.byKey(const Key('appbar_offline_indicator')), findsOneWidget);
+      expect(find.text('Offline'), findsWidgets);
+    },
+  );
 
-  testWidgets('SyncAppBarAction displays sync icon button when online', (tester) async {
+  testWidgets('SyncAppBarAction displays sync icon button when online', (
+    tester,
+  ) async {
     fakeNetworkInfo.connected = true;
+    await tester.pumpWidget(buildTestableWidget(const SizedBox.shrink()));
     syncBloc.add(const SyncStarted());
     await tester.pumpAndSettle();
 
     expect(find.byKey(const Key('appbar_sync_button')), findsOneWidget);
   });
 
-  testWidgets('OfflineBannerWidget displays warning banner when offline', (tester) async {
+  testWidgets('OfflineBannerWidget displays warning banner when offline', (
+    tester,
+  ) async {
     fakeNetworkInfo.connected = false;
+    await tester.pumpWidget(buildTestableWidget(const SizedBox.shrink()));
     syncBloc.add(const SyncStarted());
     await tester.pumpAndSettle();
 
     expect(find.text('You are offline'), findsOneWidget);
-    expect(find.text('Changes will sync automatically when back online'), findsOneWidget);
-  });
-
-  testWidgets('OfflineBannerWidget displays syncing progress bar when syncing', (tester) async {
-    fakeNetworkInfo.connected = true;
-    syncBloc.add(const SyncStarted());
-    await tester.pumpAndSettle();
-
-    final now = DateTime.now();
-    syncBloc.add(
-      SyncProgressUpdated(
-        SyncProgress.syncing(
-          totalItems: 5,
-          processedItems: 2,
-          currentStep: 'Uploading items...',
-          lastSyncTime: now,
-        ),
-      ),
+    expect(
+      find.text('Changes will sync automatically when back online'),
+      findsOneWidget,
     );
-    await tester.pumpAndSettle();
-
-    expect(find.text('Syncing (2/5 items)...'), findsOneWidget);
-    expect(find.byType(LinearProgressIndicator), findsOneWidget);
   });
 
-  testWidgets('SyncStatusBottomSheet renders network state, last sync time, and manual sync button', (tester) async {
-    final lastSync = DateTime(2026, 7, 22, 14, 30);
-    fakeSyncManager.progress = SyncProgress.idle(lastSyncTime: lastSync);
-    fakeNetworkInfo.connected = true;
+  testWidgets(
+    'OfflineBannerWidget displays syncing progress bar when syncing',
+    (tester) async {
+      fakeNetworkInfo.connected = true;
+      await tester.pumpWidget(buildTestableWidget(const SizedBox.shrink()));
+      syncBloc.add(const SyncStarted());
+      await tester.pumpAndSettle();
 
-    syncBloc.add(const SyncStarted());
-    await tester.pumpAndSettle();
+      final now = DateTime.now();
+      syncBloc.add(
+        SyncProgressUpdated(
+          SyncProgress.syncing(
+            totalItems: 5,
+            processedItems: 2,
+            currentStep: 'Uploading items...',
+            lastSyncTime: now,
+          ),
+        ),
+      );
+      await tester.pump();
+      await tester.pump(const Duration(milliseconds: 100));
 
-    // Tap app bar sync action to open bottom sheet
-    await tester.tap(find.byKey(const Key('appbar_sync_button')));
-    await tester.pumpAndSettle();
+      expect(find.text('Syncing (2/5 items)...'), findsOneWidget);
+      expect(find.byType(LinearProgressIndicator), findsOneWidget);
+    },
+  );
 
-    expect(find.text('Sync & Network Status'), findsOneWidget);
-    expect(find.text('Online'), findsOneWidget);
-    expect(find.text('Sync Now'), findsOneWidget);
-    expect(find.byKey(const Key('manual_sync_button')), findsOneWidget);
-  });
+  testWidgets(
+    'SyncStatusBottomSheet renders network state, last sync time, and manual sync button',
+    (tester) async {
+      final lastSync = DateTime(2026, 7, 22, 14, 30);
+      fakeSyncManager.progress = SyncProgress.idle(lastSyncTime: lastSync);
+      fakeNetworkInfo.connected = true;
+
+      await tester.pumpWidget(buildTestableWidget(const SizedBox.shrink()));
+      syncBloc.add(const SyncStarted());
+      await tester.pumpAndSettle();
+
+      // Tap app bar sync action to open bottom sheet
+      await tester.tap(find.byKey(const Key('appbar_sync_button')));
+      await tester.pumpAndSettle();
+
+      expect(find.text('Sync & Network Status'), findsOneWidget);
+      expect(find.text('Online'), findsOneWidget);
+      expect(find.text('Sync Now'), findsOneWidget);
+      expect(find.byKey(const Key('manual_sync_button')), findsOneWidget);
+    },
+  );
 }

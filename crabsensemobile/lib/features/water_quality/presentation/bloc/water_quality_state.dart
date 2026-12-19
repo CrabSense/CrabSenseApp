@@ -48,7 +48,7 @@ class WaterQualityLoading extends WaterQualityState {
 class WaterQualityLoaded extends WaterQualityState {
   const WaterQualityLoaded({
     required this.readings,
-    required this.thresholds,
+    this.thresholds,
     required this.farmId,
     this.historicalReadings = const [],
     this.pondId,
@@ -66,7 +66,7 @@ class WaterQualityLoaded extends WaterQualityState {
   final List<WaterQuality> historicalReadings;
 
   /// Threshold values used to determine if readings are out of range.
-  final WaterQualityThresholds thresholds;
+  final WaterQualityThresholds? thresholds;
 
   /// The farm these readings belong to.
   final String farmId;

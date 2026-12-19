@@ -56,29 +56,6 @@ abstract class WaterQualityRepository {
     String? pondId,
   });
 
-  /// Retrieves historical water quality readings for charting.
-  ///
-  /// Returns time-series data for the specified period to display
-  /// historical trends (Requirement 8.5).
-  ///
-  /// Parameters:
-  /// - [farmId]: The farm to retrieve historical data for
-  /// - [pondId]: Optional specific pond within the farm
-  /// - [period]: Time period (24 hours, 7 days, or 30 days)
-  ///
-  /// Returns:
-  /// - `Right(List<WaterQuality>)`: Readings sorted by timestamp
-  /// - `Left(NetworkFailure)`: No internet and no cached data
-  /// - `Left(ServerFailure)`: Server error
-  /// - `Left(ValidationFailure)`: Invalid parameters
-  ///
-  /// Requirements: 8.5
-  Future<Either<Failure, List<WaterQuality>>> getHistoricalData({
-    required String farmId,
-    required HistoricalPeriod period,
-    String? pondId,
-  });
-
   /// Returns a stream that emits water quality readings as they update.
   ///
   /// This stream enables real-time UI updates and auto-refresh every

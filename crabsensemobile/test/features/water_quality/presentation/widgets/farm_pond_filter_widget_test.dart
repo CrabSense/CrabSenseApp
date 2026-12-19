@@ -50,9 +50,9 @@ void main() {
       expect(find.text('Farm One'), findsOneWidget);
     });
 
-    // ── Pond dropdown renders "All Ponds" as first option ──────────────────
+    // ── Pond dropdown renders "Tất cả" as first option ──────────────────
 
-    testWidgets('renders "All Ponds" as the first pond option when no pond is selected', (
+    testWidgets('renders "Tất cả" as the first pond option when no pond is selected', (
       tester,
     ) async {
       await tester.pumpWidget(
@@ -65,8 +65,8 @@ void main() {
       await tester.tap(dropdownButtons.first);
       await tester.pumpAndSettle();
 
-      // "All Ponds" must appear in the opened dropdown menu.
-      expect(find.text('All Ponds'), findsWidgets);
+      // "Tất cả" must appear in the opened dropdown menu.
+      expect(find.text('Tất cả'), findsWidgets);
     });
 
     // ── Farm change: calls callback with new farmId and null pondId ────────

@@ -1456,6 +1456,9 @@ class $CrabsTable extends Crabs with TableInfo<$CrabsTable, Crab> {
     false,
     type: DriftSqlType.string,
     requiredDuringInsert: true,
+    defaultConstraints: GeneratedColumn.constraintIsAlways(
+      'REFERENCES boxes (id)',
+    ),
   );
   static const VerificationMeta _speciesMeta = const VerificationMeta(
     'species',
@@ -4574,6 +4577,9 @@ class $HarvestsTable extends Harvests with TableInfo<$HarvestsTable, Harvest> {
     false,
     type: DriftSqlType.string,
     requiredDuringInsert: true,
+    defaultConstraints: GeneratedColumn.constraintIsAlways(
+      'REFERENCES boxes (id)',
+    ),
   );
   static const VerificationMeta _totalWeightMeta = const VerificationMeta(
     'totalWeight',
@@ -8758,6 +8764,9 @@ class $VideosTable extends Videos with TableInfo<$VideosTable, Video> {
     false,
     type: DriftSqlType.string,
     requiredDuringInsert: true,
+    defaultConstraints: GeneratedColumn.constraintIsAlways(
+      'REFERENCES boxes (id)',
+    ),
   );
   static const VerificationMeta _localPathMeta = const VerificationMeta(
     'localPath',
@@ -9599,6 +9608,9 @@ class $AiDetectionsTable extends AiDetections
     false,
     type: DriftSqlType.string,
     requiredDuringInsert: true,
+    defaultConstraints: GeneratedColumn.constraintIsAlways(
+      'REFERENCES videos (id)',
+    ),
   );
   static const VerificationMeta _boxIdMeta = const VerificationMeta('boxId');
   @override
@@ -10393,6 +10405,9 @@ class $InspectionsTable extends Inspections
     false,
     type: DriftSqlType.string,
     requiredDuringInsert: true,
+    defaultConstraints: GeneratedColumn.constraintIsAlways(
+      'REFERENCES boxes (id)',
+    ),
   );
   static const VerificationMeta _relatedVideoIdMeta = const VerificationMeta(
     'relatedVideoId',
@@ -11661,6 +11676,86 @@ typedef $$BoxesTableUpdateCompanionBuilder =
       Value<int> rowid,
     });
 
+final class $$BoxesTableReferences
+    extends BaseReferences<_$AppDatabase, $BoxesTable, Boxe> {
+  $$BoxesTableReferences(super.$_db, super.$_table, super.$_typedResult);
+
+  static MultiTypedResultKey<$CrabsTable, List<Crab>> _crabsRefsTable(
+    _$AppDatabase db,
+  ) => MultiTypedResultKey.fromTable(
+    db.crabs,
+    aliasName: 'boxes__id__crabs__box_id',
+  );
+
+  $$CrabsTableProcessedTableManager get crabsRefs {
+    final manager = $$CrabsTableTableManager(
+      $_db,
+      $_db.crabs,
+    ).filter((f) => f.boxId.id.sqlEquals($_itemColumn<String>('id')!));
+
+    final cache = $_typedResult.readTableOrNull(_crabsRefsTable($_db));
+    return ProcessedTableManager(
+      manager.$state.copyWith(prefetchedData: cache),
+    );
+  }
+
+  static MultiTypedResultKey<$HarvestsTable, List<Harvest>> _harvestsRefsTable(
+    _$AppDatabase db,
+  ) => MultiTypedResultKey.fromTable(
+    db.harvests,
+    aliasName: 'boxes__id__harvests__box_id',
+  );
+
+  $$HarvestsTableProcessedTableManager get harvestsRefs {
+    final manager = $$HarvestsTableTableManager(
+      $_db,
+      $_db.harvests,
+    ).filter((f) => f.boxId.id.sqlEquals($_itemColumn<String>('id')!));
+
+    final cache = $_typedResult.readTableOrNull(_harvestsRefsTable($_db));
+    return ProcessedTableManager(
+      manager.$state.copyWith(prefetchedData: cache),
+    );
+  }
+
+  static MultiTypedResultKey<$VideosTable, List<Video>> _videosRefsTable(
+    _$AppDatabase db,
+  ) => MultiTypedResultKey.fromTable(
+    db.videos,
+    aliasName: 'boxes__id__videos__box_id',
+  );
+
+  $$VideosTableProcessedTableManager get videosRefs {
+    final manager = $$VideosTableTableManager(
+      $_db,
+      $_db.videos,
+    ).filter((f) => f.boxId.id.sqlEquals($_itemColumn<String>('id')!));
+
+    final cache = $_typedResult.readTableOrNull(_videosRefsTable($_db));
+    return ProcessedTableManager(
+      manager.$state.copyWith(prefetchedData: cache),
+    );
+  }
+
+  static MultiTypedResultKey<$InspectionsTable, List<Inspection>>
+  _inspectionsRefsTable(_$AppDatabase db) => MultiTypedResultKey.fromTable(
+    db.inspections,
+    aliasName: 'boxes__id__inspections__box_id',
+  );
+
+  $$InspectionsTableProcessedTableManager get inspectionsRefs {
+    final manager = $$InspectionsTableTableManager(
+      $_db,
+      $_db.inspections,
+    ).filter((f) => f.boxId.id.sqlEquals($_itemColumn<String>('id')!));
+
+    final cache = $_typedResult.readTableOrNull(_inspectionsRefsTable($_db));
+    return ProcessedTableManager(
+      manager.$state.copyWith(prefetchedData: cache),
+    );
+  }
+}
+
 class $$BoxesTableFilterComposer extends Composer<_$AppDatabase, $BoxesTable> {
   $$BoxesTableFilterComposer({
     required super.$db,
@@ -11743,6 +11838,106 @@ class $$BoxesTableFilterComposer extends Composer<_$AppDatabase, $BoxesTable> {
     column: $table.cachedAt,
     builder: (column) => ColumnFilters(column),
   );
+
+  Expression<bool> crabsRefs(
+    Expression<bool> Function($$CrabsTableFilterComposer f) f,
+  ) {
+    final $$CrabsTableFilterComposer composer = $composerBuilder(
+      composer: this,
+      getCurrentColumn: (t) => t.id,
+      referencedTable: $db.crabs,
+      getReferencedColumn: (t) => t.boxId,
+      builder:
+          (
+            joinBuilder, {
+            $addJoinBuilderToRootComposer,
+            $removeJoinBuilderFromRootComposer,
+          }) => $$CrabsTableFilterComposer(
+            $db: $db,
+            $table: $db.crabs,
+            $addJoinBuilderToRootComposer: $addJoinBuilderToRootComposer,
+            joinBuilder: joinBuilder,
+            $removeJoinBuilderFromRootComposer:
+                $removeJoinBuilderFromRootComposer,
+          ),
+    );
+    return f(composer);
+  }
+
+  Expression<bool> harvestsRefs(
+    Expression<bool> Function($$HarvestsTableFilterComposer f) f,
+  ) {
+    final $$HarvestsTableFilterComposer composer = $composerBuilder(
+      composer: this,
+      getCurrentColumn: (t) => t.id,
+      referencedTable: $db.harvests,
+      getReferencedColumn: (t) => t.boxId,
+      builder:
+          (
+            joinBuilder, {
+            $addJoinBuilderToRootComposer,
+            $removeJoinBuilderFromRootComposer,
+          }) => $$HarvestsTableFilterComposer(
+            $db: $db,
+            $table: $db.harvests,
+            $addJoinBuilderToRootComposer: $addJoinBuilderToRootComposer,
+            joinBuilder: joinBuilder,
+            $removeJoinBuilderFromRootComposer:
+                $removeJoinBuilderFromRootComposer,
+          ),
+    );
+    return f(composer);
+  }
+
+  Expression<bool> videosRefs(
+    Expression<bool> Function($$VideosTableFilterComposer f) f,
+  ) {
+    final $$VideosTableFilterComposer composer = $composerBuilder(
+      composer: this,
+      getCurrentColumn: (t) => t.id,
+      referencedTable: $db.videos,
+      getReferencedColumn: (t) => t.boxId,
+      builder:
+          (
+            joinBuilder, {
+            $addJoinBuilderToRootComposer,
+            $removeJoinBuilderFromRootComposer,
+          }) => $$VideosTableFilterComposer(
+            $db: $db,
+            $table: $db.videos,
+            $addJoinBuilderToRootComposer: $addJoinBuilderToRootComposer,
+            joinBuilder: joinBuilder,
+            $removeJoinBuilderFromRootComposer:
+                $removeJoinBuilderFromRootComposer,
+          ),
+    );
+    return f(composer);
+  }
+
+  Expression<bool> inspectionsRefs(
+    Expression<bool> Function($$InspectionsTableFilterComposer f) f,
+  ) {
+    final $$InspectionsTableFilterComposer composer = $composerBuilder(
+      composer: this,
+      getCurrentColumn: (t) => t.id,
+      referencedTable: $db.inspections,
+      getReferencedColumn: (t) => t.boxId,
+      builder:
+          (
+            joinBuilder, {
+            $addJoinBuilderToRootComposer,
+            $removeJoinBuilderFromRootComposer,
+          }) => $$InspectionsTableFilterComposer(
+            $db: $db,
+            $table: $db.inspections,
+            $addJoinBuilderToRootComposer: $addJoinBuilderToRootComposer,
+            joinBuilder: joinBuilder,
+            $removeJoinBuilderFromRootComposer:
+                $removeJoinBuilderFromRootComposer,
+          ),
+    );
+    return f(composer);
+  }
 }
 
 class $$BoxesTableOrderingComposer
@@ -11889,6 +12084,106 @@ class $$BoxesTableAnnotationComposer
 
   GeneratedColumn<DateTime> get cachedAt =>
       $composableBuilder(column: $table.cachedAt, builder: (column) => column);
+
+  Expression<T> crabsRefs<T extends Object>(
+    Expression<T> Function($$CrabsTableAnnotationComposer a) f,
+  ) {
+    final $$CrabsTableAnnotationComposer composer = $composerBuilder(
+      composer: this,
+      getCurrentColumn: (t) => t.id,
+      referencedTable: $db.crabs,
+      getReferencedColumn: (t) => t.boxId,
+      builder:
+          (
+            joinBuilder, {
+            $addJoinBuilderToRootComposer,
+            $removeJoinBuilderFromRootComposer,
+          }) => $$CrabsTableAnnotationComposer(
+            $db: $db,
+            $table: $db.crabs,
+            $addJoinBuilderToRootComposer: $addJoinBuilderToRootComposer,
+            joinBuilder: joinBuilder,
+            $removeJoinBuilderFromRootComposer:
+                $removeJoinBuilderFromRootComposer,
+          ),
+    );
+    return f(composer);
+  }
+
+  Expression<T> harvestsRefs<T extends Object>(
+    Expression<T> Function($$HarvestsTableAnnotationComposer a) f,
+  ) {
+    final $$HarvestsTableAnnotationComposer composer = $composerBuilder(
+      composer: this,
+      getCurrentColumn: (t) => t.id,
+      referencedTable: $db.harvests,
+      getReferencedColumn: (t) => t.boxId,
+      builder:
+          (
+            joinBuilder, {
+            $addJoinBuilderToRootComposer,
+            $removeJoinBuilderFromRootComposer,
+          }) => $$HarvestsTableAnnotationComposer(
+            $db: $db,
+            $table: $db.harvests,
+            $addJoinBuilderToRootComposer: $addJoinBuilderToRootComposer,
+            joinBuilder: joinBuilder,
+            $removeJoinBuilderFromRootComposer:
+                $removeJoinBuilderFromRootComposer,
+          ),
+    );
+    return f(composer);
+  }
+
+  Expression<T> videosRefs<T extends Object>(
+    Expression<T> Function($$VideosTableAnnotationComposer a) f,
+  ) {
+    final $$VideosTableAnnotationComposer composer = $composerBuilder(
+      composer: this,
+      getCurrentColumn: (t) => t.id,
+      referencedTable: $db.videos,
+      getReferencedColumn: (t) => t.boxId,
+      builder:
+          (
+            joinBuilder, {
+            $addJoinBuilderToRootComposer,
+            $removeJoinBuilderFromRootComposer,
+          }) => $$VideosTableAnnotationComposer(
+            $db: $db,
+            $table: $db.videos,
+            $addJoinBuilderToRootComposer: $addJoinBuilderToRootComposer,
+            joinBuilder: joinBuilder,
+            $removeJoinBuilderFromRootComposer:
+                $removeJoinBuilderFromRootComposer,
+          ),
+    );
+    return f(composer);
+  }
+
+  Expression<T> inspectionsRefs<T extends Object>(
+    Expression<T> Function($$InspectionsTableAnnotationComposer a) f,
+  ) {
+    final $$InspectionsTableAnnotationComposer composer = $composerBuilder(
+      composer: this,
+      getCurrentColumn: (t) => t.id,
+      referencedTable: $db.inspections,
+      getReferencedColumn: (t) => t.boxId,
+      builder:
+          (
+            joinBuilder, {
+            $addJoinBuilderToRootComposer,
+            $removeJoinBuilderFromRootComposer,
+          }) => $$InspectionsTableAnnotationComposer(
+            $db: $db,
+            $table: $db.inspections,
+            $addJoinBuilderToRootComposer: $addJoinBuilderToRootComposer,
+            joinBuilder: joinBuilder,
+            $removeJoinBuilderFromRootComposer:
+                $removeJoinBuilderFromRootComposer,
+          ),
+    );
+    return f(composer);
+  }
 }
 
 class $$BoxesTableTableManager
@@ -11902,9 +12197,14 @@ class $$BoxesTableTableManager
           $$BoxesTableAnnotationComposer,
           $$BoxesTableCreateCompanionBuilder,
           $$BoxesTableUpdateCompanionBuilder,
-          (Boxe, BaseReferences<_$AppDatabase, $BoxesTable, Boxe>),
+          (Boxe, $$BoxesTableReferences),
           Boxe,
-          PrefetchHooks Function()
+          PrefetchHooks Function({
+            bool crabsRefs,
+            bool harvestsRefs,
+            bool videosRefs,
+            bool inspectionsRefs,
+          })
         > {
   $$BoxesTableTableManager(_$AppDatabase db, $BoxesTable table)
     : super(
@@ -11990,9 +12290,97 @@ class $$BoxesTableTableManager
                 rowid: rowid,
               ),
           withReferenceMapper: (p0) => p0
-              .map((e) => (e.readTable(table), BaseReferences(db, table, e)))
+              .map(
+                (e) =>
+                    (e.readTable(table), $$BoxesTableReferences(db, table, e)),
+              )
               .toList(),
-          prefetchHooksCallback: null,
+          prefetchHooksCallback:
+              ({
+                crabsRefs = false,
+                harvestsRefs = false,
+                videosRefs = false,
+                inspectionsRefs = false,
+              }) {
+                return PrefetchHooks(
+                  db: db,
+                  explicitlyWatchedTables: [
+                    if (crabsRefs) db.crabs,
+                    if (harvestsRefs) db.harvests,
+                    if (videosRefs) db.videos,
+                    if (inspectionsRefs) db.inspections,
+                  ],
+                  addJoins: null,
+                  getPrefetchedDataCallback: (items) async {
+                    return [
+                      if (crabsRefs)
+                        await $_getPrefetchedData<Boxe, $BoxesTable, Crab>(
+                          currentTable: table,
+                          referencedTable: $$BoxesTableReferences
+                              ._crabsRefsTable(db),
+                          managerFromTypedResult: (p0) =>
+                              $$BoxesTableReferences(db, table, p0).crabsRefs,
+                          referencedItemsForCurrentItem:
+                              (item, referencedItems) => referencedItems.where(
+                                (e) => e.boxId == item.id,
+                              ),
+                          typedResults: items,
+                        ),
+                      if (harvestsRefs)
+                        await $_getPrefetchedData<Boxe, $BoxesTable, Harvest>(
+                          currentTable: table,
+                          referencedTable: $$BoxesTableReferences
+                              ._harvestsRefsTable(db),
+                          managerFromTypedResult: (p0) =>
+                              $$BoxesTableReferences(
+                                db,
+                                table,
+                                p0,
+                              ).harvestsRefs,
+                          referencedItemsForCurrentItem:
+                              (item, referencedItems) => referencedItems.where(
+                                (e) => e.boxId == item.id,
+                              ),
+                          typedResults: items,
+                        ),
+                      if (videosRefs)
+                        await $_getPrefetchedData<Boxe, $BoxesTable, Video>(
+                          currentTable: table,
+                          referencedTable: $$BoxesTableReferences
+                              ._videosRefsTable(db),
+                          managerFromTypedResult: (p0) =>
+                              $$BoxesTableReferences(db, table, p0).videosRefs,
+                          referencedItemsForCurrentItem:
+                              (item, referencedItems) => referencedItems.where(
+                                (e) => e.boxId == item.id,
+                              ),
+                          typedResults: items,
+                        ),
+                      if (inspectionsRefs)
+                        await $_getPrefetchedData<
+                          Boxe,
+                          $BoxesTable,
+                          Inspection
+                        >(
+                          currentTable: table,
+                          referencedTable: $$BoxesTableReferences
+                              ._inspectionsRefsTable(db),
+                          managerFromTypedResult: (p0) =>
+                              $$BoxesTableReferences(
+                                db,
+                                table,
+                                p0,
+                              ).inspectionsRefs,
+                          referencedItemsForCurrentItem:
+                              (item, referencedItems) => referencedItems.where(
+                                (e) => e.boxId == item.id,
+                              ),
+                          typedResults: items,
+                        ),
+                    ];
+                  },
+                );
+              },
         ),
       );
 }
@@ -12007,9 +12395,14 @@ typedef $$BoxesTableProcessedTableManager =
       $$BoxesTableAnnotationComposer,
       $$BoxesTableCreateCompanionBuilder,
       $$BoxesTableUpdateCompanionBuilder,
-      (Boxe, BaseReferences<_$AppDatabase, $BoxesTable, Boxe>),
+      (Boxe, $$BoxesTableReferences),
       Boxe,
-      PrefetchHooks Function()
+      PrefetchHooks Function({
+        bool crabsRefs,
+        bool harvestsRefs,
+        bool videosRefs,
+        bool inspectionsRefs,
+      })
     >;
 typedef $$CrabsTableCreateCompanionBuilder =
     CrabsCompanion Function({
@@ -12044,6 +12437,28 @@ typedef $$CrabsTableUpdateCompanionBuilder =
       Value<int> rowid,
     });
 
+final class $$CrabsTableReferences
+    extends BaseReferences<_$AppDatabase, $CrabsTable, Crab> {
+  $$CrabsTableReferences(super.$_db, super.$_table, super.$_typedResult);
+
+  static $BoxesTable _boxIdTable(_$AppDatabase db) =>
+      db.boxes.createAlias('crabs__box_id__boxes__id');
+
+  $$BoxesTableProcessedTableManager get boxId {
+    final $_column = $_itemColumn<String>('box_id')!;
+
+    final manager = $$BoxesTableTableManager(
+      $_db,
+      $_db.boxes,
+    ).filter((f) => f.id.sqlEquals($_column));
+    final item = $_typedResult.readTableOrNull(_boxIdTable($_db));
+    if (item == null) return manager;
+    return ProcessedTableManager(
+      manager.$state.copyWith(prefetchedData: [item]),
+    );
+  }
+}
+
 class $$CrabsTableFilterComposer extends Composer<_$AppDatabase, $CrabsTable> {
   $$CrabsTableFilterComposer({
     required super.$db,
@@ -12054,11 +12469,6 @@ class $$CrabsTableFilterComposer extends Composer<_$AppDatabase, $CrabsTable> {
   });
   ColumnFilters<String> get id => $composableBuilder(
     column: $table.id,
-    builder: (column) => ColumnFilters(column),
-  );
-
-  ColumnFilters<String> get boxId => $composableBuilder(
-    column: $table.boxId,
     builder: (column) => ColumnFilters(column),
   );
 
@@ -12111,6 +12521,29 @@ class $$CrabsTableFilterComposer extends Composer<_$AppDatabase, $CrabsTable> {
     column: $table.cachedAt,
     builder: (column) => ColumnFilters(column),
   );
+
+  $$BoxesTableFilterComposer get boxId {
+    final $$BoxesTableFilterComposer composer = $composerBuilder(
+      composer: this,
+      getCurrentColumn: (t) => t.boxId,
+      referencedTable: $db.boxes,
+      getReferencedColumn: (t) => t.id,
+      builder:
+          (
+            joinBuilder, {
+            $addJoinBuilderToRootComposer,
+            $removeJoinBuilderFromRootComposer,
+          }) => $$BoxesTableFilterComposer(
+            $db: $db,
+            $table: $db.boxes,
+            $addJoinBuilderToRootComposer: $addJoinBuilderToRootComposer,
+            joinBuilder: joinBuilder,
+            $removeJoinBuilderFromRootComposer:
+                $removeJoinBuilderFromRootComposer,
+          ),
+    );
+    return composer;
+  }
 }
 
 class $$CrabsTableOrderingComposer
@@ -12124,11 +12557,6 @@ class $$CrabsTableOrderingComposer
   });
   ColumnOrderings<String> get id => $composableBuilder(
     column: $table.id,
-    builder: (column) => ColumnOrderings(column),
-  );
-
-  ColumnOrderings<String> get boxId => $composableBuilder(
-    column: $table.boxId,
     builder: (column) => ColumnOrderings(column),
   );
 
@@ -12181,6 +12609,29 @@ class $$CrabsTableOrderingComposer
     column: $table.cachedAt,
     builder: (column) => ColumnOrderings(column),
   );
+
+  $$BoxesTableOrderingComposer get boxId {
+    final $$BoxesTableOrderingComposer composer = $composerBuilder(
+      composer: this,
+      getCurrentColumn: (t) => t.boxId,
+      referencedTable: $db.boxes,
+      getReferencedColumn: (t) => t.id,
+      builder:
+          (
+            joinBuilder, {
+            $addJoinBuilderToRootComposer,
+            $removeJoinBuilderFromRootComposer,
+          }) => $$BoxesTableOrderingComposer(
+            $db: $db,
+            $table: $db.boxes,
+            $addJoinBuilderToRootComposer: $addJoinBuilderToRootComposer,
+            joinBuilder: joinBuilder,
+            $removeJoinBuilderFromRootComposer:
+                $removeJoinBuilderFromRootComposer,
+          ),
+    );
+    return composer;
+  }
 }
 
 class $$CrabsTableAnnotationComposer
@@ -12194,9 +12645,6 @@ class $$CrabsTableAnnotationComposer
   });
   GeneratedColumn<String> get id =>
       $composableBuilder(column: $table.id, builder: (column) => column);
-
-  GeneratedColumn<String> get boxId =>
-      $composableBuilder(column: $table.boxId, builder: (column) => column);
 
   GeneratedColumn<String> get species =>
       $composableBuilder(column: $table.species, builder: (column) => column);
@@ -12231,6 +12679,29 @@ class $$CrabsTableAnnotationComposer
 
   GeneratedColumn<DateTime> get cachedAt =>
       $composableBuilder(column: $table.cachedAt, builder: (column) => column);
+
+  $$BoxesTableAnnotationComposer get boxId {
+    final $$BoxesTableAnnotationComposer composer = $composerBuilder(
+      composer: this,
+      getCurrentColumn: (t) => t.boxId,
+      referencedTable: $db.boxes,
+      getReferencedColumn: (t) => t.id,
+      builder:
+          (
+            joinBuilder, {
+            $addJoinBuilderToRootComposer,
+            $removeJoinBuilderFromRootComposer,
+          }) => $$BoxesTableAnnotationComposer(
+            $db: $db,
+            $table: $db.boxes,
+            $addJoinBuilderToRootComposer: $addJoinBuilderToRootComposer,
+            joinBuilder: joinBuilder,
+            $removeJoinBuilderFromRootComposer:
+                $removeJoinBuilderFromRootComposer,
+          ),
+    );
+    return composer;
+  }
 }
 
 class $$CrabsTableTableManager
@@ -12244,9 +12715,9 @@ class $$CrabsTableTableManager
           $$CrabsTableAnnotationComposer,
           $$CrabsTableCreateCompanionBuilder,
           $$CrabsTableUpdateCompanionBuilder,
-          (Crab, BaseReferences<_$AppDatabase, $CrabsTable, Crab>),
+          (Crab, $$CrabsTableReferences),
           Crab,
-          PrefetchHooks Function()
+          PrefetchHooks Function({bool boxId})
         > {
   $$CrabsTableTableManager(_$AppDatabase db, $CrabsTable table)
     : super(
@@ -12320,9 +12791,52 @@ class $$CrabsTableTableManager
                 rowid: rowid,
               ),
           withReferenceMapper: (p0) => p0
-              .map((e) => (e.readTable(table), BaseReferences(db, table, e)))
+              .map(
+                (e) =>
+                    (e.readTable(table), $$CrabsTableReferences(db, table, e)),
+              )
               .toList(),
-          prefetchHooksCallback: null,
+          prefetchHooksCallback: ({boxId = false}) {
+            return PrefetchHooks(
+              db: db,
+              explicitlyWatchedTables: [],
+              addJoins:
+                  <
+                    T extends TableManagerState<
+                      dynamic,
+                      dynamic,
+                      dynamic,
+                      dynamic,
+                      dynamic,
+                      dynamic,
+                      dynamic,
+                      dynamic,
+                      dynamic,
+                      dynamic,
+                      dynamic
+                    >
+                  >(state) {
+                    if (boxId) {
+                      state =
+                          state.withJoin(
+                                currentTable: table,
+                                currentColumn: table.boxId,
+                                referencedTable: $$CrabsTableReferences
+                                    ._boxIdTable(db),
+                                referencedColumn: $$CrabsTableReferences
+                                    ._boxIdTable(db)
+                                    .id,
+                              )
+                              as T;
+                    }
+
+                    return state;
+                  },
+              getPrefetchedDataCallback: (items) async {
+                return [];
+              },
+            );
+          },
         ),
       );
 }
@@ -12337,9 +12851,9 @@ typedef $$CrabsTableProcessedTableManager =
       $$CrabsTableAnnotationComposer,
       $$CrabsTableCreateCompanionBuilder,
       $$CrabsTableUpdateCompanionBuilder,
-      (Crab, BaseReferences<_$AppDatabase, $CrabsTable, Crab>),
+      (Crab, $$CrabsTableReferences),
       Crab,
-      PrefetchHooks Function()
+      PrefetchHooks Function({bool boxId})
     >;
 typedef $$WaterQualityReadingsTableCreateCompanionBuilder =
     WaterQualityReadingsCompanion Function({
@@ -13498,6 +14012,28 @@ typedef $$HarvestsTableUpdateCompanionBuilder =
       Value<int> rowid,
     });
 
+final class $$HarvestsTableReferences
+    extends BaseReferences<_$AppDatabase, $HarvestsTable, Harvest> {
+  $$HarvestsTableReferences(super.$_db, super.$_table, super.$_typedResult);
+
+  static $BoxesTable _boxIdTable(_$AppDatabase db) =>
+      db.boxes.createAlias('harvests__box_id__boxes__id');
+
+  $$BoxesTableProcessedTableManager get boxId {
+    final $_column = $_itemColumn<String>('box_id')!;
+
+    final manager = $$BoxesTableTableManager(
+      $_db,
+      $_db.boxes,
+    ).filter((f) => f.id.sqlEquals($_column));
+    final item = $_typedResult.readTableOrNull(_boxIdTable($_db));
+    if (item == null) return manager;
+    return ProcessedTableManager(
+      manager.$state.copyWith(prefetchedData: [item]),
+    );
+  }
+}
+
 class $$HarvestsTableFilterComposer
     extends Composer<_$AppDatabase, $HarvestsTable> {
   $$HarvestsTableFilterComposer({
@@ -13509,11 +14045,6 @@ class $$HarvestsTableFilterComposer
   });
   ColumnFilters<String> get id => $composableBuilder(
     column: $table.id,
-    builder: (column) => ColumnFilters(column),
-  );
-
-  ColumnFilters<String> get boxId => $composableBuilder(
-    column: $table.boxId,
     builder: (column) => ColumnFilters(column),
   );
 
@@ -13571,6 +14102,29 @@ class $$HarvestsTableFilterComposer
     column: $table.cachedAt,
     builder: (column) => ColumnFilters(column),
   );
+
+  $$BoxesTableFilterComposer get boxId {
+    final $$BoxesTableFilterComposer composer = $composerBuilder(
+      composer: this,
+      getCurrentColumn: (t) => t.boxId,
+      referencedTable: $db.boxes,
+      getReferencedColumn: (t) => t.id,
+      builder:
+          (
+            joinBuilder, {
+            $addJoinBuilderToRootComposer,
+            $removeJoinBuilderFromRootComposer,
+          }) => $$BoxesTableFilterComposer(
+            $db: $db,
+            $table: $db.boxes,
+            $addJoinBuilderToRootComposer: $addJoinBuilderToRootComposer,
+            joinBuilder: joinBuilder,
+            $removeJoinBuilderFromRootComposer:
+                $removeJoinBuilderFromRootComposer,
+          ),
+    );
+    return composer;
+  }
 }
 
 class $$HarvestsTableOrderingComposer
@@ -13584,11 +14138,6 @@ class $$HarvestsTableOrderingComposer
   });
   ColumnOrderings<String> get id => $composableBuilder(
     column: $table.id,
-    builder: (column) => ColumnOrderings(column),
-  );
-
-  ColumnOrderings<String> get boxId => $composableBuilder(
-    column: $table.boxId,
     builder: (column) => ColumnOrderings(column),
   );
 
@@ -13646,6 +14195,29 @@ class $$HarvestsTableOrderingComposer
     column: $table.cachedAt,
     builder: (column) => ColumnOrderings(column),
   );
+
+  $$BoxesTableOrderingComposer get boxId {
+    final $$BoxesTableOrderingComposer composer = $composerBuilder(
+      composer: this,
+      getCurrentColumn: (t) => t.boxId,
+      referencedTable: $db.boxes,
+      getReferencedColumn: (t) => t.id,
+      builder:
+          (
+            joinBuilder, {
+            $addJoinBuilderToRootComposer,
+            $removeJoinBuilderFromRootComposer,
+          }) => $$BoxesTableOrderingComposer(
+            $db: $db,
+            $table: $db.boxes,
+            $addJoinBuilderToRootComposer: $addJoinBuilderToRootComposer,
+            joinBuilder: joinBuilder,
+            $removeJoinBuilderFromRootComposer:
+                $removeJoinBuilderFromRootComposer,
+          ),
+    );
+    return composer;
+  }
 }
 
 class $$HarvestsTableAnnotationComposer
@@ -13659,9 +14231,6 @@ class $$HarvestsTableAnnotationComposer
   });
   GeneratedColumn<String> get id =>
       $composableBuilder(column: $table.id, builder: (column) => column);
-
-  GeneratedColumn<String> get boxId =>
-      $composableBuilder(column: $table.boxId, builder: (column) => column);
 
   GeneratedColumn<double> get totalWeight => $composableBuilder(
     column: $table.totalWeight,
@@ -13705,6 +14274,29 @@ class $$HarvestsTableAnnotationComposer
 
   GeneratedColumn<DateTime> get cachedAt =>
       $composableBuilder(column: $table.cachedAt, builder: (column) => column);
+
+  $$BoxesTableAnnotationComposer get boxId {
+    final $$BoxesTableAnnotationComposer composer = $composerBuilder(
+      composer: this,
+      getCurrentColumn: (t) => t.boxId,
+      referencedTable: $db.boxes,
+      getReferencedColumn: (t) => t.id,
+      builder:
+          (
+            joinBuilder, {
+            $addJoinBuilderToRootComposer,
+            $removeJoinBuilderFromRootComposer,
+          }) => $$BoxesTableAnnotationComposer(
+            $db: $db,
+            $table: $db.boxes,
+            $addJoinBuilderToRootComposer: $addJoinBuilderToRootComposer,
+            joinBuilder: joinBuilder,
+            $removeJoinBuilderFromRootComposer:
+                $removeJoinBuilderFromRootComposer,
+          ),
+    );
+    return composer;
+  }
 }
 
 class $$HarvestsTableTableManager
@@ -13718,9 +14310,9 @@ class $$HarvestsTableTableManager
           $$HarvestsTableAnnotationComposer,
           $$HarvestsTableCreateCompanionBuilder,
           $$HarvestsTableUpdateCompanionBuilder,
-          (Harvest, BaseReferences<_$AppDatabase, $HarvestsTable, Harvest>),
+          (Harvest, $$HarvestsTableReferences),
           Harvest,
-          PrefetchHooks Function()
+          PrefetchHooks Function({bool boxId})
         > {
   $$HarvestsTableTableManager(_$AppDatabase db, $HarvestsTable table)
     : super(
@@ -13798,9 +14390,54 @@ class $$HarvestsTableTableManager
                 rowid: rowid,
               ),
           withReferenceMapper: (p0) => p0
-              .map((e) => (e.readTable(table), BaseReferences(db, table, e)))
+              .map(
+                (e) => (
+                  e.readTable(table),
+                  $$HarvestsTableReferences(db, table, e),
+                ),
+              )
               .toList(),
-          prefetchHooksCallback: null,
+          prefetchHooksCallback: ({boxId = false}) {
+            return PrefetchHooks(
+              db: db,
+              explicitlyWatchedTables: [],
+              addJoins:
+                  <
+                    T extends TableManagerState<
+                      dynamic,
+                      dynamic,
+                      dynamic,
+                      dynamic,
+                      dynamic,
+                      dynamic,
+                      dynamic,
+                      dynamic,
+                      dynamic,
+                      dynamic,
+                      dynamic
+                    >
+                  >(state) {
+                    if (boxId) {
+                      state =
+                          state.withJoin(
+                                currentTable: table,
+                                currentColumn: table.boxId,
+                                referencedTable: $$HarvestsTableReferences
+                                    ._boxIdTable(db),
+                                referencedColumn: $$HarvestsTableReferences
+                                    ._boxIdTable(db)
+                                    .id,
+                              )
+                              as T;
+                    }
+
+                    return state;
+                  },
+              getPrefetchedDataCallback: (items) async {
+                return [];
+              },
+            );
+          },
         ),
       );
 }
@@ -13815,9 +14452,9 @@ typedef $$HarvestsTableProcessedTableManager =
       $$HarvestsTableAnnotationComposer,
       $$HarvestsTableCreateCompanionBuilder,
       $$HarvestsTableUpdateCompanionBuilder,
-      (Harvest, BaseReferences<_$AppDatabase, $HarvestsTable, Harvest>),
+      (Harvest, $$HarvestsTableReferences),
       Harvest,
-      PrefetchHooks Function()
+      PrefetchHooks Function({bool boxId})
     >;
 typedef $$SalesTableCreateCompanionBuilder =
     SalesCompanion Function({
@@ -15482,6 +16119,46 @@ typedef $$VideosTableUpdateCompanionBuilder =
       Value<int> rowid,
     });
 
+final class $$VideosTableReferences
+    extends BaseReferences<_$AppDatabase, $VideosTable, Video> {
+  $$VideosTableReferences(super.$_db, super.$_table, super.$_typedResult);
+
+  static $BoxesTable _boxIdTable(_$AppDatabase db) =>
+      db.boxes.createAlias('videos__box_id__boxes__id');
+
+  $$BoxesTableProcessedTableManager get boxId {
+    final $_column = $_itemColumn<String>('box_id')!;
+
+    final manager = $$BoxesTableTableManager(
+      $_db,
+      $_db.boxes,
+    ).filter((f) => f.id.sqlEquals($_column));
+    final item = $_typedResult.readTableOrNull(_boxIdTable($_db));
+    if (item == null) return manager;
+    return ProcessedTableManager(
+      manager.$state.copyWith(prefetchedData: [item]),
+    );
+  }
+
+  static MultiTypedResultKey<$AiDetectionsTable, List<AiDetection>>
+  _aiDetectionsRefsTable(_$AppDatabase db) => MultiTypedResultKey.fromTable(
+    db.aiDetections,
+    aliasName: 'videos__id__ai_detections__video_id',
+  );
+
+  $$AiDetectionsTableProcessedTableManager get aiDetectionsRefs {
+    final manager = $$AiDetectionsTableTableManager(
+      $_db,
+      $_db.aiDetections,
+    ).filter((f) => f.videoId.id.sqlEquals($_itemColumn<String>('id')!));
+
+    final cache = $_typedResult.readTableOrNull(_aiDetectionsRefsTable($_db));
+    return ProcessedTableManager(
+      manager.$state.copyWith(prefetchedData: cache),
+    );
+  }
+}
+
 class $$VideosTableFilterComposer
     extends Composer<_$AppDatabase, $VideosTable> {
   $$VideosTableFilterComposer({
@@ -15493,11 +16170,6 @@ class $$VideosTableFilterComposer
   });
   ColumnFilters<String> get id => $composableBuilder(
     column: $table.id,
-    builder: (column) => ColumnFilters(column),
-  );
-
-  ColumnFilters<String> get boxId => $composableBuilder(
-    column: $table.boxId,
     builder: (column) => ColumnFilters(column),
   );
 
@@ -15560,6 +16232,54 @@ class $$VideosTableFilterComposer
     column: $table.cachedAt,
     builder: (column) => ColumnFilters(column),
   );
+
+  $$BoxesTableFilterComposer get boxId {
+    final $$BoxesTableFilterComposer composer = $composerBuilder(
+      composer: this,
+      getCurrentColumn: (t) => t.boxId,
+      referencedTable: $db.boxes,
+      getReferencedColumn: (t) => t.id,
+      builder:
+          (
+            joinBuilder, {
+            $addJoinBuilderToRootComposer,
+            $removeJoinBuilderFromRootComposer,
+          }) => $$BoxesTableFilterComposer(
+            $db: $db,
+            $table: $db.boxes,
+            $addJoinBuilderToRootComposer: $addJoinBuilderToRootComposer,
+            joinBuilder: joinBuilder,
+            $removeJoinBuilderFromRootComposer:
+                $removeJoinBuilderFromRootComposer,
+          ),
+    );
+    return composer;
+  }
+
+  Expression<bool> aiDetectionsRefs(
+    Expression<bool> Function($$AiDetectionsTableFilterComposer f) f,
+  ) {
+    final $$AiDetectionsTableFilterComposer composer = $composerBuilder(
+      composer: this,
+      getCurrentColumn: (t) => t.id,
+      referencedTable: $db.aiDetections,
+      getReferencedColumn: (t) => t.videoId,
+      builder:
+          (
+            joinBuilder, {
+            $addJoinBuilderToRootComposer,
+            $removeJoinBuilderFromRootComposer,
+          }) => $$AiDetectionsTableFilterComposer(
+            $db: $db,
+            $table: $db.aiDetections,
+            $addJoinBuilderToRootComposer: $addJoinBuilderToRootComposer,
+            joinBuilder: joinBuilder,
+            $removeJoinBuilderFromRootComposer:
+                $removeJoinBuilderFromRootComposer,
+          ),
+    );
+    return f(composer);
+  }
 }
 
 class $$VideosTableOrderingComposer
@@ -15573,11 +16293,6 @@ class $$VideosTableOrderingComposer
   });
   ColumnOrderings<String> get id => $composableBuilder(
     column: $table.id,
-    builder: (column) => ColumnOrderings(column),
-  );
-
-  ColumnOrderings<String> get boxId => $composableBuilder(
-    column: $table.boxId,
     builder: (column) => ColumnOrderings(column),
   );
 
@@ -15640,6 +16355,29 @@ class $$VideosTableOrderingComposer
     column: $table.cachedAt,
     builder: (column) => ColumnOrderings(column),
   );
+
+  $$BoxesTableOrderingComposer get boxId {
+    final $$BoxesTableOrderingComposer composer = $composerBuilder(
+      composer: this,
+      getCurrentColumn: (t) => t.boxId,
+      referencedTable: $db.boxes,
+      getReferencedColumn: (t) => t.id,
+      builder:
+          (
+            joinBuilder, {
+            $addJoinBuilderToRootComposer,
+            $removeJoinBuilderFromRootComposer,
+          }) => $$BoxesTableOrderingComposer(
+            $db: $db,
+            $table: $db.boxes,
+            $addJoinBuilderToRootComposer: $addJoinBuilderToRootComposer,
+            joinBuilder: joinBuilder,
+            $removeJoinBuilderFromRootComposer:
+                $removeJoinBuilderFromRootComposer,
+          ),
+    );
+    return composer;
+  }
 }
 
 class $$VideosTableAnnotationComposer
@@ -15653,9 +16391,6 @@ class $$VideosTableAnnotationComposer
   });
   GeneratedColumn<String> get id =>
       $composableBuilder(column: $table.id, builder: (column) => column);
-
-  GeneratedColumn<String> get boxId =>
-      $composableBuilder(column: $table.boxId, builder: (column) => column);
 
   GeneratedColumn<String> get localPath =>
       $composableBuilder(column: $table.localPath, builder: (column) => column);
@@ -15706,6 +16441,54 @@ class $$VideosTableAnnotationComposer
 
   GeneratedColumn<DateTime> get cachedAt =>
       $composableBuilder(column: $table.cachedAt, builder: (column) => column);
+
+  $$BoxesTableAnnotationComposer get boxId {
+    final $$BoxesTableAnnotationComposer composer = $composerBuilder(
+      composer: this,
+      getCurrentColumn: (t) => t.boxId,
+      referencedTable: $db.boxes,
+      getReferencedColumn: (t) => t.id,
+      builder:
+          (
+            joinBuilder, {
+            $addJoinBuilderToRootComposer,
+            $removeJoinBuilderFromRootComposer,
+          }) => $$BoxesTableAnnotationComposer(
+            $db: $db,
+            $table: $db.boxes,
+            $addJoinBuilderToRootComposer: $addJoinBuilderToRootComposer,
+            joinBuilder: joinBuilder,
+            $removeJoinBuilderFromRootComposer:
+                $removeJoinBuilderFromRootComposer,
+          ),
+    );
+    return composer;
+  }
+
+  Expression<T> aiDetectionsRefs<T extends Object>(
+    Expression<T> Function($$AiDetectionsTableAnnotationComposer a) f,
+  ) {
+    final $$AiDetectionsTableAnnotationComposer composer = $composerBuilder(
+      composer: this,
+      getCurrentColumn: (t) => t.id,
+      referencedTable: $db.aiDetections,
+      getReferencedColumn: (t) => t.videoId,
+      builder:
+          (
+            joinBuilder, {
+            $addJoinBuilderToRootComposer,
+            $removeJoinBuilderFromRootComposer,
+          }) => $$AiDetectionsTableAnnotationComposer(
+            $db: $db,
+            $table: $db.aiDetections,
+            $addJoinBuilderToRootComposer: $addJoinBuilderToRootComposer,
+            joinBuilder: joinBuilder,
+            $removeJoinBuilderFromRootComposer:
+                $removeJoinBuilderFromRootComposer,
+          ),
+    );
+    return f(composer);
+  }
 }
 
 class $$VideosTableTableManager
@@ -15719,9 +16502,9 @@ class $$VideosTableTableManager
           $$VideosTableAnnotationComposer,
           $$VideosTableCreateCompanionBuilder,
           $$VideosTableUpdateCompanionBuilder,
-          (Video, BaseReferences<_$AppDatabase, $VideosTable, Video>),
+          (Video, $$VideosTableReferences),
           Video,
-          PrefetchHooks Function()
+          PrefetchHooks Function({bool boxId, bool aiDetectionsRefs})
         > {
   $$VideosTableTableManager(_$AppDatabase db, $VideosTable table)
     : super(
@@ -15803,9 +16586,67 @@ class $$VideosTableTableManager
                 rowid: rowid,
               ),
           withReferenceMapper: (p0) => p0
-              .map((e) => (e.readTable(table), BaseReferences(db, table, e)))
+              .map(
+                (e) =>
+                    (e.readTable(table), $$VideosTableReferences(db, table, e)),
+              )
               .toList(),
-          prefetchHooksCallback: null,
+          prefetchHooksCallback: ({boxId = false, aiDetectionsRefs = false}) {
+            return PrefetchHooks(
+              db: db,
+              explicitlyWatchedTables: [if (aiDetectionsRefs) db.aiDetections],
+              addJoins:
+                  <
+                    T extends TableManagerState<
+                      dynamic,
+                      dynamic,
+                      dynamic,
+                      dynamic,
+                      dynamic,
+                      dynamic,
+                      dynamic,
+                      dynamic,
+                      dynamic,
+                      dynamic,
+                      dynamic
+                    >
+                  >(state) {
+                    if (boxId) {
+                      state =
+                          state.withJoin(
+                                currentTable: table,
+                                currentColumn: table.boxId,
+                                referencedTable: $$VideosTableReferences
+                                    ._boxIdTable(db),
+                                referencedColumn: $$VideosTableReferences
+                                    ._boxIdTable(db)
+                                    .id,
+                              )
+                              as T;
+                    }
+
+                    return state;
+                  },
+              getPrefetchedDataCallback: (items) async {
+                return [
+                  if (aiDetectionsRefs)
+                    await $_getPrefetchedData<Video, $VideosTable, AiDetection>(
+                      currentTable: table,
+                      referencedTable: $$VideosTableReferences
+                          ._aiDetectionsRefsTable(db),
+                      managerFromTypedResult: (p0) => $$VideosTableReferences(
+                        db,
+                        table,
+                        p0,
+                      ).aiDetectionsRefs,
+                      referencedItemsForCurrentItem: (item, referencedItems) =>
+                          referencedItems.where((e) => e.videoId == item.id),
+                      typedResults: items,
+                    ),
+                ];
+              },
+            );
+          },
         ),
       );
 }
@@ -15820,9 +16661,9 @@ typedef $$VideosTableProcessedTableManager =
       $$VideosTableAnnotationComposer,
       $$VideosTableCreateCompanionBuilder,
       $$VideosTableUpdateCompanionBuilder,
-      (Video, BaseReferences<_$AppDatabase, $VideosTable, Video>),
+      (Video, $$VideosTableReferences),
       Video,
-      PrefetchHooks Function()
+      PrefetchHooks Function({bool boxId, bool aiDetectionsRefs})
     >;
 typedef $$AiDetectionsTableCreateCompanionBuilder =
     AiDetectionsCompanion Function({
@@ -15859,6 +16700,28 @@ typedef $$AiDetectionsTableUpdateCompanionBuilder =
       Value<int> rowid,
     });
 
+final class $$AiDetectionsTableReferences
+    extends BaseReferences<_$AppDatabase, $AiDetectionsTable, AiDetection> {
+  $$AiDetectionsTableReferences(super.$_db, super.$_table, super.$_typedResult);
+
+  static $VideosTable _videoIdTable(_$AppDatabase db) =>
+      db.videos.createAlias('ai_detections__video_id__videos__id');
+
+  $$VideosTableProcessedTableManager get videoId {
+    final $_column = $_itemColumn<String>('video_id')!;
+
+    final manager = $$VideosTableTableManager(
+      $_db,
+      $_db.videos,
+    ).filter((f) => f.id.sqlEquals($_column));
+    final item = $_typedResult.readTableOrNull(_videoIdTable($_db));
+    if (item == null) return manager;
+    return ProcessedTableManager(
+      manager.$state.copyWith(prefetchedData: [item]),
+    );
+  }
+}
+
 class $$AiDetectionsTableFilterComposer
     extends Composer<_$AppDatabase, $AiDetectionsTable> {
   $$AiDetectionsTableFilterComposer({
@@ -15870,11 +16733,6 @@ class $$AiDetectionsTableFilterComposer
   });
   ColumnFilters<String> get id => $composableBuilder(
     column: $table.id,
-    builder: (column) => ColumnFilters(column),
-  );
-
-  ColumnFilters<String> get videoId => $composableBuilder(
-    column: $table.videoId,
     builder: (column) => ColumnFilters(column),
   );
 
@@ -15932,6 +16790,29 @@ class $$AiDetectionsTableFilterComposer
     column: $table.cachedAt,
     builder: (column) => ColumnFilters(column),
   );
+
+  $$VideosTableFilterComposer get videoId {
+    final $$VideosTableFilterComposer composer = $composerBuilder(
+      composer: this,
+      getCurrentColumn: (t) => t.videoId,
+      referencedTable: $db.videos,
+      getReferencedColumn: (t) => t.id,
+      builder:
+          (
+            joinBuilder, {
+            $addJoinBuilderToRootComposer,
+            $removeJoinBuilderFromRootComposer,
+          }) => $$VideosTableFilterComposer(
+            $db: $db,
+            $table: $db.videos,
+            $addJoinBuilderToRootComposer: $addJoinBuilderToRootComposer,
+            joinBuilder: joinBuilder,
+            $removeJoinBuilderFromRootComposer:
+                $removeJoinBuilderFromRootComposer,
+          ),
+    );
+    return composer;
+  }
 }
 
 class $$AiDetectionsTableOrderingComposer
@@ -15945,11 +16826,6 @@ class $$AiDetectionsTableOrderingComposer
   });
   ColumnOrderings<String> get id => $composableBuilder(
     column: $table.id,
-    builder: (column) => ColumnOrderings(column),
-  );
-
-  ColumnOrderings<String> get videoId => $composableBuilder(
-    column: $table.videoId,
     builder: (column) => ColumnOrderings(column),
   );
 
@@ -16007,6 +16883,29 @@ class $$AiDetectionsTableOrderingComposer
     column: $table.cachedAt,
     builder: (column) => ColumnOrderings(column),
   );
+
+  $$VideosTableOrderingComposer get videoId {
+    final $$VideosTableOrderingComposer composer = $composerBuilder(
+      composer: this,
+      getCurrentColumn: (t) => t.videoId,
+      referencedTable: $db.videos,
+      getReferencedColumn: (t) => t.id,
+      builder:
+          (
+            joinBuilder, {
+            $addJoinBuilderToRootComposer,
+            $removeJoinBuilderFromRootComposer,
+          }) => $$VideosTableOrderingComposer(
+            $db: $db,
+            $table: $db.videos,
+            $addJoinBuilderToRootComposer: $addJoinBuilderToRootComposer,
+            joinBuilder: joinBuilder,
+            $removeJoinBuilderFromRootComposer:
+                $removeJoinBuilderFromRootComposer,
+          ),
+    );
+    return composer;
+  }
 }
 
 class $$AiDetectionsTableAnnotationComposer
@@ -16020,9 +16919,6 @@ class $$AiDetectionsTableAnnotationComposer
   });
   GeneratedColumn<String> get id =>
       $composableBuilder(column: $table.id, builder: (column) => column);
-
-  GeneratedColumn<String> get videoId =>
-      $composableBuilder(column: $table.videoId, builder: (column) => column);
 
   GeneratedColumn<String> get boxId =>
       $composableBuilder(column: $table.boxId, builder: (column) => column);
@@ -16070,6 +16966,29 @@ class $$AiDetectionsTableAnnotationComposer
 
   GeneratedColumn<DateTime> get cachedAt =>
       $composableBuilder(column: $table.cachedAt, builder: (column) => column);
+
+  $$VideosTableAnnotationComposer get videoId {
+    final $$VideosTableAnnotationComposer composer = $composerBuilder(
+      composer: this,
+      getCurrentColumn: (t) => t.videoId,
+      referencedTable: $db.videos,
+      getReferencedColumn: (t) => t.id,
+      builder:
+          (
+            joinBuilder, {
+            $addJoinBuilderToRootComposer,
+            $removeJoinBuilderFromRootComposer,
+          }) => $$VideosTableAnnotationComposer(
+            $db: $db,
+            $table: $db.videos,
+            $addJoinBuilderToRootComposer: $addJoinBuilderToRootComposer,
+            joinBuilder: joinBuilder,
+            $removeJoinBuilderFromRootComposer:
+                $removeJoinBuilderFromRootComposer,
+          ),
+    );
+    return composer;
+  }
 }
 
 class $$AiDetectionsTableTableManager
@@ -16083,12 +17002,9 @@ class $$AiDetectionsTableTableManager
           $$AiDetectionsTableAnnotationComposer,
           $$AiDetectionsTableCreateCompanionBuilder,
           $$AiDetectionsTableUpdateCompanionBuilder,
-          (
-            AiDetection,
-            BaseReferences<_$AppDatabase, $AiDetectionsTable, AiDetection>,
-          ),
+          (AiDetection, $$AiDetectionsTableReferences),
           AiDetection,
-          PrefetchHooks Function()
+          PrefetchHooks Function({bool videoId})
         > {
   $$AiDetectionsTableTableManager(_$AppDatabase db, $AiDetectionsTable table)
     : super(
@@ -16166,9 +17082,54 @@ class $$AiDetectionsTableTableManager
                 rowid: rowid,
               ),
           withReferenceMapper: (p0) => p0
-              .map((e) => (e.readTable(table), BaseReferences(db, table, e)))
+              .map(
+                (e) => (
+                  e.readTable(table),
+                  $$AiDetectionsTableReferences(db, table, e),
+                ),
+              )
               .toList(),
-          prefetchHooksCallback: null,
+          prefetchHooksCallback: ({videoId = false}) {
+            return PrefetchHooks(
+              db: db,
+              explicitlyWatchedTables: [],
+              addJoins:
+                  <
+                    T extends TableManagerState<
+                      dynamic,
+                      dynamic,
+                      dynamic,
+                      dynamic,
+                      dynamic,
+                      dynamic,
+                      dynamic,
+                      dynamic,
+                      dynamic,
+                      dynamic,
+                      dynamic
+                    >
+                  >(state) {
+                    if (videoId) {
+                      state =
+                          state.withJoin(
+                                currentTable: table,
+                                currentColumn: table.videoId,
+                                referencedTable: $$AiDetectionsTableReferences
+                                    ._videoIdTable(db),
+                                referencedColumn: $$AiDetectionsTableReferences
+                                    ._videoIdTable(db)
+                                    .id,
+                              )
+                              as T;
+                    }
+
+                    return state;
+                  },
+              getPrefetchedDataCallback: (items) async {
+                return [];
+              },
+            );
+          },
         ),
       );
 }
@@ -16183,12 +17144,9 @@ typedef $$AiDetectionsTableProcessedTableManager =
       $$AiDetectionsTableAnnotationComposer,
       $$AiDetectionsTableCreateCompanionBuilder,
       $$AiDetectionsTableUpdateCompanionBuilder,
-      (
-        AiDetection,
-        BaseReferences<_$AppDatabase, $AiDetectionsTable, AiDetection>,
-      ),
+      (AiDetection, $$AiDetectionsTableReferences),
       AiDetection,
-      PrefetchHooks Function()
+      PrefetchHooks Function({bool videoId})
     >;
 typedef $$InspectionsTableCreateCompanionBuilder =
     InspectionsCompanion Function({
@@ -16231,6 +17189,28 @@ typedef $$InspectionsTableUpdateCompanionBuilder =
       Value<int> rowid,
     });
 
+final class $$InspectionsTableReferences
+    extends BaseReferences<_$AppDatabase, $InspectionsTable, Inspection> {
+  $$InspectionsTableReferences(super.$_db, super.$_table, super.$_typedResult);
+
+  static $BoxesTable _boxIdTable(_$AppDatabase db) =>
+      db.boxes.createAlias('inspections__box_id__boxes__id');
+
+  $$BoxesTableProcessedTableManager get boxId {
+    final $_column = $_itemColumn<String>('box_id')!;
+
+    final manager = $$BoxesTableTableManager(
+      $_db,
+      $_db.boxes,
+    ).filter((f) => f.id.sqlEquals($_column));
+    final item = $_typedResult.readTableOrNull(_boxIdTable($_db));
+    if (item == null) return manager;
+    return ProcessedTableManager(
+      manager.$state.copyWith(prefetchedData: [item]),
+    );
+  }
+}
+
 class $$InspectionsTableFilterComposer
     extends Composer<_$AppDatabase, $InspectionsTable> {
   $$InspectionsTableFilterComposer({
@@ -16242,11 +17222,6 @@ class $$InspectionsTableFilterComposer
   });
   ColumnFilters<String> get id => $composableBuilder(
     column: $table.id,
-    builder: (column) => ColumnFilters(column),
-  );
-
-  ColumnFilters<String> get boxId => $composableBuilder(
-    column: $table.boxId,
     builder: (column) => ColumnFilters(column),
   );
 
@@ -16319,6 +17294,29 @@ class $$InspectionsTableFilterComposer
     column: $table.cachedAt,
     builder: (column) => ColumnFilters(column),
   );
+
+  $$BoxesTableFilterComposer get boxId {
+    final $$BoxesTableFilterComposer composer = $composerBuilder(
+      composer: this,
+      getCurrentColumn: (t) => t.boxId,
+      referencedTable: $db.boxes,
+      getReferencedColumn: (t) => t.id,
+      builder:
+          (
+            joinBuilder, {
+            $addJoinBuilderToRootComposer,
+            $removeJoinBuilderFromRootComposer,
+          }) => $$BoxesTableFilterComposer(
+            $db: $db,
+            $table: $db.boxes,
+            $addJoinBuilderToRootComposer: $addJoinBuilderToRootComposer,
+            joinBuilder: joinBuilder,
+            $removeJoinBuilderFromRootComposer:
+                $removeJoinBuilderFromRootComposer,
+          ),
+    );
+    return composer;
+  }
 }
 
 class $$InspectionsTableOrderingComposer
@@ -16332,11 +17330,6 @@ class $$InspectionsTableOrderingComposer
   });
   ColumnOrderings<String> get id => $composableBuilder(
     column: $table.id,
-    builder: (column) => ColumnOrderings(column),
-  );
-
-  ColumnOrderings<String> get boxId => $composableBuilder(
-    column: $table.boxId,
     builder: (column) => ColumnOrderings(column),
   );
 
@@ -16409,6 +17402,29 @@ class $$InspectionsTableOrderingComposer
     column: $table.cachedAt,
     builder: (column) => ColumnOrderings(column),
   );
+
+  $$BoxesTableOrderingComposer get boxId {
+    final $$BoxesTableOrderingComposer composer = $composerBuilder(
+      composer: this,
+      getCurrentColumn: (t) => t.boxId,
+      referencedTable: $db.boxes,
+      getReferencedColumn: (t) => t.id,
+      builder:
+          (
+            joinBuilder, {
+            $addJoinBuilderToRootComposer,
+            $removeJoinBuilderFromRootComposer,
+          }) => $$BoxesTableOrderingComposer(
+            $db: $db,
+            $table: $db.boxes,
+            $addJoinBuilderToRootComposer: $addJoinBuilderToRootComposer,
+            joinBuilder: joinBuilder,
+            $removeJoinBuilderFromRootComposer:
+                $removeJoinBuilderFromRootComposer,
+          ),
+    );
+    return composer;
+  }
 }
 
 class $$InspectionsTableAnnotationComposer
@@ -16422,9 +17438,6 @@ class $$InspectionsTableAnnotationComposer
   });
   GeneratedColumn<String> get id =>
       $composableBuilder(column: $table.id, builder: (column) => column);
-
-  GeneratedColumn<String> get boxId =>
-      $composableBuilder(column: $table.boxId, builder: (column) => column);
 
   GeneratedColumn<String> get relatedVideoId => $composableBuilder(
     column: $table.relatedVideoId,
@@ -16481,6 +17494,29 @@ class $$InspectionsTableAnnotationComposer
 
   GeneratedColumn<DateTime> get cachedAt =>
       $composableBuilder(column: $table.cachedAt, builder: (column) => column);
+
+  $$BoxesTableAnnotationComposer get boxId {
+    final $$BoxesTableAnnotationComposer composer = $composerBuilder(
+      composer: this,
+      getCurrentColumn: (t) => t.boxId,
+      referencedTable: $db.boxes,
+      getReferencedColumn: (t) => t.id,
+      builder:
+          (
+            joinBuilder, {
+            $addJoinBuilderToRootComposer,
+            $removeJoinBuilderFromRootComposer,
+          }) => $$BoxesTableAnnotationComposer(
+            $db: $db,
+            $table: $db.boxes,
+            $addJoinBuilderToRootComposer: $addJoinBuilderToRootComposer,
+            joinBuilder: joinBuilder,
+            $removeJoinBuilderFromRootComposer:
+                $removeJoinBuilderFromRootComposer,
+          ),
+    );
+    return composer;
+  }
 }
 
 class $$InspectionsTableTableManager
@@ -16494,12 +17530,9 @@ class $$InspectionsTableTableManager
           $$InspectionsTableAnnotationComposer,
           $$InspectionsTableCreateCompanionBuilder,
           $$InspectionsTableUpdateCompanionBuilder,
-          (
-            Inspection,
-            BaseReferences<_$AppDatabase, $InspectionsTable, Inspection>,
-          ),
+          (Inspection, $$InspectionsTableReferences),
           Inspection,
-          PrefetchHooks Function()
+          PrefetchHooks Function({bool boxId})
         > {
   $$InspectionsTableTableManager(_$AppDatabase db, $InspectionsTable table)
     : super(
@@ -16589,9 +17622,54 @@ class $$InspectionsTableTableManager
                 rowid: rowid,
               ),
           withReferenceMapper: (p0) => p0
-              .map((e) => (e.readTable(table), BaseReferences(db, table, e)))
+              .map(
+                (e) => (
+                  e.readTable(table),
+                  $$InspectionsTableReferences(db, table, e),
+                ),
+              )
               .toList(),
-          prefetchHooksCallback: null,
+          prefetchHooksCallback: ({boxId = false}) {
+            return PrefetchHooks(
+              db: db,
+              explicitlyWatchedTables: [],
+              addJoins:
+                  <
+                    T extends TableManagerState<
+                      dynamic,
+                      dynamic,
+                      dynamic,
+                      dynamic,
+                      dynamic,
+                      dynamic,
+                      dynamic,
+                      dynamic,
+                      dynamic,
+                      dynamic,
+                      dynamic
+                    >
+                  >(state) {
+                    if (boxId) {
+                      state =
+                          state.withJoin(
+                                currentTable: table,
+                                currentColumn: table.boxId,
+                                referencedTable: $$InspectionsTableReferences
+                                    ._boxIdTable(db),
+                                referencedColumn: $$InspectionsTableReferences
+                                    ._boxIdTable(db)
+                                    .id,
+                              )
+                              as T;
+                    }
+
+                    return state;
+                  },
+              getPrefetchedDataCallback: (items) async {
+                return [];
+              },
+            );
+          },
         ),
       );
 }
@@ -16606,12 +17684,9 @@ typedef $$InspectionsTableProcessedTableManager =
       $$InspectionsTableAnnotationComposer,
       $$InspectionsTableCreateCompanionBuilder,
       $$InspectionsTableUpdateCompanionBuilder,
-      (
-        Inspection,
-        BaseReferences<_$AppDatabase, $InspectionsTable, Inspection>,
-      ),
+      (Inspection, $$InspectionsTableReferences),
       Inspection,
-      PrefetchHooks Function()
+      PrefetchHooks Function({bool boxId})
     >;
 
 class $AppDatabaseManager {

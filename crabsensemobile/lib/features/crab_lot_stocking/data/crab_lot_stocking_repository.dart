@@ -1,4 +1,5 @@
 import 'package:dio/dio.dart';
+import 'package:image_picker/image_picker.dart';
 
 import '../../../core/constants/api_constants.dart';
 import '../../../core/network/api_client.dart';
@@ -14,6 +15,106 @@ class CrabLotStockingRepository {
   const CrabLotStockingRepository(this._apiClient);
 
   final ApiClient _apiClient;
+
+  Future<List<String>> uploadRegistrationPhotos(
+    HistoryIdentity identity,
+    List<XFile> files,
+  ) async {
+    _requireIdentity(identity, identity.userId);
+    final urls = <String>[];
+    for (final file in files) {
+      final bytes = await file.readAsBytes();
+      if (bytes.length > 10 * 1024 * 1024) {
+        throw const RegistrationPhotoUploadException('Ảnh vượt quá 10 MB.');
+      }
+      final subtype = _imageSubtype(bytes);
+      if (subtype == null) {
+        throw const RegistrationPhotoUploadException(
+          'Chỉ hỗ trợ ảnh JPG, PNG hoặc WebP.',
+        );
+      }
+      final stem = file.name.replaceFirst(RegExp(r'\.[^.]*$'), '');
+      final form = FormData();
+      form.files.add(
+        MapEntry(
+          'files',
+          MultipartFile.fromBytes(
+            bytes,
+            filename: '${stem.isEmpty ? 'image' : stem}.$subtype',
+            contentType: DioMediaType('image', subtype),
+          ),
+        ),
+      );
+      final options = _options(identity)
+        ..contentType = Headers.multipartFormDataContentType;
+      final Response<dynamic> response;
+      try {
+        response = await _apiClient.post<dynamic>(
+          '/crabs/images',
+          data: form,
+          options: options,
+        );
+      } on DioException catch (e) {
+        final message = switch (e.response?.statusCode) {
+          400 => _uploadBadRequestMessage(e.response?.data),
+          401 => 'Phiên đăng nhập đã hết hạn. Vui lòng đăng nhập lại.',
+          403 => 'Bạn không có quyền tải ảnh này.',
+          413 => 'Ảnh quá lớn để tải lên.',
+          final code? => 'Máy chủ tải ảnh trả lỗi $code.',
+          _ => 'Không kết nối được máy chủ tải ảnh.',
+        };
+        throw RegistrationPhotoUploadException(message);
+      }
+      final data = _data(response);
+      if (data is! List || data.length != 1)
+        throw const FormatException('Invalid photo upload response.');
+      final url = _object(data.single)['url'];
+      if (url is! String ||
+          !RegExp(r'^/api/media/[0-9a-fA-F-]{36}/content$').hasMatch(url)) {
+        throw const FormatException('Invalid photo URL.');
+      }
+      urls.add(url);
+    }
+    return urls;
+  }
+
+  static String? _imageSubtype(List<int> bytes) {
+    if (bytes.length >= 3 &&
+        bytes[0] == 0xff &&
+        bytes[1] == 0xd8 &&
+        bytes[2] == 0xff)
+      return 'jpeg';
+    const png = [137, 80, 78, 71, 13, 10, 26, 10];
+    if (bytes.length >= 8 &&
+        List.generate(8, (i) => bytes[i] == png[i]).every((v) => v))
+      return 'png';
+    if (bytes.length >= 12 &&
+        String.fromCharCodes(bytes.take(4)) == 'RIFF' &&
+        String.fromCharCodes(bytes.skip(8).take(4)) == 'WEBP')
+      return 'webp';
+    return null;
+  }
+
+  static String _uploadBadRequestMessage(Object? data) {
+    final message = data is Map ? data['message']?.toString().toLowerCase() : null;
+    if (message == null) {
+      return 'Máy chủ từ chối ảnh. Vui lòng kiểm tra định dạng và dung lượng.';
+    }
+    if (message.contains('googledrive:privatefolderid')) {
+      return 'Máy chủ chưa cấu hình thư mục Google Drive riêng để lưu ảnh.';
+    }
+    if (message.contains('10 mb') || message.contains('kích thước')) {
+      return 'Ảnh vượt giới hạn dung lượng cho phép.';
+    }
+    if (message.contains('at least one image')) {
+      return 'Máy chủ chưa nhận được file ảnh.';
+    }
+    if (message.contains('signature') || message.contains('content-type') ||
+        message.contains('unsupported')) {
+      return 'Định dạng ảnh không khớp. Vui lòng chọn ảnh JPG, PNG hoặc WebP.';
+    }
+    return 'Máy chủ từ chối ảnh. Vui lòng kiểm tra định dạng và dung lượng.';
+  }
 
   Future<List<CrabLotStockingTask>> fetchTasks({
     required HistoryIdentity identity,
@@ -156,7 +257,17 @@ class CrabLotStockingRepository {
     final lotId = currentDetails.crabLotId;
     _verifyDetails(currentDetails, staffUserId, lotId, currentDetails.assignment.id);
     request.validate(currentDetails);
-    final response = await _apiClient.post<dynamic>(ApiConstants.crabLotStockingRegister(lotId), data: request.toJson(), options: _options(identity));
+    final Response<dynamic> response;
+    try {
+      response = await _apiClient.post<dynamic>(ApiConstants.crabLotStockingRegister(lotId), data: request.toJson(), options: _options(identity));
+    } on DioException catch (e) {
+      final status = e.response?.statusCode;
+      if (status == 409 || status == 400 || status == 401 ||
+          status == 403 || status == 404 || status == 422) {
+        throw RegistrationRejectedException(status!);
+      }
+      rethrow;
+    }
     return RegistrationResult.fromJson(_object(_data(response)), currentDetails, request);
   }
 
@@ -414,4 +525,16 @@ class CrabLotStockingRepository {
     }
     return value;
   }
+}
+
+/// The server explicitly rejected the mutation. Transport failures remain uncertain.
+class RegistrationRejectedException implements Exception {
+  const RegistrationRejectedException(this.status);
+  final int status;
+  String get message => switch (status) {
+    409 => 'Đăng ký bị từ chối do xung đột dữ liệu. Vui lòng tải lại chi tiết.',
+    401 => 'Phiên đăng nhập đã hết hạn.',
+    403 => 'Bạn không có quyền đăng ký cua.',
+    _ => 'Máy chủ từ chối đăng ký. Vui lòng kiểm tra thông tin.',
+  };
 }

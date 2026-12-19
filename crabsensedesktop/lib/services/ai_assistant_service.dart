@@ -15,13 +15,15 @@ class AiAssistantService extends ChangeNotifier {
   final List<AiChatMessage> _messages = [];
   List<AiRecommendation> _recommendations = [];
   String _search = '';
+  int _generation = 0;
+  bool _disposed = false;
   bool loading = false;
   String? error;
 
   List<AiChatMessage> get messages => List.unmodifiable(_messages);
   String get overviewSummary => _recommendations.isEmpty
-      ? 'Chưa có khuyến nghị AI từ CrabSenseBE cho khu này.'
-      : 'Có ${_recommendations.length} khuyến nghị từ /api/ai/recommendations.';
+      ? 'Chưa có khuyến nghị AI cho phạm vi đã chọn.'
+      : 'Có ${_recommendations.length} khuyến nghị trong phạm vi đã chọn.';
   List<AiInsightCard> get overviewKpi => [
         AiInsightCard(
           title: 'Khuyến nghị',
@@ -46,38 +48,73 @@ class AiAssistantService extends ChangeNotifier {
         .where(
           (r) =>
               r.title.toLowerCase().contains(q) ||
-              r.module.toLowerCase().contains(q),
+              r.module.toLowerCase().contains(q) ||
+              r.areaName.toLowerCase().contains(q),
         )
         .toList();
   }
 
   void updateSession(AuthSession session) {
+    ++_generation;
     _session = session;
+    loading = false;
+    error = null;
     _recommendations = [];
     _messages.clear();
   }
 
   Future<void> load() async {
+    if (_disposed) return;
+    final generation = ++_generation;
+    final session = _session;
+    bool current() => !_disposed && generation == _generation;
     loading = true;
     error = null;
     notifyListeners();
-    try {
-      final raw = await _api.fetchAiRecommendations(
-        _session.token,
-        farmingAreaId: _session.selectedFarm.id,
-      );
-      _recommendations = raw.map(_fromApi).toList();
-      error = null;
-    } on CloudApiException catch (e) {
-      error = e.message;
-      _recommendations = [];
-    } catch (e) {
-      error = '$e';
-      _recommendations = [];
-    } finally {
-      loading = false;
-      notifyListeners();
+    final farms = session.allAreasSelected
+        ? (session.user.role == UserRoles.farmManager
+            ? session.farms
+            : <FarmSummary>[])
+        : session.farms.where((f) => f.id == session.selectedFarm.id).toList();
+    final results = <AiRecommendation>[];
+    final failed = <String>[];
+    for (var i = 0; i < farms.length && current(); i += 4) {
+      await Future.wait(farms.skip(i).take(4).map((farm) async {
+        try {
+          final raw = await _api
+              .fetchAiRecommendations(session.token, farmingAreaId: farm.id)
+              .timeout(const Duration(seconds: 20));
+          if (!current()) return;
+          for (final row in raw) {
+            // The API returns a placeholder when no rules match.
+            final placeholder = row['hasActiveRecommendation'] == false ||
+                row['HasActiveRecommendation'] == false ||
+                (row['id'] ?? row['Id']) == 'none';
+            if (placeholder) continue;
+            results.add(_fromApi(row, farm.name));
+          }
+        } catch (_) {
+          failed.add(farm.name);
+        }
+      }));
     }
+    if (!current()) return;
+    results.sort((a, b) {
+      final priority = a.priority.index.compareTo(b.priority.index);
+      return priority != 0 ? priority : a.areaName.compareTo(b.areaName);
+    });
+    _recommendations = results;
+    error =
+        failed.isEmpty ? null : 'Không tải được AI của: ${failed.join(', ')}.';
+    loading = false;
+    notifyListeners();
+  }
+
+  @override
+  void dispose() {
+    _disposed = true;
+    ++_generation;
+    super.dispose();
   }
 
   void setSearch(String v) {
@@ -125,9 +162,10 @@ class AiAssistantService extends ChangeNotifier {
     notifyListeners();
   }
 
-  AiRecommendation _fromApi(Map<String, dynamic> json) {
+  AiRecommendation _fromApi(Map<String, dynamic> json, String areaName) {
     final priority = (json['priority'] ?? json['Priority'] ?? '').toString();
     return AiRecommendation(
+      areaName: areaName,
       id: (json['id'] ?? json['Id'] ?? '').toString(),
       title: (json['title'] ?? json['Title'] ?? '').toString(),
       detail: (json['description'] ??

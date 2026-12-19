@@ -1,3 +1,5 @@
+import '../../../models/box_status.dart';
+import '../../../utils/farm_layout_mapper.dart';
 import 'package:flutter/material.dart';
 
 import '../../../theme/dashboard_theme.dart';
@@ -123,45 +125,20 @@ String relativeAgo(DateTime? at) {
 }
 
 ({String label, Color color, String title, String body, bool watch}) boxCrabHealth(String? raw) {
-  final s = (raw ?? '').trim().toLowerCase().replaceAll('_', '-').replaceAll(' ', '');
-  if (s.contains('alert') || s.contains('crit') || s.contains('danger')) {
-    return (
-      label: 'Cảnh báo',
-      color: const Color(0xFFEF4444),
-      title: 'Cảnh báo',
-      body: 'Cần kiểm tra ngay tình trạng cua trong hộp.',
-      watch: true,
-    );
-  }
-  if (s.contains('weak') ||
-      s.contains('disease') ||
-      s.contains('stress') ||
-      s.contains('problem') ||
-      s.contains('atrisk') ||
-      s.contains('at-risk')) {
-    return (
-      label: 'Bệnh / Yếu',
-      color: const Color(0xFFEF4444),
-      title: 'Bệnh / Yếu',
-      body: 'Phát hiện dấu hiệu sức khỏe kém. Cần theo dõi sát.',
-      watch: true,
-    );
-  }
-  if (s.contains('monitor') || s.contains('watch')) {
-    return (
-      label: 'Theo dõi',
-      color: const Color(0xFFF5B700),
-      title: 'Cần theo dõi',
-      body: 'Phát hiện một số dấu hiệu cần kiểm tra.',
-      watch: true,
-    );
-  }
+  final status = mapCrabCondition(raw);
+  final message = switch (status) {
+    BoxStatus.alert => 'Cần kiểm tra ngay tình trạng cua trong hộp.',
+    BoxStatus.watch => 'Phát hiện một số dấu hiệu cần kiểm tra.',
+    BoxStatus.molting => 'Kiểm tra giai đoạn lột xác của cua.',
+    BoxStatus.empty || BoxStatus.deceased => 'Hộp hiện không có cua.',
+    BoxStatus.normal => 'Không có dấu hiệu bất thường. Tiếp tục theo dõi định kỳ.',
+  };
   return (
-    label: 'Khỏe mạnh',
-    color: DashboardColors.brand,
-    title: 'Khỏe mạnh',
-    body: 'Không có dấu hiệu bất thường.\nTiếp tục theo dõi định kỳ.',
-    watch: false,
+    label: status.label,
+    color: status.color,
+    title: status.label,
+    body: message,
+    watch: status == BoxStatus.alert || status == BoxStatus.watch,
   );
 }
 

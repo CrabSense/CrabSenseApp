@@ -1,4 +1,7 @@
+import 'dart:async';
 import 'dart:convert';
+
+import 'package:http/http.dart' show ClientException;
 
 import 'package:flutter/foundation.dart';
 
@@ -12,7 +15,12 @@ import 'cloud_api_client.dart';
 class LiveSession {
   static AuthSession? current;
 
-  static String tokenOf(AuthSession fallback) => (current ?? fallback).token;
+  static String tokenOf(AuthSession fallback) {
+    final live = current;
+    return live != null && live.user.id == fallback.user.id
+        ? live.token
+        : fallback.token;
+  }
 }
 
 class CloudAuthResult {
@@ -58,14 +66,17 @@ class CloudAuthService {
     required String username,
     required String password,
   }) async {
-    if (kIsWeb && PreviewPolicy.pagesBuild && !PreviewPolicy.pagesTestApiConfigured) {
-      return CloudAuthResult.failure('Chưa cấu hình Backend test cho GitHub Pages. Chỉ xem được giao diện đăng nhập.');
+    if (kIsWeb &&
+        PreviewPolicy.pagesBuild &&
+        !PreviewPolicy.pagesTestApiConfigured) {
+      return CloudAuthResult.failure(
+          'Chưa cấu hình Backend test cho GitHub Pages. Chỉ xem được giao diện đăng nhập.');
     }
     final userTrim = username.trim();
     if (userTrim.isEmpty) {
       return CloudAuthResult.failure('Vui lòng nhập tên đăng nhập.');
     }
-    if (password.isEmpty) {
+    if (password.trim().isEmpty) {
       return CloudAuthResult.failure('Vui lòng nhập mật khẩu.');
     }
 
@@ -118,6 +129,9 @@ class CloudAuthService {
       _store.saveIfPersisted(session);
 
   Future<void> clearSession({bool keepUsername = true}) {
+    _generation++;
+    _refreshing = null;
+    LiveSession.current = null;
     return keepUsername ? _store.clearTokensKeepUsername() : _store.clear();
   }
 
@@ -139,6 +153,13 @@ class CloudAuthService {
       final me = await _api.authMe(session.token);
       return await _mergeMe(session, me, stored.username);
     } on CloudApiException catch (e) {
+      if (e.statusCode != null &&
+          e.statusCode! >= 400 &&
+          e.statusCode! < 500 &&
+          e.statusCode != 401) {
+        await clearSession();
+        return null;
+      }
       if (e.statusCode != 401) {
         return await _offlineFallback(session);
       }
@@ -149,6 +170,12 @@ class CloudAuthService {
       }
       try {
         final next = await _api.refresh(refresh);
+        if (next.user == null ||
+            next.user!.id != session.user.id ||
+            !UserRoles.canUseDesktop(next.user!.role)) {
+          await clearSession();
+          return null;
+        }
         session = session.copyWith(
           token: next.token,
           refreshToken: next.refreshToken ?? refresh,
@@ -160,33 +187,44 @@ class CloudAuthService {
         await _store.clearTokensKeepUsername();
         return null;
       }
-    } catch (_) {
+    } on ClientException {
       return await _offlineFallback(session);
+    } on TimeoutException {
+      return await _offlineFallback(session);
+    } catch (_) {
+      // A malformed server response or a storage failure is not a network outage.
+      return null;
     }
   }
 
   /// Access token sống 1 giờ. Gọi khi API trả 401 trong lúc app đang mở.
   /// Nhiều chỗ cùng 401 chỉ được đổi refresh token một lần.
+  static int _generation = 0;
   static Future<AuthSession?>? _refreshing;
 
   Future<AuthSession?> refreshSession(AuthSession session) {
     final live = LiveSession.current;
+    if (live != null && live.user.id != session.user.id)
+      return Future.value(null);
     if (live != null && live.token != session.token) return Future.value(live);
     final pending = _refreshing;
     if (pending != null) return pending;
-    final run = _refreshOnce(session);
+    final run = _refreshOnce(session, _generation);
     _refreshing = run;
     return run.whenComplete(() {
       if (identical(_refreshing, run)) _refreshing = null;
     });
   }
 
-  Future<AuthSession?> _refreshOnce(AuthSession session) async {
+  Future<AuthSession?> _refreshOnce(AuthSession session, int generation) async {
     final refresh = session.refreshToken?.trim();
     if (refresh == null || refresh.isEmpty) return null;
     try {
       final next = await _api.refresh(refresh);
-      if (next.user == null || !UserRoles.canUseDesktop(next.user!.role)) {
+      if (generation != _generation) return null;
+      if (next.user == null ||
+          next.user!.id != session.user.id ||
+          !UserRoles.canUseDesktop(next.user!.role)) {
         await clearSession();
         return null;
       }
@@ -197,7 +235,13 @@ class CloudAuthService {
       );
       LiveSession.current = updated;
       await persistSessionIfRemembered(updated);
-      return updated;
+      return generation == _generation ? updated : null;
+    } on CloudApiException catch (error) {
+      if (generation == _generation &&
+          (error.statusCode == 401 || error.statusCode == 403)) {
+        await clearSession();
+      }
+      return null;
     } catch (_) {
       return null;
     }
@@ -209,7 +253,11 @@ class CloudAuthService {
   /// Đây là đường lui nên KHÔNG được ném lỗi: xoá cache hỏng cũng phải trả kết
   /// quả bình thường, nếu không lỗi storage sẽ làm hỏng luôn phiên khởi động.
   Future<AuthSession?> _offlineFallback(AuthSession session) async {
-    if (!tokenExpired(session.token)) return session;
+    if (!tokenExpired(session.token) &&
+        !session.selectedFarm.isUnassigned &&
+        session.farms.any((f) => f.id == session.selectedFarm.id)) {
+      return session;
+    }
     try {
       await _store.clearTokensKeepUsername();
     } catch (_) {
@@ -241,11 +289,13 @@ class CloudAuthService {
     AuthMePayload me,
     String? username,
   ) async {
-    if (!UserRoles.canUseDesktop(me.user.role)) {
+    if (!UserRoles.canUseDesktop(me.user.role) ||
+        me.user.id != session.user.id ||
+        !me.farms.any((farm) => !farm.isUnassigned)) {
       await clearSession();
       return null;
     }
-    final farms = me.farms.isEmpty ? const [FarmSummary.unassigned] : me.farms;
+    final farms = me.farms.where((farm) => !farm.isUnassigned).toList();
     final selected = farms.any((f) => f.id == session.selectedFarm.id)
         ? farms.firstWhere((f) => f.id == session.selectedFarm.id)
         : (resolveDefaultFarm(farms, me) ?? farms.first);
@@ -255,6 +305,8 @@ class CloudAuthService {
       user: me.user,
       farms: farms,
       selectedFarm: selected,
+      allAreasSelected:
+          session.allAreasSelected && me.user.role == UserRoles.farmManager,
       isOrgAdmin: me.isOrgAdmin,
     );
     await _store.save(next, username: username);
@@ -262,7 +314,8 @@ class CloudAuthService {
   }
 
   FarmSummary? resolveDefaultFarm(List<FarmSummary> farms, AuthMePayload me) {
-    if (farms.isEmpty) return FarmSummary.unassigned;
+    if (farms.isEmpty) return null;
+    if (farms.length == 1) return farms.single;
     final candidates = [
       AppEnv.defaultFarmId,
       me.defaultFarmId,

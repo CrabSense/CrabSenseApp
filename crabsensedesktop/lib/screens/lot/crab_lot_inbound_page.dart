@@ -587,7 +587,9 @@ class _CrabLotInboundPageState extends State<CrabLotInboundPage> {
       if (warning != null && warning.isNotEmpty) warning,
     ];
 
-    final belongsToCurrentArea = lot.farmingAreaIds.contains(area);
+    final belongsToCurrentArea = inbound.allAreasSelected
+        ? lot.farmingAreaIds.any((id) => crabService.assignedFarms.any((farm) => farm.id == id))
+        : lot.farmingAreaIds.contains(area);
 
     if (!belongsToCurrentArea) {
       messages.add(
@@ -628,6 +630,13 @@ class _CrabLotInboundPageState extends State<CrabLotInboundPage> {
       messages.add(
         'Ch\u01B0a c\u1EADp nh\u1EADt \u0111\u01B0\u1EE3c danh s\u00E1ch nh\u1EADp h\u00E0ng. Vui l\u00F2ng t\u1EA3i l\u1EA1i danh s\u00E1ch.',
       );
+    }
+
+    if (inbound.allAreasSelected) {
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(content: Text(messages.join('\n'))),
+      );
+      return;
     }
 
     var refreshed = false;
@@ -743,7 +752,6 @@ class _CrabLotInboundPageState extends State<CrabLotInboundPage> {
             supplierName: data.supplierName,
             notes: noteParts.join('\n'),
             quantity: data.quantity,
-            importDate: data.importDate,
             totalWeightKg: data.totalWeightKg,
             weightMinGram: data.weightMinGram,
             weightMaxGram: data.weightMaxGram,
@@ -751,7 +759,7 @@ class _CrabLotInboundPageState extends State<CrabLotInboundPage> {
             shippingCostVnd: editableLot.shippingCostVnd,
             otherCostVnd: editableLot.otherCostVnd,
             condition: data.condition,
-            deadOnArrival: data.deadOnArrival,
+            farmingAreaIds: data.farmingAreaIds,
           );
           if (updated == null || data.imagePaths.isEmpty) return updated;
           final withPhotos =
@@ -1190,6 +1198,12 @@ class _CrabLotInboundPageState extends State<CrabLotInboundPage> {
       child: MgmtPrimaryButton(
         icon: Icons.add_rounded,
         label: 'Nhập lô mới',
+        height: 44,
+        horizontalPadding: 20,
+        iconSize: 20,
+        fontSize: 14,
+        radius: 12,
+        iconGap: 8,
         onTap: _svc.loading ? null : _import,
       ),
     );
@@ -1431,14 +1445,15 @@ class _CrabLotInboundPageState extends State<CrabLotInboundPage> {
     }
     if (filtered.isEmpty) {
       if (_svc.lots.isEmpty) {
-        return MgmtEmptyState(
-          icon: Icons.inventory_2_outlined,
-          title: 'Chưa có lô cua nhập',
-          message: 'Các lô cua mới nhập vào trại sẽ xuất hiện tại đây.',
-          action: MgmtPrimaryButton(
-            icon: Icons.add_rounded,
-            label: 'Nhập lô đầu tiên',
-            onTap: _import,
+        return Center(
+          child: MgmtEmptyState(
+            icon: Icons.inventory_2_outlined,
+            title: 'Chưa có lô cua nhập',
+            action: MgmtPrimaryButton(
+              icon: Icons.add_rounded,
+              label: 'Nhập lô đầu tiên',
+              onTap: _import,
+            ),
           ),
         );
       }

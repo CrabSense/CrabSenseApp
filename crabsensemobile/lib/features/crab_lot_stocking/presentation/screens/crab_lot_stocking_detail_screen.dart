@@ -20,8 +20,10 @@ class CrabLotStockingDetailScreen extends ConsumerWidget {
     required this.task,
     required this.expectedScopeGeneration,
     this.registrationBoxId,
+    this.onBack,
   });
   final String? registrationBoxId;
+  final VoidCallback? onBack;
   final CrabLotStockingProvider provider;
   final CrabLotStockingTask task;
   final int expectedScopeGeneration;
@@ -221,6 +223,7 @@ class CrabLotStockingDetailScreen extends ConsumerWidget {
           listen: false,
         ),
         initialBoxId: registrationBoxId,
+        uploadPhotos: (files) => provider.uploadRegistrationPhotos(files, expectedScopeGeneration),
         loadBoxes: () =>
             provider.registrationBoxes(task, d, expectedScopeGeneration),
       ),
@@ -243,7 +246,7 @@ class CrabLotStockingDetailScreen extends ConsumerWidget {
           content: Text(
             provider.registrationUncertain(task)
                 ? 'Chưa xác định kết quả. Không gửi lại.'
-                : 'Không thể đăng ký. Hãy tải lại.',
+                : provider.registrationError(task) ?? 'Không thể đăng ký. Hãy tải lại.',
           ),
         ),
       );
@@ -349,7 +352,7 @@ class CrabLotStockingDetailScreen extends ConsumerWidget {
                                       ),
                                       const SizedBox(height: 3),
                                       Text('QR: ${crab.qrCode}'),
-                                      Text('Hộp: ${crab.boxCode}'),
+                                      Text('Hộp dự kiến: ${crab.boxCode}'),
                                     ],
                                   ),
                                 ),
@@ -387,7 +390,10 @@ class CrabLotStockingDetailScreen extends ConsumerWidget {
       canPop: !provider.starting(task) && !provider.registering(task),
       child: Scaffold(
         backgroundColor: CrabSenseColors.background,
-        appBar: AppBar(title: const Text('Chi tiết nhiệm vụ thả cua')),
+        appBar: AppBar(
+          leading: onBack == null ? null : BackButton(onPressed: onBack),
+          title: const Text('Chi tiết nhiệm vụ thả cua'),
+        ),
         body: ListenableBuilder(
           listenable: provider,
           builder: (context, _) {
@@ -666,7 +672,7 @@ class CrabLotStockingDetailScreen extends ConsumerWidget {
                             _infoRow(
                               icon: Icons.check_circle_outline,
                               label: 'Hoàn tất thả',
-                              value: _time(details.stockedAt),
+                              value: _time(details.stockingApprovedAt),
                             ),
                           ],
                         ),

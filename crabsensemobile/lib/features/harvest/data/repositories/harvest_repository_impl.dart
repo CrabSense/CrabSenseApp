@@ -16,10 +16,9 @@ import '../models/harvest_model.dart';
 
 /// Concrete implementation of [HarvestRepository].
 ///
-/// Implements offline-first architecture:
+/// Reads can use the scoped offline cache.
 /// - Reads: fetches remote when connected and caches locally; serves from cache when offline.
-/// - Writes: persists locally first with `isDirty = true` and updates box inventory crab count.
-///   Syncs immediately when online; queues in [SyncQueue] when offline.
+/// - Writes require server confirmation before updating box inventory.
 ///
 /// Requirements: 11.1-11.10
 class HarvestRepositoryImpl implements HarvestRepository {
@@ -45,68 +44,42 @@ class HarvestRepositoryImpl implements HarvestRepository {
     if (harvest.totalWeight <= 0) {
       return const Left(ValidationFailure('Total weight must be positive.'));
     }
-    if (harvest.crabCount <= 0) {
-      return const Left(ValidationFailure('Crab count must be positive.'));
-    }
-
-    final harvestWithId = harvest.id.trim().isEmpty ? harvest.copyWith(id: _uuid.v4()) : harvest;
-    final localModel = HarvestModel.fromEntity(harvestWithId, isDirty: true);
-
-    // Với bảng cỡ đã tải, xác nhận máy chủ trước khi cập nhật tồn hộp cục bộ.
-    if (harvest.sizeConfigVersion != null) {
-      try {
-        final remote = await remoteDataSource.recordHarvest(localModel);
-        try {
-          await localDataSource.createLocalHarvest(remote.copyWith(isDirty: false));
-        } on CacheException catch (error) {
-          logger.w('Đã ghi thu hoạch trên máy chủ nhưng chưa cập nhật cache: ${error.message}');
-        }
-        return Right(remote.toEntity());
-      } on ServerException catch (error) {
-        return Left(_mapServerException(error));
-      } on NetworkException catch (error) {
-        return Left(NetworkFailure(error.message, error.code));
-      } on ParseException catch (error) {
-        return Left(ParseFailure(error.message));
-      }
-    }
-
-    try {
-      // Persist locally first and update box inventory crab count atomically (Requirement 11.4)
-      await localDataSource.createLocalHarvest(localModel);
-    } on CacheException catch (e) {
-      return Left(CacheFailure(e.message, e.code));
-    }
-
-    if (await networkInfo.isConnected) {
-      try {
-        final remoteModel = await remoteDataSource.recordHarvest(localModel);
-        await localDataSource.markAsSynced(remoteModel.id);
-        return Right(remoteModel.toEntity());
-      } on ServerException catch (e) {
-        logger.w('HarvestRepo: remote record harvest failed for ${harvestWithId.id} — ${e.message}');
-        return Left(_mapServerException(e));
-      } on NetworkException catch (e) {
-        logger.w('HarvestRepo: network error on record harvest — ${e.message}');
-        return Left(NetworkFailure(e.message, e.code));
-      } on ParseException catch (e) {
-        return Left(ParseFailure(e.message));
-      }
-    }
-
-    // Offline: queue in SyncQueue for deferred background sync (Requirement 11.8)
-    logger.d('HarvestRepo: offline — queuing harvest record ${harvestWithId.id}');
-    try {
-      await localDataSource.queueHarvestAction(
-        operationType: 'record_harvest',
-        entityId: harvestWithId.id,
-        payload: localModel.toJson(),
+    if (harvest.crabCount != 1 || (harvest.crabId ?? '').trim().isEmpty) {
+      return const Left(
+        ValidationFailure('Mỗi hộp phải xác định đúng một con cua.'),
       );
-    } on CacheException catch (e) {
-      logger.w('HarvestRepo: failed to queue harvest action — ${e.message}');
     }
-
-    return Right(localModel.toEntity());
+    if (!await networkInfo.isConnected) {
+      return const Left(
+        NetworkFailure('Cần kết nối mạng để xác nhận thu hoạch.'),
+      );
+    }
+    final draft = harvest.id.isEmpty
+        ? harvest.copyWith(id: _uuid.v4())
+        : harvest;
+    try {
+      final remote = await remoteDataSource.recordHarvest(
+        HarvestModel.fromEntity(draft),
+      );
+      try {
+        await localDataSource.createLocalHarvest(remote);
+      } on Exception catch (error) {
+        logger.w('Đã ghi phiếu, cần tải lại dữ liệu hộp: $error');
+      }
+      return Right(remote.toEntity());
+    } on ServerException catch (error) {
+      return Left(_mapServerException(error));
+    } on NetworkException catch (error) {
+      return Left(NetworkFailure(error.message, error.code));
+    } on ParseException catch (error) {
+      return Left(ParseFailure(error.message));
+    } on Exception {
+      return const Left(
+        CacheFailure(
+          'Không thể lưu ảnh thu hoạch, kiểm tra bộ nhớ và thử lại.',
+        ),
+      );
+    }
   }
 
   @override
@@ -131,12 +104,22 @@ class HarvestRepositoryImpl implements HarvestRepository {
           page: page,
           limit: pageSize,
         );
-        await localDataSource.cacheHarvests(models.map((m) => m.toEntity()).toList());
+        await localDataSource.cacheHarvests(
+          models.map((m) => m.toEntity()).toList(),
+        );
         return Right(models.map((m) => m.toEntity()).toList());
       } on ServerException catch (e) {
-        logger.w('HarvestRepo: remote history error, falling back to cache — ${e.message}');
+        if (e.statusCode == 401 || e.statusCode == 403)
+          return Left(_mapServerException(e));
+        logger.w(
+          'HarvestRepo: remote history error, falling back to cache — ${e.message}',
+        );
       } on NetworkException catch (e) {
-        logger.w('HarvestRepo: network error, falling back to cache — ${e.message}');
+        logger.w(
+          'HarvestRepo: network error, falling back to cache — ${e.message}',
+        );
+      } on CacheException catch (e) {
+        return Left(CacheFailure(e.message, e.code));
       } on ParseException catch (e) {
         return Left(ParseFailure(e.message));
       }
@@ -175,9 +158,17 @@ class HarvestRepositoryImpl implements HarvestRepository {
         );
         return Right(summaryModel.toEntity());
       } on ServerException catch (e) {
-        logger.w('HarvestRepo: remote summary error, calculating locally — ${e.message}');
+        if (e.statusCode == 401 || e.statusCode == 403)
+          return Left(_mapServerException(e));
+        logger.w(
+          'HarvestRepo: remote summary error, calculating locally — ${e.message}',
+        );
       } on NetworkException catch (e) {
-        logger.w('HarvestRepo: network summary error, calculating locally — ${e.message}');
+        logger.w(
+          'HarvestRepo: network summary error, calculating locally — ${e.message}',
+        );
+      } on CacheException catch (e) {
+        return Left(CacheFailure(e.message, e.code));
       } on ParseException catch (e) {
         return Left(ParseFailure(e.message));
       }
@@ -198,15 +189,6 @@ class HarvestRepositoryImpl implements HarvestRepository {
 
   @override
   Future<Either<Failure, Harvest>> getHarvestById(String id) async {
-    try {
-      final cached = await localDataSource.getCachedHarvestById(id);
-      if (cached != null) {
-        return Right(cached.toEntity());
-      }
-    } on CacheException {
-      // Fall through to remote read if cache read fails
-    }
-
     if (await networkInfo.isConnected) {
       try {
         final remoteModel = await remoteDataSource.getHarvestById(id);
@@ -216,11 +198,19 @@ class HarvestRepositoryImpl implements HarvestRepository {
         return Left(_mapServerException(e));
       } on NetworkException catch (e) {
         return Left(NetworkFailure(e.message, e.code));
+      } on CacheException catch (e) {
+        return Left(CacheFailure(e.message, e.code));
       } on ParseException catch (e) {
         return Left(ParseFailure(e.message));
       }
     }
 
+    try {
+      final cached = await localDataSource.getCachedHarvestById(id);
+      if (cached != null) return Right(cached.toEntity());
+    } on CacheException catch (e) {
+      return Left(CacheFailure(e.message, e.code));
+    }
     return const Left(ServerFailure.notFound('Harvest record'));
   }
 

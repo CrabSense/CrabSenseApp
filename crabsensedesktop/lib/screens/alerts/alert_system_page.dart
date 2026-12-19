@@ -31,11 +31,7 @@ class _AlertSystemPageState extends State<AlertSystemPage> {
 
   bool get _canAct {
     final s = widget.session;
-    if (s == null) return true;
-    return s.user.isFarmOwner ||
-        s.user.isStaff ||
-        s.user.isSystemAdmin ||
-        s.isOrgAdmin;
+    return s != null && UserRoles.canUseDesktop(s.user.role) && !_svc.batching;
   }
 
   String get _muteLabel {
@@ -59,8 +55,17 @@ class _AlertSystemPageState extends State<AlertSystemPage> {
   }
 
   @override
+  void didUpdateWidget(covariant AlertSystemPage oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    if (oldWidget.session?.selectedFarm.id != widget.session?.selectedFarm.id) {
+      _search.text = _svc.search;
+    }
+  }
+
+  @override
   void dispose() {
     _svc.removeListener(_onUpdate);
+    _svc.stopPolling();
     _search.dispose();
     super.dispose();
   }
@@ -123,6 +128,14 @@ class _AlertSystemPageState extends State<AlertSystemPage> {
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
           _header(),
+          if (_svc.lastUpdated != null)
+            Text(
+                'Cập nhật lúc ${_svc.lastUpdated!.toLocal().toString().split(".").first}'),
+          if (_svc.batchResult != null) Text(_svc.batchResult!),
+          if (_svc.historyError != null)
+            _error(_svc.historyError!, () => _svc.load()),
+          if (_svc.error != null && _svc.alerts.isNotEmpty)
+            _error(_svc.error!, () => _svc.load()),
           const SizedBox(height: 14),
           if (loading)
             const WaLikeKpiSkeleton()
@@ -200,7 +213,8 @@ class _AlertSystemPageState extends State<AlertSystemPage> {
                 ),
                 Text(
                   'Theo dõi và xử lý các sự cố trong toàn hệ thống CrabSense.',
-                  style: bvText(fontSize: 12.5, color: DashboardColors.textMuted),
+                  style:
+                      bvText(fontSize: 12.5, color: DashboardColors.textMuted),
                 ),
               ],
             ),
@@ -378,7 +392,8 @@ class _AlertSystemPageState extends State<AlertSystemPage> {
     return Column(
       children: [
         const SizedBox(height: 28),
-        const Icon(Icons.check_circle, color: DashboardColors.brandGreen, size: 36),
+        const Icon(Icons.check_circle,
+            color: DashboardColors.brandGreen, size: 36),
         const SizedBox(height: 8),
         Text('Không có cảnh báo đang mở',
             style: bvText(
@@ -419,9 +434,11 @@ class _AlertSystemPageState extends State<AlertSystemPage> {
           onPressed: _svc.page > 1 ? () => _svc.setPage(_svc.page - 1) : null,
           icon: const Icon(Icons.chevron_left),
         ),
-        Text('${_svc.page} / $pages', style: bvText(fontWeight: FontWeight.w700)),
+        Text('${_svc.page} / $pages',
+            style: bvText(fontWeight: FontWeight.w700)),
         IconButton(
-          onPressed: _svc.page < pages ? () => _svc.setPage(_svc.page + 1) : null,
+          onPressed:
+              _svc.page < pages ? () => _svc.setPage(_svc.page + 1) : null,
           icon: const Icon(Icons.chevron_right),
         ),
         const SizedBox(width: 8),

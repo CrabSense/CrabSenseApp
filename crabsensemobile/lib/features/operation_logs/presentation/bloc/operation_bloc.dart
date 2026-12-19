@@ -30,8 +30,10 @@ import 'operation_state.dart';
 ///
 /// Requirements: 10.1–10.10
 class OperationBloc extends Bloc<OperationEvent, OperationState> {
-  OperationBloc({required this._createOperationLog, required this._updateOperationLog})
-    : super(const OperationInitial()) {
+  OperationBloc({
+    required this._createOperationLog,
+    required this._updateOperationLog,
+  }) : super(const OperationInitial()) {
     on<LoadOperationForm>(_onLoadForm);
     on<OperationTypeChanged>(_onTypeChanged);
     on<OperationBoxIdsChanged>(_onBoxIdsChanged);
@@ -48,10 +50,12 @@ class OperationBloc extends Bloc<OperationEvent, OperationState> {
   final UpdateOperationLogUseCase _updateOperationLog;
 
   static const _uuid = Uuid();
+  String _draftId = _uuid.v4();
 
   // ── LoadOperationForm ──────────────────────────────────────────────────
 
   void _onLoadForm(LoadOperationForm event, Emitter<OperationState> emit) {
+    _draftId = _uuid.v4();
     final existing = event.existingLog;
 
     if (existing == null) {
@@ -78,7 +82,8 @@ class OperationBloc extends Bloc<OperationEvent, OperationState> {
     if (!existing.isEditable) {
       emit(
         const OperationError(
-          message: 'This operation log can no longer be edited (24-hour window has expired)',
+          message:
+              'This operation log can no longer be edited (24-hour window has expired)',
         ),
       );
       return;
@@ -104,37 +109,55 @@ class OperationBloc extends Bloc<OperationEvent, OperationState> {
 
   // ── Field-update events ────────────────────────────────────────────────
 
-  void _onTypeChanged(OperationTypeChanged event, Emitter<OperationState> emit) {
+  void _onTypeChanged(
+    OperationTypeChanged event,
+    Emitter<OperationState> emit,
+  ) {
     final s = _formState;
     if (s == null) return;
     emit(s.copyWith(selectedType: event.type));
   }
 
-  void _onBoxIdsChanged(OperationBoxIdsChanged event, Emitter<OperationState> emit) {
+  void _onBoxIdsChanged(
+    OperationBoxIdsChanged event,
+    Emitter<OperationState> emit,
+  ) {
     final s = _formState;
     if (s == null) return;
     emit(s.copyWith(rawBoxInput: event.rawInput, boxIdsError: null));
   }
 
-  void _onTimestampChanged(OperationTimestampChanged event, Emitter<OperationState> emit) {
+  void _onTimestampChanged(
+    OperationTimestampChanged event,
+    Emitter<OperationState> emit,
+  ) {
     final s = _formState;
     if (s == null) return;
     emit(s.copyWith(timestamp: event.timestamp));
   }
 
-  void _onQuantityChanged(OperationQuantityChanged event, Emitter<OperationState> emit) {
+  void _onQuantityChanged(
+    OperationQuantityChanged event,
+    Emitter<OperationState> emit,
+  ) {
     final s = _formState;
     if (s == null) return;
     emit(s.copyWith(quantityText: event.value, quantityError: null));
   }
 
-  void _onUnitChanged(OperationUnitChanged event, Emitter<OperationState> emit) {
+  void _onUnitChanged(
+    OperationUnitChanged event,
+    Emitter<OperationState> emit,
+  ) {
     final s = _formState;
     if (s == null) return;
     emit(s.copyWith(unit: event.unit));
   }
 
-  void _onNotesChanged(OperationNotesChanged event, Emitter<OperationState> emit) {
+  void _onNotesChanged(
+    OperationNotesChanged event,
+    Emitter<OperationState> emit,
+  ) {
     final s = _formState;
     if (s == null) return;
     emit(s.copyWith(notes: event.notes));
@@ -149,7 +172,10 @@ class OperationBloc extends Bloc<OperationEvent, OperationState> {
     emit(s.copyWith(photoPaths: [...s.photoPaths, event.photoPath]));
   }
 
-  void _onRemovePhoto(RemoveOperationPhoto event, Emitter<OperationState> emit) {
+  void _onRemovePhoto(
+    RemoveOperationPhoto event,
+    Emitter<OperationState> emit,
+  ) {
     final s = _formState;
     if (s == null) return;
     final updated = List<String>.from(s.photoPaths)..removeAt(event.index);
@@ -158,9 +184,12 @@ class OperationBloc extends Bloc<OperationEvent, OperationState> {
 
   // ── SubmitOperationLog ─────────────────────────────────────────────────
 
-  Future<void> _onSubmit(SubmitOperationLog event, Emitter<OperationState> emit) async {
+  Future<void> _onSubmit(
+    SubmitOperationLog event,
+    Emitter<OperationState> emit,
+  ) async {
     final s = _formState;
-    if (s == null) return;
+    if (s == null || s.isSubmitting || s.isSubmitted) return;
 
     // --- Validate: box IDs must be non-empty ---
     if (s.parsedBoxIds.isEmpty) {
@@ -180,7 +209,7 @@ class OperationBloc extends Bloc<OperationEvent, OperationState> {
 
     // --- Build the OperationLog entity ---
     final log = OperationLog(
-      id: s.isEditMode ? (s.existingLogId ?? _uuid.v4()) : _uuid.v4(),
+      id: s.existingLogId ?? _draftId,
       type: s.selectedType,
       boxIds: s.parsedBoxIds,
       notes: s.notes,
@@ -204,7 +233,8 @@ class OperationBloc extends Bloc<OperationEvent, OperationState> {
 
     result.fold(
       (failure) {
-        final isOffline = failure is NetworkFailure;
+        final isOffline =
+            failure is NetworkFailure && failure.code == 'QUEUED_OFFLINE';
         if (isOffline) {
           // Offline-first: the repo already saved locally; treat as success.
           emit(
@@ -216,7 +246,9 @@ class OperationBloc extends Bloc<OperationEvent, OperationState> {
             ),
           );
         } else {
-          emit(s.copyWith(isSubmitting: false, submissionError: failure.message));
+          emit(
+            s.copyWith(isSubmitting: false, submissionError: failure.message),
+          );
         }
       },
       (_) {

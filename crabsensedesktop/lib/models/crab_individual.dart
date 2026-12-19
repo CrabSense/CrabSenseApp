@@ -92,6 +92,7 @@ class CrabIndividual {
     required this.shellSizeCm,
     this.carapaceLengthMm = 0,
     required this.releaseDate,
+    this.registeredAt,
     required this.moltCount,
     required this.healthStatus,
     required this.lifeStatus,
@@ -142,6 +143,7 @@ class CrabIndividual {
   /// Bề ngang mai (mm).
   final double carapaceLengthMm;
   final DateTime releaseDate;
+  final DateTime? registeredAt;
   final int moltCount;
   final DateTime? lastMoltDate;
   final CrabHealthStatus healthStatus;
@@ -192,7 +194,7 @@ class CrabIndividual {
       case CrabHealthStatus.monitoring:
         return CrabDisplayHealth.monitoring;
       case CrabHealthStatus.atRisk:
-        return alertCount > 0 ? CrabDisplayHealth.alert : CrabDisplayHealth.weak;
+        return CrabDisplayHealth.alert;
       case CrabHealthStatus.molting:
         if (healthScore > 0 && healthScore < 70) {
           return CrabDisplayHealth.monitoring;
@@ -230,7 +232,7 @@ class CrabIndividual {
 
   bool get needsHealthWatch =>
       const {CrabLifecycleStatus.growing, CrabLifecycleStatus.molting, CrabLifecycleStatus.readyHarvest}.contains(lifecycleStatus) &&
-      const {CrabDisplayHealth.monitoring, CrabDisplayHealth.weak, CrabDisplayHealth.alert}.contains(displayHealth);
+      const {CrabDisplayHealth.monitoring, CrabDisplayHealth.alert}.contains(displayHealth);
 
   bool matchesStatusFilter(CrabManagementStatusFilter filter) {
     switch (filter) {
@@ -324,6 +326,7 @@ class CrabIndividual {
     double? shellSizeCm,
     double? carapaceLengthMm,
     DateTime? releaseDate,
+    DateTime? registeredAt,
     int? moltCount,
     DateTime? lastMoltDate,
     CrabHealthStatus? healthStatus,
@@ -361,6 +364,7 @@ class CrabIndividual {
       shellSizeCm: shellSizeCm ?? this.shellSizeCm,
       carapaceLengthMm: carapaceLengthMm ?? this.carapaceLengthMm,
       releaseDate: releaseDate ?? this.releaseDate,
+      registeredAt: registeredAt ?? this.registeredAt,
       moltCount: moltCount ?? this.moltCount,
       lastMoltDate: lastMoltDate ?? this.lastMoltDate,
       healthStatus: healthStatus ?? this.healthStatus,

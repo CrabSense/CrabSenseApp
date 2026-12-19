@@ -282,10 +282,11 @@ class _CrabLotStockingSectionState extends State<CrabLotStockingSection> {
     required IconData icon,
     required String label,
     required String value,
+    double width = 190,
   }) {
     final theme = Theme.of(context);
     return Container(
-      width: 190,
+      width: width,
       padding: const EdgeInsets.all(12),
       decoration: BoxDecoration(
         color: const Color(0xFFF2F8F5),
@@ -386,9 +387,10 @@ class _CrabLotStockingSectionState extends State<CrabLotStockingSection> {
             const SizedBox(height: 12),
             LayoutBuilder(
               builder: (context, constraints) {
-                final width = ((constraints.maxWidth - 24) / 3)
-                    .clamp(150.0, 240.0)
-                    .toDouble();
+                final columns = constraints.maxWidth >= 600
+                    ? 3
+                    : constraints.maxWidth >= 340 ? 2 : 1;
+                final width = (constraints.maxWidth - 12 * (columns - 1)) / columns;
                 return Wrap(
                   spacing: 12,
                   runSpacing: 12,
@@ -463,29 +465,31 @@ class _CrabLotStockingSectionState extends State<CrabLotStockingSection> {
               ],
             ),
             const SizedBox(height: 12),
-            Wrap(
-              spacing: 12,
-              runSpacing: 12,
-              children: [
-                _infoTile(
-                  context,
-                  icon: Icons.event_available_outlined,
-                  label: 'Thời điểm phân công',
-                  value: _time(assignment.assignedAt),
-                ),
-                _infoTile(
-                  context,
-                  icon: Icons.play_circle_outline,
-                  label: 'Bắt đầu lúc',
-                  value: _time(assignment.startedAt),
-                ),
-                _infoTile(
-                  context,
-                  icon: Icons.check_circle_outline,
-                  label: 'Thả cua lúc',
-                  value: _time(details.stockedAt),
-                ),
-              ],
+            LayoutBuilder(
+              builder: (context, constraints) {
+                final columns = constraints.maxWidth >= 600
+                    ? 3
+                    : constraints.maxWidth >= 340 ? 2 : 1;
+                final width = (constraints.maxWidth - 12 * (columns - 1)) / columns;
+                return Wrap(
+                  spacing: 12,
+                  runSpacing: 12,
+                  children: [
+                    _infoTile(context, width: width,
+                      icon: Icons.event_available_outlined,
+                      label: 'Thời điểm phân công',
+                      value: _time(assignment.assignedAt)),
+                    _infoTile(context, width: width,
+                      icon: Icons.play_circle_outline,
+                      label: 'Bắt đầu lúc',
+                      value: _time(assignment.startedAt)),
+                    _infoTile(context, width: width,
+                      icon: Icons.check_circle_outline,
+                      label: 'Thả cua lúc',
+                      value: _time(details.stockedAt)),
+                  ],
+                );
+              },
             ),
             if (assignment.notes?.isNotEmpty == true) ...[
               const SizedBox(height: 12),

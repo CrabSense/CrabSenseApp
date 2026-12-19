@@ -151,10 +151,14 @@ class _CameraLinkDialogState extends State<_CameraLinkDialog> {
     super.dispose();
   }
 
+  String? _portError;
+
   String? _streamUrl() {
     final ip = _ip.text.trim();
     if (ip.isEmpty) return null;
-    final port = int.tryParse(_port.text.trim()) ?? 554;
+    final portText = _port.text.trim();
+    final port = portText.isEmpty ? 554 : int.tryParse(portText);
+    if (port == null || port < 1 || port > 65535) return null;
     var path = _path.text.trim();
     if (path.isEmpty) path = '/';
     if (!path.startsWith('/')) path = '/$path';
@@ -169,6 +173,12 @@ class _CameraLinkDialogState extends State<_CameraLinkDialog> {
   Future<void> _save() async {
     final name = _name.text.trim();
     final code = _code.text.trim();
+    final portText = _port.text.trim();
+    final port = portText.isEmpty ? 554 : int.tryParse(portText);
+    if (port == null || port < 1 || port > 65535) {
+      setState(() => _portError = 'Nhập cổng từ 1 đến 65535.');
+      return;
+    }
     final url = _streamUrl();
     if (name.isEmpty) {
       setState(() => _error = 'Nhập tên camera.');
@@ -261,7 +271,10 @@ class _CameraLinkDialogState extends State<_CameraLinkDialog> {
               Row(
                 children: [
                   Expanded(
-                    child: TextField(controller: _port, decoration: deco('Cổng', '554')),
+                    child: TextField(controller: _port, keyboardType: TextInputType.number,
+                      onChanged: (_) { if (_portError != null) setState(() => _portError = null); },
+                      decoration: deco('Cổng', '554').copyWith(errorText: _portError),
+                    ),
                   ),
                   const SizedBox(width: 10),
                   Expanded(

@@ -12,7 +12,7 @@ class GetNotificationHistoryUseCase {
 
   final NotificationHistoryRepository _repository;
 
-  Future<Either<Failure, List<NotificationHistoryItem>>> call() {
-    return _repository.getHistory();
+  Future<Either<Failure, List<NotificationHistoryItem>>> call({required int page, required int pageSize}) {
+    return _repository.getHistory(page: page, pageSize: pageSize);
   }
 }

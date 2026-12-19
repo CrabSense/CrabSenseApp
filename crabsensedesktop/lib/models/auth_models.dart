@@ -10,7 +10,8 @@ abstract final class UserRoles {
 
   static bool isFarmOwner(String role) => normalize(role) == farmAdministrator;
 
-  static bool isSystemAdmin(String role) => normalize(role) == systemAdministrator;
+  static bool isSystemAdmin(String role) =>
+      normalize(role) == systemAdministrator;
 
   static bool isStaff(String role) => normalize(role) == farmStaff;
 
@@ -80,6 +81,14 @@ class FarmSummary {
     code: '',
     name: 'Chưa có khu nuôi',
   );
+
+  static const allAssigned = FarmSummary(
+    id: '__all_assigned__',
+    code: '',
+    name: 'Tất cả khu được phân công',
+  );
+
+  bool get isAllAssigned => id == allAssigned.id;
 
   final String id;
   final String code;
@@ -188,6 +197,7 @@ class AuthSession {
     required this.selectedFarm,
     required this.isOrgAdmin,
     this.refreshToken,
+    this.allAreasSelected = false,
   });
 
   final String token;
@@ -196,6 +206,7 @@ class AuthSession {
   final List<FarmSummary> farms;
   final FarmSummary selectedFarm;
   final bool isOrgAdmin;
+  final bool allAreasSelected;
 
   bool get isFarmOwner => user.isFarmOwner;
   bool get canManageFarms => isFarmOwner || isOrgAdmin;
@@ -207,6 +218,7 @@ class AuthSession {
     FarmSummary? selectedFarm,
     List<FarmSummary>? farms,
     bool? isOrgAdmin,
+    bool? allAreasSelected,
   }) =>
       AuthSession(
         token: token ?? this.token,
@@ -215,6 +227,7 @@ class AuthSession {
         farms: farms ?? this.farms,
         selectedFarm: selectedFarm ?? this.selectedFarm,
         isOrgAdmin: isOrgAdmin ?? this.isOrgAdmin,
+        allAreasSelected: allAreasSelected ?? this.allAreasSelected,
       );
 
   Map<String, dynamic> toJson() => {
@@ -223,6 +236,7 @@ class AuthSession {
         'user': user.toJson(),
         'farms': farms.map((f) => f.toJson()).toList(),
         'selectedFarm': selectedFarm.toJson(),
+        'allAreasSelected': allAreasSelected,
         'isOrgAdmin': isOrgAdmin,
       };
 
@@ -254,6 +268,9 @@ class AuthSession {
           ? FarmSummary.fromJson(Map<String, dynamic>.from(selectedRaw))
           : (farms.isEmpty ? FarmSummary.unassigned : farms.first),
       isOrgAdmin: json['isOrgAdmin'] == true,
+      allAreasSelected: json['allAreasSelected'] == true &&
+          farms.isNotEmpty &&
+          (userRaw is Map && userRaw['role'] == UserRoles.farmManager),
     );
   }
 }

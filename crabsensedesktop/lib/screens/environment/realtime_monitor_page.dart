@@ -90,13 +90,6 @@ class _RealtimeMonitorPageState extends State<RealtimeMonitorPage> with WidgetsB
     if (mounted) setState(() {});
   }
 
-  List<FarmSummary> get _areas {
-    final farms = widget.session?.farms ?? const <FarmSummary>[];
-    if (farms.isNotEmpty) return farms;
-    final selected = widget.session?.selectedFarm;
-    return selected == null ? const [] : [selected];
-  }
-
   List<String> get _deviceCodes {
     final fromLive = _svc.devices.map((d) => d.code).where((e) => e.isNotEmpty);
     final fromCtrl = (widget.controllerService?.items ?? const <IoTDevice>[])
@@ -267,9 +260,6 @@ class _RealtimeMonitorPageState extends State<RealtimeMonitorPage> with WidgetsB
   }
 
   Widget _header() {
-    final farms = _areas;
-    final areaId = _svc.areaFilterId;
-    final areaValue = farms.any((f) => f.id == areaId) ? areaId : (farms.isEmpty ? null : farms.first.id);
     final devices = _deviceCodes;
     final deviceValue = _svc.deviceFilter ?? (devices.contains(_svc.deviceCode) ? _svc.deviceCode : null);
     final last = _svc.lastRealtimeAt;
@@ -313,14 +303,6 @@ class _RealtimeMonitorPageState extends State<RealtimeMonitorPage> with WidgetsB
             runSpacing: 10,
             crossAxisAlignment: WrapCrossAlignment.center,
             children: [
-              _drop<String>(
-                label: 'Khu vực',
-                value: areaValue,
-                items: [
-                  for (final f in farms) (f.id, f.toString()),
-                ],
-                onChanged: _svc.setAreaId,
-              ),
               _drop<String?>(
                 label: 'Controller',
                 value: deviceValue,
@@ -467,7 +449,7 @@ class _RealtimeMonitorPageState extends State<RealtimeMonitorPage> with WidgetsB
                 value: _svc.historySensorId,
                 items: [(null,'Chọn cảm biến'),
                   for (final r in _svc.historySensors)
-                    (r.sensorId,'${r.type.label} · ${r.sensorCode} · ${r.sensorId}'),
+                    (r.sensorId,'${r.type.label} · ${r.sensorCode}'),
                 ],
                 onChanged: _svc.selectHistorySensor,
               ),
@@ -553,16 +535,18 @@ class _RealtimeMonitorPageState extends State<RealtimeMonitorPage> with WidgetsB
         if(table==null)
           const Text('Chọn cảm biến và tải lịch sử đã xác minh.')
         else ...[
-          Text('${table.sensorType} · ${table.sensorId} · ${table.unit}'),
-          Text('Khu: ${table.areaId} · Dãy: ${table.rowId ?? 'Không gán dãy'}'),
-          Text('Từ ${table.from} đến ${table.to} · asOf ${table.asOf}',style:bvText(fontSize:11.5)),
+          Text('${_svc.chartReading?.sensorCode ?? table.sensorType} · ${table.unit}'),
+          if (table.rowId == null) const Text('Không gán dãy'),
+          Text('Từ ${fmtDateTimeVn(DateTime.tryParse(table.from))} đến ${fmtDateTimeVn(DateTime.tryParse(table.to))}', style: bvText(fontSize:11.5)),
+          Text('Cập nhật lúc ${fmtDateTimeVn(DateTime.tryParse(table.asOf))}', style: bvText(fontSize:11.5)),
           if(rows.isEmpty) const Text('Không có phép đo trong khoảng đã tải.')
           else ...[
             SingleChildScrollView(scrollDirection:Axis.horizontal,child:DataTable(
-              columns:const [DataColumn(label:Text('ĐO')),DataColumn(label:Text('NHẬN')),
+              columns:const [DataColumn(label:Text('GIỜ ĐO')),DataColumn(label:Text('GIỜ NHẬN')),
                 DataColumn(label:Text('GIÁ TRỊ')),DataColumn(label:Text('NGUỒN'))],
               rows:[for(final r in rows)DataRow(cells:[
-                DataCell(Text(r.measuredAt)),DataCell(Text(r.receivedAt)),
+                DataCell(Text(fmtDateTimeVn(DateTime.tryParse(r.measuredAt)))),
+                DataCell(Text(fmtDateTimeVn(DateTime.tryParse(r.receivedAt)))),
                 DataCell(Text('${r.value} ${table.unit}')),DataCell(Text(r.source)),
               ])])),
             Row(children:[

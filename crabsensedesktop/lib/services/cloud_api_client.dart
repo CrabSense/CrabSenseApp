@@ -281,6 +281,50 @@ class CloudApiClient {
     return FarmRecord.fromJson(Map<String, dynamic>.from(farmRaw));
   }
 
+  Future<Uint8List> getProfilePhoto(String token) async {
+    final uri = apiUri('/auth/me/avatar');
+    final res = await _client.get(uri, headers: {...authHeaders(token), 'Accept': 'image/jpeg'});
+    if (res.statusCode != 200 || res.headers['content-type']?.startsWith('image/jpeg') != true) {
+      throw CloudApiException('Không tải được ảnh đại diện.');
+    }
+    return res.bodyBytes;
+  }
+
+  Future<void> uploadProfilePhoto(String token, Uint8List bytes, String name) async {
+    final uri = apiUri('/auth/me/avatar');
+    final request = http.MultipartRequest('POST', uri)
+      ..headers.addAll(authHeaders(token))
+      ..files.add(http.MultipartFile.fromBytes('file', bytes, filename: name));
+    final response = await http.Response.fromStream(await _client.send(request));
+    _throwIfFailed(response, _decode(response), uri.path);
+  }
+
+  Future<Map<String, dynamic>> getProfile(String token) =>
+      _getDataMap(token, '/api/auth/me');
+
+  Future<AuthUser> updateProfile(String token,
+      {required String fullName, required String email, required String phone}) async {
+    final uri = apiUri('/auth/me');
+    final response = await _client.put(uri,
+      headers: {...authHeaders(token), 'Content-Type': 'application/json'},
+      body: jsonEncode({'fullName': fullName, 'email': email, 'phone': phone}),
+    );
+    final body = _decode(response);
+    _throwIfFailed(response, body, uri.path);
+    final user = AuthUser.fromJson(_asMap(_dataOf(body) ?? body));
+    if (user.id.isEmpty) throw CloudApiException('Thiếu thông tin hồ sơ.');
+    return user;
+  }
+
+  Future<void> changePassword(String token, String currentPassword, String newPassword) async {
+    final uri = apiUri('/auth/change-password');
+    final response = await _client.post(uri,
+      headers: {...authHeaders(token), 'Content-Type': 'application/json'},
+      body: jsonEncode({'currentPassword': currentPassword, 'newPassword': newPassword}),
+    );
+    _throwIfFailed(response, _decode(response), uri.path);
+  }
+
   Future<AuthMePayload> authMe(String token) async {
     final uri = Uri.parse('$_base/api/auth/me');
     final res = await _client.get(
@@ -301,6 +345,9 @@ class CloudApiClient {
     }
 
     final data = _asMap(_dataOf(body) ?? body);
+    if ((data['isActive'] ?? data['IsActive']) == false) {
+      throw CloudApiException('Tài khoản đã bị vô hiệu hóa.', statusCode: 403);
+    }
     final farms = await fetchFarms(token);
     return AuthMePayload.fromUserDto(data, farms: farms);
   }
@@ -1587,21 +1634,45 @@ class CloudApiClient {
     String token,
     String notificationId, {
     required String crabId,
+  }) =>
+      _reviewMoltingNotification(token, notificationId, crabId: crabId);
+
+  Future<void> confirmMoltingNotification(
+    String token,
+    String notificationId, {
+    required String crabId,
+    required String condition,
+  }) =>
+      _reviewMoltingNotification(
+        token,
+        notificationId,
+        crabId: crabId,
+        condition: condition,
+      );
+
+  Future<void> _reviewMoltingNotification(
+    String token,
+    String notificationId, {
+    required String crabId,
+    String? condition,
   }) async {
     if (notificationId.isEmpty || crabId.isEmpty) {
       throw CloudApiException('Thiếu thông tin cảnh báo cua lột.');
     }
-    final uri =
-        Uri.parse('$_base/api/notifications/$notificationId/reject-molting');
+    final action = condition == null ? 'reject-molting' : 'confirm-molting';
+    final uri = Uri.parse('$_base/api/notifications/$notificationId/$action');
     final res = await _client.post(
       uri,
       headers: {...authHeaders(token), 'Content-Type': 'application/json'},
-      body: jsonEncode({'crabId': crabId}),
+      body: jsonEncode({
+        'crabId': crabId,
+        if (condition != null) 'condition': condition,
+      }),
     );
     final body = _decode(res);
     if (_isApiFailure(res, body)) {
       throw CloudApiException(
-        _errorMessage(body) ?? 'Không thể từ chối cảnh báo AI cua lột',
+        _errorMessage(body) ?? 'Không thể xử lý cảnh báo nghi cua lột',
         statusCode: res.statusCode,
       );
     }

@@ -41,6 +41,13 @@ class ApiClient {
   final Logger _logger;
   late final Dio _dio;
 
+  // Resolve on each request so a local host change also takes effect after
+  // hot reload when the ApiClient instance is retained.
+  String _apiPath(String path) {
+    if (path.startsWith('http://') || path.startsWith('https://')) return path;
+    return '${ApiConstants.apiBaseUrl}${path.startsWith('/') ? path : '/$path'}';
+  }
+
   // ─────────────────────────────────────────────────────────────────────────
   // Dio factory
   // ─────────────────────────────────────────────────────────────────────────
@@ -96,7 +103,7 @@ class ApiClient {
     String path, {
     Map<String, dynamic>? queryParameters,
     Options? options,
-  }) => _dio.get<T>(path, queryParameters: queryParameters, options: options);
+  }) => _dio.get<T>(_apiPath(path), queryParameters: queryParameters, options: options);
 
   /// Performs a POST request.
   Future<Response<T>> post<T>(
@@ -104,7 +111,7 @@ class ApiClient {
     Object? data,
     Map<String, dynamic>? queryParameters,
     Options? options,
-  }) => _dio.post<T>(path, data: data, queryParameters: queryParameters, options: options);
+  }) => _dio.post<T>(_apiPath(path), data: data, queryParameters: queryParameters, options: options);
 
   /// Performs a PUT request.
   Future<Response<T>> put<T>(
@@ -112,7 +119,7 @@ class ApiClient {
     Object? data,
     Map<String, dynamic>? queryParameters,
     Options? options,
-  }) => _dio.put<T>(path, data: data, queryParameters: queryParameters, options: options);
+  }) => _dio.put<T>(_apiPath(path), data: data, queryParameters: queryParameters, options: options);
 
   /// Performs a PATCH request.
   Future<Response<T>> patch<T>(
@@ -120,7 +127,7 @@ class ApiClient {
     Object? data,
     Map<String, dynamic>? queryParameters,
     Options? options,
-  }) => _dio.patch<T>(path, data: data, queryParameters: queryParameters, options: options);
+  }) => _dio.patch<T>(_apiPath(path), data: data, queryParameters: queryParameters, options: options);
 
   /// Performs a DELETE request.
   Future<Response<T>> delete<T>(
@@ -128,7 +135,7 @@ class ApiClient {
     Object? data,
     Map<String, dynamic>? queryParameters,
     Options? options,
-  }) => _dio.delete<T>(path, data: data, queryParameters: queryParameters, options: options);
+  }) => _dio.delete<T>(_apiPath(path), data: data, queryParameters: queryParameters, options: options);
 
   // ─────────────────────────────────────────────────────────────────────────
   // Safe wrappers — map DioException → Failure

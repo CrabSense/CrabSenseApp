@@ -166,7 +166,7 @@ void main() {
         bloc.add(const HarvestBoxIdChanged(boxId: 'BOX-101'));
         bloc.add(const HarvestFarmIdChanged(farmId: 'FARM-01'));
         bloc.add(const HarvestWeightChanged(weightText: '10.0'));
-        bloc.add(const HarvestCrabCountChanged(crabCountText: '20'));
+        bloc.add(const HarvestCrabCountChanged(crabCountText: '01'));
         bloc.add(const HarvestLengthChanged(lengthText: '72.5'));
         bloc.add(const HarvestWidthChanged(widthText: '61.2'));
         bloc.add(const HarvestMoltConfirmedChanged(moltConfirmed: true));
@@ -190,7 +190,7 @@ void main() {
         isA<HarvestFormState>().having(
           (s) => s.crabCountText,
           'crabCountText',
-          '20',
+          '01',
         ),
         isA<HarvestFormState>().having(
           (s) => s.lengthText,
@@ -270,7 +270,7 @@ void main() {
         bloc.add(const LoadHarvestForm());
         bloc.add(const HarvestBoxIdChanged(boxId: 'BOX-101'));
         bloc.add(const HarvestWeightChanged(weightText: '10.0'));
-        bloc.add(const HarvestCrabCountChanged(crabCountText: '20'));
+        bloc.add(const HarvestCrabCountChanged(crabCountText: '01'));
         bloc.add(const HarvestLengthChanged(lengthText: '72.5'));
         bloc.add(const HarvestWidthChanged(widthText: '61.2'));
         bloc.add(
@@ -292,7 +292,7 @@ void main() {
         isA<HarvestFormState>().having(
           (s) => s.crabCountText,
           'crabCountText',
-          '20',
+          '01',
         ),
         isA<HarvestFormState>().having(
           (s) => s.lengthText,
@@ -307,8 +307,8 @@ void main() {
         ),
         isA<HarvestFormState>()
             .having((s) => s.isSubmitting, 'isSubmitting', false)
-            .having((s) => s.isSubmitted, 'isSubmitted', true)
-            .having((s) => s.isOffline, 'isOffline', true),
+            .having((s) => s.isSubmitted, 'isSubmitted', false)
+            .having((s) => s.submissionError, 'submissionError', isNotNull),
       ],
     );
   });

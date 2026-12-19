@@ -1756,8 +1756,9 @@ String _eatBand(String raw) {
 String _healthLabel(String raw) {
   final s = raw.toLowerCase();
   if (s.contains('health') || s.contains('good') || s.contains('khỏe') || s.contains('normal') || s.contains('bình')) return 'Bình thường';
-  if (s.contains('watch') || s.contains('theo')) return 'Theo dõi';
-  if (s.contains('alert') || s.contains('weak') || s.contains('yếu')) return 'Cảnh báo';
+  if (s.contains('watch') || s.contains('theo') || s.contains('monitor') || s.contains('weak') || s.contains('yếu')) return 'Cần theo dõi';
+  if (s.contains('molt') || s == 'softshell') return 'Lột xác';
+  if (s.contains('alert') || s.contains('problem') || s.contains('risk')) return 'Cảnh báo';
   if (RegExp(r'^[a-z_]+$').hasMatch(s)) return 'Bình thường';
   return raw;
 }

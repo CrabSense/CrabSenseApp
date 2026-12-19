@@ -8,7 +8,6 @@ import '../../../../core/errors/exceptions.dart';
 import '../../../../core/errors/failures.dart';
 import '../../../../core/network/api_client.dart';
 import '../../domain/entities/water_quality.dart' show LiveWaterKind, LiveWaterMetric;
-import '../../domain/repositories/water_quality_repository.dart' show HistoricalPeriod;
 import '../models/water_quality_model.dart';
 
 /// Contract for fetching water quality data from the remote API.
@@ -27,17 +26,6 @@ abstract class WaterQualityRemoteDataSource {
   ///
   /// Requirements: 8.1, 8.2, 8.3, 8.8
   Future<List<WaterQualityModel>> getCurrentReadings({required String farmId, String? pondId});
-
-  /// Fetches historical water quality readings for the given period.
-  ///
-  /// Results are sorted by timestamp ascending for chart rendering.
-  ///
-  /// Requirements: 8.5
-  Future<List<WaterQualityModel>> getHistoricalData({
-    required String farmId,
-    required HistoricalPeriod period,
-    String? pondId,
-  });
 
   /// Checks whether an IoT sensor/device is online.
   ///
@@ -120,15 +108,6 @@ class WaterQualityRemoteDataSourceImpl implements WaterQualityRemoteDataSource {
       return value.map((k, v) => MapEntry(k.toString(), v));
     }
     throw const ParseException(message: 'Expected JSON object for water quality row');
-  }
-
-  @override
-  Future<List<WaterQualityModel>> getHistoricalData({
-    required String farmId,
-    required HistoricalPeriod period,
-    String? pondId,
-  }) async {
-    throw const ParseException(message: 'Historical per-sensor contract not verified');
   }
 
   @override
@@ -232,13 +211,14 @@ WaterQualityModel? decodeLiveWaterReading(Map<String,dynamic> row, {
   if (value == null || at == null || at.isAfter(DateTime.now().add(const Duration(seconds: 1)))) return null;
   final temperature = (type == 'temperature' && unit == '°C') ? value : null;
   final ph = (type == 'ph' && (unit == null || unit == '' || unit == 'pH')) ? value : null;
-  final oxygen = ((type == 'do' || type == 'dissolvedoxygen' || type == 'dissolved_oxygen') && unit == 'mg/L') ? value : null;
+  final level = (type == 'waterlevel' || type == 'water_level') && value >= 0 &&
+      (unit == 'cm' || unit == 'mm' || unit == 'm' || (unit == '%' && value <= 100));
   final salinity = type == 'salinity' && unit == 'ppt' ? value : null;
   final tds = type == 'tds' && (unit == 'ppm' || unit == 'mg/L') ? value : null;
   final kind = temperature != null ? LiveWaterKind.temperature :
-      ph != null ? LiveWaterKind.ph : oxygen != null ? LiveWaterKind.oxygen :
+      ph != null ? LiveWaterKind.ph : level ? LiveWaterKind.level :
       salinity != null ? LiveWaterKind.salinity : tds != null ? LiveWaterKind.tds : null;
-  if (kind == null) return null;
+  if (kind == null || (value < 0 && (tds != null || salinity != null))) return null;
   final received = DateTime.tryParse(row['lastReceivedAt']?.toString() ?? '');
   final now = DateTime.now().toUtc();
   final rawMin = row['minThreshold'], rawMax = row['maxThreshold'];
@@ -259,9 +239,9 @@ WaterQualityModel? decodeLiveWaterReading(Map<String,dynamic> row, {
           min: validRange ? min : null, max: validRange ? max : null,
           alarm: alarm is String && alarm.isNotEmpty ? alarm : null)
       : null;
-  if (kind == LiveWaterKind.tds && metric == null) return null;
+  if ((kind == LiveWaterKind.tds || level) && metric == null) return null;
   return WaterQualityModel(id: '$sensor-${at.toUtc().toIso8601String()}',sensorId:sensor,
       farmId:area,pondId:row['farmingRowId']?.toString(),temperature:temperature,ph:ph,
-      dissolvedOxygen:oxygen,salinity:salinity,timestamp:at,
+      dissolvedOxygen:null,salinity:salinity,timestamp:at,
       liveMetric:metric, isAlertTriggered:(row['alarm']?.toString().isNotEmpty ?? false));
 }

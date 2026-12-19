@@ -32,7 +32,18 @@ class NotificationHistoryLoading extends NotificationHistoryState {
 ///
 /// Requirements: 14.6
 class NotificationHistoryLoaded extends NotificationHistoryState {
-  const NotificationHistoryLoaded({required this.items});
+  const NotificationHistoryLoaded({
+    required this.items,
+    this.page = 1,
+    this.hasMore = false,
+    this.isLoadingMore = false,
+    this.loadMoreError,
+  });
+
+  final int page;
+  final bool hasMore;
+  final bool isLoadingMore;
+  final String? loadMoreError;
 
   /// All history items sorted by [receivedAt] descending (newest first).
   final List<NotificationHistoryItem> items;
@@ -78,11 +89,22 @@ class NotificationHistoryLoaded extends NotificationHistoryState {
   /// True when there are no items.
   bool get isEmpty => items.isEmpty;
 
-  NotificationHistoryLoaded copyWith({List<NotificationHistoryItem>? items}) =>
-      NotificationHistoryLoaded(items: items ?? this.items);
+  NotificationHistoryLoaded copyWith({
+    List<NotificationHistoryItem>? items,
+    int? page,
+    bool? hasMore,
+    bool? isLoadingMore,
+    String? loadMoreError,
+  }) => NotificationHistoryLoaded(
+    items: items ?? this.items,
+    page: page ?? this.page,
+    hasMore: hasMore ?? this.hasMore,
+    isLoadingMore: isLoadingMore ?? this.isLoadingMore,
+    loadMoreError: loadMoreError,
+  );
 
   @override
-  List<Object?> get props => [items];
+  List<Object?> get props => [items, page, hasMore, isLoadingMore, loadMoreError];
 }
 
 /// State emitted when loading fails.

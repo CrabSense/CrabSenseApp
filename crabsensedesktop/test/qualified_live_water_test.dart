@@ -3,6 +3,7 @@ import 'package:flutter_test/flutter_test.dart';
 import '../lib/models/auth_models.dart';
 import '../lib/models/water_quality.dart';
 import '../lib/services/cloud_api_client.dart';
+import '../lib/services/water_analysis_service.dart';
 import '../lib/services/qualified_live_water.dart';
 import '../lib/services/water_quality_service.dart';
 
@@ -35,7 +36,34 @@ class FakeApi extends CloudApiClient {
   }
 }
 
+class SlowAnalysis extends CloudApiClient {
+  final response=Completer<Map<String,dynamic>>();
+  @override
+  Future<Map<String,dynamic>> fetchWaterAnalysis(String token,String areaId)=>response.future;
+}
 void main() {
+  test('changing areas discards the earlier analysis response',()async{
+    final api=SlowAnalysis();
+    final service=WaterAnalysisService(session:session,api:api);
+    final old=service.load();
+    service.updateSession(session.copyWith(selectedFarm:b));
+    api.response.complete({});
+    await old;
+    expect(service.snapshot,isNull);
+    expect(service.error,isNull);
+    service.dispose();
+  });
+  test('valid numeric water level is not a binary indicator or DO',(){
+    final now=DateTime.now().toUtc();
+    final rows=decodeQualifiedDesktopLive([
+      row(now,type:'WaterLevel',unit:'cm',value:0.5),
+      row(now,id:'do',type:'do',unit:'mg/L'),
+      row(now,id:'high',type:'water_level',unit:'%',value:101),
+    ],areaId:a.id,now:now);
+    expect(rows.single.displayValue,contains('cm'));
+    expect(rows.single.type,WaterSensorType.waterLevel);
+  });
+
   test('strict scope, separate TDS, true zero, no guessed thresholds or unknown sensor type', () {
     final now=DateTime.now().toUtc();
     final rows=decodeQualifiedDesktopLive([
@@ -87,8 +115,7 @@ void main() {
     expect(svc.allReadings,isEmpty);
     expect(svc.cloudLive,isFalse);
     await svc.refreshTrend();
-    await svc.refreshRecent();
     expect(svc.chartSeries,isEmpty);
-    expect(svc.recentRows,isEmpty);
+    expect(api.calls, [a.id, b.id, b.id]);
   });
 }

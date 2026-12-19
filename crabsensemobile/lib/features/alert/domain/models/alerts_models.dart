@@ -120,6 +120,7 @@ enum AlertLifecycleStatus {
   acknowledged,
   inProgress,
   resolved,
+  recovered,
   reopened,
   dismissed,
 }
@@ -130,11 +131,13 @@ extension AlertLifecycleStatusX on AlertLifecycleStatus {
       case AlertLifecycleStatus.newly:
         return 'Chưa xử lý';
       case AlertLifecycleStatus.acknowledged:
-        return 'Đã xem';
+        return 'Đã tiếp nhận';
       case AlertLifecycleStatus.inProgress:
         return 'Đang xử lý';
       case AlertLifecycleStatus.resolved:
         return 'Đã giải quyết';
+      case AlertLifecycleStatus.recovered:
+        return 'Đã phục hồi';
       case AlertLifecycleStatus.reopened:
         return 'Tái diễn';
       case AlertLifecycleStatus.dismissed:
@@ -151,6 +154,7 @@ extension AlertLifecycleStatusX on AlertLifecycleStatus {
       case AlertLifecycleStatus.inProgress:
         return kHomeOrange;
       case AlertLifecycleStatus.resolved:
+      case AlertLifecycleStatus.recovered:
         return kHomeGreen;
       case AlertLifecycleStatus.reopened:
         return Colors.redAccent;

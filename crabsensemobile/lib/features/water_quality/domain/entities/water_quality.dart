@@ -4,7 +4,7 @@ import 'water_quality_thresholds.dart';
 
 /// Qualified metadata for an online sensor measurement, not a legacy cache row.
 enum LiveWaterKind {
-  temperature('Nhiệt độ'), ph('pH'), oxygen('Oxy hòa tan'),
+  temperature('Nhiệt độ'), ph('pH'), level('Mực nước'),
   salinity('Độ mặn'), tds('TDS');
   const LiveWaterKind(this.label);
   final String label;

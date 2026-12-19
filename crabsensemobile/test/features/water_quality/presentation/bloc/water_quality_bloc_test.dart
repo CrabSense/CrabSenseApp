@@ -6,7 +6,6 @@ import 'package:crabsensemobile/core/errors/failures.dart';
 import 'package:crabsensemobile/features/water_quality/domain/entities/water_quality.dart';
 import 'package:crabsensemobile/features/water_quality/domain/repositories/water_quality_repository.dart';
 import 'package:crabsensemobile/features/water_quality/domain/usecases/get_current_readings_usecase.dart';
-import 'package:crabsensemobile/features/water_quality/domain/usecases/get_historical_data_usecase.dart';
 import 'package:crabsensemobile/features/water_quality/presentation/bloc/water_quality_bloc.dart';
 import 'package:crabsensemobile/features/water_quality/presentation/bloc/water_quality_event.dart';
 import 'package:crabsensemobile/features/water_quality/presentation/bloc/water_quality_state.dart';
@@ -15,7 +14,6 @@ import 'package:flutter_test/flutter_test.dart';
 
 class MockWaterQualityRepository implements WaterQualityRepository {
   Either<Failure, List<WaterQuality>>? readingsResult;
-  Either<Failure, List<WaterQuality>>? historicalResult;
   Either<Failure, bool>? deviceStatusResult;
   Future<Either<Failure,List<WaterQuality>>> Function(String,String?)? onRead;
   final calls=<String>[];
@@ -47,15 +45,6 @@ class MockWaterQualityRepository implements WaterQualityRepository {
   }
 
   @override
-  Future<Either<Failure, List<WaterQuality>>> getHistoricalData({
-    required String farmId,
-    required HistoricalPeriod period,
-    String? pondId,
-  }) async {
-    return historicalResult ?? const Right([]);
-  }
-
-  @override
   Future<Either<Failure, bool>> checkDeviceStatus({required String sensorId}) async {
     return deviceStatusResult ?? const Right(true);
   }
@@ -71,17 +60,14 @@ class MockWaterQualityRepository implements WaterQualityRepository {
 void main() {
   late MockWaterQualityRepository mockRepo;
   late GetCurrentReadingsUseCase getCurrentReadings;
-  late GetHistoricalDataUseCase getHistoricalData;
 
   setUp(() {
     mockRepo = MockWaterQualityRepository();
     getCurrentReadings = GetCurrentReadingsUseCase(mockRepo);
-    getHistoricalData = GetHistoricalDataUseCase(mockRepo);
   });
 
   WaterQualityBloc buildBloc() => WaterQualityBloc(
         getCurrentReadings: getCurrentReadings,
-        getHistoricalData: getHistoricalData,
         repository: mockRepo,
       );
 

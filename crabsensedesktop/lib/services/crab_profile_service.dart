@@ -1,6 +1,7 @@
 import 'package:flutter/foundation.dart';
 
 import '../models/auth_models.dart';
+import '../models/crab_condition.dart';
 import '../models/crab_feeding_activity.dart';
 import '../models/crab_growth_molt.dart';
 import '../models/crab_lifecycle_event.dart';
@@ -99,59 +100,10 @@ class CrabProfileData {
     };
   }
 
-  String get healthStatusLabel {
-    final raw = (healthStatus ?? '').trim().toLowerCase();
-    return switch (raw) {
-      'healthy' || 'normal' || 'good' => 'Khỏe mạnh',
-      'monitoring' || 'watch' || 'weak' => 'Theo dõi',
-      'at_risk' || 'atrisk' || 'problem' || 'disease' || 'stress' => 'Bệnh / Yếu',
-      'molting' => 'Đang lột xác',
-      '' => 'Khỏe mạnh',
-      _ => healthStatus!,
-    };
-  }
-
-  factory CrabProfileData.fromJson(Map<String, dynamic> json) {
-    final crab = json['crab'] as Map<String, dynamic>? ?? {};
-    final profile = json['profile'] as Map<String, dynamic>?;
-    final value = json['value'] as Map<String, dynamic>?;
-    final molts = (json['moltLogs'] as List?)
-            ?.map((e) => MoltLogEntry.fromJson(e as Map<String, dynamic>))
-            .toList() ??
-        [];
-    final feeds = (json['feedingLogs'] as List?)
-            ?.map((e) => FeedingLogEntry.fromJson(e as Map<String, dynamic>))
-            .toList() ??
-        [];
-    final health = (json['healthRecords'] as List?)
-            ?.map((e) => HealthRecordEntry.fromJson(e as Map<String, dynamic>))
-            .toList() ??
-        [];
-
-    return CrabProfileData(
-      id: (crab['id'] ?? crab['Id'])?.toString(),
-      crabCode: (crab['code'] ?? crab['Code'] ?? crab['crabCode'] ?? crab['tag'] ?? '').toString(),
-      gender: (crab['gender'] ?? crab['Gender'] ?? 'unknown').toString(),
-      weight: (crab['weightGram'] ?? crab['weight'] as num?)?.toDouble(),
-      shellWidth: (crab['carapaceWidthMm'] ?? crab['shellWidth'] as num?)?.toDouble(),
-      shellLength: (crab['carapaceLengthMm'] as num?)?.toDouble(),
-      status: (crab['status'] ?? crab['Status'] ?? 'alive').toString(),
-      batchCode: crab['batchCode'] as String? ?? '',
-      startDate: crab['startDate'] as String? ?? '',
-      moltCount: profile?['moltCount'] as int? ?? 0,
-      lastMoltDate: profile?['lastMoltDate'] as String?,
-      healthStatus: (profile?['healthStatus'] ?? crab['condition'] ?? crab['initialCondition'])?.toString(),
-      growthStage: (profile?['growthStage'] ?? crab['moltingStage'])?.toString(),
-      crabType: (crab['crabType'] ?? crab['CrabType'])?.toString(),
-      profileNote: profile?['note'] as String?,
-      meatQuality: (value?['meatQuality'] as num?)?.toDouble(),
-      roeQuality: (value?['roeQuality'] as num?)?.toDouble(),
-      estimatedPrice: (value?['estimatedPrice'] as num?)?.toDouble(),
-      moltLogs: molts,
-      feedingLogs: feeds,
-      healthRecords: health,
-    );
-  }
+  String get healthStatusLabel => CrabConditionX.parse(
+    condition: healthStatus,
+    hasCrab: true,
+  ).label;
 }
 
 class MoltLogEntry {
@@ -169,7 +121,8 @@ class MoltLogEntry {
 
   String get conditionLabel => switch (condition) {
         'normal' => 'Bình thường',
-        'weak' => 'Yếu',
+        'weak' => 'Cần theo dõi',
+        'problem' => 'Cảnh báo',
         'needs_watch' => 'Cần theo dõi',
         _ => condition,
       };

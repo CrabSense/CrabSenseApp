@@ -1,3 +1,4 @@
+import '../../utils/vietnamese_weight_input_formatter.dart';
 import 'package:flutter/material.dart';
 
 import '../../models/crab_individual.dart';
@@ -233,114 +234,146 @@ class CrabLotInboundDetailPanel extends StatelessWidget {
                               ),
                               const SizedBox(height: 16),
                             ],
-                            _section('Thông tin lô'),
-                            _kvIf('Mã hộp', lot.boxCode),
-                            _kvIf('Nhà cung cấp', lot.supplierName),
-                            _kv('Số lượng nhập',
-                                '${formatInt(lot.initialQuantity)} con'),
-                            _kvIf(
-                              'Mục tiêu ghi nhận',
-                              lot.registrationTargetQuantity == null
-                                  ? null
-                                  : '${formatInt(lot.registrationTargetQuantity!)} con',
-                            ),
-                            _kvIf(
-                              'Đã ghi nhận',
-                              lot.registeredQuantity == null
-                                  ? null
-                                  : '${formatInt(lot.registeredQuantity!)} con',
-                            ),
-                            _kvIf(
-                              'Còn cần ghi nhận',
-                              lot.remainingQuantity == null
-                                  ? null
-                                  : '${formatInt(lot.remainingQuantity!)} con',
-                            ),
-                            _kv('Cua chết khi nhập',
-                                '${formatInt(lot.deadOnArrival)} con'),
-                            _kv(
-                              'Đã phân hộp',
-                              '${formatInt(lot.placedCount)} con (${lot.allocationPercent}%)',
-                            ),
-                            _kv(
-                              'Còn chờ',
-                              lot.remainingCount == 0 &&
-                                      lot.workflowStatus ==
-                                          CrabLotWorkflowStatus.completed
-                                  ? '0 con'
-                                  : lot.workflowStatus ==
-                                          CrabLotWorkflowStatus.cancelled
-                                      ? '—'
-                                      : '${formatInt(lot.remainingCount)} con',
-                            ),
-                            _kv(
-                              'Cua bị hủy',
-                              lot.rejectedCount == 0
-                                  ? '0 con'
-                                  : '${formatInt(lot.rejectedCount)} con',
-                            ),
-                            _kvIf('Khu vực nhập', _areaLabel()),
-                            _kvIf(
-                              'Người nhập',
-                              noteValue(
-                                  lot, const ['Người nhập', 'Người xác nhận']),
-                            ),
-                            _kvIf(
-                              'Phương thức vận chuyển',
-                              noteValue(
-                                  lot, const ['Phương thức', 'Vận chuyển']),
+                            _overviewCard(
+                              'Thông tin lô',
+                              Icons.inventory_2_outlined,
+                              [
+                                _kvIf('Mã hộp', lot.boxCode),
+                                _kvIf('Nhà cung cấp', lot.supplierName),
+                                _kv('Số lượng nhập',
+                                    '${formatInt(lot.initialQuantity)} con'),
+                                _kvIf(
+                                  'Mục tiêu ghi nhận',
+                                  lot.registrationTargetQuantity == null
+                                      ? null
+                                      : '${formatInt(lot.registrationTargetQuantity!)} con',
+                                ),
+                                _kvIf(
+                                  'Đã ghi nhận',
+                                  lot.registeredQuantity == null
+                                      ? null
+                                      : '${formatInt(lot.registeredQuantity!)} con',
+                                ),
+                                _kvIf(
+                                  'Còn cần ghi nhận',
+                                  lot.remainingQuantity == null
+                                      ? null
+                                      : '${formatInt(lot.remainingQuantity!)} con',
+                                ),
+                                _kv('Cua chết khi nhập',
+                                    '${formatInt(lot.deadOnArrival)} con'),
+                                _kv(
+                                  'Đã phân hộp',
+                                  '${formatInt(lot.placedCount)} con (${lot.allocationPercent}%)',
+                                ),
+                                _kv(
+                                  'Còn chờ',
+                                  lot.remainingCount == 0 &&
+                                          lot.workflowStatus ==
+                                              CrabLotWorkflowStatus.completed
+                                      ? '0 con'
+                                      : lot.workflowStatus ==
+                                              CrabLotWorkflowStatus.cancelled
+                                          ? '—'
+                                          : '${formatInt(lot.remainingCount)} con',
+                                ),
+                                _kv(
+                                  'Cua bị hủy',
+                                  lot.rejectedCount == 0
+                                      ? '0 con'
+                                      : '${formatInt(lot.rejectedCount)} con',
+                                ),
+                                _kvIf('Khu vực nhập', _areaLabel()),
+                                _kvIf(
+                                  'Người nhập',
+                                  noteValue(lot,
+                                      const ['Người nhập', 'Người xác nhận']),
+                                ),
+                                _kvIf(
+                                  'Phương thức vận chuyển',
+                                  noteValue(
+                                      lot, const ['Phương thức', 'Vận chuyển']),
+                                ),
+                              ],
                             ),
                             if (lot.totalWeightKg != null ||
                                 lot.weightMinGram != null ||
                                 lot.weightMaxGram != null ||
-                                lot.averageWeightGram != null) ...[
-                              _section('Khối lượng'),
-                              _kvIf(
-                                'Tổng khối lượng',
-                                lot.totalWeightKg == null
-                                    ? null
-                                    : '${_num(lot.totalWeightKg! * 1000)} g',
+                                lot.averageWeightGram != null)
+                              _overviewCard(
+                                'Khối lượng',
+                                Icons.scale_outlined,
+                                [
+                                  _kvIf(
+                                    'Tổng khối lượng',
+                                    lot.totalWeightKg == null
+                                        ? null
+                                        : '${VietnameseWeightInputFormatter.fromNumber(lot.totalWeightKg, decimals: 3)} kg',
+                                  ),
+                                  _kvIf(
+                                    'Khoảng trọng lượng',
+                                    lot.weightMinGram == null &&
+                                            lot.weightMaxGram == null
+                                        ? null
+                                        : '${lot.weightMinGram == null ? '—' : _num(lot.weightMinGram!)} – '
+                                            '${lot.weightMaxGram == null ? '—' : _num(lot.weightMaxGram!)} g',
+                                  ),
+                                  _kvIf(
+                                    'Khối lượng trung bình',
+                                    lot.averageWeightGram == null
+                                        ? null
+                                        : '${lot.averageWeightGram!.toStringAsFixed(0)} g/con',
+                                  ),
+                                ],
                               ),
-                              _kvIf(
-                                'Khoảng trọng lượng',
-                                lot.weightMinGram == null &&
-                                        lot.weightMaxGram == null
-                                    ? null
-                                    : '${lot.weightMinGram == null ? '—' : _num(lot.weightMinGram!)} – '
-                                        '${lot.weightMaxGram == null ? '—' : _num(lot.weightMaxGram!)} g',
-                              ),
-                              _kvIf(
-                                'Khối lượng trung bình',
-                                lot.averageWeightGram == null
-                                    ? null
-                                    : '${lot.averageWeightGram!.toStringAsFixed(0)} g/con',
-                              ),
-                            ],
                             if (lot.expectedHarvestDate != null ||
-                                lot.actualHarvestDate != null) ...[
-                              _section('Thu hoạch'),
-                              _kvIf(
-                                'Ngày thu hoạch dự kiến',
-                                lot.expectedHarvestDate == null
-                                    ? null
-                                    : formatDate(lot.expectedHarvestDate!),
+                                lot.actualHarvestDate != null)
+                              _overviewCard(
+                                'Thu hoạch',
+                                Icons.agriculture_outlined,
+                                [
+                                  _kvIf(
+                                    'Ngày thu hoạch dự kiến',
+                                    lot.expectedHarvestDate == null
+                                        ? null
+                                        : formatDate(lot.expectedHarvestDate!),
+                                  ),
+                                  _kvIf(
+                                    'Ngày thu hoạch thực tế',
+                                    lot.actualHarvestDate == null
+                                        ? null
+                                        : formatDate(lot.actualHarvestDate!),
+                                  ),
+                                ],
                               ),
-                              _kvIf(
-                                'Ngày thu hoạch thực tế',
-                                lot.actualHarvestDate == null
-                                    ? null
-                                    : formatDate(lot.actualHarvestDate!),
+                            if (lot.isClosed)
+                              _overviewCard(
+                                'Kết thúc vòng đời',
+                                Icons.task_alt_rounded,
+                                [
+                                  _kv(
+                                      'Ngày kết thúc',
+                                      lot.closedAt == null
+                                          ? '—'
+                                          : _importStamp(lot.closedAt!)),
+                                  _kvIf(
+                                      'Kết quả kết thúc', lot.closeDisposition),
+                                ],
                               ),
-                            ],
-                            if (lot.isClosed) ...[
-                              _kv(
-                                  'Ngày kết thúc',
-                                  lot.closedAt == null
-                                      ? '—'
-                                      : _importStamp(lot.closedAt!)),
-                              _kvIf('Kết quả kết thúc', lot.closeDisposition),
-                            ],
-                            _kvIf('Ghi chú', _plainNotes()),
+                            if (_plainNotes() case final notes?)
+                              _overviewCard(
+                                'Ghi chú',
+                                Icons.notes_rounded,
+                                [
+                                  SelectableText(
+                                    notes,
+                                    style: bvText(
+                                      fontSize: 12.5,
+                                      color: DashboardColors.textPrimary,
+                                    ),
+                                  ),
+                                ],
+                              ),
                           ],
                         ),
                         ListView(
@@ -827,8 +860,8 @@ class CrabLotInboundDetailPanel extends StatelessWidget {
     final historicalStaffReports = <CrabLotInspectionReport>[];
     if (isManagerDirectInspection) {
       historicalStaffReports.addAll(
-        (inspectionDetails?.reports ?? const <CrabLotInspectionReport>[])
-            .where((item) => item.inspectorUserId != assignment!.inspectorUserId),
+        (inspectionDetails?.reports ?? const <CrabLotInspectionReport>[]).where(
+            (item) => item.inspectorUserId != assignment!.inspectorUserId),
       );
       historicalStaffReports.sort(
         (a, b) => a.revisionNumber.compareTo(b.revisionNumber),
@@ -1055,9 +1088,7 @@ class CrabLotInboundDetailPanel extends StatelessWidget {
                 width: 18,
                 height: 18,
                 decoration: BoxDecoration(
-                  color: e.done || e.rejected
-                      ? color
-                      : Colors.white,
+                  color: e.done || e.rejected ? color : Colors.white,
                   shape: BoxShape.circle,
                   border: Border.all(color: color, width: 1.6),
                 ),
@@ -1105,16 +1136,43 @@ class CrabLotInboundDetailPanel extends StatelessWidget {
     );
   }
 
-  Widget _section(String title) {
-    return Padding(
-      padding: const EdgeInsets.only(bottom: 8),
-      child: Text(
-        title,
-        style: bvText(
-          fontSize: 13,
-          fontWeight: FontWeight.w800,
-          color: DashboardColors.textPrimary,
-        ),
+  Widget _overviewCard(String title, IconData icon, List<Widget> children) {
+    return Container(
+      margin: const EdgeInsets.only(bottom: 12),
+      padding: const EdgeInsets.all(14),
+      decoration: BoxDecoration(
+        color: DashboardColors.card,
+        borderRadius: BorderRadius.circular(14),
+        border: Border.all(color: DashboardColors.cardBorder),
+      ),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Row(
+            children: [
+              Container(
+                width: 30,
+                height: 30,
+                decoration: BoxDecoration(
+                  color: DashboardColors.mint,
+                  borderRadius: BorderRadius.circular(9),
+                ),
+                child: Icon(icon, size: 17, color: DashboardColors.brand),
+              ),
+              const SizedBox(width: 9),
+              Text(
+                title,
+                style: bvText(
+                  fontSize: 13,
+                  fontWeight: FontWeight.w800,
+                  color: DashboardColors.textPrimary,
+                ),
+              ),
+            ],
+          ),
+          const SizedBox(height: 12),
+          ...children,
+        ],
       ),
     );
   }

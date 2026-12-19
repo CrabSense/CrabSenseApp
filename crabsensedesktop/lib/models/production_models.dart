@@ -978,6 +978,7 @@ class CrabManagementListItem {
     this.profileNote,
     this.moltingStartedAt,
     required this.batchStartDate,
+    this.stockedAt,
     this.updatedAt,
   });
 
@@ -1006,6 +1007,7 @@ class CrabManagementListItem {
   final String? profileNote;
   final String? moltingStartedAt;
   final String batchStartDate;
+  final String? stockedAt;
   final String? updatedAt;
 
   factory CrabManagementListItem.fromJson(Map<String, dynamic> json) {
@@ -1081,6 +1083,7 @@ class CrabManagementListItem {
               json['BatchStartDate'] ??
               '')
           .toString(),
+      stockedAt: (json['stockedAt'] ?? json['StockedAt'])?.toString(),
       updatedAt: (json['updatedAt'] ?? json['UpdatedAt'])?.toString(),
     );
   }

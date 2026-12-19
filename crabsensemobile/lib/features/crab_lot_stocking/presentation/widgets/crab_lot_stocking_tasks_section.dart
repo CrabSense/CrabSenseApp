@@ -18,10 +18,14 @@ class CrabLotStockingTasksSection extends StatelessWidget {
     required this.provider,
     required this.selectedDate,
     required this.onOpenTask,
+    this.visibleLimit,
+    this.onLoadMore,
   });
   final CrabLotStockingProvider provider;
   final DateTime? selectedDate;
   final Future<void> Function(CrabLotStockingTask) onOpenTask;
+  final int? visibleLimit;
+  final VoidCallback? onLoadMore;
 
   @override
   Widget build(BuildContext context) => ListenableBuilder(
@@ -35,6 +39,7 @@ class CrabLotStockingTasksSection extends StatelessWidget {
                   ))
               .toList(growable: false);
           final theme = Theme.of(context);
+          final visibleTasks = tasks.take(visibleLimit ?? tasks.length).toList();
 
           return Container(
             width: double.infinity,
@@ -123,15 +128,20 @@ class CrabLotStockingTasksSection extends StatelessWidget {
                   ),
                 ] else ...[
                   const SizedBox(height: 14),
-                  for (var i = 0; i < tasks.length; i++) ...[
+                  for (var i = 0; i < visibleTasks.length; i++) ...[
                     if (i > 0) const SizedBox(height: 10),
                     _StockingTaskCard(
-                      task: tasks[i],
+                      task: visibleTasks[i],
                       enabled: !provider.loadingDetails &&
-                          provider.canOpenTask(tasks[i]),
-                      onTap: () => onOpenTask(tasks[i]),
+                          provider.canOpenTask(visibleTasks[i]),
+                      onTap: () => onOpenTask(visibleTasks[i]),
                     ),
                   ],
+                  if (onLoadMore != null && visibleTasks.length < tasks.length)
+                    OutlinedButton(
+                      onPressed: onLoadMore,
+                      child: const Text('Xem thêm nhiệm vụ thả cua'),
+                    ),
                 ],
               ],
             ),

@@ -155,6 +155,10 @@ void main() {
     test('FilterSalesPaymentMethodChanged triggers reloading with updated method', () async {
       mockRepo.historyResult = Right(sampleSales);
 
+      final ready = bloc.stream.firstWhere((state) => state is SalesHistoryLoaded);
+      bloc.add(const LoadSalesHistory());
+      await ready;
+
       bloc.add(const FilterSalesPaymentMethodChanged(paymentMethod: PaymentMethod.cash));
 
       await expectLater(

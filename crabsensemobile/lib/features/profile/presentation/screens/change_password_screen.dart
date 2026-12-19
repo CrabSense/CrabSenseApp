@@ -1,6 +1,9 @@
+import 'dart:convert';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
-import 'package:go_router/go_router.dart';
+import 'package:flutter_bloc/flutter_bloc.dart';
+import '../../../authentication/presentation/bloc/auth_bloc.dart';
+import '../../../authentication/presentation/bloc/auth_event.dart';
 
 import '../../../../core/di/injection.dart';
 import '../../../authentication/domain/repositories/auth_repository.dart';
@@ -45,15 +48,19 @@ class _ChangePasswordScreenState extends ConsumerState<ChangePasswordScreen> {
     setState(() => _saving = false);
     result.fold(
       (failure) {
-        ScaffoldMessenger.of(context).showSnackBar(
-          SnackBar(content: Text(failure.message)),
-        );
+        ScaffoldMessenger.of(
+          context,
+        ).showSnackBar(SnackBar(content: Text(failure.message)));
       },
       (_) {
         ScaffoldMessenger.of(context).showSnackBar(
-          const SnackBar(content: Text('Đã đổi mật khẩu thành công')),
+          const SnackBar(
+            content: Text('Đã đổi mật khẩu. Vui lòng đăng nhập lại.'),
+          ),
         );
-        context.pop();
+        context.read<AuthBloc>().add(
+          const LogoutRequested(alreadyRevoked: true),
+        );
       },
     );
   }
@@ -77,9 +84,8 @@ class _ChangePasswordScreenState extends ConsumerState<ChangePasswordScreen> {
                       controller: _currentCtrl,
                       label: 'Mật khẩu hiện tại',
                       obscure: _obscureCurrent,
-                      onToggle: () => setState(
-                        () => _obscureCurrent = !_obscureCurrent,
-                      ),
+                      onToggle: () =>
+                          setState(() => _obscureCurrent = !_obscureCurrent),
                       validator: (v) => (v == null || v.isEmpty)
                           ? 'Nhập mật khẩu hiện tại'
                           : null,
@@ -92,8 +98,13 @@ class _ChangePasswordScreenState extends ConsumerState<ChangePasswordScreen> {
                       onToggle: () =>
                           setState(() => _obscureNew = !_obscureNew),
                       validator: (v) {
-                        if (v == null || v.length < 6) {
-                          return 'Ít nhất 6 ký tự';
+                        if (v == null || v.trim().length < 8) {
+                          return 'Ít nhất 8 ký tự';
+                        }
+                        if (utf8.encode(v).length > 72)
+                          return 'Tối đa 72 byte UTF-8';
+                        if (v == _currentCtrl.text) {
+                          return 'Mật khẩu mới phải khác mật khẩu hiện tại';
                         }
                         return null;
                       },
@@ -151,7 +162,7 @@ class _ChangePasswordScreenState extends ConsumerState<ChangePasswordScreen> {
             const Padding(
               padding: EdgeInsets.symmetric(horizontal: 4),
               child: Text(
-                'Mật khẩu nên có tối thiểu 6 ký tự và không trùng với mật khẩu '
+                'Mật khẩu phải có tối thiểu 8 ký tự và không trùng với mật khẩu '
                 'đang dùng cho các dịch vụ khác.',
                 style: TextStyle(
                   color: kHomeTextHint,
@@ -196,8 +207,10 @@ class _ChangePasswordScreenState extends ConsumerState<ChangePasswordScreen> {
         ),
         filled: true,
         fillColor: kHomeBg.withValues(alpha: 0.6),
-        contentPadding:
-            const EdgeInsets.symmetric(horizontal: 12, vertical: 14),
+        contentPadding: const EdgeInsets.symmetric(
+          horizontal: 12,
+          vertical: 14,
+        ),
         border: OutlineInputBorder(
           borderRadius: BorderRadius.circular(12),
           borderSide: const BorderSide(color: kHomeBorder),

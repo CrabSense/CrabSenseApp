@@ -18,7 +18,7 @@ const _kTypes = ['Cua biển', 'Cua xanh', 'Khác'];
 const _kHealth = [
   CrabDisplayHealth.healthy,
   CrabDisplayHealth.monitoring,
-  CrabDisplayHealth.weak,
+  CrabDisplayHealth.alert,
 ];
 
 String _nextCode(String current) {

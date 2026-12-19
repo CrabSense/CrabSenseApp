@@ -117,35 +117,6 @@ class ModernHomeScreen extends StatelessWidget {
                     color: const Color(0xFFE9DDF6),
                     onTap: () => context.push(RoutePaths.scheduledTasks),
                   ),
-                  const SizedBox(height: 18),
-                  const Text(
-                    'Thao tác nhanh',
-                    style: TextStyle(
-                      color: ink,
-                      fontSize: 17,
-                      fontWeight: FontWeight.w700,
-                    ),
-                  ),
-                  const SizedBox(height: 10),
-                  Row(
-                    children: [
-                      _QuickAction(
-                        icon: Icons.grid_view_rounded,
-                        label: 'Farm box',
-                        onTap: () => context.push(RoutePaths.boxes),
-                      ),
-                      _QuickAction(
-                        icon: Icons.camera_alt_rounded,
-                        label: 'AI lột',
-                        onTap: () => context.push(RoutePaths.aiCenter),
-                      ),
-                      _QuickAction(
-                        icon: Icons.bar_chart_rounded,
-                        label: 'Báo cáo',
-                        onTap: () => context.push(RoutePaths.reports),
-                      ),
-                    ],
-                  ),
                 ]),
               ),
             ),
@@ -246,39 +217,6 @@ class _SectionCard extends StatelessWidget {
             ),
           ),
           const Icon(Icons.chevron_right_rounded),
-        ],
-      ),
-    ),
-  );
-}
-
-class _QuickAction extends StatelessWidget {
-  const _QuickAction({
-    required this.icon,
-    required this.label,
-    required this.onTap,
-  });
-
-  final IconData icon;
-  final String label;
-  final VoidCallback onTap;
-
-  @override
-  Widget build(BuildContext context) => Expanded(
-    child: InkWell(
-      onTap: onTap,
-      child: Column(
-        children: [
-          Container(
-            padding: const EdgeInsets.all(13),
-            decoration: BoxDecoration(
-              color: Colors.white,
-              borderRadius: BorderRadius.circular(17),
-            ),
-            child: Icon(icon, color: const Color(0xFF2D7A43)),
-          ),
-          const SizedBox(height: 5),
-          Text(label, style: const TextStyle(fontSize: 10)),
         ],
       ),
     ),

@@ -1,5 +1,6 @@
 // ignore_for_file: lines_longer_than_80_chars
 import 'package:flutter_test/flutter_test.dart';
+import 'package:crabsensemobile/features/qr_scanner/domain/usecases/validate_qr_code_usecase.dart';
 
 import 'package:crabsensemobile/core/errors/exceptions.dart';
 import 'package:crabsensemobile/core/errors/failures.dart';
@@ -149,8 +150,8 @@ class _StubLocalWriteError implements ScannerLocalDataSource {
 /// A valid CrabSense QR value that passes client-side validation.
 const validQr = 'CRABSENSE:BOX:ABC123';
 
-/// An invalid QR value (plain text, no CRABSENSE prefix).
-const invalidQr = 'random-barcode-12345';
+/// Legacy unprefixed box code resolved by the server.
+const bareQr = 'random-barcode-12345';
 
 ScannerRepositoryImpl _repo({
   ScannerRemoteDataSource? remote,
@@ -181,7 +182,7 @@ void main() {
     });
 
     test('allows non-prefixed codes for server resolution', () async {
-      final result = await _repo().processQRCode(invalidQr);
+      final result = await _repo().processQRCode(bareQr);
       expect(result.isRight(), isTrue);
       result.fold((_) => fail('expected success'), (scan) {
         expect(scan.boxId, equals('ABC123'));
@@ -311,7 +312,22 @@ void main() {
     // These delegate to the domain use case via the repository's client-side
     // validation step, so they validate end-to-end QR format rules (Req 3.2, 3.3).
 
+    test('printed visitor links resolve to the same code as legacy box tags', () {
+      for (final raw in [
+        'https://farm.example/visit/box/BOX%2D0055',
+        '/visit/box/BOX-0055',
+        'CRABSENSE:BOX:BOX-0055',
+        'BOX-0055',
+      ]) {
+        expect(ValidateQRCodeUseCase.boxCode(raw), 'BOX-0055', reason: raw);
+      }
+    });
+
     final validFormats = [
+      'https://farm.example/visit/box/BOX-0055',
+      'ABC123',
+      'BOX-0001',
+      '97859d23-048c-4b80-94ab-4596d4b31fd2',
       'CRABSENSE:BOX:ABC123',
       'crabsense:box:abc-123',
       'CRABSENSE:BOX:box_0001',
@@ -319,9 +335,12 @@ void main() {
     ];
 
     final invalidFormats = [
+      'https://farm.example/visit/product/BOX-0055',
+      'https://farm.example/visit/box/',
+      'https://farm.example/visit/box/AAA%2FBBB',
       '',
       '   ',
-      'ABC123',
+      'ABC 123',
       'BOX:ABC123',
       'CRABSENSE:ABC123',
       'CRABSENSE:BOX:',

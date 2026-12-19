@@ -5,14 +5,13 @@ import 'package:flutter/services.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
 import 'package:google_fonts/google_fonts.dart';
 
-import '../../../../widgets/app_logo.dart';
 import '../../../../widgets/branded_loading_screen.dart';
 import '../bloc/auth_bloc.dart';
 import '../bloc/auth_event.dart';
 import '../bloc/auth_state.dart';
 import '../bloc/biometric_cubit.dart';
 import '../bloc/biometric_state.dart';
-import 'login_screen_spec.dart';
+import 'password_recovery.dart';
 import 'crab_login_screen.dart';
 
 /// Login screen using the supplied CrabSense farm artwork and brand assets.
@@ -87,10 +86,6 @@ class _LoginScreenState extends State<LegacyLoginScreen> {
 
   void _handleBiometricLogin() {
     context.read<BiometricCubit>().authenticate();
-  }
-
-  void _handleGoogleLogin() {
-    context.read<AuthBloc>().add(const GoogleLoginRequested());
   }
 
   String? _validateEmail(String? value) {
@@ -175,10 +170,6 @@ class _LoginScreenState extends State<LegacyLoginScreen> {
                                 _buildHeader(),
                                 const SizedBox(height: 28),
                                 _buildForm(),
-                                const SizedBox(height: 18),
-                                _buildDivider(),
-                                const SizedBox(height: 14),
-                                _buildSocialButtons(),
                                 const SizedBox(height: 20),
                                 _buildFooter(),
                               ],
@@ -329,7 +320,7 @@ class _LoginScreenState extends State<LegacyLoginScreen> {
               Align(
                 alignment: Alignment.centerRight,
                 child: TextButton(
-                  onPressed: () {},
+                  onPressed: () => showPasswordRecovery(context),
                   style: TextButton.styleFrom(
                     padding: const EdgeInsets.symmetric(
                       horizontal: 4,
@@ -471,56 +462,6 @@ class _LoginScreenState extends State<LegacyLoginScreen> {
     );
   }
 
-  // ── Social divider ────────────────────────────────────────────────
-
-  Widget _buildDivider() {
-    return Row(
-      children: [
-        const Expanded(child: Divider(color: Color(0x66FFFFFF), thickness: 1)),
-        Padding(
-          padding: const EdgeInsets.symmetric(horizontal: 12),
-          child: Text(
-            'Hoặc đăng nhập với',
-            style: GoogleFonts.nunito(
-              fontSize: 13,
-              color: Colors.white70,
-              fontWeight: FontWeight.w600,
-            ),
-          ),
-        ),
-        const Expanded(child: Divider(color: Color(0x66FFFFFF), thickness: 1)),
-      ],
-    );
-  }
-
-  // ── Social buttons ────────────────────────────────────────────────
-
-  Widget _buildSocialButtons() {
-    return Row(
-      children: [
-        Expanded(
-          child: _SocialButton(
-            label: 'Google',
-            icon: Icons.g_mobiledata_rounded,
-            iconColor: const Color(0xFFEA4335),
-            onPressed: _handleGoogleLogin,
-          ),
-        ),
-        const SizedBox(width: 12),
-        Expanded(
-          child: _SocialButton(
-            label: 'Facebook',
-            icon: Icons.facebook_rounded,
-            iconColor: const Color(0xFF1877F2),
-            onPressed: () {
-              // TODO: Facebook login
-            },
-          ),
-        ),
-      ],
-    );
-  }
-
   // ── Footer ────────────────────────────────────────────────────────
 
   Widget _buildFooter() {
@@ -581,42 +522,5 @@ class _LoginScreenState extends State<LegacyLoginScreen> {
         ),
       );
     }
-  }
-}
-
-/// Nút mạng xã hội — viền nhạt, icon màu, nền trắng.
-class _SocialButton extends StatelessWidget {
-  const _SocialButton({
-    required this.label,
-    required this.icon,
-    required this.iconColor,
-    required this.onPressed,
-  });
-
-  final String label;
-  final IconData icon;
-  final Color iconColor;
-  final VoidCallback onPressed;
-
-  @override
-  Widget build(BuildContext context) {
-    return OutlinedButton.icon(
-      onPressed: onPressed,
-      style: OutlinedButton.styleFrom(
-        backgroundColor: Colors.white.withValues(alpha: 0.14),
-        foregroundColor: Colors.white,
-        side: BorderSide(
-          color: Colors.white.withValues(alpha: 0.35),
-          width: 1.2,
-        ),
-        padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 14),
-        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
-      ),
-      icon: Icon(icon, color: iconColor, size: 22),
-      label: Text(
-        label,
-        style: GoogleFonts.nunito(fontSize: 14, fontWeight: FontWeight.w700),
-      ),
-    );
   }
 }
