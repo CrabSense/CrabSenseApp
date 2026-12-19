@@ -16,7 +16,6 @@ import '../widgets/farm_health_score_card.dart';
 import '../widgets/farm_health_analysis_sheet.dart';
 import '../widgets/ai_recommendation_card.dart';
 import '../widgets/ai_recommendation_detail_sheet.dart';
-import '../widgets/quick_actions_grid.dart';
 import '../widgets/alert_summary_section.dart';
 import '../widgets/water_quality_overview.dart';
 import '../widgets/today_tasks_section.dart';
@@ -206,35 +205,6 @@ class _HomeScreenState extends ConsumerState<HomeScreen> {
                           ),
                         ],
                         const SizedBox(height: 18),
-
-                        // Highlight #3: Quick Actions Grid (2x2 phone / 1x4 tablet)
-                        QuickActionsGrid(
-                          onScanQrPressed: () => context.push(RoutePaths.scanner),
-                          onRecordVideoPressed: () {
-                            context.push(RoutePaths.boxes);
-                          },
-                          onWaterTestPressed: () {
-                            final areaId = data.selectedFarmId;
-                            if (areaId != null && areaId.isNotEmpty) {
-                              context.go(
-                                '${RoutePaths.waterQuality}?farmingAreaId=$areaId',
-                              );
-                            } else {
-                              context.go(RoutePaths.waterQuality);
-                            }
-                          },
-                          onTrackingPressed: () =>
-                              context.push(RoutePaths.crabTracking),
-                          onMineralDosingPressed: () =>
-                              context.push(RoutePaths.mineralDosing),
-                          onOperationsPressed: () =>
-                              context.push(RoutePaths.operations),
-                          onAiCenterPressed: () =>
-                              context.push(RoutePaths.aiCenter),
-                          onReportsPressed: () =>
-                              context.push(RoutePaths.reports),
-                        ),
-                        const SizedBox(height: 24),
 
                         // SUPPLEMENTARY SECTIONS
                         // Section A: Alert Summary

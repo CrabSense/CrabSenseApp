@@ -151,7 +151,7 @@ class _CrabHomeScreenState extends ConsumerState<CrabHomeScreen> {
                 children: [
                   _overview(data),
                   const SizedBox(height: 14),
-                  _tasksAndQuick(data, isFarmStaff: isFarmStaff),
+                  _tasksCard(data, isFarmStaff: isFarmStaff),
                   const SizedBox(height: 14),
                   if (data.recentActivities.isNotEmpty) ...[
                     _recentActivityCard(data),
@@ -650,19 +650,6 @@ class _CrabHomeScreenState extends ConsumerState<CrabHomeScreen> {
       _boxStatusHistoryCard(data),
     ],
   );
-  Widget _tasksAndQuick(HomeStateData data, {required bool isFarmStaff}) {
-    return IntrinsicHeight(
-      child: Row(
-        crossAxisAlignment: CrossAxisAlignment.stretch,
-        children: [
-          Expanded(child: _tasksCard(data, isFarmStaff: isFarmStaff)),
-          const SizedBox(width: 14),
-          Expanded(child: _quickActions()),
-        ],
-      ),
-    );
-  }
-
   void _openActivityLog() {
     final items =
         ref.read(homeStateProvider).valueOrNull?.recentActivities ??
@@ -1340,68 +1327,6 @@ class _CrabHomeScreenState extends ConsumerState<CrabHomeScreen> {
     ),
   );
 
-  Widget _quickActions() => _card(
-    title: 'Thao tác nhanh',
-    child: Column(
-      children: [
-        Row(
-          children: [
-            Expanded(
-              child: SizedBox(
-                height: 80,
-                child: _Quick(
-                  'Farm Box',
-                  Icons.inventory_2_rounded,
-                  () => context.push(RoutePaths.boxes),
-                ),
-              ),
-            ),
-            const SizedBox(width: 8),
-            Expanded(
-              child: SizedBox(
-                height: 80,
-                child: _Quick('Chất lượng\nnước', Icons.water_drop_rounded, () {
-                  final id = ref.read(selectedFarmProvider).id;
-                  context.push(
-                    id != null && id.isNotEmpty
-                        ? RoutePaths.waterQualityForFarm(id)
-                        : RoutePaths.waterQuality,
-                  );
-                }),
-              ),
-            ),
-          ],
-        ),
-        const SizedBox(height: 12),
-        Row(
-          children: [
-            Expanded(
-              child: SizedBox(
-                height: 80,
-                child: _Quick(
-                  'Pha nước\n& khoáng',
-                  Icons.science_rounded,
-                  () => context.push(RoutePaths.mineralDosing),
-                ),
-              ),
-            ),
-            const SizedBox(width: 8),
-            Expanded(
-              child: SizedBox(
-                height: 80,
-                child: _Quick(
-                  'AI lột\nxác',
-                  Icons.auto_awesome_rounded,
-                  () => context.push(RoutePaths.aiCenter),
-                ),
-              ),
-            ),
-          ],
-        ),
-      ],
-    ),
-  );
-
   Widget _alerts(HomeStateData data) => _card(
     title: 'Cảnh báo gần đây',
     action: 'Xem tất cả',
@@ -1768,46 +1693,6 @@ class _ProgressLine extends StatelessWidget {
           style: const TextStyle(fontSize: 8, color: Color(0xFF708090)),
         ),
       ],
-    ),
-  );
-}
-
-class _Quick extends StatelessWidget {
-  const _Quick(this.label, this.icon, this.onTap);
-  final String label;
-  final IconData icon;
-  final VoidCallback onTap;
-  @override
-  Widget build(BuildContext context) => InkWell(
-    onTap: onTap,
-    borderRadius: BorderRadius.circular(14),
-    child: SizedBox(
-      width: double.infinity,
-      child: Column(
-        children: [
-          Container(
-            width: 48,
-            height: 48,
-            decoration: BoxDecoration(
-              color: const Color(0xFFEAF5EE),
-              borderRadius: BorderRadius.circular(14),
-            ),
-            alignment: Alignment.center,
-            child: Icon(icon, size: 28, color: CrabSenseColors.primary),
-          ),
-          const SizedBox(height: 6),
-          Text(
-            label,
-            textAlign: TextAlign.center,
-            maxLines: 2,
-            style: const TextStyle(
-              color: Color(0xFF123968),
-              fontSize: 9,
-              fontWeight: FontWeight.w600,
-            ),
-          ),
-        ],
-      ),
     ),
   );
 }
