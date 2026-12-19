@@ -20,7 +20,7 @@ enum CrabLifecycleStatus {
   readyToHarvest, // READY_TO_HARVEST — Sắp thu hoạch
   harvested, // HARVESTED — Đã thu hoạch
   dead, // DEAD — Chết
-  pendingDeath, // PENDING_DEATH — Chờ quản lý xác nhận
+  pendingDeath, // PENDING_DEATH — chỉ còn ở hồ sơ cũ đang chờ duyệt
   missing, // MISSING — Thất lạc
   unknown,
 }

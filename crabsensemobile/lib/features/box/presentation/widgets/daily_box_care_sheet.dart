@@ -263,7 +263,7 @@ class _DailyBoxCareSheetState extends State<DailyBoxCareSheet> {
       if (extraNotes.isNotEmpty) 'Ghi chú: $extraNotes',
     ].join('\n');
     if (_endCase == 'dead') {
-      // Staff báo chết: BE giữ Pending Death. Quản lý xác nhận mới gỡ hộp.
+      // Staff ghi nhận cua chết: BE chuyển Dead và giải phóng hộp ngay.
       await _api.post<dynamic>(
         '/mortality',
         data: {

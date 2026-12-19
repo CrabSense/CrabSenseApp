@@ -2329,6 +2329,7 @@ class CloudApiClient {
     _throwIfFailed(res, body, '/api/controllers/$deviceId/reject');
   }
 
+  // API tương thích để xử lý hồ sơ PendingDeath cũ; không gọi khi ghi nhận cua chết mới.
   Future<void> confirmPendingMortality(
     String token,
     String crabId, {

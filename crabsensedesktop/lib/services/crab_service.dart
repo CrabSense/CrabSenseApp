@@ -1403,6 +1403,7 @@ class CrabService extends ChangeNotifier {
     }
   }
 
+  // Chỉ giải quyết cua PendingDeath tồn từ luồng cũ; báo chết mới được BE ghi ngay.
   Future<bool> confirmDeath(String crabId, {required bool confirmed}) async {
     if (!canManageCurrentArea || getById(crabId)?.areaId != farmId) {
       _error = 'Chọn khu của cua để xác nhận.';

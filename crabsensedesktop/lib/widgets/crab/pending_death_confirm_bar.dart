@@ -3,7 +3,7 @@ import 'package:flutter/material.dart';
 import '../../theme/dashboard_theme.dart';
 import '../shared/mgmt_ui.dart';
 
-/// Nút xác nhận / từ chối báo cáo chết trên hộp (và chi tiết cua).
+/// Chỉ xử lý cua PendingDeath từ hồ sơ cũ; ghi nhận mới chuyển Dead ngay.
 class PendingDeathConfirmBar extends StatelessWidget {
   const PendingDeathConfirmBar({super.key, required this.onConfirm});
 
@@ -23,7 +23,7 @@ class PendingDeathConfirmBar extends StatelessWidget {
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
           Text(
-            'Nhân viên đã báo cua chết. Hộp chưa giải phóng.',
+            'Hồ sơ cũ chờ xác minh cua chết. Hộp chưa giải phóng.',
             style: bvText(fontWeight: FontWeight.w700, color: const Color(0xFF9A3412)),
           ),
           const SizedBox(height: 10),
