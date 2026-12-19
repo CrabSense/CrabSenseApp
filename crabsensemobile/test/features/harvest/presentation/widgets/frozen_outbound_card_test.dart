@@ -20,6 +20,14 @@ class _OutboundApi extends Fake implements ApiClient {
     'requestedWeightKg': 0.5,
   };
 
+  Map<String, Object> get _lot => {
+      'id': 'lot',
+      'farmingAreaId': 'area',
+      'status': completed ? 'Shipped' : 'Reserved',
+      'quantity': completed ? 0 : 2,
+      'weightKg': completed ? 0 : 0.5,
+    };
+
   @override
   Future<Response<T>> get<T>(
     String path, {
@@ -29,15 +37,8 @@ class _OutboundApi extends Fake implements ApiClient {
     final payload = switch (path) {
       '/frozen-storage-transactions' => [_transaction],
       '/frozen-storage-transactions/transaction' => _transaction,
-      '/frozen-lots' => [
-        {
-          'id': 'lot',
-          'farmingAreaId': 'area',
-          'status': completed ? 'Shipped' : 'Reserved',
-          'quantity': completed ? 0 : 2,
-          'weightKg': completed ? 0 : 0.5,
-        },
-      ],
+      '/frozen-lots' => [_lot],
+      '/frozen-lots/lot' => _lot,
       '/frozen-lots/lot/crab-items' => <Map<String, Object>>[],
       _ => throw StateError('Unexpected GET $path'),
     };
