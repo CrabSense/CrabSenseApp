@@ -136,6 +136,8 @@ extension _AssignmentHistory on _HarvestAssignmentPageState {
                       return int.tryParse(value?.toString() ?? '') ?? 0;
                     }
 
+
+
                     final code = text('assignmentCode', 'AssignmentCode');
                     final status = text('status', 'Status');
                     final total = number('lineCount', 'LineCount');
@@ -239,6 +241,8 @@ extension _AssignmentHistory on _HarvestAssignmentPageState {
         'completed' => 'Hoàn tất nhiệm vụ',
         'cancelled' => 'Hủy nhiệm vụ',
         'reassigned' => 'Đổi người được giao',
+        'self-assigned' => 'Manager tự nhận nhiệm vụ',
+        'taken-over' => 'Manager tiếp nhận nhiệm vụ',
         'line-skipped' => 'Bỏ qua cua',
         _ => 'Cập nhật nhiệm vụ',
       };
@@ -299,211 +303,555 @@ extension _AssignmentHistory on _HarvestAssignmentPageState {
     };
   }
 
-  Future<void> _openAssignment(Map<String, dynamic> item) async {
-    final area = widget.areaId;
-    final id = (item['id'] ?? '').toString();
-    try {
-      final generation = widget.service.scopeGeneration;
-      final detail = await widget.service.loadAssignmentDetail(area, id);
-      if (!mounted ||
-          area != widget.areaId ||
-          generation != widget.service.scopeGeneration) return;
-      final lines = detail['lines'];
-      final vouchers = detail['vouchers'];
-      final status = (detail['status'] ?? '').toString().toLowerCase();
-      final open = const {'assigned', 'inprogress'}.contains(status);
-      final unworked = open &&
-          detail['submittedAt'] == null &&
-          lines is List &&
-          lines.whereType<Map>().every((l) =>
-              l['outcome'] == null &&
-              l['checkedAt'] == null &&
-              l['pendingMoltConfirmed'] != true);
-      final audit = detail['workflowAudit'];
-      final decision = await showDialog<String>(
-          context: context,
-          builder: (ctx) => AlertDialog(
-                title: Text((detail['assignmentCode'] ?? 'Chi tiết nhiệm vụ')
-                    .toString()),
-                content: SizedBox(
-                    width: 600,
-                    child: SingleChildScrollView(
-                        child: Column(
-                      crossAxisAlignment: CrossAxisAlignment.start,
-                      children: [
-                        Text(
-                          'Trạng thái: '
-                          '${_assignmentStatusLabel((detail['status'] ?? '').toString())}',
-                        ),
-                        _personLabel('Nhân viên được giao', _field(detail, 'assignedToUserId')),
-                        const Text('Giờ Việt Nam (UTC+7)'),
-                        for (final (key, label) in const [
-                          ('createdAt', 'Giao lúc'),
-                          ('startedAt', 'Bắt đầu lúc'),
-                          ('submittedAt', 'Gửi lúc'),
-                          ('reviewedAt', 'Duyệt lúc'),
-                          ('completedAt', 'Hoàn tất lúc'),
-                        ])
-                          if (_timeLabel(detail, key, label) case final time?) Text(time),
-                        Text('Ghi chú: ${detail['notes'] ?? '—'}'),
-                        if (detail['submissionNotes'] != null)
-                          Text('Ghi chú Staff: ${detail['submissionNotes']}'),
-                        if (detail['reviewNotes'] != null)
-                          Text('Phản hồi Manager: ${detail['reviewNotes']}'),
-                        const Divider(),
-                        if (lines is List)
-                          for (final line in lines.whereType<Map>())
-                            ListTile(
-                                title: Text(
-                                    '${line['crabCode'] ?? line['CrabCode'] ?? '—'} · ${_assignmentLineStatusLabel(line['status'] ?? line['Status'])}'),
-                                subtitle: Column(
-                                  crossAxisAlignment: CrossAxisAlignment.start,
-                                  children: [
-                                    Text('Hộp: ${_field(line, 'boxCode') ?? '—'} · Kết quả: ${_assignmentOutcomeLabel(_field(line, 'outcome'))} · ${_field(line, 'weightGram') ?? _field(line, 'pendingWeightGram') ?? '—'} g'),
-                                    for (final time in _lineTimes(line)) Text(time),
-                                    if (_field(line, 'checkedByUserId') case final checker?)
-                                      _personLabel('Người kiểm tra', checker),
-                                    if ((_field(line, 'notes') ?? _field(line, 'eligibilityReason')) case final note?)
-                                      Text(note.toString()),
-                                  ],
-                                )),
-                        if (audit is List && audit.isNotEmpty) ...[
-                          const Divider(),
-                          const Text('Lịch sử xử lý'),
-                          for (final event
-                              in audit.whereType<Map>().toList().reversed)
-                            ListTile(
-                                dense: true,
-                                title: Text(_auditActionLabel(_field(event, 'action'))),
-                                subtitle: Column(
-                                  crossAxisAlignment: CrossAxisAlignment.start,
-                                  children: [
-                                    if (_timeLabel(event, 'at', 'Thời điểm') case final time?) Text(time),
-                                    _personLabel('Người xử lý', _field(event, 'actorId'),
-                                      suppliedName: _field(event, 'actorName')),
-                                    if (_field(event, 'reason') case final reason?) Text(reason.toString()),
-                                  ],
-                                )),
+  Future<T?> _showHarvestDetail<T>({
+    required String title,
+    required String area,
+    required String id,
+    required int generation,
+    required Future<Map<String, dynamic>> Function() load,
+    required Widget Function(BuildContext, Map<String, dynamic>) buildDetail,
+  }) {
+    final service = widget.service;
+    bool inScope() =>
+        mounted &&
+        area == widget.areaId &&
+        service == widget.service &&
+        generation == service.scopeGeneration;
+
+    Future<({Map<String, dynamic>? detail, Object? error})> loadDetail() async {
+      try {
+        if (id.trim().isEmpty) {
+          throw CloudApiException('Thiếu mã để tải chi tiết.', statusCode: 400);
+        }
+        final detail = await load().timeout(const Duration(seconds: 15));
+        final returnedId = _field(detail, 'id')?.toString().trim();
+        if (returnedId?.toLowerCase() != id.toLowerCase()) {
+          throw const FormatException('Mã chi tiết trong phản hồi không khớp.');
+        }
+        return (detail: detail, error: null);
+      } catch (error, stackTrace) {
+        developer.log(
+          'Không tải được chi tiết thu hoạch.',
+          name: 'HarvestAssignmentPage',
+          error: error,
+          stackTrace: stackTrace,
+        );
+        // Giữ lỗi trong kết quả để hộp thoại xử lý cả khi API trả về ngay.
+        return (detail: null, error: error);
+      }
+    }
+
+    var future = loadDetail();
+    return showDialog<T>(
+      context: context,
+      builder: (dialogContext) => StatefulBuilder(
+        builder: (ctx, setDialogState) =>
+            FutureBuilder<({Map<String, dynamic>? detail, Object? error})>(
+          future: future,
+          builder: (ctx, snapshot) {
+            final scopeChanged = !inScope();
+            final loading =
+                !scopeChanged &&
+                snapshot.connectionState != ConnectionState.done;
+            final detail = snapshot.data?.detail;
+            if (!scopeChanged && !loading && detail != null) {
+              return buildDetail(ctx, detail);
+            }
+
+            final error = snapshot.data?.error;
+            final status = error is CloudApiException ? error.statusCode : null;
+            final canRetry =
+                !scopeChanged &&
+                !loading &&
+                !const {400, 401, 403, 404}.contains(status);
+            final message = scopeChanged
+                ? 'Khu nuôi hoặc phiên làm việc đã thay đổi. Đóng và mở lại từ khu hiện tại.'
+                : switch (status) {
+                    400 => 'Mã chi tiết không hợp lệ. Hãy mở lại từ danh sách.',
+                    401 => 'Phiên đăng nhập đã hết hạn. Hãy đăng nhập lại.',
+                    403 =>
+                      'Bạn không có quyền xem dữ liệu này trong khu hiện tại.',
+                    404 =>
+                      'Không tìm thấy dữ liệu. Hãy kiểm tra lại danh sách.',
+                    429 =>
+                      'Máy chủ đang nhận quá nhiều yêu cầu. Hãy thử lại sau.',
+                    _ when error is TimeoutException =>
+                      'Máy chủ phản hồi quá lâu. Hãy thử tải lại.',
+                    _ when error is http.ClientException =>
+                      'Không kết nối được máy chủ. Kiểm tra mạng và thử lại.',
+                    _ when error is FormatException =>
+                      'Dữ liệu trả về không hợp lệ. Hãy thử tải lại.',
+                    _ => 'Chưa tải được dữ liệu từ máy chủ. Hãy thử lại.',
+                  };
+            return AlertDialog(
+              backgroundColor: DashboardColors.card,
+              surfaceTintColor: Colors.transparent,
+              title: Text(title),
+              content: SizedBox(
+                width: 560,
+                child: loading
+                    ? const Column(
+                        mainAxisSize: MainAxisSize.min,
+                        crossAxisAlignment: CrossAxisAlignment.stretch,
+                        children: [
+                          LinearProgressIndicator(),
+                          SizedBox(height: 12),
+                          Text('Đang tải dữ liệu…'),
                         ],
-                        const Divider(),
-                        const Text('Phiếu thu hoạch liên quan'),
-                        if (vouchers is List)
-                          for (final rawVoucher in vouchers.whereType<Map>())
-                            ListTile(
-                              title: Text(
-                                '${rawVoucher['voucherCode'] ?? rawVoucher['VoucherCode'] ?? '—'}'
-                                ' · ${_voucherStatusLabel(_field(rawVoucher, 'status'))}',
+                      )
+                    : ManagerHarvestFeedback(
+                        title: 'Không tải được dữ liệu',
+                        message: message,
+                      ),
+              ),
+              actions: [
+                TextButton(
+                  onPressed: () => Navigator.pop(dialogContext),
+                  child: const Text('Đóng'),
+                ),
+                if (canRetry)
+                  FilledButton.icon(
+                    onPressed: () {
+                      if (!inScope()) return;
+                      final next = loadDetail();
+                      setDialogState(() {
+                        future = next;
+                      });
+                    },
+                    icon: const Icon(Icons.refresh),
+                    label: const Text('Thử lại'),
+                  ),
+              ],
+            );
+          },
+        ),
+      ),
+    );
+  }
+
+  Future<void> _openAssignment(Map<String, dynamic> item) async {
+    if (_openingAssignment) return;
+    _openingAssignment = true;
+    final area = widget.areaId;
+    final id = (_field(item, 'id') ?? '').toString().trim();
+    var reopen = false;
+    final service = widget.service;
+    final generation = service.scopeGeneration;
+    bool sameScope() => mounted && widget.service == service &&
+        area == widget.areaId && generation == service.scopeGeneration;
+    try {
+      Map<String, dynamic>? loadedDetail;
+      final decision = await _showHarvestDetail<String>(
+        title: 'Chi tiết nhiệm vụ thu hoạch',
+        area: area,
+        id: id,
+        generation: generation,
+        load: () async {
+          final detail = await widget.service.loadAssignmentDetail(area, id);
+          final lines = _field(detail, 'lines');
+          final vouchers = _field(detail, 'vouchers');
+          final audit = _field(detail, 'workflowAudit');
+          if (lines is! List ||
+              lines.any((line) => line is! Map) ||
+              (vouchers != null &&
+                  (vouchers is! List || vouchers.any((v) => v is! Map))) ||
+              (audit != null &&
+                  (audit is! List || audit.any((event) => event is! Map)))) {
+            throw const FormatException(
+              'Dòng nhiệm vụ hoặc lịch sử không hợp lệ.',
+            );
+          }
+          return detail;
+        },
+        buildDetail: (ctx, detail) {
+          loadedDetail = detail;
+          final lines = _field(detail, 'lines');
+          final vouchers = _field(detail, 'vouchers');
+          final status = (_field(detail, 'status') ?? '')
+              .toString()
+              .toLowerCase();
+          final open = const {'assigned', 'inprogress'}.contains(status);
+          final assignedToManager = service.isSignedInUser(_field(detail, 'assignedToUserId'));
+          final canWork = status == 'inprogress' && assignedToManager;
+          final readyToComplete = canWork && lines is List && lines.isNotEmpty &&
+              lines.whereType<Map>().every((line) =>
+                  _field(line, 'outcome') != null ||
+                  _field(line, 'status')?.toString().toLowerCase() == 'skipped');
+          final unworked =
+              open &&
+              _field(detail, 'submittedAt') == null &&
+              lines is List &&
+              lines.isNotEmpty &&
+              lines.whereType<Map>().every(
+                (l) =>
+                    _field(l, 'outcome') == null &&
+                    _field(l, 'checkedAt') == null &&
+                    _field(l, 'pendingMoltConfirmed') != true &&
+                    _field(l, 'pendingHarvestedAt') == null,
+              );
+          final canTakeOver = unworked && !assignedToManager &&
+              _field(detail, 'assignedToRole')?.toString().toLowerCase() == 'farmstaff';
+          final audit = _field(detail, 'workflowAudit');
+          // Lấy tài khoản thực sự hoàn tất nhiệm vụ từ lịch sử.
+          final completedEvent = audit is List
+              ? audit
+                    .whereType<Map>()
+                    .toList()
+                    .reversed
+                    .where((event) => _field(event, 'action') == 'completed')
+                    .firstOrNull
+              : null;
+          return AlertDialog(
+            backgroundColor: DashboardColors.card,
+            surfaceTintColor: Colors.transparent,
+            title: Text(
+              (_field(detail, 'assignmentCode') ?? 'Chi tiết nhiệm vụ')
+                  .toString(),
+            ),
+            content: SizedBox(
+              width: 600,
+              child: SingleChildScrollView(
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Text(
+                      'Trạng thái: '
+                      '${_assignmentStatusLabel(status)}',
+                      style: bvText(
+                        color: DashboardColors.textPrimary,
+                        fontWeight: FontWeight.w700,
+                      ),
+                    ),
+                    _personLabel(
+                      'Người giao việc',
+                      _field(detail, 'assignedByUserId'),
+                      suppliedName: _field(detail, 'assignedByName'),
+                    ),
+                    if (status == 'completed')
+                      _personLabel(
+                        'Người xử lý',
+                        completedEvent == null
+                            ? null
+                            : _field(completedEvent, 'actorId'),
+                        suppliedName: completedEvent == null
+                            ? null
+                            : _field(completedEvent, 'actorName'),
+                      )
+                    else if (open)
+                      _personLabel(
+                        assignedToManager ? 'Manager thực hiện' : 'Nhân viên được giao',
+                        _field(detail, 'assignedToUserId'),
+                        suppliedName: _field(detail, 'assignedToName'),
+                      ),
+                    const Text('Giờ Việt Nam (UTC+7)'),
+                    for (final (key, label) in const [
+                      ('createdAt', 'Giao lúc'),
+                      ('startedAt', 'Bắt đầu lúc'),
+                      ('submittedAt', 'Gửi lúc'),
+                      ('reviewedAt', 'Duyệt lúc'),
+                      ('completedAt', 'Hoàn tất lúc'),
+                    ])
+                      if (_timeLabel(detail, key, label) case final time?)
+                        Text(time),
+                    Text('Ghi chú: ${detail['notes'] ?? '—'}'),
+                    if (detail['submissionNotes'] != null)
+                      Text('Ghi chú Staff: ${detail['submissionNotes']}'),
+                    if (detail['reviewNotes'] != null)
+                      Text('Phản hồi Manager: ${detail['reviewNotes']}'),
+                    const Divider(),
+                    if (lines is List)
+                      for (final line in lines.whereType<Map>())
+                        ListTile(
+                          trailing: canWork &&
+                              const {'assigned', 'eligible', 'inprogress'}.contains(
+                                  _field(line, 'status')?.toString().toLowerCase()) &&
+                              _field(line, 'outcome')?.toString().toLowerCase() != 'died'
+                              ? TextButton(
+                                  onPressed: () => Navigator.pop(ctx, 'results:${_field(line, 'id')}'),
+                                  child: const Text('Xử lý'),
+                                )
+                              : null,
+                          title: Text(
+                            '${line['crabCode'] ?? line['CrabCode'] ?? '—'} · ${_assignmentLineStatusLabel(line['status'] ?? line['Status'])}',
+                          ),
+                          subtitle: Column(
+                            crossAxisAlignment: CrossAxisAlignment.start,
+                            children: [
+                              Text(
+                                'Hộp: ${_field(line, 'boxCode') ?? '—'} · Kết quả: ${_assignmentOutcomeLabel(_field(line, 'outcome'))} · ${_field(line, 'weightGram') ?? _field(line, 'pendingWeightGram') ?? '—'} g',
                               ),
-                              subtitle: Text(
-                                [
-                                  '${_field(rawVoucher, 'totalQuantity') ?? 0} cua'
-                                      ' · ${_field(rawVoucher, 'totalWeightKg') ?? 0} kg',
-                                  _timeLabel(rawVoucher, 'harvestDate', 'Thu hoạch lúc'),
-                                ].whereType<String>().join('\n'),
+                              for (final time in _lineTimes(line)) Text(time),
+                              if (_field(line, 'checkedByUserId')
+                                  case final checker?)
+                                _personLabel(
+                                  'Người kiểm tra',
+                                  checker,
+                                  suppliedName: _field(line, 'checkedByName'),
+                                ),
+                              if ((_field(line, 'notes') ??
+                                      _field(line, 'eligibilityReason'))
+                                  case final note?)
+                                Text(note.toString()),
+                            ],
+                          ),
+                        ),
+                    if (audit is List && audit.isNotEmpty) ...[
+                      const Divider(),
+                      Text(
+                        'Lịch sử xử lý',
+                        style: bvText(
+                          color: DashboardColors.textPrimary,
+                          fontWeight: FontWeight.w700,
+                        ),
+                      ),
+                      for (final event
+                          in audit.whereType<Map>().toList().reversed)
+                        ListTile(
+                          dense: true,
+                          title: Text(
+                            _auditActionLabel(_field(event, 'action')),
+                          ),
+                          subtitle: Column(
+                            crossAxisAlignment: CrossAxisAlignment.start,
+                            children: [
+                              if (_timeLabel(event, 'at', 'Thời điểm')
+                                  case final time?)
+                                Text(time),
+                              _personLabel(
+                                'Người xử lý',
+                                _field(event, 'actorId'),
+                                suppliedName: _field(event, 'actorName'),
                               ),
-                              trailing: const Icon(Icons.chevron_right),
-                              onTap: () => _openVoucherDetail(
-                                area,
-                                Map<String, dynamic>.from(rawVoucher),
+                              if (_field(event, 'reason') case final reason?)
+                                Text(reason.toString()),
+                            ],
+                          ),
+                        ),
+                    ],
+                    const Divider(),
+                    Text(
+                      'Phiếu thu hoạch liên quan',
+                      style: bvText(
+                        color: DashboardColors.textPrimary,
+                        fontWeight: FontWeight.w700,
+                      ),
+                    ),
+                    if (vouchers is List)
+                      for (final rawVoucher in vouchers.whereType<Map>())
+                        ListTile(
+                          title: Text(
+                            '${rawVoucher['voucherCode'] ?? rawVoucher['VoucherCode'] ?? '—'}'
+                            ' · ${_voucherStatusLabel(_field(rawVoucher, 'status'))}',
+                          ),
+                          subtitle: Text(
+                            [
+                              '${_field(rawVoucher, 'totalQuantity') ?? 0} cua'
+                                  ' · ${_field(rawVoucher, 'totalWeightKg') ?? 0} kg',
+                              _timeLabel(
+                                rawVoucher,
+                                'harvestDate',
+                                'Thu hoạch lúc',
                               ),
-                            ),
-                      ],
-                    ))),
-                actions: [
-                  TextButton(
-                      onPressed: () => Navigator.pop(ctx),
-                      child: const Text('Đóng')),
-                  if (unworked)
-                    TextButton(
-                        onPressed: () => Navigator.pop(ctx, 'cancel'),
-                        child: const Text('Hủy nhiệm vụ')),
-                  if (unworked)
-                    TextButton(
-                        onPressed: () => Navigator.pop(ctx, 'reassign'),
-                        child: const Text('Giao lại')),
-                ],
-              ));
+                            ].whereType<String>().join('\n'),
+                          ),
+                          trailing: const Icon(Icons.chevron_right),
+                          onTap: () => _openVoucherDetail(
+                            area,
+                            Map<String, dynamic>.from(rawVoucher),
+                          ),
+                        ),
+                  ],
+                ),
+              ),
+            ),
+            actions: [
+              TextButton(
+                onPressed: () => Navigator.pop(ctx),
+                child: const Text('Đóng'),
+              ),
+              if (unworked)
+                TextButton(
+                  onPressed: () => Navigator.pop(ctx, 'cancel'),
+                  child: const Text('Hủy nhiệm vụ'),
+                ),
+              if (unworked)
+                TextButton(
+                  onPressed: () => Navigator.pop(ctx, 'reassign'),
+                  child: const Text('Giao lại'),
+                ),
+              if (canTakeOver)
+                FilledButton(
+                  onPressed: () => Navigator.pop(ctx, 'take-over'),
+                  child: const Text('Tiếp nhận để tự thực hiện'),
+                ),
+              if (assignedToManager && status == 'assigned')
+                FilledButton(
+                  onPressed: () => Navigator.pop(ctx, 'accept'),
+                  child: const Text('Bắt đầu'),
+                ),
+              if (canWork)
+                FilledButton(
+                  onPressed: readyToComplete ? () => Navigator.pop(ctx, 'complete') : null,
+                  child: const Text('Hoàn tất nhiệm vụ'),
+                ),
+            ],
+          );
+        },
+      );
+      final detail = loadedDetail;
       if (decision == null ||
+          detail == null ||
           !mounted ||
           area != widget.areaId ||
           generation != widget.service.scopeGeneration ||
-          _submitting) return;
+          _submitting)
+        return;
+      if (const {'take-over', 'accept', 'complete'}.contains(decision) ||
+          decision.startsWith('results:')) {
+        final lineId = decision.startsWith('results:') ? decision.substring(8) : null;
+        final rows = _field(detail, 'lines');
+        final line = lineId == null || rows is! List ? null :
+            rows.whereType<Map>().where((row) => _field(row, 'id') == lineId).firstOrNull;
+        final action = lineId == null ? decision : 'results';
+        if (action == 'results' && line == null) return;
+        final saved = await showDialog<bool>(
+          context: context,
+          barrierDismissible: false,
+          builder: (_) => ManagerAssignmentActionDialog(
+            action: action,
+            line: line,
+            assignmentCode: _field(detail, 'assignmentCode')?.toString(),
+            onSubmit: (body, deadCrabId) async {
+              if (!sameScope()) {
+                throw CloudApiException('Khu nuôi đã thay đổi. Hãy mở lại nhiệm vụ.', statusCode: 409);
+              }
+              if (action == 'take-over') {
+                await service.handleAssignmentException(area, id,
+                    action: action, reason: body['reason'] as String);
+                return;
+              }
+              if (action == 'results') {
+                final result = (body['lines'] as List<Map<String, dynamic>>).single;
+                if (result['outcome'] == 'Harvested') {
+                  result['sizeConfigVersion'] = await service.loadAssignmentSizeVersion(area);
+                  if (!sameScope()) {
+                    throw CloudApiException('Khu nuôi đã thay đổi. Hãy mở lại nhiệm vụ.', statusCode: 409);
+                  }
+                }
+              }
+              await service.performAssignment(area, id, action, body, deadCrabId: deadCrabId);
+            },
+          ),
+        );
+        reopen = sameScope();
+        if (saved == true && sameScope()) await _loadData();
+        return;
+      }
       if (decision == 'cancel' ||
           decision == 'reassign' ||
           decision.startsWith('skip:')) {
         await _handleAssignmentException(
-            area, id, generation, decision, detail);
+          area,
+          id,
+          generation,
+          decision,
+          detail,
+        );
         return;
       }
       final confirm = decision == 'confirm';
       String? notes;
       if (confirm) {
         final yes = await showDialog<bool>(
-            context: context,
-            builder: (ctx) => AlertDialog(
-                  title: const Text('Xác nhận thu hoạch?'),
-                  content: const Text(
-                      'Kiểm tra kết quả thực tế trước khi xác nhận. Backend sẽ tạo phiếu và giải phóng hộp của cua thu hoạch.'),
-                  actions: [
-                    TextButton(
-                        onPressed: () => Navigator.pop(ctx, false),
-                        child: const Text('Hủy')),
-                    FilledButton(
-                        onPressed: () => Navigator.pop(ctx, true),
-                        child: const Text('Xác nhận'))
-                  ],
-                ));
+          context: context,
+          builder: (ctx) => AlertDialog(
+            title: const Text('Xác nhận thu hoạch?'),
+            content: const Text(
+              'Kiểm tra kết quả thực tế trước khi xác nhận. Backend sẽ tạo phiếu và giải phóng hộp của cua thu hoạch.',
+            ),
+            actions: [
+              TextButton(
+                onPressed: () => Navigator.pop(ctx, false),
+                child: const Text('Hủy'),
+              ),
+              FilledButton(
+                onPressed: () => Navigator.pop(ctx, true),
+                child: const Text('Xác nhận'),
+              ),
+            ],
+          ),
+        );
         if (yes != true) return;
       } else {
         var reason = '';
         notes = await showDialog<String>(
-            context: context,
-            builder: (ctx) => AlertDialog(
-                  title: const Text('Yêu cầu Staff bổ sung'),
-                  content: TextField(
-                      maxLength: 1000,
-                      maxLines: 3,
-                      onChanged: (v) => reason = v,
-                      decoration:
-                          const InputDecoration(labelText: 'Lý do bắt buộc')),
-                  actions: [
-                    TextButton(
-                        onPressed: () => Navigator.pop(ctx),
-                        child: const Text('Hủy')),
-                    FilledButton(
-                        onPressed: () {
-                          if (reason.trim().isNotEmpty)
-                            Navigator.pop(ctx, reason.trim());
-                        },
-                        child: const Text('Gửi yêu cầu'))
-                  ],
-                ));
+          context: context,
+          builder: (ctx) => AlertDialog(
+            title: const Text('Yêu cầu Staff bổ sung'),
+            content: TextField(
+              maxLength: 1000,
+              maxLines: 3,
+              onChanged: (v) => reason = v,
+              decoration: const InputDecoration(labelText: 'Lý do bắt buộc'),
+            ),
+            actions: [
+              TextButton(
+                onPressed: () => Navigator.pop(ctx),
+                child: const Text('Hủy'),
+              ),
+              FilledButton(
+                onPressed: () {
+                  if (reason.trim().isNotEmpty)
+                    Navigator.pop(ctx, reason.trim());
+                },
+                child: const Text('Gửi yêu cầu'),
+              ),
+            ],
+          ),
+        );
         if (notes == null) return;
       }
       if (!mounted ||
           area != widget.areaId ||
           generation != widget.service.scopeGeneration ||
-          _submitting) return;
+          _submitting)
+        return;
       final version = ++_submitVersion;
       _refreshUi(() => _submitting = true);
       try {
-        await widget.service
-            .reviewAssignment(area, id, confirm: confirm, notes: notes);
+        await widget.service.reviewAssignment(
+          area,
+          id,
+          confirm: confirm,
+          notes: notes,
+        );
         if (!mounted || version != _submitVersion || area != widget.areaId)
           return;
-        ScaffoldMessenger.of(context).showSnackBar(SnackBar(
-            content: Text(confirm
-                ? 'Đã xác nhận nhiệm vụ.'
-                : 'Đã gửi yêu cầu bổ sung.')));
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(
+            content: Text(
+              confirm ? 'Đã xác nhận nhiệm vụ.' : 'Đã gửi yêu cầu bổ sung.',
+            ),
+          ),
+        );
         await _loadData();
       } finally {
         if (mounted && version == _submitVersion && area == widget.areaId)
           _refreshUi(() => _submitting = false);
       }
-    } catch (e) {
+    } catch (error, stackTrace) {
+      developer.log(
+        'Không xử lý được nhiệm vụ thu hoạch.',
+        name: 'HarvestAssignmentPage',
+        error: error,
+        stackTrace: stackTrace,
+      );
       if (mounted && area == widget.areaId)
         ScaffoldMessenger.of(context)
-            .showSnackBar(SnackBar(content: Text('$e')));
+            .showSnackBar(SnackBar(content: Text(managerHarvestError(error))));
+    } finally {
+      _openingAssignment = false;
+      if (reopen && sameScope()) unawaited(_openAssignment(item));
     }
   }
 
@@ -511,42 +859,45 @@ extension _AssignmentHistory on _HarvestAssignmentPageState {
     String areaId,
     Map<String, dynamic> voucher,
   ) async {
-    final voucherId = (voucher['id'] ?? voucher['Id'] ?? '').toString();
+    if (!mounted || areaId != widget.areaId) return;
+    final voucherId = (_field(voucher, 'id') ?? '').toString().trim();
+    await _showHarvestDetail<void>(
+      title: 'Chi tiết phiếu thu hoạch',
+      area: areaId,
+      id: voucherId,
+      generation: widget.service.scopeGeneration,
+      load: () async {
+        final detail = await widget.service.loadVoucherDetail(
+          areaId,
+          voucherId,
+        );
+        final lines = _field(detail, 'lines');
+        if (lines != null &&
+            (lines is! List || lines.any((line) => line is! Map))) {
+          throw const FormatException('Dòng phiếu không hợp lệ.');
+        }
+        return detail;
+      },
+      buildDetail: (dialogContext, detail) {
+        String value(Map<String, dynamic> data, String key) {
+          final pascalKey = '${key[0].toUpperCase()}${key.substring(1)}';
+          final result = data[key] ?? data[pascalKey];
+          return result == null || result.toString().isEmpty
+              ? '—'
+              : result.toString();
+        }
 
-    if (voucherId.isEmpty) {
-      ScaffoldMessenger.of(context).showSnackBar(
-        const SnackBar(content: Text('Voucher không có ID hợp lệ.')),
-      );
-      return;
-    }
+        final rawLines = detail['lines'] ?? detail['Lines'];
+        final lines = rawLines is List
+            ? rawLines
+                  .whereType<Map>()
+                  .map((line) => Map<String, dynamic>.from(line))
+                  .toList()
+            : <Map<String, dynamic>>[];
 
-    try {
-      final detail = await widget.service.loadVoucherDetail(
-        areaId,
-        voucherId,
-      );
-
-      if (!mounted || areaId != widget.areaId) return;
-
-      String value(Map<String, dynamic> data, String key) {
-        final pascalKey = '${key[0].toUpperCase()}${key.substring(1)}';
-        final result = data[key] ?? data[pascalKey];
-        return result == null || result.toString().isEmpty
-            ? '—'
-            : result.toString();
-      }
-
-      final rawLines = detail['lines'] ?? detail['Lines'];
-      final lines = rawLines is List
-          ? rawLines
-              .whereType<Map>()
-              .map((line) => Map<String, dynamic>.from(line))
-              .toList()
-          : <Map<String, dynamic>>[];
-
-      await showDialog<void>(
-        context: context,
-        builder: (dialogContext) => AlertDialog(
+        return AlertDialog(
+          backgroundColor: DashboardColors.card,
+          surfaceTintColor: Colors.transparent,
           title: Text(value(detail, 'voucherCode')),
           content: SizedBox(
             width: 600,
@@ -554,12 +905,18 @@ extension _AssignmentHistory on _HarvestAssignmentPageState {
               child: Column(
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
-                  Text('Trạng thái: ${_voucherStatusLabel(_field(detail, 'status'))}'),
-                  if (_timeLabel(detail, 'harvestDate', 'Thu hoạch lúc') case final time?)
+                  Text(
+                    'Trạng thái: ${_voucherStatusLabel(_field(detail, 'status'))}',
+                  ),
+                  if (_timeLabel(detail, 'harvestDate', 'Thu hoạch lúc')
+                      case final time?)
                     Text(time),
                   Text('Khu: ${value(detail, 'areaName')}'),
-                  _personLabel('Người thực hiện', _field(detail, 'performedByUserId'),
-                    suppliedName: _field(detail, 'performedByName')),
+                  _personLabel(
+                    'Người thực hiện',
+                    _field(detail, 'performedByUserId'),
+                    suppliedName: _field(detail, 'performedByName'),
+                  ),
                   Text('Số lượng: ${value(detail, 'totalQuantity')} cua'),
                   Text('Tổng khối lượng: ${value(detail, 'totalWeightKg')} kg'),
                   if (value(detail, 'notes') != '—')
@@ -597,14 +954,9 @@ extension _AssignmentHistory on _HarvestAssignmentPageState {
               child: const Text('Đóng'),
             ),
           ],
-        ),
-      );
-    } catch (error) {
-      if (!mounted) return;
-      ScaffoldMessenger.of(context).showSnackBar(
-        SnackBar(content: Text('Không tải được chi tiết Voucher: $error')),
-      );
-    }
+        );
+      },
+    );
   }
 
   Future<void> _handleAssignmentException(String area, String id,
