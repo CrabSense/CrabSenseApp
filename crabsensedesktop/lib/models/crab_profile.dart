@@ -30,6 +30,8 @@ class CrabProfile {
     required this.aiActivityLevel,
     required this.imageUrls,
     required this.avatarUrl,
+    this.intakePhotoIndex,
+    this.intakePhotoUrl,
     required this.timeline,
     required this.alerts,
     this.notes,
@@ -64,6 +66,8 @@ class CrabProfile {
   final String? aiActivityLevel;
   final List<String> imageUrls;
   final String? avatarUrl;
+  final int? intakePhotoIndex;
+  final String? intakePhotoUrl;
   final List<CrabTimelineEvent> timeline;
   final List<CrabProfileAlert> alerts;
   final String? notes;
@@ -113,6 +117,8 @@ class CrabProfile {
       aiActivityLevel: _opt(ai['activityLevel'] ?? ai['ActivityLevel']),
       imageUrls: images,
       avatarUrl: _opt(crab['avatarUrl'] ?? crab['AvatarUrl']) ?? (images.isEmpty ? null : images.first),
+      intakePhotoIndex: (json['intakePhotoIndex'] ?? json['IntakePhotoIndex']) as int?,
+      intakePhotoUrl: _opt(json['intakePhotoUrl'] ?? json['IntakePhotoUrl']),
       timeline: _list(json['timeline'] ?? json['Timeline'], CrabTimelineEvent.fromJson),
       alerts: _list(json['alerts'] ?? json['Alerts'], CrabProfileAlert.fromJson),
       notes: _opt(crab['notes'] ?? crab['Notes']),
@@ -156,6 +162,8 @@ class CrabProfile {
       aiActivityLevel: aiActivityLevel,
       imageUrls: merged,
       avatarUrl: avatarUrl ?? merged.first,
+      intakePhotoIndex: intakePhotoIndex,
+      intakePhotoUrl: intakePhotoUrl,
       timeline: timeline,
       alerts: alerts,
       notes: notes,

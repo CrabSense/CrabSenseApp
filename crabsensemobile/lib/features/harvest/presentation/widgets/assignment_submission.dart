@@ -139,7 +139,7 @@ extension _AssignmentSubmission on _HarvestAssignmentsScreenState {
         if (!mounted || !_allowed(_detail!))
           throw StateError('Phiên đã thay đổi.');
         final uploaded = await _api.post<dynamic>(
-          '/crabs/$crabId/images',
+          '/crabs/$crabId/images?forHarvest=true',
           data: form,
         );
         dynamic raw = _data(uploaded.data);
