@@ -602,6 +602,7 @@ class HarvestLineItem {
     required this.grade,
     required this.condition,
     this.photoCount = 0,
+    this.photoUrls = const [],
     this.note,
     this.areaName = '',
     this.rowName = '',
@@ -624,6 +625,7 @@ class HarvestLineItem {
   final String grade;
   final String condition;
   final int photoCount;
+  final List<String> photoUrls;
   final String? note;
   final String areaName;
   final String rowName;

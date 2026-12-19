@@ -1402,6 +1402,9 @@ class HarvestSalesService extends ChangeNotifier {
         .toList(growable: false);
   }
 
+  Future<Uint8List> loadHarvestPhoto(String url) =>
+      _api.fetchHarvestPhoto(token, url, farmId: areaId);
+
   Future<Uint8List> loadFrozenBarcodePng(String barcodeValue) async {
     final area = areaId;
     final generation = _generation;
@@ -1834,6 +1837,9 @@ class HarvestSalesService extends ChangeNotifier {
             condition:
                 (m['conditionLabel'] ?? m['ConditionLabel'] ?? '').toString(),
             photoCount: photos is List ? photos.length : 0,
+            photoUrls: photos is List
+                ? photos.whereType<String>().where((url) => url.isNotEmpty).toList()
+                : const [],
             areaName: (m['areaName'] ?? m['AreaName'] ?? '').toString(),
             rowName: (m['rowName'] ?? m['RowName'] ?? '').toString(),
             lotCode: (m['lotCode'] ?? m['LotCode'] ?? '').toString(),

@@ -938,6 +938,18 @@ class CloudApiClient {
       _getDataList(token, '/api/frozen-lots/$lotId/crab-items',
           farmingAreaId: farmingAreaId);
 
+  Future<Uint8List> fetchHarvestPhoto(String token, String url, {String? farmId}) async {
+    final path = Uri.tryParse(url)?.path ?? '';
+    final match = RegExp(r'^/api/media/([a-fA-F0-9-]{36})/content$').firstMatch(path);
+    if (match == null) throw CloudApiException('Đường dẫn ảnh thu hoạch không hợp lệ.');
+    final uri = Uri.parse('$_base/api/media/${match[1]}/content');
+    final response = await _client.get(uri, headers: authHeaders(token, farmId: farmId));
+    if (response.statusCode != 200 || response.bodyBytes.isEmpty) {
+      throw CloudApiException('Không tải được ảnh thu hoạch.', statusCode: response.statusCode);
+    }
+    return response.bodyBytes;
+  }
+
   Future<Uint8List> fetchFrozenBarcodePng(
     String token,
     String barcodeValue,

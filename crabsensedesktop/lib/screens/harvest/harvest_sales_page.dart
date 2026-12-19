@@ -401,6 +401,7 @@ class _HarvestTabState extends State<HarvestTab> {
                         child: HarvestDetailPanel(
                           key: ValueKey(detail.id),
                           slip: detail,
+                          loadPhoto: svc.loadHarvestPhoto,
                           onClose: _closeDetail,
                           onTransfer: () => _transfer(detail),
                           onComplete: () => _complete(detail),
@@ -428,6 +429,7 @@ class _HarvestTabState extends State<HarvestTab> {
         height: MediaQuery.of(ctx).size.height * 0.88,
         child: HarvestDetailPanel(
           slip: slip,
+          loadPhoto: service.loadHarvestPhoto,
           onClose: () => Navigator.pop(ctx),
           onTransfer: () {
             Navigator.pop(ctx);

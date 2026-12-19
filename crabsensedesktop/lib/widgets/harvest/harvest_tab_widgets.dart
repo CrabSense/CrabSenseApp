@@ -1,3 +1,5 @@
+import 'dart:typed_data';
+
 import 'package:flutter/material.dart';
 import '../../utils/harvest_time.dart';
 
@@ -9,9 +11,8 @@ import '../shared/mgmt_ui.dart';
 const _kAmber = Color(0xFFF5B700);
 const _kRed = Color(0xFFEF4444);
 
-String harvestStatusFilterLabel(HarvestUiStatus? s) => s == null
-    ? 'Tất cả'
-    : harvestUiStatusLabel(s);
+String harvestStatusFilterLabel(HarvestUiStatus? s) =>
+    s == null ? 'Tất cả' : harvestUiStatusLabel(s);
 
 String harvestProductFilterLabel(HarvestProductType t) => switch (t) {
       HarvestProductType.all => 'Tất cả',
@@ -141,7 +142,8 @@ class _KpiSkeleton extends StatelessWidget {
               children: [
                 Container(height: 10, width: 90, color: DashboardColors.mint),
                 const SizedBox(height: 8),
-                Container(height: 16, width: 48, color: DashboardColors.lightMint),
+                Container(
+                    height: 16, width: 48, color: DashboardColors.lightMint),
               ],
             ),
           ),
@@ -419,7 +421,9 @@ class HarvestReadyCrabCard extends StatelessWidget {
         color: selected ? DashboardColors.lightMint : Colors.white,
         borderRadius: BorderRadius.circular(14),
         border: Border.all(
-          color: selected ? DashboardColors.brand.withValues(alpha: 0.35) : DashboardColors.cardBorder,
+          color: selected
+              ? DashboardColors.brand.withValues(alpha: 0.35)
+              : DashboardColors.cardBorder,
         ),
       ),
       child: Row(
@@ -428,9 +432,8 @@ class HarvestReadyCrabCard extends StatelessWidget {
             message: crab.canSelect ? 'Chọn để tạo phiếu' : crab.disableReason,
             child: Checkbox(
               value: selected,
-              onChanged: crab.canSelect
-                  ? (v) => onToggle(crab, v == true)
-                  : null,
+              onChanged:
+                  crab.canSelect ? (v) => onToggle(crab, v == true) : null,
               activeColor: DashboardColors.brand,
               visualDensity: VisualDensity.compact,
             ),
@@ -455,14 +458,17 @@ class HarvestReadyCrabCard extends StatelessWidget {
                   style: bvText(fontSize: 12, color: DashboardColors.textMuted),
                 ),
                 if (size != null)
-                  Text(size, style: bvText(fontSize: 12, color: DashboardColors.textMuted)),
+                  Text(size,
+                      style: bvText(
+                          fontSize: 12, color: DashboardColors.textMuted)),
                 const SizedBox(height: 4),
                 Row(
                   children: [
                     Container(
                       width: 7,
                       height: 7,
-                      decoration: BoxDecoration(color: healthColor, shape: BoxShape.circle),
+                      decoration: BoxDecoration(
+                          color: healthColor, shape: BoxShape.circle),
                     ),
                     const SizedBox(width: 5),
                     Flexible(
@@ -521,7 +527,8 @@ class _EligibilityBadge extends StatelessWidget {
           const SizedBox(width: 3),
           Text(
             harvestEligibilityLabel(eligibility),
-            style: bvText(fontSize: 11, fontWeight: FontWeight.w700, color: color),
+            style:
+                bvText(fontSize: 11, fontWeight: FontWeight.w700, color: color),
           ),
         ],
       ),
@@ -543,7 +550,8 @@ class _CrabThumb extends StatelessWidget {
         height: size,
         color: DashboardColors.lightMint,
         child: url == null || url!.isEmpty
-            ? Icon(Icons.set_meal_outlined, color: DashboardColors.brandGreen, size: size * 0.45)
+            ? Icon(Icons.set_meal_outlined,
+                color: DashboardColors.brandGreen, size: size * 0.45)
             : Image.network(
                 url!,
                 fit: BoxFit.cover,
@@ -586,7 +594,9 @@ class HarvestSelectionBar extends StatelessWidget {
           const SizedBox(width: 8),
           Text(
             'Đã chọn ${crabs.length} cua',
-            style: bvText(fontWeight: FontWeight.w800, color: DashboardColors.textPrimary),
+            style: bvText(
+                fontWeight: FontWeight.w800,
+                color: DashboardColors.textPrimary),
           ),
           const SizedBox(width: 16),
           Text(
@@ -686,17 +696,18 @@ class _HarvestSlipTableState extends State<HarvestSlipTable> {
                     ),
                   )
                 : service.harvestsLoading
-                ? const SingleChildScrollView(child: _TableSkeleton())
-                : rows.isEmpty
-                ? const SingleChildScrollView(
-                    padding: EdgeInsets.fromLTRB(16, 0, 16, 16),
-                    child: MgmtEmptyState(
-                      icon: Icons.assignment_outlined,
-                      title: 'Chưa có phiếu thu hoạch',
-                      message: 'Tạo phiếu đầu tiên khi có cua đạt điều kiện.',
-                    ),
-                  )
-                : _table(rows),
+                    ? const SingleChildScrollView(child: _TableSkeleton())
+                    : rows.isEmpty
+                        ? const SingleChildScrollView(
+                            padding: EdgeInsets.fromLTRB(16, 0, 16, 16),
+                            child: MgmtEmptyState(
+                              icon: Icons.assignment_outlined,
+                              title: 'Chưa có phiếu thu hoạch',
+                              message:
+                                  'Tạo phiếu đầu tiên khi có cua đạt điều kiện.',
+                            ),
+                          )
+                        : _table(rows),
           ),
           Padding(
             padding: const EdgeInsets.fromLTRB(16, 8, 16, 14),
@@ -824,27 +835,27 @@ class _HarvestSlipTableState extends State<HarvestSlipTable> {
   }
 
   Widget _heading(String text) => Text(
-    text,
-    style: bvText(
-      fontSize: 11,
-      fontWeight: FontWeight.w700,
-      color: DashboardColors.textMuted,
-    ),
-  );
+        text,
+        style: bvText(
+          fontSize: 11,
+          fontWeight: FontWeight.w700,
+          color: DashboardColors.textMuted,
+        ),
+      );
 
   Widget _header() => SizedBox(
-    height: 42,
-    child: _cells([
-      _heading('MÃ PHIẾU'),
-      _heading('THỜI GIAN'),
-      _heading('KHU VỰC'),
-      _heading('SỐ CUA'),
-      _heading('TỔNG KL'),
-      _heading('LOẠI SẢN PHẨM'),
-      _heading('NGƯỜI THỰC HIỆN'),
-      _heading('TRẠNG THÁI'),
-    ]),
-  );
+        height: 42,
+        child: _cells([
+          _heading('MÃ PHIẾU'),
+          _heading('THỜI GIAN'),
+          _heading('KHU VỰC'),
+          _heading('SỐ CUA'),
+          _heading('TỔNG KL'),
+          _heading('LOẠI SẢN PHẨM'),
+          _heading('NGƯỜI THỰC HIỆN'),
+          _heading('TRẠNG THÁI'),
+        ]),
+      );
 
   Widget _cells(List<Widget> cells) {
     const widths = [11, 13, 20, 7, 8, 13, 13, 15];
@@ -937,57 +948,58 @@ class _HarvestSlipTableState extends State<HarvestSlipTable> {
     required Widget child,
     Color? color,
     double height = 42,
-  }) => Container(
-    width: _actionWidth,
-    height: height,
-    alignment: Alignment.center,
-    decoration: BoxDecoration(
-      color: color,
-      border: Border(left: BorderSide(color: DashboardColors.lightMint)),
-    ),
-    child: child,
-  );
+  }) =>
+      Container(
+        width: _actionWidth,
+        height: height,
+        alignment: Alignment.center,
+        decoration: BoxDecoration(
+          color: color,
+          border: Border(left: BorderSide(color: DashboardColors.lightMint)),
+        ),
+        child: child,
+      );
 
   Widget _rowActions(HarvestSlipDetail slip) => _actionCell(
-    color: _selectedColor(slip),
-    height: _rowHeight,
-    child: PopupMenuButton<HarvestRowAction>(
-      tooltip: 'Thao tác ${slip.code}',
-      icon: const Icon(Icons.more_vert_rounded, size: 18),
-      onSelected: (action) => widget.onAction(slip, action),
-      itemBuilder: (_) => [
-        const PopupMenuItem(
-          value: HarvestRowAction.detail,
-          child: Text('Xem chi tiết'),
+        color: _selectedColor(slip),
+        height: _rowHeight,
+        child: PopupMenuButton<HarvestRowAction>(
+          tooltip: 'Thao tác ${slip.code}',
+          icon: const Icon(Icons.more_vert_rounded, size: 18),
+          onSelected: (action) => widget.onAction(slip, action),
+          itemBuilder: (_) => [
+            const PopupMenuItem(
+              value: HarvestRowAction.detail,
+              child: Text('Xem chi tiết'),
+            ),
+            if (service.canDecide(slip)) ...[
+              const PopupMenuItem(
+                value: HarvestRowAction.edit,
+                child: Text('Duyệt phiếu'),
+              ),
+              const PopupMenuItem(
+                value: HarvestRowAction.cancel,
+                child: Text('Từ chối phiếu'),
+              ),
+            ],
+            if (service.canAdjustHarvest(slip))
+              const PopupMenuItem(
+                value: HarvestRowAction.adjust,
+                child: Text('Yêu cầu điều chỉnh'),
+              ),
+            if (service.canDeleteHarvest(slip))
+              const PopupMenuItem(
+                value: HarvestRowAction.delete,
+                child: Text('Xóa phiếu chưa thực hiện'),
+              ),
+            if (service.canConfirm(slip))
+              const PopupMenuItem(
+                value: HarvestRowAction.complete,
+                child: Text('Xác nhận kết quả'),
+              ),
+          ],
         ),
-        if (service.canDecide(slip)) ...[
-          const PopupMenuItem(
-            value: HarvestRowAction.edit,
-            child: Text('Duyệt phiếu'),
-          ),
-          const PopupMenuItem(
-            value: HarvestRowAction.cancel,
-            child: Text('Từ chối phiếu'),
-          ),
-        ],
-        if (service.canAdjustHarvest(slip))
-          const PopupMenuItem(
-            value: HarvestRowAction.adjust,
-            child: Text('Yêu cầu điều chỉnh'),
-          ),
-        if (service.canDeleteHarvest(slip))
-          const PopupMenuItem(
-            value: HarvestRowAction.delete,
-            child: Text('Xóa phiếu chưa thực hiện'),
-          ),
-        if (service.canConfirm(slip))
-          const PopupMenuItem(
-            value: HarvestRowAction.complete,
-            child: Text('Xác nhận kết quả'),
-          ),
-      ],
-    ),
-  );
+      );
 }
 
 enum HarvestRowAction {
@@ -1012,6 +1024,7 @@ class HarvestDetailPanel extends StatefulWidget {
     required this.onPrint,
     required this.onPdf,
     this.onViewCrab,
+    this.loadPhoto,
   });
 
   final HarvestSlipDetail? slip;
@@ -1021,6 +1034,7 @@ class HarvestDetailPanel extends StatefulWidget {
   final VoidCallback onPrint;
   final VoidCallback onPdf;
   final ValueChanged<HarvestLineItem>? onViewCrab;
+  final Future<Uint8List> Function(String)? loadPhoto;
 
   @override
   State<HarvestDetailPanel> createState() => _HarvestDetailPanelState();
@@ -1084,8 +1098,8 @@ class _HarvestDetailPanelState extends State<HarvestDetailPanel> {
           ),
           Expanded(
             child: ScrollConfiguration(
-              behavior: ScrollConfiguration.of(context)
-                  .copyWith(scrollbars: false),
+              behavior:
+                  ScrollConfiguration.of(context).copyWith(scrollbars: false),
               child: Scrollbar(
                 controller: _scroll,
                 thumbVisibility: true,
@@ -1149,47 +1163,26 @@ class _HarvestDetailPanelState extends State<HarvestDetailPanel> {
                     ),
                     const SizedBox(height: 8),
                     for (final line in s.lines) ...[
-                      _DetailCrabRow(line: line, onView: widget.onViewCrab),
+                      _DetailCrabRow(
+                          line: line,
+                          onView: widget.onViewCrab,
+                          loadPhoto: widget.loadPhoto),
                       const SizedBox(height: 8),
                     ],
-                    const SizedBox(height: 8),
-                    Text(
-                      'Hình ảnh',
-                      style: bvText(fontWeight: FontWeight.w800),
-                    ),
-                    const SizedBox(height: 8),
-                    if (s.photoUrls.isEmpty)
-                      Text(
-                        'Không có hình ảnh.',
-                        style: bvText(color: DashboardColors.textMuted),
-                      )
-                    else
-                      Wrap(
-                        spacing: 8,
-                        runSpacing: 8,
-                        children: [
-                          for (final url in s.photoUrls.take(4))
-                            GestureDetector(
-                              onTap: () => showHarvestLightbox(context, url),
-                              child: ClipRRect(
-                                borderRadius: BorderRadius.circular(10),
-                                child: Image.network(
-                                  url,
-                                  width: 72,
-                                  height: 72,
-                                  fit: BoxFit.cover,
-                                  errorBuilder: (context, error, stack) =>
-                                      Container(
-                                        width: 72,
-                                        height: 72,
-                                        color: DashboardColors.lightMint,
-                                        child: const Icon(Icons.image_outlined),
-                                      ),
-                                ),
-                              ),
-                            ),
-                        ],
-                      ),
+                    if (s.photoUrls.isNotEmpty ||
+                        s.lines.every((line) => line.photoUrls.isEmpty)) ...[
+                      const SizedBox(height: 8),
+                      Text('Hình ảnh',
+                          style: bvText(fontWeight: FontWeight.w800)),
+                      const SizedBox(height: 8),
+                      if (s.photoUrls.isEmpty)
+                        Text('Không có hình ảnh.',
+                            style: bvText(color: DashboardColors.textMuted))
+                      else
+                        _HarvestPhotoThumbnails(
+                            urls: s.photoUrls.take(4),
+                            loadPhoto: widget.loadPhoto),
+                    ],
                     const SizedBox(height: 16),
                     // Tạm ẩn thao tác chuyển phiếu sang bán hàng.
                     // if (s.canTransferToSale)
@@ -1245,9 +1238,10 @@ class _HarvestDetailPanelState extends State<HarvestDetailPanel> {
 }
 
 class _DetailCrabRow extends StatelessWidget {
-  const _DetailCrabRow({required this.line, this.onView});
+  const _DetailCrabRow({required this.line, this.onView, this.loadPhoto});
   final HarvestLineItem line;
   final ValueChanged<HarvestLineItem>? onView;
+  final Future<Uint8List> Function(String)? loadPhoto;
 
   @override
   Widget build(BuildContext context) {
@@ -1298,6 +1292,11 @@ class _DetailCrabRow extends StatelessWidget {
                       ? HarvestEligibility.eligible
                       : HarvestEligibility.notEligible,
                 ),
+                if (line.photoUrls.isNotEmpty) ...[
+                  const SizedBox(height: 8),
+                  _HarvestPhotoThumbnails(
+                      urls: line.photoUrls, loadPhoto: loadPhoto),
+                ],
               ],
             ),
           ),
@@ -1316,6 +1315,97 @@ class _DetailCrabRow extends StatelessWidget {
       ),
     );
   }
+}
+
+class _HarvestPhotoThumbnails extends StatelessWidget {
+  const _HarvestPhotoThumbnails({required this.urls, required this.loadPhoto});
+
+  final Iterable<String> urls;
+  final Future<Uint8List> Function(String)? loadPhoto;
+
+  @override
+  Widget build(BuildContext context) => Wrap(
+        spacing: 8,
+        runSpacing: 8,
+        children: [
+          for (final url in urls.toSet())
+            if (RegExp(r'^/api/media/[a-fA-F0-9-]{36}/content$')
+                .hasMatch(Uri.tryParse(url)?.path ?? ''))
+              if (loadPhoto != null)
+                _PrivateHarvestThumbnail(
+                    key: ValueKey(url), load: () => loadPhoto!(url))
+              else
+                const Icon(Icons.image_not_supported_outlined)
+            else if (Uri.tryParse(url)?.scheme case 'https' || 'http')
+              InkWell(
+                onTap: () => showHarvestLightbox(context, url),
+                child: ClipRRect(
+                  borderRadius: BorderRadius.circular(8),
+                  child: Image.network(url,
+                      width: 64,
+                      height: 64,
+                      fit: BoxFit.cover,
+                      errorBuilder: (context, error, stack) =>
+                          const Icon(Icons.broken_image_outlined)),
+                ),
+              ),
+        ],
+      );
+}
+
+class _PrivateHarvestThumbnail extends StatefulWidget {
+  const _PrivateHarvestThumbnail({super.key, required this.load});
+
+  final Future<Uint8List> Function() load;
+
+  @override
+  State<_PrivateHarvestThumbnail> createState() =>
+      _PrivateHarvestThumbnailState();
+}
+
+class _PrivateHarvestThumbnailState extends State<_PrivateHarvestThumbnail> {
+  late Future<Uint8List> _photo = widget.load();
+
+  @override
+  Widget build(BuildContext context) => FutureBuilder<Uint8List>(
+        future: _photo,
+        builder: (context, snapshot) {
+          if (snapshot.hasError) {
+            return IconButton(
+              tooltip: 'Tải lại ảnh thu hoạch',
+              onPressed: () => setState(() => _photo = widget.load()),
+              icon: const Icon(Icons.broken_image_outlined),
+            );
+          }
+          final bytes = snapshot.data;
+          if (bytes == null) {
+            return const SizedBox.square(
+              dimension: 56,
+              child: Center(child: CircularProgressIndicator(strokeWidth: 2)),
+            );
+          }
+          return InkWell(
+            onTap: () => showDialog<void>(
+              context: context,
+              builder: (context) => Dialog(
+                child: ConstrainedBox(
+                  constraints:
+                      const BoxConstraints(maxWidth: 720, maxHeight: 540),
+                  child: Image.memory(bytes, fit: BoxFit.contain),
+                ),
+              ),
+            ),
+            child: ClipRRect(
+              borderRadius: BorderRadius.circular(8),
+              child: Image.memory(bytes,
+                  width: 64,
+                  height: 64,
+                  fit: BoxFit.cover,
+                  semanticLabel: 'Ảnh thu hoạch'),
+            ),
+          );
+        },
+      );
 }
 
 class HarvestMobileSlipCard extends StatelessWidget {
@@ -1360,7 +1450,12 @@ class HarvestMobileSlipCard extends StatelessWidget {
                 ],
               ),
               const SizedBox(height: 4),
-              Text(slip.harvestedAt == null ? slip.harvestDate : formatHarvestInstant(slip.harvestedAt), style: bvText(fontSize: 12, color: DashboardColors.textMuted)),
+              Text(
+                  slip.harvestedAt == null
+                      ? slip.harvestDate
+                      : formatHarvestInstant(slip.harvestedAt),
+                  style:
+                      bvText(fontSize: 12, color: DashboardColors.textMuted)),
               Text(
                 '${slip.area} · ${slip.quantity} con · ${slip.totalWeightKg.toStringAsFixed(2)} kg',
                 style: bvText(fontSize: 12.5),
