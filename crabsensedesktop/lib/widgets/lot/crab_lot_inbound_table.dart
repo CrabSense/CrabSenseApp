@@ -40,10 +40,12 @@ class CrabLotInboundTable extends StatelessWidget {
     required this.onView,
     required this.onMenu,
     this.canManageLot,
+    this.canDeleteLot,
   });
 
   final List<FarmingBatchRecord> lots;
   final bool Function(FarmingBatchRecord)? canManageLot;
+  final bool Function(FarmingBatchRecord)? canDeleteLot;
   final String? selectedId;
   final Set<String> checkedIds;
   final ValueChanged<FarmingBatchRecord> onToggle;
@@ -201,6 +203,9 @@ class CrabLotInboundTable extends StatelessWidget {
                   _item(CrabLotRowMenu.view, 'Xem nhanh lô nhập'),
                   if (!lot.isClosed && canManageLot?.call(lot) == true)
                     _item(CrabLotRowMenu.edit, 'Chỉnh sửa thông tin'),
+                  if (canDeleteLot?.call(lot) == true && lot.workflowStatus == CrabLotWorkflowStatus.pending &&
+                      !lot.isClosed && lot.stockedAt == null && lot.registeredQuantity == 0)
+                    _item(CrabLotRowMenu.cancel, 'Xóa mềm lô'),
                   _item(CrabLotRowMenu.crabs, 'Xem danh sách cua'),
                   _item(CrabLotRowMenu.boxes, 'Xem hộp đã phân'),
                   _item(CrabLotRowMenu.printSlip, 'In phiếu nhập'),

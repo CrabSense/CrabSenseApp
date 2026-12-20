@@ -991,6 +991,15 @@ extension ProductionCloudApi on CloudApiClient {
     return _parseSingle(res, 'batch', FarmingBatchRecord.fromJson);
   }
 
+  Future<void> softDeleteBatch(String token, String batchId, String reason) async {
+    final res = await _client.post(
+      Uri.parse('${AppEnv.cloudApiUrl}/api/crab-lots/${Uri.encodeComponent(batchId)}/soft-delete'),
+      headers: {...authHeaders(token), 'Content-Type': 'application/json'},
+      body: jsonEncode({'reason': reason}),
+    );
+    _ensureOk(res);
+  }
+
   Future<void> deleteBatch(String token, String batchId) async {
     final uri = Uri.parse('${AppEnv.cloudApiUrl}/api/crab-lots/$batchId');
     final res = await _client.delete(uri, headers: authHeaders(token));
