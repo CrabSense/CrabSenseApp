@@ -8,6 +8,7 @@ import '../../services/crab_lot_stocking_service.dart';
 import '../../services/crab_service.dart';
 import '../dashboard/glass_card.dart';
 import 'crab_lot_stocking_assignment_dialog.dart';
+import 'crab_lot_multi_area_section.dart';
 import 'crab_lot_stocking_summary_monitor.dart';
 
 class CrabLotStockingSection extends StatefulWidget {
@@ -52,7 +53,7 @@ class _CrabLotStockingSectionState extends State<CrabLotStockingSection> {
       _service.isScopeCurrent(_generation) &&
       _inbound.isInspectionScopeCurrent(_inboundGeneration) &&
       _crabs.scopeGeneration == _crabGeneration &&
-      _crabs.canManageCurrentArea &&
+      (_crabs.allAreasSelected || _crabs.canManageCurrentArea) &&
       _inbound.areaId == _crabs.farmId &&
       _inbound.token == _crabs.token &&
       _service.canManageLot(widget.lot) &&
@@ -121,6 +122,7 @@ class _CrabLotStockingSectionState extends State<CrabLotStockingSection> {
   }
 
   void _scheduleRead() {
+    if (widget.lot.plannedAreaQuantities.length > 1) return;
     WidgetsBinding.instance.addPostFrameCallback((_) {
       if (!_current || _busy) return;
       final state = _service.stateFor(_lotId);
@@ -194,8 +196,8 @@ class _CrabLotStockingSectionState extends State<CrabLotStockingSection> {
           _service.stateFor(_lotId).status == CrabLotStockingReadStatus.failed;
       if (!_syncRequired &&
           details != null &&
-          details.assignment.farmingAreaId.toLowerCase() ==
-              _crabs.farmId.toLowerCase()) {
+          (_crabs.allAreasSelected || details.assignment.farmingAreaId.toLowerCase() ==
+              _crabs.farmId.toLowerCase())) {
         final rows = _crabs
             .crabsInLot(lotId: _lotId, lotCode: details.lotCode)
             .where((c) =>
@@ -321,7 +323,24 @@ class _CrabLotStockingSectionState extends State<CrabLotStockingSection> {
   }
   @override
   Widget build(BuildContext context) {
-    if (!_current) return const SizedBox.shrink();
+    if (!_current) {
+      return const GlassCard(
+        padding: EdgeInsets.all(16),
+        child: Text('Không thể hiển thị phân công trong phạm vi khu hiện tại. '
+            'Vui lòng chọn khu của lô hoặc tải lại trang.'),
+      );
+    }
+    if (widget.lot.plannedAreaQuantities.length > 1) {
+      return CrabLotMultiAreaSection(
+        key: ValueKey('$_lotId:${widget.lot.plannedAreaQuantities.entries.join(",")}'),
+        service: _service, lot: widget.lot, areaNames: _areaNames,
+        enabled: widget.enabled, scopeCurrent: () => _current,
+        onWorkflowRefresh: () async {
+          await _inbound.refreshOne(_lotId);
+          if (_current) await _crabs.refreshLotsWithResult();
+        },
+      );
+    }
     final state = _service.stateFor(_lotId);
     final details = state.status == CrabLotStockingReadStatus.available
         ? state.details
@@ -517,7 +536,7 @@ class _CrabLotStockingSectionState extends State<CrabLotStockingSection> {
                   !_busy)
                 ExpansionTile(
                   title: Text(
-                      'Cua trong khu vực hiện tại (${_registeredRows.length})'),
+                      'Cua trong khu thực hiện (${_registeredRows.length})'),
                   subtitle:
                       const Text('Danh sách theo phạm vi dữ liệu hiện tại'),
                   children: [

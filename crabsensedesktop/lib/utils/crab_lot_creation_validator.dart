@@ -3,10 +3,12 @@
 /// These checks improve client-side input handling. The Backend
 /// remains authoritative for authorization, numeric normalization,
 /// derived values, persistence and workflow state.
+enum LotWeightReference { below, within, above }
+
 class CrabLotCreationValidator {
   CrabLotCreationValidator._();
 
-  static const int maxQuantity = 999;
+  static const int maxQuantity = 2147483647; // Int32 API limit
   static const int maxNameLength = 128;
 
   static const double maxIndividualWeightGram = 5000;
@@ -69,7 +71,11 @@ class CrabLotCreationValidator {
   static double? parseWeightDecimal(String? raw) =>
       parseDecimal(_weightDecimal(raw));
 
+  static bool _hasControl(String? raw) =>
+      RegExp(r'[\x00-\x1F\x7F-\x9F]').hasMatch(raw ?? '');
+
   static String? validateName(String? raw) {
+    if (_hasControl(raw)) return 'Tên lô không được chứa ký tự điều khiển.';
     final value = _text(raw);
 
     if (value.isEmpty) {
@@ -84,6 +90,7 @@ class CrabLotCreationValidator {
   }
 
   static String? validateSupplier(String? raw) {
+    if (_hasControl(raw)) return 'Nhà cung cấp không được chứa ký tự điều khiển.';
     final value = _text(raw);
     if (value.isEmpty) return 'Vui lòng nhập nhà cung cấp.';
     if (value.length > maxNameLength) {
@@ -100,7 +107,7 @@ class CrabLotCreationValidator {
     }
     final quantity = int.tryParse(value);
     if (quantity == null || quantity > maxQuantity) {
-      return 'Số lượng cua phải nhỏ hơn 1.000 con.';
+      return 'Số lượng cua vượt giới hạn dữ liệu.';
     }
     if (quantity <= 0) return 'Số lượng cua phải lớn hơn 0.';
     return null;
@@ -203,7 +210,7 @@ class CrabLotCreationValidator {
   /// The form uses dots for grouping and a comma for decimals.
   static String? kilogramsToGramsText(String? raw) {
     final value = _text(raw);
-    if (!RegExp(r'^-?[0-9.]+(?:,[0-9]*)?$').hasMatch(value)) return null;
+    if (!RegExp(r'^-?(?:[0-9]+|[0-9]{1,3}(?:\.[0-9]{3})+)(?:,[0-9]*)?$').hasMatch(value)) return null;
     final normalized = value.replaceAll('.', '');
     final parts = normalized.split(',');
     final whole = parts.first;
@@ -220,6 +227,18 @@ class CrabLotCreationValidator {
     return '${negative ? '-' : ''}$grams';
   }
 
+  /// Reference range for square-apron crabs, in grams per crab.
+  static LotWeightReference? squareApronReference(int quantity, String kg) {
+    if (quantity <= 0 || quantity > maxQuantity) return null;
+    final gramsText = kilogramsToGramsText(kg);
+    final grams = gramsText == null ? null : BigInt.tryParse(gramsText);
+    if (grams == null || grams <= BigInt.zero) return null;
+    final count = BigInt.from(quantity);
+    if (grams < count * BigInt.from(150)) return LotWeightReference.below;
+    if (grams > count * BigInt.from(200)) return LotWeightReference.above;
+    return LotWeightReference.within;
+  }
+
   static String? validateTotalKilograms(String? raw) {
     final grams = kilogramsToGramsText(raw);
     if (grams == null) {
@@ -229,13 +248,12 @@ class CrabLotCreationValidator {
   }
 
   static String? validateTotalWeight(String? raw) {
+    if (_text(raw).isNotEmpty && !RegExp(r'^[+-]?(?:[0-9]+|[0-9]{1,3}(?:\.[0-9]{3})+)(?:,[0-9]*)?$').hasMatch(_text(raw))) {
+      return 'Tổng trọng lượng không hợp lệ.';
+    }
     final normalized = _weightDecimal(raw);
     if (_text(raw).isEmpty || parseDecimal(normalized) == 0) {
       return 'Tổng trọng lượng phải lớn hơn 0.';
-    }
-    final grams = parseDecimal(normalized);
-    if (grams != null && grams > maxQuantity * maxIndividualWeightGram) {
-      return 'Tổng trọng lượng vượt mức tối đa cho 999 con.';
     }
     return _validateOptionalDecimal(
       normalized,
@@ -250,7 +268,15 @@ class CrabLotCreationValidator {
     String? raw, {
     String fieldLabel = 'Trọng lượng',
   }) {
+    if (_text(raw).isNotEmpty && !RegExp(r'^[+-]?(?:[0-9]+|[0-9]{1,3}(?:\.[0-9]{3})+)(?:,[0-9]*)?$').hasMatch(_text(raw))) {
+      return '$fieldLabel không hợp lệ.';
+    }
     final normalized = _weightDecimal(raw);
+    final fraction = (raw ?? '').trim().split(',');
+    if (fraction.length == 2 && fraction[1].length > 2 &&
+        RegExp(r'[1-9]').hasMatch(fraction[1].substring(2))) {
+      return '$fieldLabel chỉ hỗ trợ tối đa 2 chữ số thập phân.';
+    }
     final grams = parseDecimal(normalized);
     if (grams != null && grams > maxIndividualWeightGram) {
       return '$fieldLabel không được vượt 5.000 g/con.';

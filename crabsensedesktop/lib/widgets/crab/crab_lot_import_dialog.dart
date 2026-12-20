@@ -1,4 +1,6 @@
+import 'dart:convert';
 import 'dart:io';
+import 'dart:math';
 
 import 'package:file_picker/file_picker.dart';
 import 'package:flutter/material.dart';
@@ -6,6 +8,7 @@ import 'package:google_fonts/google_fonts.dart';
 
 import '../../models/production_models.dart';
 import '../../services/crab_service.dart';
+import '../../services/cloud_api_client.dart';
 import '../../utils/crab_lot_creation_validator.dart';
 import '../../utils/vietnamese_weight_input_formatter.dart';
 import '../../theme/dashboard_theme.dart';
@@ -15,9 +18,54 @@ Future<FarmingBatchRecord?> showCrabLotImportDialog(
   BuildContext context,
   CrabService service,
 ) async {
+  bool pending;
+  try {
+    pending = await service.hasPendingLotCreate();
+  } catch (_) {
+    if (context.mounted) {
+      ScaffoldMessenger.of(context).showSnackBar(const SnackBar(
+        content: Text('Không đọc được yêu cầu tạo lô đang chờ. Vui lòng kiểm tra hồ sơ Windows.'),
+      ));
+    }
+    return null;
+  }
+  if (!context.mounted) return null;
+  if (pending) {
+    var busy = false;
+    String? error;
+    return showDialog<FarmingBatchRecord>(
+      context: context,
+      barrierDismissible: false,
+      builder: (dialogContext) => StatefulBuilder(
+        builder: (dialogContext, setDialogState) => AlertDialog(
+          title: const Text('Khôi phục yêu cầu tạo lô'),
+          content: Text(error ?? 'Yêu cầu trước chưa được xác nhận. Gửi lại cùng khóa để kiểm tra kết quả.'),
+          actions: [
+            TextButton(onPressed: busy ? null : () => Navigator.pop(dialogContext),
+              child: const Text('Đóng')),
+            FilledButton(
+              onPressed: busy ? null : () async {
+                setDialogState(() { busy = true; error = null; });
+                try {
+                  final lot = await service.resumePendingLotCreate();
+                  if (dialogContext.mounted) Navigator.pop(dialogContext, lot);
+                } catch (e) {
+                  if (dialogContext.mounted) {
+                    setDialogState(() { busy = false; error = 'Chưa xác định kết quả. $e'; });
+                  }
+                }
+              },
+              child: Text(busy ? 'Đang kiểm tra...' : 'Kiểm tra và gửi lại'),
+            ),
+          ],
+        ),
+      ),
+    );
+  }
   return showDialog<FarmingBatchRecord>(
     context: context,
     barrierColor: Colors.black54,
+    barrierDismissible: false,
     builder: (_) => _CrabLotImportDialog(service: service),
   );
 }
@@ -60,6 +108,7 @@ Future<FarmingBatchRecord?> showCrabLotEditDialog(
   return showDialog<FarmingBatchRecord>(
     context: context,
     barrierColor: Colors.black54,
+    barrierDismissible: false,
     builder: (_) => _CrabLotImportDialog(
       service: service,
       editingLot: lot,
@@ -108,6 +157,52 @@ class _CrabLotImportDialogState extends State<_CrabLotImportDialog> {
   bool _loadingAreas = true;
   String? _areaLoadError;
   int _areaLoadRequest = 0;
+  int _capacityRequest = 0;
+  bool _loadingCapacity = false;
+  String? _capacityError;
+  Map<String, int> _capacity = const {};
+  final Map<String, int> _manualPlan = {};
+  String _planSignature = '';
+  int _planRevision = 0;
+
+  Map<String, int> get _areaPlan {
+    if (!_hasCapacity || _qty <= 0 || _qty > _availableCapacity) return {};
+    final ids = _capacity.keys.where((id) => _capacity[id]! > 0).toList()..sort();
+    final plan = <String, int>{};
+    final rem = <String, int>{};
+    for (final id in ids) {
+      final n = _capacity[id]! * _qty;
+      plan[id] = n ~/ _availableCapacity;
+      rem[id] = n % _availableCapacity;
+    }
+    final order = [...ids]..sort((a, b) {
+      final cmp = rem[b]!.compareTo(rem[a]!);
+      return cmp == 0 ? a.compareTo(b) : cmp;
+    });
+    var left = _qty - plan.values.fold<int>(0, (a, b) => a + b);
+    for (final id in order) {
+      if (left-- <= 0) break;
+      plan[id] = plan[id]! + 1;
+    }
+    return {...plan, ..._manualPlan};
+  }
+
+  bool get _validAreaPlan {
+    final plan = _areaPlan;
+    return plan.isNotEmpty && plan.entries.every(
+      (e) => e.value >= 0 && e.value <= (_capacity[e.key] ?? -1)) &&
+      plan.values.fold<int>(0, (a, b) => a + b) == _qty;
+  }
+
+  void _resetPlanIfChanged() {
+    final ids = _capacity.keys.toList()..sort();
+    final signature = '$_qty:${ids.map((id) => "$id=${_capacity[id]}").join(",")}';
+    if (_planSignature != signature) {
+      _planSignature = signature;
+      _manualPlan.clear();
+      _planRevision++;
+    }
+  }
   final _transport = TextEditingController();
   // 2026-12-03 16:20 (+07): phương thức vận chuyển chọn từ danh sách cố định.
   static const _transports = [
@@ -128,19 +223,124 @@ class _CrabLotImportDialogState extends State<_CrabLotImportDialog> {
         _ => Icons.more_horiz_rounded,
       };
 
-  DateTime _importDate = DateTime.now();
-  TimeOfDay _importTime = TimeOfDay.now();
+  // Display Vietnam time independently of the device timezone.
+  static DateTime _vietnamPreview() =>
+      DateTime.now().toUtc().add(const Duration(hours: 7));
+  DateTime _importDate = _vietnamPreview();
+  TimeOfDay _importTime = TimeOfDay.fromDateTime(_vietnamPreview());
   String _lotCode = '\u0110ang t\u1EA3i...';
   int _lotCodeRequest = 0;
   String _condition = 'Good';
   var _loadingCode = true;
   var _saving = false;
+  bool _outcomeUnknown = false;
+  final String _createKey = _newCreateKey();
+
+  static String _newCreateKey() {
+    final random = Random.secure();
+    final bytes = List<int>.generate(16, (_) => random.nextInt(256));
+    bytes[6] = (bytes[6] & 15) | 64;
+    bytes[8] = (bytes[8] & 63) | 128;
+    final hex = bytes.map((n) => n.toRadixString(16).padLeft(2, '0')).join();
+    return '${hex.substring(0, 8)}-${hex.substring(8, 12)}-${hex.substring(12, 16)}-${hex.substring(16, 20)}-${hex.substring(20)}';
+  }
+
   final _imagePaths = <String>[];
+  final _uploadingImages = <String>{};
+  final _uploadedImages = <String>{};
+  final _imageErrors = <String, String>{};
+
+  Future<void> _uploadImage(String path) async {
+    if (widget.editingLot != null || _uploadingImages.contains(path)) return;
+    setState(() {
+      _uploadingImages.add(path);
+      _imageErrors.remove(path);
+    });
+    try {
+      await widget.service.prepareLotImage(_createKey, path);
+      if (mounted) setState(() => _uploadedImages.add(path));
+    } catch (_) {
+      if (mounted)
+        setState(() => _imageErrors[path] = 'Tải ảnh thất bại. Hãy thử lại.');
+    } finally {
+      if (mounted) setState(() => _uploadingImages.remove(path));
+    }
+  }
+
+  Future<void> _removeImage(String path) async {
+    if (_uploadingImages.contains(path)) return;
+    setState(() {
+      _imagePaths.remove(path);
+      _uploadedImages.remove(path);
+      _imageErrors.remove(path);
+      _imageLimitMessage = null;
+    });
+    if (widget.editingLot == null)
+      await widget.service.discardLotImage(_createKey, path);
+  }
+
+  bool get _imagesReady =>
+      widget.editingLot != null ||
+      (_imagePaths.isEmpty || _imagePaths.every(_uploadedImages.contains));
   static const _maxLotImages = 10;
   int get _lotImageCount =>
       (widget.editingLot?.imageUrls.length ?? 0) + _imagePaths.length;
   String? _imageLimitMessage;
+  late String _initialDraft;
+  Set<String> _initialAreas = {};
+  bool _confirmingClose = false;
   bool _showImageRequired = false;
+
+  String get _draftSignature => jsonEncode([
+        _name.text,
+        _supplier.text,
+        _quantity.text,
+        _totalKg.text,
+        _minG.text,
+        _maxG.text,
+        _notes.text,
+        _transport.text,
+        _transportPick,
+        _condition,
+        _price.text,
+        _shipping.text,
+        _other.text,
+        _imagePaths,
+      ]);
+
+  Future<void> _requestClose() async {
+    if (_saving || _confirmingClose || _uploadingImages.isNotEmpty || _outcomeUnknown) return;
+    final areasChanged = _selectedAreas.length != _initialAreas.length ||
+        !_selectedAreas.every(_initialAreas.contains);
+    if (_draftSignature != _initialDraft || areasChanged) {
+      _confirmingClose = true;
+      final discard = await showDialog<bool>(
+        context: context,
+        builder: (context) => AlertDialog(
+          title: const Text('Đóng biểu mẫu?'),
+          content:
+              const Text('Thông tin chưa lưu sẽ bị mất. Bạn có muốn đóng?'),
+          actions: [
+            TextButton(
+                onPressed: () => Navigator.pop(context, false),
+                child: const Text('Tiếp tục nhập')),
+            FilledButton(
+                onPressed: () => Navigator.pop(context, true),
+                child: const Text('Đóng')),
+          ],
+        ),
+      );
+      _confirmingClose = false;
+      if (!mounted || discard != true) return;
+    }
+    if (widget.editingLot == null) {
+      for (final path in List<String>.of(_imagePaths)) {
+        await widget.service.discardLotImage(_createKey, path);
+      }
+    }
+    if (mounted) Navigator.of(context).pop();
+  }
+
   bool get _hasLotImage =>
       _imagePaths.isNotEmpty ||
       (widget.editingLot?.imageUrls.isNotEmpty ?? false);
@@ -183,7 +383,9 @@ class _CrabLotImportDialogState extends State<_CrabLotImportDialog> {
       _other.text =
           _number(lot.otherCostVnd).isEmpty ? '0' : _number(lot.otherCostVnd);
       _condition = lot.condition;
-      final transport = _transportValue(lot.notes);
+      final transport = lot.transportationMethod == 'Khác'
+          ? lot.otherTransportationMethod
+          : lot.transportationMethod ?? _transportValue(lot.notes);
       _transportPick = transport == null || transport.isEmpty
           ? null
           : _transports.contains(transport)
@@ -196,6 +398,7 @@ class _CrabLotImportDialogState extends State<_CrabLotImportDialog> {
     } else {
       _refreshCode();
     }
+    _initialDraft = _draftSignature;
   }
 
   String _number(num? value) => value == null ? '' : value.toString();
@@ -282,6 +485,7 @@ class _CrabLotImportDialogState extends State<_CrabLotImportDialog> {
           _selectedAreas.addAll(initialIds
               .map((id) => id.toLowerCase())
               .where((id) => areas.any((area) => area.id.toLowerCase() == id)));
+          _initialAreas = Set<String>.of(_selectedAreas);
           _areasInitialized = true;
         }
         _loadingAreas = false;
@@ -291,6 +495,7 @@ class _CrabLotImportDialogState extends State<_CrabLotImportDialog> {
               'Khu nu\u00F4i hi\u1EC7n t\u1EA1i kh\u00F4ng \u0111\u1EE7 \u0111i\u1EC1u ki\u1EC7n nh\u1EADp l\u00F4.';
         }
       });
+      await _loadCapacity();
     } catch (_) {
       if (!mounted || request != _areaLoadRequest) return;
 
@@ -300,6 +505,121 @@ class _CrabLotImportDialogState extends State<_CrabLotImportDialog> {
             'Kh\u00F4ng x\u00E1c minh \u0111\u01B0\u1EE3c khu nu\u00F4i hi\u1EC7n t\u1EA1i.';
       });
     }
+  }
+
+  Future<void> _loadCapacity() async {
+    final request = ++_capacityRequest;
+    final selected = Set<String>.of(_selectedAreas);
+    if (!mounted) return;
+    setState(() {
+      _capacity = const {};
+      _capacityError = null;
+      _loadingCapacity = selected.isNotEmpty;
+    });
+    if (selected.isEmpty) return;
+    try {
+      final result = await _boundService.api.fetchImportCapacity(
+          _boundService.token, selected,
+          lotId: widget.editingLot?.id);
+      if (!mounted || request != _capacityRequest || !_areaScopeCurrent) return;
+      setState(() {
+        _capacity = result;
+        _loadingCapacity = false;
+      });
+    } catch (_) {
+      if (!mounted || request != _capacityRequest) return;
+      setState(() {
+        _loadingCapacity = false;
+        _capacityError = 'Không tải được sức chứa. Vui lòng thử lại.';
+      });
+    }
+  }
+
+  int get _availableCapacity => _capacity.values.fold(0, (a, b) => a + b);
+  bool get _hasCapacity =>
+      !_loadingCapacity &&
+      _capacityError == null &&
+      _selectedAreas.isNotEmpty &&
+      _capacity.length == _selectedAreas.length;
+
+  Widget _capacityPanel() {
+    if (_selectedAreas.isEmpty) return const SizedBox.shrink();
+    if (_loadingCapacity) return const LinearProgressIndicator();
+    if (_capacityError != null) {
+      return Row(children: [
+        Expanded(
+            child: Text(_capacityError!,
+                style: const TextStyle(color: DashboardColors.risk))),
+        TextButton(onPressed: _loadCapacity, child: const Text('Tải lại')),
+      ]);
+    }
+    if (!_hasCapacity) return const SizedBox.shrink();
+    final remaining = _availableCapacity - _qty;
+    _resetPlanIfChanged();
+    final plan = _areaPlan;
+    final invalid = _qty > 0 && (remaining < 0 || !_validAreaPlan);
+    return Container(
+      padding: const EdgeInsets.all(14),
+      decoration: BoxDecoration(
+        color: invalid ? Colors.red.shade50 : DashboardColors.lightMint,
+        borderRadius: BorderRadius.circular(12),
+      ),
+      child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+        if (_availableCapacity == 0)
+          const Text('Không còn hộp khả dụng trong các khu đã chọn.',
+              style: TextStyle(color: Colors.red)),
+        const Text('Sức chứa từng khu',
+            style: TextStyle(fontWeight: FontWeight.w600)),
+        for (final area in _eligibleAreas.where(
+            (area) => _selectedAreas.contains(area.id.toLowerCase())))
+          Padding(
+            padding: const EdgeInsets.symmetric(vertical: 3),
+            child: Row(children: [
+              Expanded(child: Text(area.areaName)),
+              Text('${_capacity[area.id.toLowerCase()] ?? 0} hộp'),
+            ]),
+          ),
+        Text('Tổng sức chứa khả dụng: $_availableCapacity hộp'),
+        if (_availableCapacity > 0)
+          Text(
+              'Số lượng có thể nhập: 1–$_availableCapacity con'),
+        Text('Số cua nhập: $_qty con'),
+        Text('Sức chứa dự kiến còn lại: ${remaining < 0 ? 0 : remaining} hộp'),
+        if (invalid)
+          Text(
+              remaining < 0
+                  ? 'Thiếu ${-remaining} hộp.'
+                  : 'Phân bổ chưa khớp số cua hoặc vượt sức chứa.',
+              style: TextStyle(color: Colors.red.shade800)),
+        if (plan.isNotEmpty && widget.editingLot == null) ...[
+          const SizedBox(height: 12),
+          Row(children: [
+            const Expanded(child: Text('Phân bổ dự kiến',
+                style: TextStyle(fontWeight: FontWeight.w600))),
+            TextButton(onPressed: () => setState(() { _manualPlan.clear(); _planRevision++; }),
+                child: const Text('Tự phân bổ')),
+          ]),
+          for (final area in _eligibleAreas.where(
+              (a) => plan.containsKey(a.id.toLowerCase())))
+            Padding(
+              padding: const EdgeInsets.only(bottom: 8),
+              child: Row(children: [
+                Expanded(child: Text(area.areaName)),
+                SizedBox(width: 100, child: TextFormField(
+                  key: ValueKey('$_planSignature:$_planRevision:${area.id}'),
+                  initialValue: '${plan[area.id.toLowerCase()] ?? 0}',
+                  keyboardType: TextInputType.number,
+                  decoration: const InputDecoration(suffixText: 'con', isDense: true),
+                  onChanged: (value) {
+                    setState(() => _manualPlan[area.id.toLowerCase()] = int.tryParse(value) ?? -1);
+                  },
+                )),
+              ]),
+            ),
+          Text('Đã phân bổ: ${plan.values.fold<int>(0, (a, b) => a + b)} / $_qty con'),
+        ],
+      ]),
+    );
   }
 
   Widget _buildCurrentAreaField() {
@@ -376,11 +696,14 @@ class _CrabLotImportDialogState extends State<_CrabLotImportDialog> {
                 selected: Set<String>.of(_selectedAreas),
                 unavailable: unavailable,
                 enabled: !_saving,
-                onChange: (selection) => setState(() {
-                  _selectedAreas
-                    ..clear()
-                    ..addAll(selection);
-                }),
+                onChange: (selection) {
+                  setState(() {
+                    _selectedAreas
+                      ..clear()
+                      ..addAll(selection);
+                  });
+                  _loadCapacity();
+                },
               ),
             ),
           ),
@@ -460,21 +783,50 @@ class _CrabLotImportDialogState extends State<_CrabLotImportDialog> {
   double get _ship => _parseNum(_shipping.text) ?? 0;
   double get _otherCost => _parseNum(_other.text) ?? 0;
 
-  double? get _avgGram {
+  double? get _averageGram {
     if (CrabLotCreationValidator.validateQuantity(_quantity.text) != null ||
-        CrabLotCreationValidator.validateTotalKilograms(_totalKg.text) !=
-            null ||
-        _totalForQuantityError != null) {
+        CrabLotCreationValidator.validateTotalKilograms(_totalKg.text) != null)
       return null;
-    }
-    final kg = _kg;
-    if (kg == null || kg <= 0 || _qty <= 0) return null;
-    final value = kg * 1000 / _qty;
-    return value.isFinite ? value : null;
+    if (_totalForQuantityError != null) return null;
+    final grams = CrabLotCreationValidator.parseWeightDecimal(_totalGramsText);
+    return grams == null ? null : grams / _qty;
   }
 
-  String? get _totalForQuantityError =>
-      CrabLotCreationValidator.validateTotalForQuantity(_qty, _totalGramsText);
+  String? get _declaredRangeWarning {
+    if (CrabLotCreationValidator.validateWeightRange(_minG.text, _maxG.text) !=
+        null) {
+      return null;
+    }
+    final min = CrabLotCreationValidator.parseWeightDecimal(_minG.text);
+    final max = CrabLotCreationValidator.parseWeightDecimal(_maxG.text);
+    if ((min != null && (min < 150 || min > 200)) ||
+        (max != null && (max < 150 || max > 200))) {
+      return 'Khoảng trọng lượng khai báo nằm ngoài khoảng tham khảo 150–200 g/con.';
+    }
+    return null;
+  }
+
+  LotWeightReference? get _weightReference =>
+      CrabLotCreationValidator.squareApronReference(_qty, _totalKg.text);
+
+  String get _weightReferenceMessage {
+    final direction =
+        _weightReference == LotWeightReference.below ? 'thấp hơn' : 'cao hơn';
+    final minimum =
+        VietnameseWeightInputFormatter.fromNumber(_qty * 0.15, decimals: 3);
+    final maximum =
+        VietnameseWeightInputFormatter.fromNumber(_qty * 0.2, decimals: 3);
+    return 'Tổng trọng lượng $direction khoảng tham khảo $minimum–$maximum kg cho $_qty con cua yếm vuông. Vui lòng kiểm tra lại số cân.';
+  }
+
+  String? get _totalForQuantityError {
+    final error = CrabLotCreationValidator.validateTotalForQuantity(
+        _qty, _totalGramsText);
+    if (error == null) return null;
+    final maxKg =
+        _qty * CrabLotCreationValidator.maxIndividualWeightGram / 1000;
+    return 'Với $_qty con, tổng trọng lượng tối đa là ${VietnameseWeightInputFormatter.fromNumber(maxKg, decimals: 3)} kg.';
+  }
 
   String? get _weightError =>
       CrabLotCreationValidator.validateWeightRange(_minG.text, _maxG.text) ??
@@ -495,7 +847,8 @@ class _CrabLotImportDialogState extends State<_CrabLotImportDialog> {
       _totalForQuantityError == null &&
       _weightError == null;
 
-  bool get _canSubmitForm => _canSubmitAreas;
+  bool get _canSubmitForm =>
+      _canSubmitAreas && _hasCapacity && (_qty <= 0 || _validAreaPlan);
 
   InputDecoration _dec(
           {required String hint, Widget? suffix, String? prefix}) =>
@@ -530,6 +883,32 @@ class _CrabLotImportDialogState extends State<_CrabLotImportDialog> {
           borderSide: const BorderSide(color: DashboardColors.risk),
         ),
       );
+
+  Widget _weightBoundInput(TextEditingController controller, String label) {
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        Text(label,
+            style: GoogleFonts.beVietnamPro(
+              color: DashboardColors.textMuted,
+              fontSize: 12,
+              fontWeight: FontWeight.w600,
+            )),
+        const SizedBox(height: 6),
+        TextFormField(
+          controller: controller,
+          inputFormatters: const [VietnameseWeightInputFormatter()],
+          autovalidateMode: AutovalidateMode.onUserInteraction,
+          keyboardType: const TextInputType.numberWithOptions(decimal: true),
+          decoration: _dec(hint: '0', suffix: _unit('g')),
+          validator: (v) => CrabLotCreationValidator.validateIndividualWeight(
+            v,
+            fieldLabel: label,
+          ),
+        ),
+      ],
+    );
+  }
 
   Widget _label(String text, {bool required = false}) {
     return Padding(
@@ -624,15 +1003,8 @@ class _CrabLotImportDialogState extends State<_CrabLotImportDialog> {
       Navigator.pop(context, updated);
       return;
     }
-    final extra = <String>[
-      if (_transport.text.trim().isNotEmpty)
-        'Phương thức: ${_transport.text.trim()}',
-    ];
-    final noteParts = <String>[
-      if (_notes.text.trim().isNotEmpty) _notes.text.trim(),
-      ...extra,
-    ];
     final lot = await widget.service.importLot(
+      idempotencyKey: _createKey,
       name: _name.text.trim(),
       importDate: _effectiveImportDate,
       quantity: qty,
@@ -645,15 +1017,19 @@ class _CrabLotImportDialogState extends State<_CrabLotImportDialog> {
       otherCostVnd: _parseNum(_other.text),
       condition: _condition,
       deadOnArrival: 0,
-      notes: noteParts.isEmpty ? null : noteParts.join('\n'),
+      notes: _notes.text.trim().isEmpty ? null : _notes.text.trim(),
+      transportationMethod: _transportPick,
+      otherTransportationMethod:
+          _transportPick == 'Khác' ? _transport.text.trim() : null,
       imagePaths: _imagePaths,
       farmingAreaIds: _selectedAreas.toList(growable: false),
+      areaPlan: {for (final e in _areaPlan.entries) if (e.value > 0) e.key: e.value},
     );
     if (!mounted) return;
     if (lot == null) {
-      setState(() => _saving = false);
+      setState(() { _saving = false; _outcomeUnknown = _outcomeUnknown || widget.service.lastCreateOutcomeUnknown; });
       ScaffoldMessenger.of(context).showSnackBar(
-        SnackBar(content: Text(widget.service.error ?? 'Không nhập được lô')),
+        SnackBar(content: Text(_outcomeUnknown ? 'Chưa xác định kết quả. Hãy lưu lại để kiểm tra cùng yêu cầu.' : widget.service.error ?? 'Không nhập được lô')),
       );
       return;
     }
@@ -662,487 +1038,510 @@ class _CrabLotImportDialogState extends State<_CrabLotImportDialog> {
 
   @override
   Widget build(BuildContext context) {
-    return Dialog(
-      backgroundColor: DashboardColors.card,
-      shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(20)),
-      insetPadding: const EdgeInsets.symmetric(horizontal: 24, vertical: 24),
-      child: ConstrainedBox(
-        constraints: const BoxConstraints(maxWidth: 620, maxHeight: 760),
-        child: Column(
-          mainAxisSize: MainAxisSize.min,
-          children: [
-            Padding(
-              padding: const EdgeInsets.fromLTRB(24, 20, 16, 0),
-              child: Row(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  Expanded(
-                    child: Column(
-                      crossAxisAlignment: CrossAxisAlignment.start,
-                      children: [
-                        Text(
-                          widget.editingLot == null
-                              ? 'Nhập thông tin lô cua mới'
-                              : 'Chỉnh sửa thông tin lô nhập',
-                          style: GoogleFonts.beVietnamPro(
-                            color: DashboardColors.textPrimary,
-                            fontSize: 22,
-                            fontWeight: FontWeight.bold,
-                          ),
-                        ),
-                      ],
-                    ),
-                  ),
-                  IconButton(
-                    onPressed: _saving ? null : () => Navigator.pop(context),
-                    icon: Icon(Icons.close, color: DashboardColors.textMuted),
-                  ),
-                ],
-              ),
-            ),
-            Flexible(
-              child: SingleChildScrollView(
-                padding: const EdgeInsets.fromLTRB(24, 20, 24, 8),
-                child: Form(
-                  key: _formKey,
-                  child: Column(
-                    crossAxisAlignment: CrossAxisAlignment.stretch,
+    return PopScope(
+        canPop: false,
+        onPopInvokedWithResult: (didPop, result) {
+          if (!didPop) _requestClose();
+        },
+        child: Dialog(
+          backgroundColor: DashboardColors.card,
+          shape:
+              RoundedRectangleBorder(borderRadius: BorderRadius.circular(20)),
+          insetPadding:
+              const EdgeInsets.symmetric(horizontal: 24, vertical: 24),
+          child: ConstrainedBox(
+            constraints: const BoxConstraints(maxWidth: 620, maxHeight: 760),
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                Padding(
+                  padding: const EdgeInsets.fromLTRB(24, 20, 16, 0),
+                  child: Row(
+                    crossAxisAlignment: CrossAxisAlignment.start,
                     children: [
-                      _label('Mã lô'),
-                      InputDecorator(
-                        decoration: _dec(
-                          hint: 'T\u1EF1 c\u1EA5p khi l\u01B0u',
-                          suffix: _loadingCode
-                              ? const Padding(
-                                  padding: EdgeInsets.all(12),
-                                  child: SizedBox(
-                                    width: 16,
-                                    height: 16,
-                                    child: CircularProgressIndicator(
-                                        strokeWidth: 2),
-                                  ),
-                                )
-                              : Icon(
-                                  Icons.lock_outline,
-                                  color: DashboardColors.textMuted
-                                      .withValues(alpha: 0.6),
-                                ),
-                        ),
-                        child: Text(
-                          widget.editingLot?.batchCode ?? _lotCode,
-                          style: GoogleFonts.beVietnamPro(
-                            color: DashboardColors.textPrimary,
-                            fontSize: 14,
-                            fontWeight: FontWeight.w600,
-                          ),
-                        ),
-                      ),
-                      const SizedBox(height: 6),
-                      const SizedBox(height: 16),
-                      _label('Tên lô', required: true),
-                      TextFormField(
-                        controller: _name,
-                        autovalidateMode: AutovalidateMode.onUserInteraction,
-                        decoration: _dec(hint: ''),
-                        validator: CrabLotCreationValidator.validateName,
-                      ),
-                      const SizedBox(height: 16),
-                      LayoutBuilder(
-                        builder: (context, c) {
-                          final two = c.maxWidth > 420;
-                          final date = Column(
-                            crossAxisAlignment: CrossAxisAlignment.stretch,
-                            children: [
-                              _label('Ngày nhập', required: true),
-                              InputDecorator(
-                                decoration: _dec(
-                                  hint: _dateLabel(_importDate),
-                                  suffix: Icon(Icons.lock_outline,
-                                      color: DashboardColors.textMuted
-                                          .withValues(alpha: 0.7),
-                                      size: 18),
-                                ),
-                                child: Text(
-                                  _dateLabel(_importDate),
-                                  style: GoogleFonts.beVietnamPro(
-                                      color: DashboardColors.textPrimary,
-                                      fontSize: 14),
-                                ),
-                              ),
-                            ],
-                          );
-                          final time = Column(
-                            crossAxisAlignment: CrossAxisAlignment.stretch,
-                            children: [
-                              _label('Giờ nhập', required: true),
-                              InputDecorator(
-                                decoration: _dec(
-                                  hint: _importTime.format(context),
-                                  suffix: Icon(Icons.lock_outline,
-                                      color: DashboardColors.textMuted
-                                          .withValues(alpha: 0.7),
-                                      size: 18),
-                                ),
-                                child: Text(_importTime.format(context),
-                                    style: GoogleFonts.beVietnamPro(
-                                        color: DashboardColors.textPrimary,
-                                        fontSize: 14)),
-                              ),
-                            ],
-                          );
-                          if (!two) {
-                            return Column(children: [
-                              date,
-                              const SizedBox(height: 16),
-                              time
-                            ]);
-                          }
-                          return Row(
-                            crossAxisAlignment: CrossAxisAlignment.start,
-                            children: [
-                              Expanded(child: date),
-                              const SizedBox(width: 12),
-                              Expanded(child: time),
-                            ],
-                          );
-                        },
-                      ),
-                      const SizedBox(height: 16),
-                      _label('Nhà cung cấp', required: true),
-                      TextFormField(
-                        controller: _supplier,
-                        autovalidateMode: AutovalidateMode.onUserInteraction,
-                        decoration: _dec(hint: ''),
-                        validator: CrabLotCreationValidator.validateSupplier,
-                      ),
-                      const SizedBox(height: 16),
-                      _label('Khu vực nhập', required: true),
-                      _buildCurrentAreaField(),
-                      const SizedBox(height: 16),
-                      _label('Phương thức vận chuyển'),
-                      Material(
-                        color: DashboardColors.lightMint,
-                        borderRadius: BorderRadius.circular(12),
-                        child: InkWell(
-                          borderRadius: BorderRadius.circular(12),
-                          onTap: () => setState(
-                            () => _transportExpanded = !_transportExpanded,
-                          ),
-                          child: InputDecorator(
-                            decoration: _dec(
-                              hint: 'Chọn phương thức vận chuyển',
-                              suffix: Icon(
-                                _transportExpanded
-                                    ? Icons.expand_less_rounded
-                                    : Icons.expand_more_rounded,
-                                color: DashboardColors.brand,
-                              ),
-                            ).copyWith(
-                              prefixIcon: const Icon(
-                                Icons.local_shipping_outlined,
-                                color: DashboardColors.brand,
-                              ),
-                            ),
-                            child: Text(
-                              _transportPick ?? 'Chọn phương thức vận chuyển',
-                              style: GoogleFonts.beVietnamPro(
-                                color: _transportPick == null
-                                    ? DashboardColors.textMuted
-                                    : DashboardColors.textPrimary,
-                                fontSize: 14,
-                              ),
-                            ),
-                          ),
-                        ),
-                      ),
-                      if (_transportExpanded)
-                        Padding(
-                          padding: const EdgeInsets.only(top: 8),
-                          child: Material(
-                            color: Colors.white,
-                            shape: RoundedRectangleBorder(
-                              borderRadius: BorderRadius.circular(12),
-                              side:
-                                  BorderSide(color: DashboardColors.cardBorder),
-                            ),
-                            clipBehavior: Clip.antiAlias,
-                            child: Column(
-                              children: [
-                                for (final option in _transports)
-                                  ListTile(
-                                    dense: true,
-                                    leading: Icon(
-                                      _transportIcon(option),
-                                      color: DashboardColors.brand,
-                                    ),
-                                    title: Text(option),
-                                    selected: option == _transportPick,
-                                    selectedTileColor: DashboardColors.mint,
-                                    trailing: option == _transportPick
-                                        ? const Icon(Icons.check_rounded,
-                                            color: DashboardColors.brand)
-                                        : null,
-                                    onTap: () => setState(() {
-                                      if (_transportPick != option) {
-                                        _transport.text =
-                                            option == 'Khác' ? '' : option;
-                                      }
-                                      _transportPick = option;
-                                      _transportExpanded = false;
-                                    }),
-                                  ),
-                              ],
-                            ),
-                          ),
-                        ),
-                      if (_transportPick == 'Khác') ...[
-                        const SizedBox(height: 12),
-                        TextFormField(
-                          controller: _transport,
-                          decoration: _dec(hint: 'Nhập phương thức vận chuyển'),
-                          validator: (value) => (value ?? '').trim().isEmpty
-                              ? 'Vui lòng nhập phương thức vận chuyển'
-                              : null,
-                        ),
-                      ],
-                      const SizedBox(height: 16),
-                      LayoutBuilder(
-                        builder: (context, c) {
-                          final qty = Column(
-                            crossAxisAlignment: CrossAxisAlignment.stretch,
-                            children: [
-                              _label('Số lượng cua', required: true),
-                              TextFormField(
-                                controller: _quantity,
-                                autovalidateMode:
-                                    AutovalidateMode.onUserInteraction,
-                                keyboardType: TextInputType.number,
-                                decoration:
-                                    _dec(hint: '0', suffix: _unit('con')),
-                                validator: (value) => (value ?? '')
-                                        .trim()
-                                        .isEmpty
-                                    ? null
-                                    : CrabLotCreationValidator.validateQuantity(
-                                        value),
-                              ),
-                            ],
-                          );
-                          final kg = Column(
-                            crossAxisAlignment: CrossAxisAlignment.stretch,
-                            children: [
-                              _label('Tổng trọng lượng', required: true),
-                              TextFormField(
-                                controller: _totalKg,
-                                inputFormatters: const [
-                                  VietnameseWeightInputFormatter()
-                                ],
-                                autovalidateMode:
-                                    AutovalidateMode.onUserInteraction,
-                                keyboardType:
-                                    const TextInputType.numberWithOptions(
-                                        decimal: true),
-                                decoration:
-                                    _dec(hint: '0', suffix: _unit('kg')),
-                                validator: (value) {
-                                  if (value == null || value.trim().isEmpty)
-                                    return null;
-                                  return CrabLotCreationValidator
-                                      .validateTotalKilograms(value);
-                                },
-                              ),
-                              if (_totalForQuantityError != null) ...[
-                                const SizedBox(height: 4),
-                                Text(_totalForQuantityError!,
-                                    style: const TextStyle(
-                                        color: DashboardColors.risk,
-                                        fontSize: 12)),
-                              ],
-                            ],
-                          );
-                          if (c.maxWidth <= 420) {
-                            return Column(children: [
-                              qty,
-                              const SizedBox(height: 16),
-                              kg
-                            ]);
-                          }
-                          return Row(
-                            children: [
-                              Expanded(child: qty),
-                              const SizedBox(width: 12),
-                              Expanded(child: kg),
-                            ],
-                          );
-                        },
-                      ),
-                      if (_avgGram != null) ...[
-                        const SizedBox(height: 10),
-                        Text(
-                          'Trọng lượng trung bình: ${VietnameseWeightInputFormatter.fromNumber(_avgGram)} g/con',
-                          style: GoogleFonts.beVietnamPro(
-                            color: DashboardColors.cyan,
-                            fontSize: 13,
-                            fontWeight: FontWeight.w600,
-                          ),
-                        ),
-                      ],
-                      const SizedBox(height: 16),
-                      _label('Khoảng trọng lượng'),
-                      Row(
-                        children: [
-                          Expanded(
-                            child: TextFormField(
-                              controller: _minG,
-                              inputFormatters: const [
-                                VietnameseWeightInputFormatter()
-                              ],
-                              autovalidateMode:
-                                  AutovalidateMode.onUserInteraction,
-                              keyboardType:
-                                  const TextInputType.numberWithOptions(
-                                      decimal: true),
-                              decoration: _dec(hint: '0', suffix: _unit('g')),
-                              validator: (v) => CrabLotCreationValidator
-                                  .validateIndividualWeight(
-                                v,
-                                fieldLabel: 'Trọng lượng tối thiểu',
-                              ),
-                            ),
-                          ),
-                          Padding(
-                            padding: const EdgeInsets.symmetric(horizontal: 10),
-                            child: Text(
-                              '→',
-                              style: GoogleFonts.beVietnamPro(
-                                color: DashboardColors.textMuted,
-                                fontSize: 18,
-                              ),
-                            ),
-                          ),
-                          Expanded(
-                            child: TextFormField(
-                              controller: _maxG,
-                              inputFormatters: const [
-                                VietnameseWeightInputFormatter()
-                              ],
-                              autovalidateMode:
-                                  AutovalidateMode.onUserInteraction,
-                              keyboardType:
-                                  const TextInputType.numberWithOptions(
-                                      decimal: true),
-                              decoration: _dec(hint: '0', suffix: _unit('g')),
-                              validator: (v) => CrabLotCreationValidator
-                                  .validateIndividualWeight(v,
-                                      fieldLabel: 'Trọng lượng tối đa'),
-                            ),
-                          ),
-                        ],
-                      ),
-                      if (_weightRelationError != null) ...[
-                        const SizedBox(height: 8),
-                        Text(_weightRelationError!,
-                            style: const TextStyle(
-                                color: DashboardColors.risk, fontSize: 12)),
-                      ],
-                      const SizedBox(height: 16),
-                      if (widget.editingLot != null) ...[
-                        _label('Ảnh lô nhập hiện có'),
-                        Wrap(
-                          spacing: 8,
-                          runSpacing: 8,
+                      Expanded(
+                        child: Column(
+                          crossAxisAlignment: CrossAxisAlignment.start,
                           children: [
-                            for (var i = 0;
-                                i < widget.editingLot!.imageUrls.length;
-                                i++)
-                              ClipRRect(
-                                borderRadius: BorderRadius.circular(10),
-                                child: CrabAuthImage(
-                                  crabId: widget.editingLot!.id,
-                                  index: i,
-                                  token: widget.service.token,
-                                  fallbackUrl: widget.editingLot!.imageUrls[i],
-                                  proxyUrl: CrabAuthImage.lotProxyUrl(
-                                    widget.editingLot!.id,
-                                    i,
-                                  ),
-                                  width: 72,
-                                  height: 72,
-                                ),
+                            Text(
+                              widget.editingLot == null
+                                  ? 'Nhập thông tin lô cua mới'
+                                  : 'Chỉnh sửa thông tin lô nhập',
+                              style: GoogleFonts.beVietnamPro(
+                                color: DashboardColors.textPrimary,
+                                fontSize: 22,
+                                fontWeight: FontWeight.bold,
                               ),
+                            ),
                           ],
                         ),
-                        const SizedBox(height: 12),
-                      ],
-                      _label('Ảnh lô nhập', required: true),
-                      _photoPicker(),
-                      Text(
-                        '$_lotImageCount/$_maxLotImages ảnh',
-                        style: TextStyle(
-                            color: DashboardColors.textMuted, fontSize: 12),
                       ),
-                      if (_imageLimitMessage != null)
-                        Text(_imageLimitMessage!,
-                            style: const TextStyle(
-                                color: DashboardColors.risk, fontSize: 12)),
-                      if (_showImageRequired && !_hasLotImage)
-                        const Text(
-                          'Vui lòng thêm ít nhất một ảnh lô nhập.',
-                          style: TextStyle(
-                              color: DashboardColors.risk, fontSize: 12),
-                        ),
-                      const SizedBox(height: 16),
-                      _label('Ghi chú'),
-                      TextFormField(
-                        controller: _notes,
-                        maxLines: 3,
-                        decoration: _dec(hint: ''),
+                      IconButton(
+                        onPressed: _saving || _outcomeUnknown ? null : _requestClose,
+                        icon:
+                            Icon(Icons.close, color: DashboardColors.textMuted),
                       ),
                     ],
                   ),
                 ),
-              ),
-            ),
-            Padding(
-              padding: const EdgeInsets.fromLTRB(24, 12, 24, 20),
-              child: Row(
-                children: [
-                  Expanded(
-                    child: OutlinedButton(
-                      onPressed: _saving ? null : () => Navigator.pop(context),
-                      child: const Text('Hủy'),
-                    ),
-                  ),
-                  const SizedBox(width: 12),
-                  Expanded(
-                    child: FilledButton(
-                      onPressed: _saving || !_canSubmitForm ? null : _save,
-                      style: FilledButton.styleFrom(
-                        backgroundColor: DashboardColors.brand,
-                        foregroundColor: Colors.white,
-                        padding: const EdgeInsets.symmetric(vertical: 14),
-                      ),
-                      child: _saving
-                          ? const SizedBox(
-                              width: 18,
-                              height: 18,
-                              child: CircularProgressIndicator(
-                                strokeWidth: 2,
-                                color: Colors.white,
+                Flexible(
+                  child: IgnorePointer(ignoring: _outcomeUnknown, child: SingleChildScrollView(
+                    padding: const EdgeInsets.fromLTRB(24, 20, 24, 8),
+                    child: Form(
+                      key: _formKey,
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.stretch,
+                        children: [
+                          _label('Mã lô'),
+                          InputDecorator(
+                            decoration: _dec(
+                              hint: 'T\u1EF1 c\u1EA5p khi l\u01B0u',
+                              suffix: _loadingCode
+                                  ? const Padding(
+                                      padding: EdgeInsets.all(12),
+                                      child: SizedBox(
+                                        width: 16,
+                                        height: 16,
+                                        child: CircularProgressIndicator(
+                                            strokeWidth: 2),
+                                      ),
+                                    )
+                                  : Icon(
+                                      Icons.lock_outline,
+                                      color: DashboardColors.textMuted
+                                          .withValues(alpha: 0.6),
+                                    ),
+                            ),
+                            child: Text(
+                              widget.editingLot?.batchCode ?? _lotCode,
+                              style: GoogleFonts.beVietnamPro(
+                                color: DashboardColors.textPrimary,
+                                fontSize: 14,
+                                fontWeight: FontWeight.w600,
                               ),
-                            )
-                          : Text(widget.editingLot == null
-                              ? 'Lưu lô nhập'
-                              : 'Lưu thay đổi'),
+                            ),
+                          ),
+                          const SizedBox(height: 6),
+                          const SizedBox(height: 16),
+                          _label('Tên lô', required: true),
+                          TextFormField(
+                            controller: _name,
+                            autovalidateMode:
+                                AutovalidateMode.onUserInteraction,
+                            decoration: _dec(hint: ''),
+                            validator: CrabLotCreationValidator.validateName,
+                          ),
+                          const SizedBox(height: 16),
+                          LayoutBuilder(
+                            builder: (context, c) {
+                              final two = c.maxWidth > 420;
+                              final date = Column(
+                                crossAxisAlignment: CrossAxisAlignment.stretch,
+                                children: [
+                                  _label('Ngày nhập dự kiến', required: true),
+                                  InputDecorator(
+                                    decoration: _dec(
+                                      hint: _dateLabel(_importDate),
+                                      suffix: Icon(Icons.lock_outline,
+                                          color: DashboardColors.textMuted
+                                              .withValues(alpha: 0.7),
+                                          size: 18),
+                                    ),
+                                    child: Text(
+                                      _dateLabel(_importDate),
+                                      style: GoogleFonts.beVietnamPro(
+                                          color: DashboardColors.textPrimary,
+                                          fontSize: 14),
+                                    ),
+                                  ),
+                                ],
+                              );
+                              final time = Column(
+                                crossAxisAlignment: CrossAxisAlignment.stretch,
+                                children: [
+                                  _label('Giờ nhập dự kiến', required: true),
+                                  InputDecorator(
+                                    decoration: _dec(
+                                      hint: _importTime.format(context),
+                                      suffix: Icon(Icons.lock_outline,
+                                          color: DashboardColors.textMuted
+                                              .withValues(alpha: 0.7),
+                                          size: 18),
+                                    ),
+                                    child: Text(_importTime.format(context),
+                                        style: GoogleFonts.beVietnamPro(
+                                            color: DashboardColors.textPrimary,
+                                            fontSize: 14)),
+                                  ),
+                                ],
+                              );
+                              if (!two) {
+                                return Column(children: [
+                                  date,
+                                  const SizedBox(height: 16),
+                                  time
+                                ]);
+                              }
+                              return Row(
+                                crossAxisAlignment: CrossAxisAlignment.start,
+                                children: [
+                                  Expanded(child: date),
+                                  const SizedBox(width: 12),
+                                  Expanded(child: time),
+                                ],
+                              );
+                            },
+                          ),
+                          const SizedBox(height: 16),
+                          _label('Nhà cung cấp', required: true),
+                          TextFormField(
+                            controller: _supplier,
+                            autovalidateMode:
+                                AutovalidateMode.onUserInteraction,
+                            decoration: _dec(hint: ''),
+                            validator:
+                                CrabLotCreationValidator.validateSupplier,
+                          ),
+                          const SizedBox(height: 16),
+                          _label('Khu vực nhập', required: true),
+                          _buildCurrentAreaField(),
+                          const SizedBox(height: 16),
+                          _label('Phương thức vận chuyển'),
+                          Material(
+                            color: DashboardColors.lightMint,
+                            borderRadius: BorderRadius.circular(12),
+                            child: InkWell(
+                              borderRadius: BorderRadius.circular(12),
+                              onTap: () => setState(
+                                () => _transportExpanded = !_transportExpanded,
+                              ),
+                              child: InputDecorator(
+                                decoration: _dec(
+                                  hint: 'Chọn phương thức vận chuyển',
+                                  suffix: Icon(
+                                    _transportExpanded
+                                        ? Icons.expand_less_rounded
+                                        : Icons.expand_more_rounded,
+                                    color: DashboardColors.brand,
+                                  ),
+                                ).copyWith(
+                                  prefixIcon: const Icon(
+                                    Icons.local_shipping_outlined,
+                                    color: DashboardColors.brand,
+                                  ),
+                                ),
+                                child: Text(
+                                  _transportPick ??
+                                      'Chọn phương thức vận chuyển',
+                                  style: GoogleFonts.beVietnamPro(
+                                    color: _transportPick == null
+                                        ? DashboardColors.textMuted
+                                        : DashboardColors.textPrimary,
+                                    fontSize: 14,
+                                  ),
+                                ),
+                              ),
+                            ),
+                          ),
+                          if (_transportExpanded)
+                            Padding(
+                              padding: const EdgeInsets.only(top: 8),
+                              child: Material(
+                                color: Colors.white,
+                                shape: RoundedRectangleBorder(
+                                  borderRadius: BorderRadius.circular(12),
+                                  side: BorderSide(
+                                      color: DashboardColors.cardBorder),
+                                ),
+                                clipBehavior: Clip.antiAlias,
+                                child: Column(
+                                  children: [
+                                    for (final option in _transports)
+                                      ListTile(
+                                        dense: true,
+                                        leading: Icon(
+                                          _transportIcon(option),
+                                          color: DashboardColors.brand,
+                                        ),
+                                        title: Text(option),
+                                        selected: option == _transportPick,
+                                        selectedTileColor: DashboardColors.mint,
+                                        trailing: option == _transportPick
+                                            ? const Icon(Icons.check_rounded,
+                                                color: DashboardColors.brand)
+                                            : null,
+                                        onTap: () => setState(() {
+                                          if (_transportPick != option) {
+                                            _transport.text =
+                                                option == 'Khác' ? '' : option;
+                                          }
+                                          _transportPick = option;
+                                          _transportExpanded = false;
+                                        }),
+                                      ),
+                                  ],
+                                ),
+                              ),
+                            ),
+                          if (_transportPick == 'Khác') ...[
+                            const SizedBox(height: 12),
+                            TextFormField(
+                              controller: _transport,
+                              decoration:
+                                  _dec(hint: 'Nhập phương thức vận chuyển'),
+                              maxLength: 128,
+                              validator: (value) => (value ?? '').trim().isEmpty
+                                  ? 'Vui lòng nhập phương thức vận chuyển'
+                                  : null,
+                            ),
+                          ],
+                          const SizedBox(height: 16),
+                          LayoutBuilder(
+                            builder: (context, c) {
+                              final qty = Column(
+                                crossAxisAlignment: CrossAxisAlignment.stretch,
+                                children: [
+                                  _label('Số lượng cua', required: true),
+                                  TextFormField(
+                                    controller: _quantity,
+                                    autovalidateMode:
+                                        AutovalidateMode.onUserInteraction,
+                                    keyboardType: TextInputType.number,
+                                    decoration:
+                                        _dec(hint: '0', suffix: _unit('con')),
+                                    validator: (value) =>
+                                        (value ?? '').trim().isEmpty
+                                            ? null
+                                            : CrabLotCreationValidator
+                                                .validateQuantity(value),
+                                  ),
+                                ],
+                              );
+                              final kg = Column(
+                                crossAxisAlignment: CrossAxisAlignment.stretch,
+                                children: [
+                                  _label('Tổng trọng lượng', required: true),
+                                  TextFormField(
+                                    controller: _totalKg,
+                                    inputFormatters: const [
+                                      VietnameseWeightInputFormatter()
+                                    ],
+                                    autovalidateMode:
+                                        AutovalidateMode.onUserInteraction,
+                                    keyboardType:
+                                        const TextInputType.numberWithOptions(
+                                            decimal: true),
+                                    decoration:
+                                        _dec(hint: '0', suffix: _unit('kg')),
+                                    validator: (value) {
+                                      if (value == null || value.trim().isEmpty)
+                                        return null;
+                                      return CrabLotCreationValidator
+                                          .validateTotalKilograms(value);
+                                    },
+                                  ),
+                                ],
+                              );
+                              if (c.maxWidth <= 420) {
+                                return Column(children: [
+                                  qty,
+                                  const SizedBox(height: 16),
+                                  kg
+                                ]);
+                              }
+                              return Row(
+                                children: [
+                                  Expanded(child: qty),
+                                  const SizedBox(width: 12),
+                                  Expanded(child: kg),
+                                ],
+                              );
+                            },
+                          ),
+                          const SizedBox(height: 12),
+                          _capacityPanel(),
+                          if (_averageGram != null) ...[
+                            const SizedBox(height: 8),
+                            Text(
+                                'Trọng lượng trung bình: ${VietnameseWeightInputFormatter.fromNumber(_averageGram)} g/con',
+                                style: GoogleFonts.beVietnamPro(
+                                    color: DashboardColors.brand,
+                                    fontWeight: FontWeight.w600,
+                                    fontSize: 13)),
+                          ],
+                          if (_weightReference == LotWeightReference.below ||
+                              _weightReference == LotWeightReference.above) ...[
+                            const SizedBox(height: 8),
+                            Row(
+                              crossAxisAlignment: CrossAxisAlignment.start,
+                              children: [
+                                const Icon(Icons.warning_amber_rounded,
+                                    color: Colors.orange, size: 18),
+                                const SizedBox(width: 6),
+                                Expanded(
+                                  child: Text(
+                                    _weightReferenceMessage +
+                                        (_totalForQuantityError == null
+                                            ? ''
+                                            : '\nKhông thể lưu. $_totalForQuantityError'),
+                                    style: GoogleFonts.beVietnamPro(
+                                      color: Colors.orange.shade800,
+                                      fontSize: 12,
+                                    ),
+                                  ),
+                                ),
+                              ],
+                            ),
+                          ],
+                          const SizedBox(height: 16),
+                          _label('Khoảng trọng lượng mỗi con'),
+                          LayoutBuilder(
+                            builder: (context, constraints) {
+                              final min = _weightBoundInput(_minG, 'Tối thiểu');
+                              final max = _weightBoundInput(_maxG, 'Tối đa');
+                              if (constraints.maxWidth < 360) {
+                                return Column(
+                                  crossAxisAlignment:
+                                      CrossAxisAlignment.stretch,
+                                  children: [
+                                    min,
+                                    const SizedBox(height: 12),
+                                    max
+                                  ],
+                                );
+                              }
+                              return Row(
+                                crossAxisAlignment: CrossAxisAlignment.start,
+                                children: [
+                                  Expanded(child: min),
+                                  const SizedBox(width: 12),
+                                  Expanded(child: max),
+                                ],
+                              );
+                            },
+                          ),
+                          if (_declaredRangeWarning != null) ...[
+                            const SizedBox(height: 8),
+                            Text(_declaredRangeWarning!,
+                                style: TextStyle(
+                                    color: Colors.orange.shade800,
+                                    fontSize: 12)),
+                          ],
+                          if (_weightRelationError != null) ...[
+                            const SizedBox(height: 8),
+                            Text(_weightRelationError!,
+                                style: const TextStyle(
+                                    color: DashboardColors.risk, fontSize: 12)),
+                          ],
+                          const SizedBox(height: 16),
+                          if (widget.editingLot != null) ...[
+                            _label('Ảnh lô nhập hiện có'),
+                            Wrap(
+                              spacing: 8,
+                              runSpacing: 8,
+                              children: [
+                                for (var i = 0;
+                                    i < widget.editingLot!.imageUrls.length;
+                                    i++)
+                                  ClipRRect(
+                                    borderRadius: BorderRadius.circular(10),
+                                    child: CrabAuthImage(
+                                      crabId: widget.editingLot!.id,
+                                      index: i,
+                                      token: widget.service.token,
+                                      fallbackUrl:
+                                          widget.editingLot!.imageUrls[i],
+                                      proxyUrl: CrabAuthImage.lotProxyUrl(
+                                        widget.editingLot!.id,
+                                        i,
+                                      ),
+                                      width: 72,
+                                      height: 72,
+                                    ),
+                                  ),
+                              ],
+                            ),
+                            const SizedBox(height: 12),
+                          ],
+                          _label('Ảnh lô nhập', required: true),
+                          _photoPicker(),
+                          Text(
+                            '$_lotImageCount/$_maxLotImages ảnh',
+                            style: TextStyle(
+                                color: DashboardColors.textMuted, fontSize: 12),
+                          ),
+                          if (_imageLimitMessage != null)
+                            Text(_imageLimitMessage!,
+                                style: const TextStyle(
+                                    color: DashboardColors.risk, fontSize: 12)),
+                          if (_showImageRequired && !_hasLotImage)
+                            const Text(
+                              'Vui lòng thêm ít nhất một ảnh lô nhập.',
+                              style: TextStyle(
+                                  color: DashboardColors.risk, fontSize: 12),
+                            ),
+                          const SizedBox(height: 16),
+                          _label('Ghi chú'),
+                          TextFormField(
+                            controller: _notes,
+                            maxLines: 3,
+                            autovalidateMode:
+                                AutovalidateMode.onUserInteraction,
+                            validator: (value) =>
+                                (value ?? '').trim().length > 1000
+                                    ? 'Ghi chú không được vượt quá 1.000 ký tự.'
+                                    : null,
+                            decoration: _dec(hint: '').copyWith(
+                              counterText: '${_notes.text.length}/1000',
+                            ),
+                          ),
+                        ],
+                      ),
                     ),
+                  )),
+                ),
+                Padding(
+                  padding: const EdgeInsets.fromLTRB(24, 12, 24, 20),
+                  child: Row(
+                    children: [
+                      Expanded(
+                        child: OutlinedButton(
+                          onPressed: _saving || _outcomeUnknown ? null : _requestClose,
+                          child: const Text('Hủy'),
+                        ),
+                      ),
+                      const SizedBox(width: 12),
+                      Expanded(
+                        child: FilledButton(
+                          onPressed: _saving || !_canSubmitForm || !_imagesReady
+                              ? null
+                              : _save,
+                          style: FilledButton.styleFrom(
+                            backgroundColor: DashboardColors.brand,
+                            foregroundColor: Colors.white,
+                            padding: const EdgeInsets.symmetric(vertical: 14),
+                          ),
+                          child: _saving
+                              ? const SizedBox(
+                                  width: 18,
+                                  height: 18,
+                                  child: CircularProgressIndicator(
+                                    strokeWidth: 2,
+                                    color: Colors.white,
+                                  ),
+                                )
+                              : Text(widget.editingLot == null
+                                  ? 'Lưu lô nhập'
+                                  : 'Lưu thay đổi'),
+                        ),
+                      ),
+                    ],
                   ),
-                ],
-              ),
+                ),
+              ],
             ),
-          ],
-        ),
-      ),
-    );
+          ),
+        ));
   }
 
   Widget _photoPicker() {
@@ -1166,16 +1565,34 @@ class _CrabLotImportDialogState extends State<_CrabLotImportDialog> {
                       fit: BoxFit.cover,
                     ),
                   ),
+                  if (widget.editingLot == null)
+                    Positioned(
+                      bottom: 2,
+                      left: 2,
+                      child: _uploadingImages.contains(_imagePaths[i])
+                          ? const SizedBox(
+                              width: 18,
+                              height: 18,
+                              child: CircularProgressIndicator(strokeWidth: 2))
+                          : _imageErrors.containsKey(_imagePaths[i])
+                              ? InkWell(
+                                  onTap: () => _uploadImage(_imagePaths[i]),
+                                  child: const Icon(Icons.refresh,
+                                      color: Colors.red),
+                                )
+                              : _uploadedImages.contains(_imagePaths[i])
+                                  ? const Icon(Icons.check_circle,
+                                      color: Colors.green)
+                                  : const SizedBox.shrink(),
+                    ),
                   Positioned(
                     top: -6,
                     right: -6,
                     child: InkWell(
-                      onTap: _saving
-                          ? null
-                          : () => setState(() {
-                                _imagePaths.removeAt(i);
-                                _imageLimitMessage = null;
-                              }),
+                      onTap:
+                          _saving || _uploadingImages.contains(_imagePaths[i])
+                              ? null
+                              : () => _removeImage(_imagePaths[i]),
                       child: Container(
                         decoration: const BoxDecoration(
                           color: Colors.black87,
@@ -1207,6 +1624,10 @@ class _CrabLotImportDialogState extends State<_CrabLotImportDialog> {
               ),
           ],
         ),
+        for (final error in _imageErrors.entries)
+          Text(
+              error.key.split(Platform.pathSeparator).last + ": " + error.value,
+              style: const TextStyle(color: Colors.red)),
         const SizedBox(height: 6),
       ],
     );
@@ -1230,10 +1651,21 @@ class _CrabLotImportDialogState extends State<_CrabLotImportDialog> {
     );
     if (result == null) return;
     final added = <String>[];
+    String? fileError;
     for (final f in result.files) {
       final path = f.path;
       if (path == null || path.isEmpty) continue;
       if (_imagePaths.contains(path) || added.contains(path)) continue;
+      try {
+        final size = await File(path).length();
+        if (size == 0 || size > 10 * 1024 * 1024) {
+          fileError = 'Ảnh ${f.name} phải có dữ liệu và không vượt 10 MB.';
+          continue;
+        }
+      } catch (_) {
+        fileError = 'Không đọc được ảnh ${f.name}.';
+        continue;
+      }
       added.add(path);
       if (added.length >= remain) break;
     }
@@ -1241,10 +1673,17 @@ class _CrabLotImportDialogState extends State<_CrabLotImportDialog> {
     setState(() {
       _imagePaths.addAll(added);
       if (_hasLotImage) _showImageRequired = false;
-      _imageLimitMessage = result.files.length > remain
-          ? 'Mỗi lô chỉ được chọn tối đa $_maxLotImages ảnh.'
-          : null;
+      _imageLimitMessage = fileError ??
+          (result.files.length > remain
+              ? 'Mỗi lô chỉ được chọn tối đa $_maxLotImages ảnh.'
+              : null);
     });
+    if (widget.editingLot == null) {
+      for (final path in added) {
+        if (!mounted) break;
+        await _uploadImage(path);
+      }
+    }
   }
 
   Widget _unit(String text) => Padding(

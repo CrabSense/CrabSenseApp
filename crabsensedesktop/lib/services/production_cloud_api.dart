@@ -709,6 +709,8 @@ extension ProductionCloudApi on CloudApiClient {
     int? quantity,
     String? supplierName,
     String? notes,
+    String? transportationMethod,
+    String? otherTransportationMethod,
     double? totalWeightKg,
     double? weightMinGram,
     double? weightMaxGram,
@@ -740,6 +742,10 @@ extension ProductionCloudApi on CloudApiClient {
         if (quantity != null) 'quantity': quantity,
         if (supplierName != null) 'supplierName': supplierName,
         if (notes != null) 'notes': notes,
+        if (transportationMethod != null)
+          'transportationMethod': transportationMethod,
+        if (otherTransportationMethod != null)
+          'otherTransportationMethod': otherTransportationMethod,
         if (totalWeightKg != null) 'totalWeightKg': totalWeightKg,
         if (weightMinGram != null) 'weightMinGram': weightMinGram,
         if (weightMaxGram != null) 'weightMaxGram': weightMaxGram,
@@ -820,6 +826,7 @@ extension ProductionCloudApi on CloudApiClient {
     String token, {
     String? farmingAreaId,
     List<String>? farmingAreaIds,
+    Map<String, int>? areaPlan,
     required String name,
     required DateTime importDate,
     required int quantity,
@@ -834,6 +841,11 @@ extension ProductionCloudApi on CloudApiClient {
     String condition = 'Good',
     int deadOnArrival = 0,
     String? notes,
+    String? transportationMethod,
+    String? otherTransportationMethod,
+    String? idempotencyKey,
+    List<String>? temporaryAttachmentIds,
+    Future<void> Function(Map<String, dynamic>)? beforeSend,
   }) async {
     if (farmingAreaId != null && farmingAreaIds != null) {
       throw ArgumentError(
@@ -864,14 +876,16 @@ extension ProductionCloudApi on CloudApiClient {
             for (final id in normalizedAreaIds) id.toLowerCase(): id,
           }.values.toList(growable: false);
 
-    final uri = Uri.parse('${AppEnv.cloudApiUrl}/api/crab-lots');
-    final res = await _client.post(
-      uri,
-      headers: {...authHeaders(token), 'Content-Type': 'application/json'},
-      body: jsonEncode({
+    final payload = <String, dynamic>{
         'name': name,
+        if (temporaryAttachmentIds != null)
+          'temporaryAttachmentIds': temporaryAttachmentIds,
         if (singleAreaId != null) 'farmingAreaId': singleAreaId,
         if (distinctAreaIds != null) 'farmingAreaIds': distinctAreaIds,
+        if (areaPlan != null) 'areaPlan': [
+          for (final e in areaPlan.entries)
+            if (e.value > 0) {'farmingAreaId': e.key, 'quantity': e.value},
+        ],
         'importDate': importDate.toUtc().toIso8601String(),
         'quantity': quantity,
         if (lotCode != null && lotCode.isNotEmpty) 'lotCode': lotCode,
@@ -886,7 +900,26 @@ extension ProductionCloudApi on CloudApiClient {
         'condition': condition,
         'deadOnArrival': deadOnArrival,
         if (notes != null && notes.isNotEmpty) 'notes': notes,
-      }),
+        if (transportationMethod != null)
+          'transportationMethod': transportationMethod,
+        if (otherTransportationMethod != null)
+          'otherTransportationMethod': otherTransportationMethod,
+      };
+    if (beforeSend != null) await beforeSend(payload);
+    return postCrabLotPayload(token, idempotencyKey, payload);
+  }
+
+  Future<FarmingBatchRecord> postCrabLotPayload(
+    String token, String? key, Map<String, dynamic> payload,
+  ) async {
+    final res = await _client.post(
+      Uri.parse('${AppEnv.cloudApiUrl}/api/crab-lots'),
+      headers: {
+        ...authHeaders(token),
+        'Content-Type': 'application/json',
+        if (key != null) 'Idempotency-Key': key,
+      },
+      body: jsonEncode(payload),
     );
     return _parseSingle(res, 'batch', FarmingBatchRecord.fromJson);
   }
@@ -1187,9 +1220,9 @@ extension ProductionCloudApi on CloudApiClient {
   }
 
   // The server scopes an unfiltered request to the manager's assigned areas.
-  Future<List<CrabManagementListItem>> fetchCrabManagementList(
-    String token, {String? areaId}
-  ) => _fetchAllCrabs(token, farmId: areaId);
+  Future<List<CrabManagementListItem>> fetchCrabManagementList(String token,
+          {String? areaId}) =>
+      _fetchAllCrabs(token, farmId: areaId);
 
   Future<
       ({
@@ -1655,6 +1688,37 @@ extension ProductionCloudApi on CloudApiClient {
   }
 
   /// POST /api/crab-lots/{id}/images — lưu Drive CrabSense/CrabLots/{id}/, URL ghi DB.
+  Future<void> removeTemporaryLotImage(String token, String id) async {
+    final response = await _client.delete(
+      Uri.parse('${AppEnv.cloudApiUrl}/api/crab-lots/temporary-images/$id'),
+      headers: authHeaders(token),
+    );
+    if (response.statusCode < 200 || response.statusCode >= 300) {
+      throw CloudApiException('Không xóa được ảnh tạm.',
+          statusCode: response.statusCode);
+    }
+  }
+
+  Future<String> uploadTemporaryLotImage(String token, String path) async {
+    final request = http.MultipartRequest('POST',
+        Uri.parse('${AppEnv.cloudApiUrl}/api/crab-lots/temporary-images'));
+    request.headers.addAll(authHeaders(token));
+    request.files.add(await http.MultipartFile.fromPath('file', path));
+    final response =
+        await http.Response.fromStream(await _client.send(request));
+    final body = _decode(response);
+    if (response.statusCode < 200 ||
+        response.statusCode >= 300 ||
+        _isApiFailure(response, body)) {
+      throw CloudApiException(_errorMessage(body) ?? 'Không tải được ảnh',
+          statusCode: response.statusCode);
+    }
+    final id = (body['data'] ?? body['Data'])?.toString();
+    if (id == null || id.isEmpty)
+      throw const FormatException('Thiếu mã ảnh tạm.');
+    return id;
+  }
+
   Future<List<String>> uploadLotImages(
     String token,
     String lotId,
@@ -2025,13 +2089,14 @@ extension Wf01StockingCloudApi on CloudApiClient {
     String token,
     String lotId, {
     required String managerUserId,
+    String? areaId,
   }) async {
     _requireStockingGuid(lotId);
     _requireStockingGuid(managerUserId);
     final data = await _sendStockingRequest(
       token,
       'GET',
-      '/api/crab-lots/${Uri.encodeComponent(lotId)}/stocking',
+      '/api/crab-lots/${Uri.encodeComponent(lotId)}/stocking${areaId == null ? "" : "?areaId=${Uri.encodeQueryComponent(areaId)}"}',
     );
     final details = CrabLotStockingDetails.fromJson(_stockingObject(data));
     if (!_stockingSameId(details.crabLotId, lotId) ||
@@ -2057,14 +2122,14 @@ extension Wf01StockingCloudApi on CloudApiClient {
       throw const FormatException('Invalid stocking task collection.');
     }
     final tasks = <CrabLotStockingTask>[];
-    final lotIds = <String>{};
+    final lotAreas = <String>{};
     final assignmentIds = <String>{};
     for (final item in data) {
       final task = CrabLotStockingTask.fromJson(_stockingObject(item));
       if (!task.isResponsibleManager ||
           task.isAssignedStaff ||
           !_stockingSameId(task.responsibleManagerId, managerUserId) ||
-          !lotIds.add(task.crabLotId.toLowerCase()) ||
+          !lotAreas.add('${task.crabLotId.toLowerCase()}:${task.farmingAreaId.toLowerCase()}') ||
           !assignmentIds.add(task.assignmentId.toLowerCase())) {
         throw const FormatException('Invalid or duplicate stocking task.');
       }
@@ -2119,7 +2184,7 @@ extension Wf01StockingCloudApi on CloudApiClient {
         !assignment.isAssigned ||
         assignment.concurrencyVersion != 0 ||
         assignment.startedAt != null ||
-        result.stockedAt != null ||
+        (result.stockedAt != null && result.lotStatus != 'Allocating') ||
         result.closedAt != null ||
         result.lotStatus != 'Allocating' ||
         result.lotConcurrencyVersion != request.expectedLotVersion + 1 ||
@@ -2127,6 +2192,64 @@ extension Wf01StockingCloudApi on CloudApiClient {
       throw const FormatException('Unverified stocking assignment response.');
     }
     return result;
+  }
+
+  Future<void> adjustCrabLotAreaPlan(String token, String lotId, int version, Map<String, int> plan) async {
+    _requireStockingGuid(lotId);
+    final data = await _sendStockingRequest(token, 'PUT',
+      '/api/crab-lots/${Uri.encodeComponent(lotId)}/area-plan',
+      payload: {'expectedLotVersion': version, 'areaPlan': [
+        for (final e in plan.entries) {'farmingAreaId': e.key, 'quantity': e.value}
+      ]});
+    if (_stockingObject(data)['id']?.toString().toLowerCase() != lotId.toLowerCase()) {
+      throw const FormatException('Invalid area plan response.');
+    }
+  }
+
+  Future<Map<String, int>> fetchImportCapacity(
+      String token, Set<String> areaIds,
+      {String? lotId}) async {
+    if (areaIds.isEmpty) return {};
+    for (final id in areaIds) {
+      _requireStockingGuid(id);
+    }
+    if (lotId != null) _requireStockingGuid(lotId);
+    final query = <String>[
+      for (final id in areaIds) 'areaIds=${Uri.encodeQueryComponent(id)}',
+      if (lotId != null) 'lotId=${Uri.encodeQueryComponent(lotId)}',
+    ].join('&');
+    final data = await _sendStockingRequest(
+        token, 'GET', '/api/crab-lots/import-capacity?$query');
+    if (data is! List) throw const FormatException('Invalid import capacity.');
+    final result = <String, int>{};
+    for (final item in data) {
+      final row = _stockingObject(item);
+      final id = row['farmingAreaId'];
+      final count = row['availableQuantity'];
+      if (id is! String ||
+          count is! int ||
+          count < 0 ||
+          !areaIds.contains(id.toLowerCase()) ||
+          result.containsKey(id.toLowerCase())) {
+        throw const FormatException('Invalid import capacity.');
+      }
+      result[id.toLowerCase()] = count;
+    }
+    if (result.length != areaIds.length)
+      throw const FormatException('Incomplete import capacity.');
+    return result;
+  }
+
+  Future<int> fetchStockingCapacity(
+      String token, String lotId, String areaId) async {
+    _requireStockingGuid(lotId);
+    _requireStockingGuid(areaId);
+    final data = await _sendStockingRequest(token, 'GET',
+        '/api/crab-lots/${Uri.encodeComponent(lotId)}/stocking/capacity?areaId=${Uri.encodeQueryComponent(areaId)}');
+    if (data is! int || data < 0) {
+      throw const FormatException('Invalid stocking capacity.');
+    }
+    return data;
   }
 
   Future<dynamic> _sendStockingRequest(

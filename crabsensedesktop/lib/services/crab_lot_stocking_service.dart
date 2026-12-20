@@ -126,7 +126,7 @@ class CrabLotStockingService extends ChangeNotifier {
     final areas = _areas(lot);
     final allowed = _session.farms.map((f) => f.id.toLowerCase()).toSet();
     return areas.length == lot.farmingAreaIds.length &&
-        areas.contains(areaId.toLowerCase()) &&
+        (_session.allAreasSelected || areas.contains(areaId.toLowerCase())) &&
         allowed.containsAll(areas);
   }
 
@@ -193,15 +193,16 @@ class CrabLotStockingService extends ChangeNotifier {
   /// validates persisted provenance and capacity during the mutation.
   bool isAcceptedInspectionEligible(
     FarmingBatchRecord lot,
-    CrabLotInspectionDetails inspection,
-  ) {
+    CrabLotInspectionDetails inspection, {
+    bool allowStarted = false,
+  }) {
     final a = inspection.assignment;
     final r = inspection.latestReport;
     if (!canManageLot(lot) ||
         (lot.rawWorkflowStatus ?? lot.status) != 'Allocating' ||
         lot.closedAt != null ||
-        lot.stockedAt != null ||
-        lot.registeredQuantity != 0 ||
+        (!allowStarted && lot.stockedAt != null) ||
+        (!allowStarted && lot.registeredQuantity != 0) ||
         lot.initialQuantity <= 0 ||
         lot.deadOnArrival < 0 ||
         lot.deadOnArrival > lot.initialQuantity ||
@@ -439,8 +440,10 @@ class CrabLotStockingService extends ChangeNotifier {
     if (!_same(freshLot.id, lot.id) || !canManageLot(freshLot)) {
       throw StateError('Summary lot scope changed.');
     }
+    final r = await _api.fetchStockingSummaryReview(pinnedToken, lot.id);
+    guard();
     final d = await _api.fetchCrabLotStockingDetails(pinnedToken, lot.id,
-        managerUserId: manager);
+        managerUserId: manager, areaId: r.farmingAreaId);
     guard();
     final a = d.assignment;
     if (!_areas(freshLot).contains(a.farmingAreaId.toLowerCase()) ||
@@ -448,8 +451,12 @@ class CrabLotStockingService extends ChangeNotifier {
         d.lotStatus != (freshLot.rawWorkflowStatus ?? freshLot.status)) {
       throw StateError('Summary assignment scope changed.');
     }
-    final r = await _api.fetchStockingSummaryReview(pinnedToken, lot.id);
     guard();
+    final tasks = await loadAreaTasks(freshLot);
+    guard();
+    final totalTarget = tasks.fold<int>(0, (n, t) => n + t.targetQuantity);
+    final totalRegistered = tasks.fold<int>(0, (n, t) => n + t.registeredQuantity);
+    final multi = freshLot.plannedAreaQuantities.length > 1;
     if (!_same(r.crabLotId, lot.id) || !_same(r.stockingAssignmentId, a.id) ||
         !_same(r.inspectionReportId, a.inspectionReportId) ||
         !_same(r.responsibleManagerId, manager) ||
@@ -457,9 +464,10 @@ class CrabLotStockingService extends ChangeNotifier {
         !_same(r.farmingAreaId, a.farmingAreaId) ||
         r.lotConcurrencyVersion != d.lotConcurrencyVersion ||
         r.assignmentConcurrencyVersion != a.concurrencyVersion ||
-        r.lotStatus != d.lotStatus || r.targetQuantity != a.targetQuantity ||
-        r.registeredQuantity != d.registeredQuantity ||
-        r.remainingQuantity != d.remainingQuantity) {
+        r.lotStatus != d.lotStatus ||
+        r.targetQuantity != (multi ? totalTarget : a.targetQuantity) ||
+        r.registeredQuantity != (multi ? totalRegistered : d.registeredQuantity) ||
+        r.remainingQuantity != (multi ? totalTarget - totalRegistered : d.remainingQuantity)) {
       throw StateError('Summary context changed. Refresh required.');
     }
     final approved = r.approvedSummary;
@@ -719,8 +727,99 @@ class CrabLotStockingService extends ChangeNotifier {
     }
   }
 
+  Future<(Map<String, int>, int)> loadAreaPlanCapacity(FarmingBatchRecord lot) async {
+    final generation = _scopeGeneration;
+    if (!canManageLot(lot)) throw StateError('Không có quyền quản lý lô.');
+    final fresh = await _api.fetchCrabLot(token, lot.id);
+    final inspection = await _api.fetchCrabLotInspectionDetails(token, lot.id);
+    final ids = fresh.farmingAreaIds.map((x) => x.toLowerCase()).toSet();
+    final capacity = await _api.fetchImportCapacity(token, ids, lotId: lot.id);
+    final tasks = await loadAreaTasks(fresh);
+    if (!isScopeCurrent(generation) || !canManageLot(fresh)) throw StateError('Phạm vi đã thay đổi.');
+    for (final task in tasks) {
+      final id = task.farmingAreaId.toLowerCase();
+      if (capacity.containsKey(id)) capacity[id] = capacity[id]! + task.registeredQuantity;
+    }
+    return (capacity, inspection.crabLotConcurrencyVersion);
+  }
+
+  Future<void> adjustAreaPlan(FarmingBatchRecord lot, int version, Map<String, int> plan) async {
+    final generation = _scopeGeneration;
+    if (!canManageLot(lot)) throw StateError('Không có quyền quản lý lô.');
+    await _api.adjustCrabLotAreaPlan(token, lot.id, version, plan);
+    if (!isScopeCurrent(generation)) throw StateError('Phạm vi đã thay đổi.');
+  }
+
+  final Set<String> _multiAreaPending = {};
+
+  Future<List<CrabLotStockingTask>> loadAreaTasks(FarmingBatchRecord lot) async {
+    final generation = _scopeGeneration;
+    if (!canManageLot(lot)) throw StateError('Không có quyền quản lý lô.');
+    final tasks = await _api.fetchCrabLotStockingTasks(token, managerUserId: _session.user.id);
+    if (!isScopeCurrent(generation) || !canManageLot(lot)) {
+      throw StateError('Phạm vi quản lý đã thay đổi.');
+    }
+    return tasks.where((t) => _same(t.crabLotId, lot.id)).toList();
+  }
+
+  Future<void> assignAreaTask(FarmingBatchRecord lot, String area, String staff) async {
+    final generation = _scopeGeneration;
+    final key = '${lot.id.toLowerCase()}:${area.toLowerCase()}';
+    if (!canManageLot(lot) || !_multiAreaPending.add(key)) {
+      throw StateError('Phân công đang được xử lý. Vui lòng tải lại.');
+    }
+    bool current() => isScopeCurrent(generation) && canManageLot(lot);
+    var sent = false;
+    try {
+      final fresh = await _api.fetchCrabLot(token, lot.id);
+      final inspection = await _api.fetchCrabLotInspectionDetails(token, lot.id);
+      final tasks = await loadAreaTasks(fresh);
+      final target = fresh.plannedAreaQuantities[area.toLowerCase()] ?? 0;
+      if (!current() || !isAcceptedInspectionEligible(fresh, inspection, allowStarted: true) ||
+          target <= 0 || tasks.any((t) => _same(t.farmingAreaId, area))) {
+        throw StateError('Kế hoạch hoặc phân công đã thay đổi.');
+      }
+      final candidates = await _api.fetchHarvestAssignmentStaff(token, farmingAreaId: area);
+      if (!current() || !candidates.any((x) => _same(x.id, staff)) ||
+          _same(staff, _session.user.id)) {
+        throw StateError('Nhân viên không còn hợp lệ.');
+      }
+      final report = inspection.latestReport!;
+      sent = true;
+      await _api.assignCrabLotStocking(token, lot.id,
+        AssignCrabLotStockingRequest(staffUserId: staff, farmingAreaId: area,
+          expectedLotVersion: inspection.crabLotConcurrencyVersion),
+        managerUserId: _session.user.id, expectedInspectionReportId: report.id,
+        expectedTargetQuantity: target, expectedLotCode: fresh.batchCode);
+      _multiAreaPending.remove(key);
+    } catch (_) {
+      // A response may be lost after commit. Reload tasks before retrying.
+      if (!sent) _multiAreaPending.remove(key);
+      rethrow;
+    }
+  }
+
+  Future<void> clearAreaAssignmentUncertainty(FarmingBatchRecord lot, String area) async {
+    final tasks = await loadAreaTasks(lot);
+    final key = '${lot.id.toLowerCase()}:${area.toLowerCase()}';
+    if (!tasks.any((t) => _same(t.farmingAreaId, area))) _multiAreaPending.remove(key);
+  }
+
   /// Execute one assignment against the exact snapshot reviewed by the Manager.
   /// A transport or response failure after invocation is deliberately uncertain.
+  Future<int> loadStockingCapacity(FarmingBatchRecord lot, String area,
+      {required int expectedScopeGeneration}) async {
+    if (!isScopeCurrent(expectedScopeGeneration) || !_isManager ||
+        !_areas(lot).contains(area.toLowerCase())) {
+      throw StateError('Phạm vi khu đã thay đổi.');
+    }
+    final result = await _api.fetchStockingCapacity(token, lot.id, area);
+    if (!isScopeCurrent(expectedScopeGeneration)) {
+      throw StateError('Phạm vi khu đã thay đổi.');
+    }
+    return result;
+  }
+
   Future<CrabLotStockingExecutionResult> assignStocking(
     FarmingBatchRecord lot,
     AssignCrabLotStockingRequest request, {

@@ -291,8 +291,10 @@ class CrabLotInboundDetailPanel extends StatelessWidget {
                                 ),
                                 _kvIf(
                                   'Phương thức vận chuyển',
-                                  noteValue(
-                                      lot, const ['Phương thức', 'Vận chuyển']),
+                                  lot.transportationMethod == 'Khác'
+                                      ? lot.otherTransportationMethod
+                                      : lot.transportationMethod ?? noteValue(
+                                          lot, const ['Phương thức', 'Vận chuyển']),
                                 ),
                               ],
                             ),

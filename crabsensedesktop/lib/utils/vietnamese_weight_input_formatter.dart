@@ -29,6 +29,12 @@ class VietnameseWeightInputFormatter extends TextInputFormatter {
   TextEditingValue formatEditUpdate(TextEditingValue oldValue, TextEditingValue newValue) {
     final input = newValue.text;
     if (!RegExp(r'^-?[\d.]*,?\d*$').hasMatch(input)) return oldValue;
+    final addedDot = '.'.allMatches(input).length > '.'.allMatches(oldValue.text).length;
+    final pasted = input.length > oldValue.text.length + 1;
+    if ((addedDot || pasted) && input.contains('.') &&
+        !RegExp(r'^-?(?:[0-9]+|[0-9]{1,3}(?:\.[0-9]{3})+)(?:,[0-9]*)?$').hasMatch(input)) {
+      return oldValue;
+    }
     final cursor = newValue.selection.extentOffset;
     final significantBefore = cursor < 0
         ? input.replaceAll('.', '').length
