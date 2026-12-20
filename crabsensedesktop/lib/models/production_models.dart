@@ -594,6 +594,7 @@ class BoxRecord {
 class FarmingBatchRecord {
   const FarmingBatchRecord({
     this.farmingAreaIds = const [],
+    this.plannedAreaQuantities = const {},
     this.isPartialScope = false,
     this.closedAt,
     this.stockedAt,
@@ -627,10 +628,13 @@ class FarmingBatchRecord {
     this.condition = 'Good',
     this.deadOnArrival = 0,
     this.notes,
+    this.transportationMethod,
+    this.otherTransportationMethod,
     this.imageUrls = const [],
   });
 
   final List<String> farmingAreaIds;
+  final Map<String, int> plannedAreaQuantities;
   final bool isPartialScope;
   final DateTime? closedAt, stockedAt;
   final String? closeDisposition;
@@ -668,6 +672,7 @@ class FarmingBatchRecord {
   final String condition;
   final int deadOnArrival;
   final String? notes;
+  final String? transportationMethod, otherTransportationMethod;
   final List<String> imageUrls;
 
   int get placedCount => currentQuantity;
@@ -799,7 +804,20 @@ class FarmingBatchRecord {
                 json['CurrentQuantity']) as num?)
             ?.toInt();
     final linkedAreas = json['farmingAreaIds'] ?? json['FarmingAreaIds'];
+    final plan = json['areaPlan'] ?? json['AreaPlan'];
+    final planned = <String, int>{};
+    if (plan is List) {
+      for (final item in plan) {
+        if (item is! Map) continue;
+        final id = item['farmingAreaId'] ?? item['FarmingAreaId'];
+        final quantity = item['quantity'] ?? item['Quantity'];
+        if (id is String && quantity is int && quantity > 0) {
+          planned[id.toLowerCase()] = quantity;
+        }
+      }
+    }
     return FarmingBatchRecord(
+      plannedAreaQuantities: planned,
       farmingAreaIds: linkedAreas is List ? linkedAreas.map((v) => v.toString()).toList() : const [],
       isPartialScope: (json['isPartialScope'] ?? json['IsPartialScope']) == true,
       closedAt: _parseLifecycleTimestamp(json['closedAt'] ?? json['ClosedAt']),
@@ -859,6 +877,8 @@ class FarmingBatchRecord {
           ((json['deadOnArrival'] ?? json['DeadOnArrival']) as num?)?.toInt() ??
               0,
       notes: (json['notes'] ?? json['Notes'])?.toString(),
+      transportationMethod: (json['transportationMethod'] ?? json['TransportationMethod'])?.toString(),
+      otherTransportationMethod: (json['otherTransportationMethod'] ?? json['OtherTransportationMethod'])?.toString(),
       imageUrls: parseCrabImageUrls(
         json['imageUrls'] ?? json['ImageUrls'] ?? json['imageUrlsJson'] ?? json['ImageUrlsJson'],
       ),

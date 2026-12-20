@@ -31,7 +31,7 @@ class _CrabLotStockingAssignmentDialogState
   late final FarmingBatchRecord _lot;
   late final int _generation;
   late final CrabLotStockingState _snapshot;
-  late final String _area;
+  late String _area;
   String? _staff;
   List<HarvestAssignmentStaff> _candidates = const [];
   int _lookup = 0;
@@ -39,6 +39,7 @@ class _CrabLotStockingAssignmentDialogState
   bool _busy = false;
   bool _invalidated = false;
   String? _error;
+  int? _capacity;
 
   @override
   void initState() {
@@ -47,7 +48,14 @@ class _CrabLotStockingAssignmentDialogState
     _lot = widget.lot;
     _generation = _service.scopeGeneration;
     _snapshot = _service.stateFor(_lot.id);
-    _area = _service.areaId;
+    final areas = _lot.plannedAreaQuantities.isEmpty
+        ? _lot.farmingAreaIds
+        : _lot.farmingAreaIds.where((id) =>
+            _lot.plannedAreaQuantities.containsKey(id.toLowerCase())).toList();
+    _area = areas.firstWhere(
+      (id) => id.toLowerCase() == _service.areaId.toLowerCase(),
+      orElse: () => areas.first,
+    );
     _invalidated = !_service.canAssignStocking(_lot);
     _service.addListener(_onServiceChanged);
     WidgetsBinding.instance.addPostFrameCallback((_) {
@@ -95,25 +103,29 @@ class _CrabLotStockingAssignmentDialogState
       _staff = null;
       _candidates = const [];
       _error = null;
+      _capacity = null;
       _loading = area != null;
     });
     if (area == null) return;
     try {
-      final candidates = await _service.loadStaffCandidates(
-        _lot,
-        farmingAreaId: area,
-        expectedScopeGeneration: _generation,
-      );
+      final results = await Future.wait<dynamic>([
+        _service.loadStaffCandidates(_lot, farmingAreaId: area,
+            expectedScopeGeneration: _generation),
+        _service.loadStockingCapacity(_lot, area, expectedScopeGeneration: _generation),
+      ]);
+      final candidates = results[0] as List<HarvestAssignmentStaff>;
+      final capacity = results[1] as int;
       if (!_snapshotCurrent || lookup != _lookup || _area != area) return;
       setState(() {
         _candidates = candidates;
+        _capacity = capacity;
         _loading = false;
       });
     } catch (_) {
       if (!_snapshotCurrent || lookup != _lookup || _area != area) return;
       setState(() {
         _loading = false;
-        _error = 'Không thể tải danh sách nhân viên. Vui lòng tải lại.';
+        _error = 'Không thể tải nhân viên hoặc sức chứa. Vui lòng tải lại.';
       });
     }
   }
@@ -122,6 +134,8 @@ class _CrabLotStockingAssignmentDialogState
       !_busy &&
       !_loading &&
       _snapshotCurrent &&
+      _capacity != null &&
+      _capacity! >= (_snapshot.targetQuantity ?? 0) &&
       _staff != null &&
       _candidates.any((item) => item.id == _staff) &&
       CrabLotStockingValidator.validateNotes(_notes.text) == null;
@@ -173,6 +187,11 @@ class _CrabLotStockingAssignmentDialogState
     // Never make a second mutation from this dialog after invocation.
     Navigator.of(context).pop(result);
   }
+
+  List<String> get _executionAreas => _lot.plannedAreaQuantities.isEmpty
+      ? _lot.farmingAreaIds
+      : _lot.farmingAreaIds.where((id) =>
+          _lot.plannedAreaQuantities.containsKey(id.toLowerCase())).toList();
 
   String _areaLabel(String id) =>
       widget.areaNames[id] ?? widget.areaNames[id.toLowerCase()] ?? id;
@@ -302,12 +321,25 @@ class _CrabLotStockingAssignmentDialogState
                                 ),
                               ),
                               const SizedBox(height: 2),
-                              Text(
-                                _areaLabel(_area),
-                                style: theme.textTheme.titleSmall?.copyWith(
-                                  fontWeight: FontWeight.w700,
+                              if (_executionAreas.length == 1)
+                                Text(_areaLabel(_area),
+                                    style: theme.textTheme.titleSmall?.copyWith(
+                                      fontWeight: FontWeight.w700,
+                                    ))
+                              else
+                                DropdownButton<String>(
+                                  isExpanded: true,
+                                  value: _area,
+                                  items: [
+                                    for (final id in _executionAreas)
+                                      DropdownMenuItem(value: id, child: Text(_areaLabel(id))),
+                                  ],
+                                  onChanged: enabled && !_loading ? (id) {
+                                    if (id == null || id == _area) return;
+                                    setState(() => _area = id);
+                                    _selectArea(id);
+                                  } : null,
                                 ),
-                              ),
                             ],
                           ),
                         ),
@@ -316,6 +348,40 @@ class _CrabLotStockingAssignmentDialogState
                       ],
                     ),
                   ),
+                  const SizedBox(height: 12),
+                  if (_capacity != null && report != null)
+                    Container(
+                      padding: const EdgeInsets.all(14),
+                      decoration: BoxDecoration(
+                        color: (_capacity! < report.actualLiveQuantity
+                            ? colors.errorContainer : colors.primaryContainer).withValues(alpha: .55),
+                        borderRadius: BorderRadius.circular(14),
+                      ),
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [
+                          Row(
+                            children: [
+                              Expanded(child: Text('Sức chứa khả dụng: ${_capacity!} hộp',
+                                  style: theme.textTheme.titleSmall)),
+                              IconButton(
+                                tooltip: 'Cập nhật sức chứa',
+                                onPressed: enabled && !_loading ? () => _selectArea(_area) : null,
+                                icon: const Icon(Icons.refresh_rounded),
+                              ),
+                            ],
+                          ),
+                          const SizedBox(height: 4),
+                          Text('Cần thả: ${report.actualLiveQuantity} con'),
+                          Text(_capacity! >= report.actualLiveQuantity
+                              ? 'Dự kiến còn: ${_capacity! - report.actualLiveQuantity} hộp'
+                              : 'Thiếu ${report.actualLiveQuantity - _capacity!} hộp',
+                              style: TextStyle(color: _capacity! < report.actualLiveQuantity
+                                  ? colors.error : colors.primary)),
+                        ],
+                      ),
+                    ),
+                  if (_loading) const LinearProgressIndicator(),
                   const SizedBox(height: 16),
                   LayoutBuilder(
                     builder: (context, constraints) {

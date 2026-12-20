@@ -744,13 +744,14 @@ class _CrabLotInboundPageState extends State<CrabLotInboundPage> {
           final noteParts = <String>[
             if (data.notes.isNotEmpty) data.notes,
             ...preservedMetadata,
-            if (data.transport != null) 'Phương thức: ${data.transport}',
           ];
           final updated = await _svc.updateInfo(
             editableLot.id,
             name: data.name,
             supplierName: data.supplierName,
             notes: noteParts.join('\n'),
+            transportationMethod: data.transport == null ? '' : (const ['Xe lạnh', 'Xe thường', 'Xe bồn nước', 'Thuyền'].contains(data.transport) ? data.transport : 'Khác'),
+            otherTransportationMethod: data.transport == null ? '' : data.transport,
             quantity: data.quantity,
             totalWeightKg: data.totalWeightKg,
             weightMinGram: data.weightMinGram,
@@ -768,7 +769,7 @@ class _CrabLotInboundPageState extends State<CrabLotInboundPage> {
             photoUploadFailed = true;
             return updated;
           }
-          return withPhotos ?? updated;
+          return withPhotos;
         },
       ),
     );

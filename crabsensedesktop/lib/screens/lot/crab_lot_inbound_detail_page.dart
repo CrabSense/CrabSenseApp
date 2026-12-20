@@ -358,10 +358,12 @@ class _CrabLotInboundDetailPageState extends State<CrabLotInboundDetailPage> {
                                       ? lot.supplierName!
                                       : '—'
                                 ),
-                                if (_transport(lot.notes) != null)
+                                if (lot.transportationMethod != null || _transport(lot.notes) != null)
                                   (
                                     'Phương thức vận chuyển',
-                                    _transport(lot.notes)!
+                                    lot.transportationMethod == 'Khác'
+                                        ? lot.otherTransportationMethod ?? 'Khác'
+                                        : lot.transportationMethod ?? _transport(lot.notes)!
                                   ),
                                 if (_userNotes(lot.notes) != null)
                                   ('Ghi chú', _userNotes(lot.notes)!),

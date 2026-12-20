@@ -10,6 +10,7 @@ import '../models/crab_status.dart';
 import '../models/production_models.dart';
 import '../utils/crab_management_mapper.dart';
 import 'cloud_api_client.dart';
+import 'pending_crab_lot_store.dart';
 
 class CrabBatchChoice {
   const CrabBatchChoice({
@@ -57,21 +58,39 @@ class CrabService extends ChangeNotifier {
   int _listVersion = 0;
   bool _disposed = false;
   bool _current(int generation) => !_disposed && generation == _scopeGeneration;
-  bool get canManageCurrentArea => !_disposed && !_session.allAreasSelected && _session.user.role == UserRoles.farmManager &&
-      farmId.isNotEmpty && _session.farms.any((f) => f.id == farmId);
-  bool canCorrectCrab(String id) => canManageCurrentArea && getById(id)?.areaId == farmId;
-  bool canReleaseTerminalCrab(CrabIndividual crab) => canCorrectCrab(crab.id) &&
-      crab.areaId == farmId && const {CrabLifeStatus.dead, CrabLifeStatus.missing, CrabLifeStatus.sold, CrabLifeStatus.readyForSale}.contains(crab.lifeStatus);
+  bool get canManageCurrentArea =>
+      !_disposed &&
+      !_session.allAreasSelected &&
+      _session.user.role == UserRoles.farmManager &&
+      farmId.isNotEmpty &&
+      _session.farms.any((f) => f.id == farmId);
+  bool canCorrectCrab(String id) =>
+      canManageCurrentArea && getById(id)?.areaId == farmId;
+  bool canReleaseTerminalCrab(CrabIndividual crab) =>
+      canCorrectCrab(crab.id) &&
+      crab.areaId == farmId &&
+      const {
+        CrabLifeStatus.dead,
+        CrabLifeStatus.missing,
+        CrabLifeStatus.sold,
+        CrabLifeStatus.readyForSale
+      }.contains(crab.lifeStatus);
 
-  bool canRecoverMissing(String id) => canCorrectCrab(id) &&
+  bool canRecoverMissing(String id) =>
+      canCorrectCrab(id) &&
       getById(id)?.lifecycleStatus == CrabLifecycleStatus.missing;
 
-  List<BoxRecord> get recoveryBoxes => !canManageCurrentArea ? const [] :
-      _boxes.where((box) =>
-          (box.areaId == farmId || (box.areaId == null &&
-              _rowsInArea.any((row) => row.id == box.rowId))) &&
-          !box.isOccupied && !box.hasCrab &&
-          box.status.trim().toLowerCase() == 'empty').toList();
+  List<BoxRecord> get recoveryBoxes => !canManageCurrentArea
+      ? const []
+      : _boxes
+          .where((box) =>
+              (box.areaId == farmId ||
+                  (box.areaId == null &&
+                      _rowsInArea.any((row) => row.id == box.rowId))) &&
+              !box.isOccupied &&
+              !box.hasCrab &&
+              box.status.trim().toLowerCase() == 'empty')
+          .toList();
 
   List<CrabIndividual> _crabs = [];
   List<AreaRecord> _areas = [];
@@ -96,9 +115,7 @@ class CrabService extends ChangeNotifier {
   int? _lotImportWarningGeneration;
 
   String? get lotImportWarning =>
-      _current(_lotImportWarningGeneration ?? -1)
-          ? _lotImportWarning
-          : null;
+      _current(_lotImportWarningGeneration ?? -1) ? _lotImportWarning : null;
 
   String _searchQuery = '';
   String _areaFilter = kAllFilter;
@@ -391,7 +408,8 @@ class CrabService extends ChangeNotifier {
     final generation = _scopeGeneration;
     final version = ++_listVersion;
     bool active() => _current(generation) && version == _listVersion;
-    final assigned = _session.farms.map((f) => f.id).where((id) => id.isNotEmpty).toSet();
+    final assigned =
+        _session.farms.map((f) => f.id).where((id) => id.isNotEmpty).toSet();
     final scope = allAreasSelected ? assigned : {farmId};
     final auth = token;
     if (scope.isEmpty || scope.any((id) => !assigned.contains(id))) {
@@ -404,9 +422,12 @@ class CrabService extends ChangeNotifier {
     _error = null;
     notifyListeners();
     try {
-      final list = await _api.fetchCrabManagementList(
-        auth, areaId: allAreasSelected ? null : farmId,
-      ).timeout(const Duration(seconds: 30));
+      final list = await _api
+          .fetchCrabManagementList(
+            auth,
+            areaId: allAreasSelected ? null : farmId,
+          )
+          .timeout(const Duration(seconds: 30));
       if (!active()) return;
       final items = <String, CrabManagementListItem>{
         for (final crab in list)
@@ -426,6 +447,7 @@ class CrabService extends ChangeNotifier {
           return null;
         }
       }
+
       final areaId = allAreasSelected ? null : farmId;
       final results = await Future.wait<dynamic>([
         optional(_api.fetchCrabLots(auth)),
@@ -442,20 +464,28 @@ class CrabService extends ChangeNotifier {
       _rowsInArea = rows.where((r) => scope.contains(r.areaId)).toList();
       _areas = areas.where((a) => scope.contains(a.id)).toList();
       final rowIds = _rowsInArea.map((r) => r.id).toSet();
-      _boxes = boxes.where((b) => scope.contains(b.areaId) ||
-          (b.areaId == null && rowIds.contains(b.rowId))).toList();
+      _boxes = boxes
+          .where((b) =>
+              scope.contains(b.areaId) ||
+              (b.areaId == null && rowIds.contains(b.rowId)))
+          .toList();
       final lotCodes = {for (final lot in _lots) lot.id: lot.batchCode};
-      final batchByCrab = {for (final item in _lastListItems)
-        item.id: lotCodes[item.batchId] ?? item.batchCode};
+      final batchByCrab = {
+        for (final item in _lastListItems)
+          item.id: lotCodes[item.batchId] ?? item.batchCode
+      };
       _crabs = [
         for (final crab in _crabs)
           crab.copyWith(batchId: batchByCrab[crab.id] ?? crab.batchId),
       ];
       _error = null;
     } catch (e) {
-      if (active()) _error = e is TimeoutException
-          ? 'Tải danh sách cua quá thời gian chờ. Vui lòng thử lại.'
-          : e is CloudApiException ? e.message : '$e';
+      if (active())
+        _error = e is TimeoutException
+            ? 'Tải danh sách cua quá thời gian chờ. Vui lòng thử lại.'
+            : e is CloudApiException
+                ? e.message
+                : '$e';
     } finally {
       if (active()) {
         _loading = false;
@@ -472,11 +502,14 @@ class CrabService extends ChangeNotifier {
     final auth = token;
     try {
       CrabProfile? fetchedProfile;
-      try { fetchedProfile = await _api.fetchCrabProfile(auth, crabId); } catch (_) {}
+      try {
+        fetchedProfile = await _api.fetchCrabProfile(auth, crabId);
+      } catch (_) {}
       if (!_current(generation)) return;
       final body = await _api.fetchCrabDetail(auth, crabId);
       if (!_current(generation)) return;
-      final actualArea = (body['farmingAreaId'] ?? body['FarmingAreaId'] ?? '').toString();
+      final actualArea =
+          (body['farmingAreaId'] ?? body['FarmingAreaId'] ?? '').toString();
       if (actualArea != area) {
         _profiles.remove(crabId);
         _crabs = _crabs.where((c) => c.id != crabId).toList();
@@ -498,28 +531,46 @@ class CrabService extends ChangeNotifier {
       var base = getById(crabId);
       base ??= CrabIndividual(
         id: (body['id'] ?? body['Id'] ?? crabId).toString(),
-        displayCode: (body['code'] ?? body['Code'] ?? body['tag'] ?? body['Tag'] ?? '').toString(),
+        displayCode:
+            (body['code'] ?? body['Code'] ?? body['tag'] ?? body['Tag'] ?? '')
+                .toString(),
         boxId: (body['boxId'] ?? body['BoxId'] ?? '').toString(),
-        batchId: (body['lotCode'] ?? body['LotCode'] ?? body['crabLotId'] ?? body['CrabLotId'] ?? '').toString(),
+        batchId: (body['lotCode'] ??
+                body['LotCode'] ??
+                body['crabLotId'] ??
+                body['CrabLotId'] ??
+                '')
+            .toString(),
         gender: mapGender((body['gender'] ?? body['Gender'] ?? '').toString()),
         weightGram: _asDouble(body['weightGram'] ?? body['WeightGram']),
-        shellSizeCm: _asDouble(body['carapaceWidthMm'] ?? body['CarapaceWidthMm']),
-        carapaceLengthMm: _asDouble(body['carapaceLengthMm'] ?? body['CarapaceLengthMm']),
-        releaseDate: DateTime.tryParse('${body['stockedAt'] ?? body['StockedAt'] ?? ''}') ?? DateTime.now(),
+        shellSizeCm:
+            _asDouble(body['carapaceWidthMm'] ?? body['CarapaceWidthMm']),
+        carapaceLengthMm:
+            _asDouble(body['carapaceLengthMm'] ?? body['CarapaceLengthMm']),
+        releaseDate: DateTime.tryParse(
+                '${body['stockedAt'] ?? body['StockedAt'] ?? ''}') ??
+            DateTime.now(),
         moltCount: 0,
-        healthStatus: mapHealthStatus((body['condition'] ?? body['Condition'] ?? body['initialCondition'])?.toString()),
-        lifeStatus: mapLifeStatus((body['status'] ?? body['Status'] ?? 'alive').toString()),
+        healthStatus: mapHealthStatus(
+            (body['condition'] ?? body['Condition'] ?? body['initialCondition'])
+                ?.toString()),
+        lifeStatus: mapLifeStatus(
+            (body['status'] ?? body['Status'] ?? 'alive').toString()),
         healthScore: 90,
-        areaId: (body['farmingAreaId'] ?? body['FarmingAreaId'] ?? '').toString(),
+        areaId:
+            (body['farmingAreaId'] ?? body['FarmingAreaId'] ?? '').toString(),
         areaCode: (body['areaCode'] ?? body['AreaCode'] ?? '').toString(),
         areaName: (body['areaName'] ?? body['AreaName'] ?? '').toString(),
         rowId: (body['farmingRowId'] ?? body['FarmingRowId'] ?? '').toString(),
-        rowName: (body['rowName'] ?? body['RowName'] ?? body['rowCode'] ?? '').toString(),
+        rowName: (body['rowName'] ?? body['RowName'] ?? body['rowCode'] ?? '')
+            .toString(),
         boxName: (body['boxCode'] ?? body['BoxCode'] ?? '').toString(),
-        crabType: (body['crabType'] ?? body['CrabType'] ?? 'Cua biển').toString(),
+        crabType:
+            (body['crabType'] ?? body['CrabType'] ?? 'Cua biển').toString(),
         lifecycleStatus: mapLifecycleStatus(
           status: (body['status'] ?? body['Status'] ?? 'alive').toString(),
-          growthStage: (body['moltingStage'] ?? body['MoltingStage'])?.toString(),
+          growthStage:
+              (body['moltingStage'] ?? body['MoltingStage'])?.toString(),
           healthStatus: (body['condition'] ?? body['Condition'])?.toString(),
         ),
       );
@@ -527,10 +578,14 @@ class CrabService extends ChangeNotifier {
       var merged = mergeCrabDetail(base, body);
       if (profile != null) {
         merged = merged.copyWith(
-          areaName: profile.areaName.isNotEmpty ? profile.areaName : merged.areaName,
-          rowName: profile.rowName.isNotEmpty ? profile.rowName : merged.rowName,
-          boxName: profile.boxCode.isNotEmpty ? profile.boxCode : merged.boxName,
-          batchId: profile.lotCode.isNotEmpty ? profile.lotCode : merged.batchId,
+          areaName:
+              profile.areaName.isNotEmpty ? profile.areaName : merged.areaName,
+          rowName:
+              profile.rowName.isNotEmpty ? profile.rowName : merged.rowName,
+          boxName:
+              profile.boxCode.isNotEmpty ? profile.boxCode : merged.boxName,
+          batchId:
+              profile.lotCode.isNotEmpty ? profile.lotCode : merged.batchId,
         );
       }
       final i = _crabs.indexWhere((c) => c.id == merged.id || c.id == crabId);
@@ -600,7 +655,8 @@ class CrabService extends ChangeNotifier {
         CrabLifecycleStatus.readyHarvest =>
           CrabManagementStatusFilter.readyHarvest,
         CrabLifecycleStatus.dead => CrabManagementStatusFilter.dead,
-        CrabLifecycleStatus.pendingDeath => CrabManagementStatusFilter.pendingDeath,
+        CrabLifecycleStatus.pendingDeath =>
+          CrabManagementStatusFilter.pendingDeath,
         CrabLifecycleStatus.missing => CrabManagementStatusFilter.missing,
         CrabLifecycleStatus.harvested => CrabManagementStatusFilter.all,
       };
@@ -625,9 +681,11 @@ class CrabService extends ChangeNotifier {
     _lifecycleFilter = switch (value) {
       CrabManagementStatusFilter.growing => CrabLifecycleStatus.growing,
       CrabManagementStatusFilter.molting => CrabLifecycleStatus.molting,
-      CrabManagementStatusFilter.readyHarvest => CrabLifecycleStatus.readyHarvest,
+      CrabManagementStatusFilter.readyHarvest =>
+        CrabLifecycleStatus.readyHarvest,
       CrabManagementStatusFilter.dead => CrabLifecycleStatus.dead,
-      CrabManagementStatusFilter.pendingDeath => CrabLifecycleStatus.pendingDeath,
+      CrabManagementStatusFilter.pendingDeath =>
+        CrabLifecycleStatus.pendingDeath,
       CrabManagementStatusFilter.missing => CrabLifecycleStatus.missing,
       _ => null,
     };
@@ -706,9 +764,7 @@ class CrabService extends ChangeNotifier {
         return false;
       }
 
-      _lots = lots
-          .where((lot) => lot.farmingAreaIds.contains(area))
-          .toList();
+      _lots = lots.where((lot) => lot.farmingAreaIds.contains(area)).toList();
 
       notifyListeners();
       return true;
@@ -731,11 +787,50 @@ class CrabService extends ChangeNotifier {
     return _api.fetchNextLotCode(token, importDate: importDate);
   }
 
+  PendingCrabLotStore get _pendingLotStore => PendingCrabLotStore(_session.user.id);
+
+  Future<bool> hasPendingLotCreate() async => await _pendingLotStore.load() != null;
+
+  Future<FarmingBatchRecord> resumePendingLotCreate() async {
+    final pending = await _pendingLotStore.load();
+    if (pending == null) throw StateError('No pending create request');
+    final key = pending['key'] as String;
+    final payload = Map<String, dynamic>.from(pending['payload'] as Map);
+    final result = await _api.postCrabLotPayload(token, key, payload);
+    // A failed journal deletion must not turn a successful create into a failure.
+    try { await _pendingLotStore.clear(key); } catch (_) {}
+    await refreshLotsAfterRecovery();
+    return result;
+  }
+
+  Future<void> refreshLotsAfterRecovery() async {
+    try { await refreshLots(); } catch (_) {}
+  }
+
+  bool lastCreateOutcomeUnknown = false;
+  final Map<String, Map<String, String>> _temporaryLotImages = {};
+  Future<void> prepareLotImage(String key, String path) async {
+    final cached = _temporaryLotImages.putIfAbsent(key, () => {});
+    if (cached.containsKey(path)) return;
+    cached[path] = await _api.uploadTemporaryLotImage(token, path);
+  }
+
+  Future<void> discardLotImage(String key, String path) async {
+    final id = _temporaryLotImages[key]?.remove(path);
+    if (id == null) return;
+    try {
+      await _api.removeTemporaryLotImage(token, id);
+    } catch (_) {
+      // Expired temporary images are cleaned up by the server.
+    }
+  }
+
   Future<FarmingBatchRecord?> importLot({
     required String name,
     required DateTime importDate,
     required int quantity,
     String? lotCode,
+    String? idempotencyKey,
     String? supplierName,
     double? totalWeightKg,
     double? weightMinGram,
@@ -746,9 +841,12 @@ class CrabService extends ChangeNotifier {
     String condition = 'Good',
     int deadOnArrival = 0,
     String? notes,
+    String? transportationMethod,
+    String? otherTransportationMethod,
     List<String> imagePaths = const [],
     String? farmingAreaId,
     List<String>? farmingAreaIds,
+    Map<String, int>? areaPlan,
   }) async {
     if (_disposed) return null;
 
@@ -756,17 +854,16 @@ class CrabService extends ChangeNotifier {
     _lotImportWarningGeneration = null;
 
     if (farmingAreaId != null && farmingAreaIds != null) {
-      _error = 'Ch\u1EC9 ch\u1ECDn m\u1ED9t c\u00E1ch truy\u1EC1n khu nu\u00F4i.';
+      _error =
+          'Ch\u1EC9 ch\u1ECDn m\u1ED9t c\u00E1ch truy\u1EC1n khu nu\u00F4i.';
       if (!_disposed) notifyListeners();
       return null;
     }
 
-    final requestedAreaIds =
-        farmingAreaIds ?? [farmingAreaId ?? farmId];
+    final requestedAreaIds = farmingAreaIds ?? [farmingAreaId ?? farmId];
 
-    final normalizedAreaIds = requestedAreaIds
-        .map((id) => id.trim())
-        .toList(growable: false);
+    final normalizedAreaIds =
+        requestedAreaIds.map((id) => id.trim()).toList(growable: false);
 
     final areaIds = {
       for (final id in normalizedAreaIds) id.toLowerCase(): id,
@@ -792,15 +889,36 @@ class CrabService extends ChangeNotifier {
     _error = null;
 
     FarmingBatchRecord lot;
-
+    final pendingStore = _pendingLotStore;
+    var hadPending = false;
+    var createStarted = false;
+    lastCreateOutcomeUnknown = false;
     try {
+      if (idempotencyKey != null) {
+        hadPending = await pendingStore.load() != null;
+      }
+      final temporaryIds = <String>[];
+      if (idempotencyKey != null) {
+        final cached =
+            _temporaryLotImages.putIfAbsent(idempotencyKey, () => {});
+        for (final path in imagePaths) {
+          temporaryIds.add(
+              cached[path] ??= await _api.uploadTemporaryLotImage(auth, path));
+        }
+      }
+      createStarted = true;
       lot = await _api.createCrabLot(
         auth,
         farmingAreaId: farmingAreaIds == null ? areaIds.single : null,
         farmingAreaIds: farmingAreaIds == null ? null : areaIds,
+        areaPlan: areaPlan,
         name: name,
         importDate: importDate,
         quantity: quantity,
+        idempotencyKey: idempotencyKey,
+        beforeSend: idempotencyKey == null ? null :
+            (payload) => pendingStore.save(idempotencyKey, payload),
+        temporaryAttachmentIds: idempotencyKey == null ? null : temporaryIds,
         lotCode: lotCode,
         supplierName: supplierName,
         totalWeightKg: totalWeightKg,
@@ -812,19 +930,32 @@ class CrabService extends ChangeNotifier {
         condition: condition,
         deadOnArrival: deadOnArrival,
         notes: notes,
+        transportationMethod: transportationMethod,
+        otherTransportationMethod: otherTransportationMethod,
       );
     } on CloudApiException catch (e) {
+      if (!hadPending && idempotencyKey != null &&
+          const [400, 401, 403, 409, 422].contains(e.statusCode)) {
+        try { await pendingStore.clear(idempotencyKey); } catch (_) {}
+      }
+      lastCreateOutcomeUnknown = createStarted && (e.statusCode == null || e.statusCode == 408 || e.statusCode! >= 500);
       if (_current(generation)) {
         _error = e.message;
         notifyListeners();
       }
       return null;
     } catch (e) {
+      lastCreateOutcomeUnknown = createStarted;
       if (_current(generation)) {
         _error = '$e';
         notifyListeners();
       }
       return null;
+    }
+
+    if (idempotencyKey != null) {
+      _temporaryLotImages.remove(idempotencyKey);
+      try { await pendingStore.clear(idempotencyKey); } catch (_) {}
     }
 
     // The Create API has succeeded. Subsequent optional work
@@ -833,7 +964,7 @@ class CrabService extends ChangeNotifier {
 
     String? warning;
 
-    if (imagePaths.isNotEmpty) {
+    if (idempotencyKey == null && imagePaths.isNotEmpty) {
       var uploaded = false;
 
       try {
@@ -923,9 +1054,8 @@ class CrabService extends ChangeNotifier {
     }
 
     final generation = _scopeGeneration;
-    final assigned = _session.farms
-        .map((farm) => farm.id.trim().toLowerCase())
-        .toSet();
+    final assigned =
+        _session.farms.map((farm) => farm.id.trim().toLowerCase()).toSet();
 
     final areas = await fetchAreas();
 
@@ -992,7 +1122,8 @@ class CrabService extends ChangeNotifier {
     DateTime? stockedAt,
     List<String>? imagePaths,
   }) async {
-    if (!_session.user.isStaff) throw CloudApiException('Thao tác này thuộc Farm Staff trên Mobile.');
+    if (!_session.user.isStaff)
+      throw CloudApiException('Thao tác này thuộc Farm Staff trên Mobile.');
     final imageUrls = (imagePaths == null || imagePaths.isEmpty)
         ? const <String>[]
         : await _api.uploadCrabImages(token, imagePaths);
@@ -1022,25 +1153,29 @@ class CrabService extends ChangeNotifier {
   }
 
   Future<({int saved, List<String> errors})> addCrabsBulk(
-    List<({
-      String batchId,
-      CrabGender gender,
-      double weightGram,
-      double carapaceWidthMm,
-      double carapaceLengthMm,
-      String? note,
-      String? boxId,
-      String? farmingAreaId,
-      String? farmingRowId,
-      String? crabType,
-      String? initialCondition,
-      String condition,
-      DateTime? stockedAt,
-      List<String>? imagePaths,
-    })> rows,
+    List<
+            ({
+              String batchId,
+              CrabGender gender,
+              double weightGram,
+              double carapaceWidthMm,
+              double carapaceLengthMm,
+              String? note,
+              String? boxId,
+              String? farmingAreaId,
+              String? farmingRowId,
+              String? crabType,
+              String? initialCondition,
+              String condition,
+              DateTime? stockedAt,
+              List<String>? imagePaths,
+            })>
+        rows,
   ) async {
-    if (!_session.user.isStaff) throw CloudApiException('Thao tác này thuộc Farm Staff trên Mobile.');
-    if (rows.isEmpty) return (saved: 0, errors: const ['Không có dòng nào để lưu.']);
+    if (!_session.user.isStaff)
+      throw CloudApiException('Thao tác này thuộc Farm Staff trên Mobile.');
+    if (rows.isEmpty)
+      return (saved: 0, errors: const ['Không có dòng nào để lưu.']);
     final first = rows.first;
     try {
       final items = <Map<String, dynamic>>[];
@@ -1054,7 +1189,8 @@ class CrabService extends ChangeNotifier {
           'carapaceWidthMm': row.carapaceWidthMm,
           'carapaceLengthMm': row.carapaceLengthMm,
           'autoAssign': row.boxId == null || row.boxId!.isEmpty,
-          if (row.boxId != null && row.boxId!.isNotEmpty) 'targetBoxId': row.boxId,
+          if (row.boxId != null && row.boxId!.isNotEmpty)
+            'targetBoxId': row.boxId,
           if (row.note != null && row.note!.isNotEmpty) 'note': row.note,
           if (imageUrls.isNotEmpty) 'imageUrls': imageUrls,
         });
@@ -1088,22 +1224,24 @@ class CrabService extends ChangeNotifier {
   }
 
   Future<({int saved, List<String> errors})> _addCrabsBulkSequential(
-    List<({
-      String batchId,
-      CrabGender gender,
-      double weightGram,
-      double carapaceWidthMm,
-      double carapaceLengthMm,
-      String? note,
-      String? boxId,
-      String? farmingAreaId,
-      String? farmingRowId,
-      String? crabType,
-      String? initialCondition,
-      String condition,
-      DateTime? stockedAt,
-      List<String>? imagePaths,
-    })> rows,
+    List<
+            ({
+              String batchId,
+              CrabGender gender,
+              double weightGram,
+              double carapaceWidthMm,
+              double carapaceLengthMm,
+              String? note,
+              String? boxId,
+              String? farmingAreaId,
+              String? farmingRowId,
+              String? crabType,
+              String? initialCondition,
+              String condition,
+              DateTime? stockedAt,
+              List<String>? imagePaths,
+            })>
+        rows,
   ) async {
     var saved = 0;
     final errors = <String>[];
@@ -1153,16 +1291,17 @@ class CrabService extends ChangeNotifier {
         crab.id,
         gender: genderToApi(crab.gender),
         crabType: crab.crabType,
-        growthStage: lifecycleToMoltingStage(crab.lifecycleStatus, crab.developmentStage),
+        growthStage: lifecycleToMoltingStage(
+            crab.lifecycleStatus, crab.developmentStage),
         condition: crab.lifecycleStatus == CrabLifecycleStatus.molting
             ? 'molting'
             : crab.lifecycleStatus == CrabLifecycleStatus.readyHarvest
                 ? 'softshell'
                 : healthDisplayToCondition(crab.displayHealth),
         notes: crab.quickNote,
-        isAlive: crab.lifecycleStatus != CrabLifecycleStatus.dead
-            && crab.lifecycleStatus != CrabLifecycleStatus.missing
-            && crab.lifecycleStatus != CrabLifecycleStatus.harvested,
+        isAlive: crab.lifecycleStatus != CrabLifecycleStatus.dead &&
+            crab.lifecycleStatus != CrabLifecycleStatus.missing &&
+            crab.lifecycleStatus != CrabLifecycleStatus.harvested,
       );
       await load();
       await loadDetail(crab.id);
@@ -1203,11 +1342,15 @@ class CrabService extends ChangeNotifier {
     }
   }
 
-  Future<bool> recoverMissing(String id, {
-    required String boxId, required String reason,
+  Future<bool> recoverMissing(
+    String id, {
+    required String boxId,
+    required String reason,
   }) async {
     final text = reason.trim();
-    if (!canRecoverMissing(id) || text.isEmpty || text.length > 1000 ||
+    if (!canRecoverMissing(id) ||
+        text.isEmpty ||
+        text.length > 1000 ||
         !recoveryBoxes.any((box) => box.id == boxId)) {
       _error = 'Chọn cua thất lạc, hộp trống cùng khu và nhập lý do hợp lệ.';
       if (!_disposed) notifyListeners();
@@ -1230,7 +1373,8 @@ class CrabService extends ChangeNotifier {
   Future<bool> deleteCrab(String id) async {
     final crab = getById(id);
     if (crab == null || !canReleaseTerminalCrab(crab)) {
-      _error = 'Chỉ Manager được xử lý bản ghi cua đã kết thúc trong khu hiện tại. Không xóa cua đang sống.';
+      _error =
+          'Chỉ Manager được xử lý bản ghi cua đã kết thúc trong khu hiện tại. Không xóa cua đang sống.';
       if (!_disposed) notifyListeners();
       return false;
     }
@@ -1379,7 +1523,8 @@ class CrabService extends ChangeNotifier {
     }
   }
 
-  Future<bool> markDead(String id, {required String cause, required DateTime date}) async {
+  Future<bool> markDead(String id,
+      {required String cause, required DateTime date}) async {
     if (!_session.user.isStaff) {
       _error = 'Thao tác này thuộc Farm Staff trên Mobile.';
       return false;
@@ -1481,7 +1626,8 @@ class CrabService extends ChangeNotifier {
     String? reasonText,
     String? note,
   }) async {
-    if (!_session.user.isStaff) throw CloudApiException('Thao tác này thuộc Farm Staff trên Mobile.');
+    if (!_session.user.isStaff)
+      throw CloudApiException('Thao tác này thuộc Farm Staff trên Mobile.');
     final crab = getById(id);
     await _api.transferCrab(
       token,
@@ -1578,7 +1724,11 @@ class CrabService extends ChangeNotifier {
   }
 
   @override
-  void dispose() { _disposed = true; ++_scopeGeneration; super.dispose(); }
+  void dispose() {
+    _disposed = true;
+    ++_scopeGeneration;
+    super.dispose();
+  }
 
   @Deprecated('Dùng generateNextCodeForBatch')
   String generateDisplayCode() => 'CR-${1000 + _crabs.length}';

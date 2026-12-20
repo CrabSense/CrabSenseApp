@@ -208,6 +208,32 @@ void main() {
   setUp(
     () => dotenv.testLoad(fileInput: 'CLOUD_API_URL=http://localhost:5080'),
   );
+  test('All areas can view a lot in another assigned area', () {
+    const otherFarm = FarmSummary(id: _other, code: 'B', name: 'B');
+    final session = _session.copyWith(
+      farms: [_farm, otherFarm],
+      selectedFarm: otherFarm,
+      allAreasSelected: true,
+    );
+    final svc = CrabLotStockingService(session: session);
+    addTearDown(svc.dispose);
+    expect(svc.canManageLot(FarmingBatchRecord.fromJson(_lotJson())), isTrue);
+  });
+  test('Capacity reads scoped area and rejects invalid responses', () async {
+    var valid = true;
+    final client = MockClient((request) async {
+      expect(request.method, 'GET');
+      expect(request.url.path, '/api/crab-lots/$_lot/stocking/capacity');
+      expect(request.url.queryParameters['areaId'], _area);
+      return http.Response(jsonEncode({'success': true, 'data': valid ? 42 : -1}), 200);
+    });
+    addTearDown(client.close);
+    final api = CloudApiClient(client: client);
+    expect(await api.fetchStockingCapacity('fixture', _lot, _area), 42);
+    valid = false;
+    await expectLater(api.fetchStockingCapacity('fixture', _lot, _area),
+        throwsFormatException);
+  });
   test('CT-01 eligibility exact absence and Area Staff candidates', () async {
     final be = _Backend();
     final client = MockClient(be.handle);
