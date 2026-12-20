@@ -2,6 +2,7 @@ import '../../utils/vietnamese_weight_input_formatter.dart';
 import 'dart:async';
 
 import 'package:flutter/material.dart';
+import '../../widgets/lot/soft_delete_lot_dialog.dart';
 import 'package:google_fonts/google_fonts.dart';
 
 import '../../models/crab_lot_status.dart';
@@ -51,6 +52,25 @@ class _CrabLotInboundDetailPageState extends State<CrabLotInboundDetailPage> {
         lot == null ||
         !(deleting ? svc.canDeleteLot(lot) : svc.canCloseLot(lot))) return;
     final area = svc.areaId;
+    if (deleting) {
+      final reason = await showDialog<String>(
+        context: context,
+        builder: (_) => SoftDeleteLotDialog(lotCode: lot.batchCode),
+      );
+      if (!mounted || reason == null || svc.areaId != area || _writing) return;
+      setState(() => _writing = true);
+      try {
+        final ok = await svc.deleteUnused(lot.id, reason);
+        if (!mounted || svc.areaId != area) return;
+        ScaffoldMessenger.of(context).showSnackBar(SnackBar(
+          content: Text(ok ? 'Đã xóa mềm lô.' : svc.error ?? 'Thao tác thất bại.'),
+        ));
+        if (ok) widget.onBack();
+      } finally {
+        if (mounted) setState(() => _writing = false);
+      }
+      return;
+    }
     final reason = TextEditingController();
     try {
       final accepted = await showDialog<bool>(
@@ -82,9 +102,7 @@ class _CrabLotInboundDetailPageState extends State<CrabLotInboundDetailPage> {
       if (!mounted || accepted != true || svc.areaId != area || _writing)
         return;
       setState(() => _writing = true);
-      final ok = deleting
-          ? await svc.deleteUnused(lot.id)
-          : await svc.close(lot.id, reason.text) != null;
+      final ok = await svc.close(lot.id, reason.text) != null;
       if (!mounted || svc.areaId != area) return;
       ScaffoldMessenger.of(context).showSnackBar(SnackBar(
           content:

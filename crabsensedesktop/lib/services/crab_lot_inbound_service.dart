@@ -2350,7 +2350,7 @@ class CrabLotInboundService extends ChangeNotifier {
     }
   }
 
-  Future<bool> deleteUnused(String id) async {
+  Future<bool> deleteUnused(String id, String reason) async {
     final lot = findById(id);
     if (lot == null || !canDeleteLot(lot)) {
       _error = 'Chỉ xóa lô chưa kết thúc và không có cua tham chiếu.';
@@ -2359,7 +2359,7 @@ class CrabLotInboundService extends ChangeNotifier {
     }
     final generation = _generation;
     try {
-      await _api.deleteBatch(token, id);
+      await _api.softDeleteBatch(token, id, reason);
       if (generation != _generation) return false;
       _lots = _lots.where((l) => l.id != id).toList();
       _error = null;

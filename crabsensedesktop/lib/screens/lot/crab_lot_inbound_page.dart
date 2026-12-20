@@ -3,6 +3,7 @@ import 'dart:io';
 
 import 'package:file_picker/file_picker.dart';
 import 'package:flutter/material.dart';
+import '../../widgets/lot/soft_delete_lot_dialog.dart';
 
 import '../../models/crab_lot_status.dart';
 import '../../models/production_models.dart';
@@ -673,17 +674,22 @@ class _CrabLotInboundPageState extends State<CrabLotInboundPage> {
   }
 
   Future<void> _cancel(FarmingBatchRecord lot) async {
-    // Compatibility dispatcher only.
-    // Direct workflow cancellation is not supported.
-    if (!mounted) return;
-
-    ScaffoldMessenger.of(context).showSnackBar(
-      const SnackBar(
-        content: Text(
-          'Kh\u00F4ng h\u1ED7 tr\u1EE3 h\u1EE7y l\u00F4 tr\u1EF1c ti\u1EBFp.',
-        ),
-      ),
+    final reason = await showDialog<String>(
+      context: context,
+      builder: (context) => SoftDeleteLotDialog(lotCode: lot.batchCode),
     );
+    if (reason == null || !mounted) return;
+    final ok = await _svc.deleteUnused(lot.id, reason);
+    if (!mounted) return;
+    ScaffoldMessenger.of(context).showSnackBar(SnackBar(
+      content: Text(ok ? 'Đã xóa mềm lô.' : (_svc.error ?? 'Không thể xóa lô.')),
+    ));
+    if (ok) {
+      setState(() {
+        if (_selectedId == lot.id) _selectedId = null;
+        _checked.remove(lot.id);
+      });
+    }
   }
 
   bool _isStructuredLotNote(String line) {
@@ -1499,6 +1505,7 @@ class _CrabLotInboundPageState extends State<CrabLotInboundPage> {
       onView: _openDetailPanel,
       onMenu: _onMenu,
       canManageLot: _svc.canEditLot,
+      canDeleteLot: _svc.canDeleteLot,
     );
   }
 

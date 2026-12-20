@@ -43,7 +43,7 @@ void main() {
     await svc.upsert(FarmingBatchRecord.fromJson(lot(partial:true)));
     expect(await svc.close('lot-a','reason'),isNull);
     await svc.upsert(FarmingBatchRecord.fromJson(lot(placed:1)));
-    expect(await svc.deleteUnused('lot-a'),isFalse);
+    expect(await svc.deleteUnused('lot-a','reason'),isFalse);
     expect(await svc.close('lot-a',' '),isNull);
   });
   test('void retains record metadata and API uses audit endpoint',() async{
