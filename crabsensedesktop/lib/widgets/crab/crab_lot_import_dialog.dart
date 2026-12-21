@@ -372,7 +372,8 @@ class _CrabLotImportDialogState extends State<_CrabLotImportDialog> {
       _maxG,
       _price,
       _shipping,
-      _other
+      _other,
+      _transport,
     ]) {
       c.addListener(() => setState(() {}));
     }
@@ -917,6 +918,21 @@ class _CrabLotImportDialogState extends State<_CrabLotImportDialog> {
 
   bool get _canSubmitForm =>
       _canSubmitAreas && _hasCapacity && (_qty <= 0 || _validAreaPlan);
+
+  bool get _canSave =>
+      !_saving &&
+      _canSubmitForm &&
+      _validAreaPlan &&
+      _validWeights &&
+      CrabLotCreationValidator.validateName(_name.text) == null &&
+      CrabLotCreationValidator.validateSupplier(_supplier.text) == null &&
+      CrabLotCreationValidator.validateIndividualWeight(_minG.text) == null &&
+      CrabLotCreationValidator.validateIndividualWeight(_maxG.text) == null &&
+      CrabLotCreationValidator.validateCondition(_condition) == null &&
+      (_transportPick != 'Khác' || _transport.text.trim().isNotEmpty) &&
+      _hasLotImage &&
+      _imagesReady &&
+      _uploadingImages.isEmpty;
 
   InputDecoration _dec(
           {required String hint, Widget? suffix, String? prefix}) =>
@@ -1605,9 +1621,7 @@ class _CrabLotImportDialogState extends State<_CrabLotImportDialog> {
                       const SizedBox(width: 12),
                       Expanded(
                         child: FilledButton(
-                          onPressed: _saving || !_canSubmitForm || !_imagesReady
-                              ? null
-                              : _save,
+                          onPressed: _canSave ? _save : null,
                           style: FilledButton.styleFrom(
                             backgroundColor: DashboardColors.brand,
                             foregroundColor: Colors.white,
