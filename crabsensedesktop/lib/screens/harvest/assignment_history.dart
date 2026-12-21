@@ -513,9 +513,16 @@ extension _AssignmentHistory on _HarvestAssignmentPageState {
           return AlertDialog(
             backgroundColor: DashboardColors.card,
             surfaceTintColor: Colors.transparent,
-            title: Text(
-              (_field(detail, 'assignmentCode') ?? 'Chi tiết nhiệm vụ')
-                  .toString(),
+            title: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                const Text('Chi tiết nhiệm vụ thu hoạch'),
+                if (_field(detail, 'assignmentCode') case final code?)
+                  SelectableText(
+                    code.toString(),
+                    style: bvText(color: DashboardColors.textMuted),
+                  ),
+              ],
             ),
             content: SizedBox(
               width: 600,
@@ -523,158 +530,182 @@ extension _AssignmentHistory on _HarvestAssignmentPageState {
                 child: Column(
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
-                    Text(
-                      'Trạng thái: '
-                      '${_assignmentStatusLabel(status)}',
-                      style: bvText(
-                        color: DashboardColors.textPrimary,
-                        fontWeight: FontWeight.w700,
-                      ),
-                    ),
-                    _personLabel(
-                      'Người giao việc',
-                      _field(detail, 'assignedByUserId'),
-                      suppliedName: _field(detail, 'assignedByName'),
-                    ),
-                    if (status == 'completed')
-                      _personLabel(
-                        'Người xử lý',
-                        completedEvent == null
-                            ? null
-                            : _field(completedEvent, 'actorId'),
-                        suppliedName: completedEvent == null
-                            ? null
-                            : _field(completedEvent, 'actorName'),
-                      )
-                    else if (open)
-                      _personLabel(
-                        assignedToManager ? 'Manager thực hiện' : 'Nhân viên được giao',
-                        _field(detail, 'assignedToUserId'),
-                        suppliedName: _field(detail, 'assignedToName'),
-                      ),
-                    const Text('Giờ Việt Nam (UTC+7)'),
-                    for (final (key, label) in const [
-                      ('createdAt', 'Giao lúc'),
-                      ('startedAt', 'Bắt đầu lúc'),
-                      ('submittedAt', 'Gửi lúc'),
-                      ('reviewedAt', 'Duyệt lúc'),
-                      ('completedAt', 'Hoàn tất lúc'),
-                    ])
-                      if (_timeLabel(detail, key, label) case final time?)
-                        Text(time),
-                    Text('Ghi chú: ${detail['notes'] ?? ''}'),
-                    if (detail['submissionNotes'] != null)
-                      Text('Ghi chú Staff: ${detail['submissionNotes']}'),
-                    if (detail['reviewNotes'] != null)
-                      Text('Phản hồi Manager: ${detail['reviewNotes']}'),
-                    const Divider(),
-                    if (lines is List)
-                      for (final line in lines.whereType<Map>())
-                        ListTile(
-                          trailing: canWork &&
-                              (DateTime.tryParse('${_field(line, "moltDeadlineUtc")}')?.isAfter(DateTime.now()) ?? true) &&
-                              const {'assigned', 'eligible', 'inprogress'}.contains(
-                                  _field(line, 'status')?.toString().toLowerCase()) &&
-                              _field(line, 'outcome')?.toString().toLowerCase() != 'died'
-                              ? TextButton(
-                                  onPressed: () => Navigator.pop(ctx, 'results:${_field(line, 'id')}'),
-                                  child: const Text('Xử lý'),
-                                )
-                              : null,
-                          title: Text(
-                            '${line['crabCode'] ?? line['CrabCode'] ?? ''} · ${_assignmentLineStatusLabel(line['status'] ?? line['Status'])}',
-                          ),
-                          subtitle: Column(
-                            crossAxisAlignment: CrossAxisAlignment.start,
-                            children: [
-                              Text(
-                                [
-                                  'Hộp: ${_field(line, 'boxCode') ?? ''}',
-                                  'Kết quả: ${_assignmentOutcomeLabel(_field(line, 'outcome'))}',
-                                  if ((_field(line, 'weightGram') ?? _field(line, 'pendingWeightGram')) case final weight?)
-                                    '$weight g',
-                                ].join(' · '),
-                              ),
-                              for (final time in _lineTimes(line)) Text(time),
-                              if (_field(line, 'checkedByUserId')
-                                  case final checker?)
-                                _personLabel(
-                                  'Người kiểm tra',
-                                  checker,
-                                  suppliedName: _field(line, 'checkedByName'),
-                                ),
-                              if ((_field(line, 'notes') ??
-                                      _field(line, 'eligibilityReason'))
-                                  case final note?)
-                                Text(note.toString()),
-                            ],
+                    _detailSection(
+                        ctx, Icons.assignment_outlined, 'Tổng quan', [
+                      Chip(
+                        visualDensity: VisualDensity.compact,
+                        label: Text(
+                          'Trạng thái: '
+                          '${_assignmentStatusLabel(status)}',
+                          style: bvText(
+                            color: DashboardColors.textPrimary,
+                            fontWeight: FontWeight.w700,
                           ),
                         ),
-                    if (audit is List && audit.isNotEmpty) ...[
-                      const Divider(),
+                      ),
+                      _personLabel(
+                        'Người giao việc',
+                        _field(detail, 'assignedByUserId'),
+                        suppliedName: _field(detail, 'assignedByName'),
+                      ),
+                      if (status == 'completed')
+                        _personLabel(
+                          'Người xử lý',
+                          completedEvent == null
+                              ? null
+                              : _field(completedEvent, 'actorId'),
+                          suppliedName: completedEvent == null
+                              ? null
+                              : _field(completedEvent, 'actorName'),
+                        )
+                      else if (open)
+                        _personLabel(
+                          assignedToManager
+                              ? 'Manager thực hiện'
+                              : 'Nhân viên được giao',
+                          _field(detail, 'assignedToUserId'),
+                          suppliedName: _field(detail, 'assignedToName'),
+                        ),
+                    ]),
+                    _detailSection(
+                        ctx, Icons.schedule_outlined, 'Mốc thời gian', [
                       Text(
-                        'Lịch sử xử lý',
-                        style: bvText(
-                          color: DashboardColors.textPrimary,
-                          fontWeight: FontWeight.w700,
-                        ),
+                        'Giờ Việt Nam (UTC+7)',
+                        style: bvText(color: DashboardColors.textMuted),
                       ),
-                      for (final event
-                          in audit.whereType<Map>().toList().reversed)
-                        ListTile(
-                          dense: true,
-                          title: Text(
-                            _auditActionLabel(_field(event, 'action')),
+                      for (final (key, label) in const [
+                        ('createdAt', 'Giao lúc'),
+                        ('startedAt', 'Bắt đầu lúc'),
+                        ('submittedAt', 'Gửi lúc'),
+                        ('reviewedAt', 'Duyệt lúc'),
+                        ('completedAt', 'Hoàn tất lúc'),
+                      ])
+                        if (_timeLabel(detail, key, label) case final time?)
+                          Text(time),
+                    ]),
+                    if (['notes', 'submissionNotes', 'reviewNotes'].any(
+                      (key) =>
+                          _field(detail, key)?.toString().trim().isNotEmpty ==
+                          true,
+                    ))
+                      _detailSection(ctx, Icons.notes_outlined, 'Ghi chú', [
+                        if (_field(detail, 'notes')?.toString().trim()
+                            case final String note when note.isNotEmpty)
+                          Text(note),
+                        if (detail['submissionNotes'] != null)
+                          Text('Ghi chú Staff: ${detail['submissionNotes']}'),
+                        if (detail['reviewNotes'] != null)
+                          Text('Phản hồi Manager: ${detail['reviewNotes']}'),
+                      ]),
+                    _detailSection(
+                        ctx, Icons.list_alt_outlined, 'Danh sách cua', [
+                      if (lines is List)
+                        for (final line in lines.whereType<Map>())
+                          ListTile(
+                            trailing: canWork &&
+                                    (DateTime.tryParse(
+                                                '${_field(line, "moltDeadlineUtc")}')
+                                            ?.isAfter(DateTime.now()) ??
+                                        true) &&
+                                    const {'assigned', 'eligible', 'inprogress'}
+                                        .contains(_field(line, 'status')
+                                            ?.toString()
+                                            .toLowerCase()) &&
+                                    _field(line, 'outcome')
+                                            ?.toString()
+                                            .toLowerCase() !=
+                                        'died'
+                                ? TextButton(
+                                    onPressed: () => Navigator.pop(
+                                        ctx, 'results:${_field(line, 'id')}'),
+                                    child: const Text('Xử lý'),
+                                  )
+                                : null,
+                            title: Text(
+                              '${line['crabCode'] ?? line['CrabCode'] ?? ''} · ${_assignmentLineStatusLabel(line['status'] ?? line['Status'])}',
+                            ),
+                            subtitle: Column(
+                              crossAxisAlignment: CrossAxisAlignment.start,
+                              children: [
+                                Text(
+                                  [
+                                    'Hộp: ${_field(line, 'boxCode') ?? ''}',
+                                    'Kết quả: ${_assignmentOutcomeLabel(_field(line, 'outcome'))}',
+                                    if ((_field(line, 'weightGram') ??
+                                            _field(line, 'pendingWeightGram'))
+                                        case final weight?)
+                                      '$weight g',
+                                  ].join(' · '),
+                                ),
+                                for (final time in _lineTimes(line)) Text(time),
+                                if (_field(line, 'checkedByUserId')
+                                    case final checker?)
+                                  _personLabel(
+                                    'Người kiểm tra',
+                                    checker,
+                                    suppliedName: _field(line, 'checkedByName'),
+                                  ),
+                                if ((_field(line, 'notes') ??
+                                        _field(line, 'eligibilityReason'))
+                                    case final note?)
+                                  Text(note.toString()),
+                              ],
+                            ),
                           ),
-                          subtitle: Column(
-                            crossAxisAlignment: CrossAxisAlignment.start,
-                            children: [
-                              if (_timeLabel(event, 'at', 'Thời điểm')
-                                  case final time?)
-                                Text(time),
-                              _personLabel(
-                                'Người xử lý',
-                                _field(event, 'actorId'),
-                                suppliedName: _field(event, 'actorName'),
-                              ),
-                              if (_field(event, 'reason') case final reason?)
-                                Text(reason.toString()),
-                            ],
+                    ]),
+                    if (audit is List && audit.isNotEmpty)
+                      _detailSection(ctx, Icons.history, 'Lịch sử xử lý', [
+                        for (final event
+                            in audit.whereType<Map>().toList().reversed)
+                          ListTile(
+                            dense: true,
+                            title: Text(
+                              _auditActionLabel(_field(event, 'action')),
+                            ),
+                            subtitle: Column(
+                              crossAxisAlignment: CrossAxisAlignment.start,
+                              children: [
+                                if (_timeLabel(event, 'at', 'Thời điểm')
+                                    case final time?)
+                                  Text(time),
+                                _personLabel(
+                                  'Người xử lý',
+                                  _field(event, 'actorId'),
+                                  suppliedName: _field(event, 'actorName'),
+                                ),
+                                if (_field(event, 'reason') case final reason?)
+                                  Text(reason.toString()),
+                              ],
+                            ),
                           ),
-                        ),
-                    ],
-                    const Divider(),
-                    Text(
-                      'Phiếu thu hoạch liên quan',
-                      style: bvText(
-                        color: DashboardColors.textPrimary,
-                        fontWeight: FontWeight.w700,
-                      ),
-                    ),
-                    if (vouchers is List)
-                      for (final rawVoucher in vouchers.whereType<Map>())
-                        ListTile(
-                          title: Text(
-                            '${rawVoucher['voucherCode'] ?? rawVoucher['VoucherCode'] ?? ''}'
-                            ' · ${_voucherStatusLabel(_field(rawVoucher, 'status'))}',
+                      ]),
+                    if (vouchers is List && vouchers.isNotEmpty)
+                      _detailSection(ctx, Icons.receipt_long_outlined,
+                          'Phiếu thu hoạch liên quan', [
+                        for (final rawVoucher in vouchers.whereType<Map>())
+                          ListTile(
+                            title: Text(
+                              '${rawVoucher['voucherCode'] ?? rawVoucher['VoucherCode'] ?? ''}'
+                              ' · ${_voucherStatusLabel(_field(rawVoucher, 'status'))}',
+                            ),
+                            subtitle: Text(
+                              [
+                                '${_field(rawVoucher, 'totalQuantity') ?? 0} cua'
+                                    ' · ${_field(rawVoucher, 'totalWeightKg') ?? 0} kg',
+                                _timeLabel(
+                                  rawVoucher,
+                                  'harvestDate',
+                                  'Thu hoạch lúc',
+                                ),
+                              ].whereType<String>().join('\n'),
+                            ),
+                            trailing: const Icon(Icons.chevron_right),
+                            onTap: () => _openVoucherDetail(
+                              area,
+                              Map<String, dynamic>.from(rawVoucher),
+                            ),
                           ),
-                          subtitle: Text(
-                            [
-                              '${_field(rawVoucher, 'totalQuantity') ?? 0} cua'
-                                  ' · ${_field(rawVoucher, 'totalWeightKg') ?? 0} kg',
-                              _timeLabel(
-                                rawVoucher,
-                                'harvestDate',
-                                'Thu hoạch lúc',
-                              ),
-                            ].whereType<String>().join('\n'),
-                          ),
-                          trailing: const Icon(Icons.chevron_right),
-                          onTap: () => _openVoucherDetail(
-                            area,
-                            Map<String, dynamic>.from(rawVoucher),
-                          ),
-                        ),
+                      ]),
                   ],
                 ),
               ),
@@ -870,6 +901,43 @@ extension _AssignmentHistory on _HarvestAssignmentPageState {
     }
   }
 
+  Widget _detailSection(
+      BuildContext ctx, IconData icon, String title, List<Widget> children) {
+    final color = Theme.of(ctx).colorScheme.primary;
+    return Container(
+      width: double.infinity,
+      margin: const EdgeInsets.only(bottom: 12),
+      padding: const EdgeInsets.all(14),
+      decoration: BoxDecoration(
+        color: color.withValues(alpha: 0.045),
+        border: Border.all(color: DashboardColors.cardBorder),
+        borderRadius: BorderRadius.circular(12),
+      ),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Row(
+            children: [
+              Icon(icon, size: 19, color: color),
+              const SizedBox(width: 8),
+              Expanded(
+                child: Text(
+                  title,
+                  style: bvText(
+                    color: DashboardColors.textPrimary,
+                    fontWeight: FontWeight.w700,
+                  ),
+                ),
+              ),
+            ],
+          ),
+          const SizedBox(height: 8),
+          ...children,
+        ],
+      ),
+    );
+  }
+
   Future<void> _openVoucherDetail(
     String areaId,
     Map<String, dynamic> voucher,
@@ -905,60 +973,103 @@ extension _AssignmentHistory on _HarvestAssignmentPageState {
         final rawLines = detail['lines'] ?? detail['Lines'];
         final lines = rawLines is List
             ? rawLines
-                  .whereType<Map>()
-                  .map((line) => Map<String, dynamic>.from(line))
-                  .toList()
+                .whereType<Map>()
+                .map((line) => Map<String, dynamic>.from(line))
+                .toList()
             : <Map<String, dynamic>>[];
 
         return AlertDialog(
           backgroundColor: DashboardColors.card,
           surfaceTintColor: Colors.transparent,
-          title: Text(value(detail, 'voucherCode')),
+          title: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              const Text('Chi tiết phiếu thu hoạch'),
+              if (value(detail, 'voucherCode').isNotEmpty)
+                SelectableText(
+                  value(detail, 'voucherCode'),
+                  style: bvText(color: DashboardColors.textMuted),
+                ),
+            ],
+          ),
           content: SizedBox(
             width: 600,
             child: SingleChildScrollView(
               child: Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
-                  Text(
-                    'Trạng thái: ${_voucherStatusLabel(_field(detail, 'status'))}',
-                  ),
-                  if (_timeLabel(detail, 'harvestDate', 'Thu hoạch lúc')
-                      case final time?)
-                    Text(time),
-                  Text('Khu: ${value(detail, 'areaName')}'),
-                  _personLabel(
-                    'Người thực hiện',
-                    _field(detail, 'performedByUserId'),
-                    suppliedName: _field(detail, 'performedByName'),
-                  ),
-                  Text('Số lượng: ${value(detail, 'totalQuantity')} cua'),
-                  Text('Tổng khối lượng: ${value(detail, 'totalWeightKg')} kg'),
-                  if (value(detail, 'notes').isNotEmpty)
-                    Text('Ghi chú: ${value(detail, 'notes')}'),
-                  const Divider(),
-                  const Text(
-                    'Chi tiết từng cua',
-                    style: TextStyle(fontWeight: FontWeight.bold),
-                  ),
-                  if (lines.isEmpty)
-                    const Text('Voucher chưa có dòng cua.')
-                  else
-                    for (final line in lines)
+                  _detailSection(
+                      dialogContext, Icons.receipt_long_outlined, 'Tổng quan', [
+                    Chip(
+                      visualDensity: VisualDensity.compact,
+                      label: Text(
+                          'Trạng thái: ${_voucherStatusLabel(_field(detail, 'status'))}'),
+                    ),
+                    if (_timeLabel(detail, 'harvestDate', 'Thu hoạch lúc')
+                        case final time?)
+                      Text(time),
+                    if (value(detail, 'areaName').isNotEmpty)
+                      Text('Khu: ${value(detail, 'areaName')}'),
+                    _personLabel(
+                      'Người thực hiện',
+                      _field(detail, 'performedByUserId'),
+                      suppliedName: _field(detail, 'performedByName'),
+                    ),
+                  ]),
+                  _detailSection(dialogContext, Icons.scale_outlined,
+                      'Số lượng và khối lượng', [
+                    if (value(detail, 'totalQuantity').isNotEmpty)
+                      Text('Số lượng: ${value(detail, 'totalQuantity')} cua'),
+                    if (value(detail, 'totalWeightKg').isNotEmpty)
+                      Text(
+                          'Tổng khối lượng: ${value(detail, 'totalWeightKg')} kg'),
+                  ]),
+                  if (value(detail, 'notes').trim().isNotEmpty)
+                    _detailSection(
+                        dialogContext, Icons.notes_outlined, 'Ghi chú', [
+                      Text(value(detail, 'notes')),
+                    ]),
+                  _detailSection(dialogContext, Icons.list_alt_outlined,
+                      'Chi tiết từng cua', [
+                    if (lines.isEmpty)
+                      const Text('Phiếu chưa có thông tin từng cua.'),
+                    for (final (index, line) in lines.indexed) ...[
+                      if (index > 0) Divider(color: DashboardColors.cardBorder),
                       ListTile(
                         contentPadding: EdgeInsets.zero,
                         title: Text(
-                          '${value(line, 'crabCode')} · '
-                          '${value(line, 'weightGram')} g',
+                          value(line, 'crabCode'),
+                          style: bvText(
+                              color: DashboardColors.textPrimary,
+                              fontWeight: FontWeight.w700),
                         ),
                         subtitle: Text(
-                          'Hộp: ${value(line, 'boxCode')} · '
-                          'Phân loại: ${value(line, 'grade')} · '
-                          'Mai: ${value(line, 'carapaceLengthMm')} × '
-                          '${value(line, 'carapaceWidthMm')} mm · '
-                          'Lột mềm: ${value(line, 'isSoftshell')}',
+                          [
+                            if (value(line, 'boxCode').isNotEmpty)
+                              'Hộp: ${value(line, 'boxCode')}',
+                            if (value(line, 'grade').isNotEmpty)
+                              'Cỡ: ${value(line, 'grade')}',
+                            if (value(line, 'carapaceLengthMm').isNotEmpty &&
+                                value(line, 'carapaceWidthMm').isNotEmpty)
+                              'Mai: ${value(line, 'carapaceLengthMm')} × ${value(line, 'carapaceWidthMm')} mm',
+                            if (value(line, 'isSoftshell').toLowerCase() ==
+                                'true')
+                              'Vỏ mềm'
+                            else if (value(line, 'isSoftshell').toLowerCase() ==
+                                'false')
+                              'Không ghi nhận vỏ mềm',
+                          ].join(' · '),
                         ),
+                        trailing: value(line, 'weightGram').isEmpty
+                            ? null
+                            : Text(
+                                '${value(line, 'weightGram')} g',
+                                style: bvText(
+                                    color: DashboardColors.textPrimary,
+                                    fontWeight: FontWeight.w700),
+                              ),
                       ),
+                    ],
+                  ]),
                 ],
               ),
             ),
