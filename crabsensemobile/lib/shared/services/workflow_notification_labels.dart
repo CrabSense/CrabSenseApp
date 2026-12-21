@@ -10,6 +10,9 @@ String workflowNotificationTitle({
       (title == 'Nhiệm vụ thu hoạch đã hết hạn' || title == 'Hạn thu hoạch cua lột')) {
     return title;
   }
+  if (deepLink?.contains('notice=inspection-revoked') ?? false) {
+    return 'Thu hồi phân công kiểm tra lô cua';
+  }
   final body = message.toLowerCase();
   if ((deepLink?.startsWith('/work/crab-lot-stocking') ?? false) ||
       body.contains('phân công thả cua')) {

@@ -103,6 +103,10 @@ String? assignedInspectionLocation(Map<dynamic, dynamic> data) {
 
 // Dùng cùng đích cho lịch sử, thông báo đẩy và thông báo cục bộ.
 String? workflowNotificationLocation(Map<dynamic, dynamic> data) {
+  final targetType = (data['targetType'] ?? data['TargetType'] ?? '').toString();
+  if (targetType == 'crab_lot_area_inspection_revoked') {
+    return '/work/inbound-tasks?notice=inspection-revoked';
+  }
   final rejected = rejectedInspectionLocation(data);
   if (rejected != null) return rejected;
   final stocking = assignedStockingLocation(data);
