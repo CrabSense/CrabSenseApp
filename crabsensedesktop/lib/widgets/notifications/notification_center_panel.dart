@@ -244,7 +244,7 @@ class _NotificationCenterPanel extends StatelessWidget {
           onOpenWorkflow!(n);
           return;
         }
-        if (n.isStaffInspectionReport &&
+        if ((n.isStaffInspectionReport || n.isAreaInspectionReminder) &&
             n.inspectionLotId != null &&
             onOpenInspectionReport != null) {
           Navigator.of(context).pop();
