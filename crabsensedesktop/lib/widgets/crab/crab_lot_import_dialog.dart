@@ -1050,7 +1050,7 @@ class _CrabLotImportDialogState extends State<_CrabLotImportDialog> {
           insetPadding:
               const EdgeInsets.symmetric(horizontal: 24, vertical: 24),
           child: ConstrainedBox(
-            constraints: const BoxConstraints(maxWidth: 620, maxHeight: 760),
+            constraints: const BoxConstraints(maxWidth: 760, maxHeight: 820),
             child: Column(
               mainAxisSize: MainAxisSize.min,
               children: [
@@ -1092,408 +1092,432 @@ class _CrabLotImportDialogState extends State<_CrabLotImportDialog> {
                       child: Column(
                         crossAxisAlignment: CrossAxisAlignment.stretch,
                         children: [
-                          _label('Mã lô'),
-                          InputDecorator(
-                            decoration: _dec(
-                              hint: 'T\u1EF1 c\u1EA5p khi l\u01B0u',
-                              suffix: _loadingCode
-                                  ? const Padding(
-                                      padding: EdgeInsets.all(12),
-                                      child: SizedBox(
-                                        width: 16,
-                                        height: 16,
-                                        child: CircularProgressIndicator(
-                                            strokeWidth: 2),
-                                      ),
-                                    )
-                                  : Icon(
-                                      Icons.lock_outline,
-                                      color: DashboardColors.textMuted
-                                          .withValues(alpha: 0.6),
-                                    ),
-                            ),
-                            child: Text(
-                              widget.editingLot?.batchCode ?? _lotCode,
-                              style: GoogleFonts.beVietnamPro(
-                                color: DashboardColors.textPrimary,
-                                fontSize: 14,
-                                fontWeight: FontWeight.w600,
-                              ),
-                            ),
-                          ),
-                          const SizedBox(height: 6),
-                          const SizedBox(height: 16),
-                          _label('Tên lô', required: true),
-                          TextFormField(
-                            controller: _name,
-                            autovalidateMode:
-                                AutovalidateMode.onUserInteraction,
-                            decoration: _dec(hint: ''),
-                            validator: CrabLotCreationValidator.validateName,
-                          ),
-                          const SizedBox(height: 16),
-                          LayoutBuilder(
-                            builder: (context, c) {
-                              final two = c.maxWidth > 420;
-                              final date = Column(
-                                crossAxisAlignment: CrossAxisAlignment.stretch,
-                                children: [
-                                  _label('Ngày nhập dự kiến', required: true),
-                                  InputDecorator(
-                                    decoration: _dec(
-                                      hint: _dateLabel(_importDate),
-                                      suffix: Icon(Icons.lock_outline,
-                                          color: DashboardColors.textMuted
-                                              .withValues(alpha: 0.7),
-                                          size: 18),
-                                    ),
-                                    child: Text(
-                                      _dateLabel(_importDate),
-                                      style: GoogleFonts.beVietnamPro(
-                                          color: DashboardColors.textPrimary,
-                                          fontSize: 14),
-                                    ),
-                                  ),
-                                ],
-                              );
-                              final time = Column(
-                                crossAxisAlignment: CrossAxisAlignment.stretch,
-                                children: [
-                                  _label('Giờ nhập dự kiến', required: true),
-                                  InputDecorator(
-                                    decoration: _dec(
-                                      hint: _importTime.format(context),
-                                      suffix: Icon(Icons.lock_outline,
-                                          color: DashboardColors.textMuted
-                                              .withValues(alpha: 0.7),
-                                          size: 18),
-                                    ),
-                                    child: Text(_importTime.format(context),
-                                        style: GoogleFonts.beVietnamPro(
-                                            color: DashboardColors.textPrimary,
-                                            fontSize: 14)),
-                                  ),
-                                ],
-                              );
-                              if (!two) {
-                                return Column(children: [
-                                  date,
-                                  const SizedBox(height: 16),
-                                  time
-                                ]);
-                              }
-                              return Row(
-                                crossAxisAlignment: CrossAxisAlignment.start,
-                                children: [
-                                  Expanded(child: date),
-                                  const SizedBox(width: 12),
-                                  Expanded(child: time),
-                                ],
-                              );
-                            },
-                          ),
-                          const SizedBox(height: 16),
-                          _label('Nhà cung cấp', required: true),
-                          TextFormField(
-                            controller: _supplier,
-                            autovalidateMode:
-                                AutovalidateMode.onUserInteraction,
-                            decoration: _dec(hint: ''),
-                            validator:
-                                CrabLotCreationValidator.validateSupplier,
-                          ),
-                          const SizedBox(height: 16),
-                          _label('Khu vực nhập', required: true),
-                          _buildCurrentAreaField(),
-                          const SizedBox(height: 16),
-                          _label('Phương thức vận chuyển'),
-                          Material(
-                            color: DashboardColors.lightMint,
-                            borderRadius: BorderRadius.circular(12),
-                            child: InkWell(
-                              borderRadius: BorderRadius.circular(12),
-                              onTap: () => setState(
-                                () => _transportExpanded = !_transportExpanded,
-                              ),
-                              child: InputDecorator(
+                          _formSection(
+                            title: 'Thông tin lô',
+                            icon: Icons.inventory_2_outlined,
+                            children: [
+                              _label('Mã lô'),
+                              InputDecorator(
                                 decoration: _dec(
-                                  hint: 'Chọn phương thức vận chuyển',
-                                  suffix: Icon(
-                                    _transportExpanded
-                                        ? Icons.expand_less_rounded
-                                        : Icons.expand_more_rounded,
-                                    color: DashboardColors.brand,
-                                  ),
-                                ).copyWith(
-                                  prefixIcon: const Icon(
-                                    Icons.local_shipping_outlined,
-                                    color: DashboardColors.brand,
-                                  ),
+                                  hint: 'T\u1EF1 c\u1EA5p khi l\u01B0u',
+                                  suffix: _loadingCode
+                                      ? const Padding(
+                                          padding: EdgeInsets.all(12),
+                                          child: SizedBox(
+                                            width: 16,
+                                            height: 16,
+                                            child: CircularProgressIndicator(
+                                                strokeWidth: 2),
+                                          ),
+                                        )
+                                      : Icon(
+                                          Icons.lock_outline,
+                                          color: DashboardColors.textMuted
+                                              .withValues(alpha: 0.6),
+                                        ),
                                 ),
                                 child: Text(
-                                  _transportPick ??
-                                      'Chọn phương thức vận chuyển',
+                                  widget.editingLot?.batchCode ?? _lotCode,
                                   style: GoogleFonts.beVietnamPro(
-                                    color: _transportPick == null
-                                        ? DashboardColors.textMuted
-                                        : DashboardColors.textPrimary,
+                                    color: DashboardColors.textPrimary,
                                     fontSize: 14,
-                                  ),
-                                ),
-                              ),
-                            ),
-                          ),
-                          if (_transportExpanded)
-                            Padding(
-                              padding: const EdgeInsets.only(top: 8),
-                              child: Material(
-                                color: Colors.white,
-                                shape: RoundedRectangleBorder(
-                                  borderRadius: BorderRadius.circular(12),
-                                  side: BorderSide(
-                                      color: DashboardColors.cardBorder),
-                                ),
-                                clipBehavior: Clip.antiAlias,
-                                child: Column(
-                                  children: [
-                                    for (final option in _transports)
-                                      ListTile(
-                                        dense: true,
-                                        leading: Icon(
-                                          _transportIcon(option),
-                                          color: DashboardColors.brand,
-                                        ),
-                                        title: Text(option),
-                                        selected: option == _transportPick,
-                                        selectedTileColor: DashboardColors.mint,
-                                        trailing: option == _transportPick
-                                            ? const Icon(Icons.check_rounded,
-                                                color: DashboardColors.brand)
-                                            : null,
-                                        onTap: () => setState(() {
-                                          if (_transportPick != option) {
-                                            _transport.text =
-                                                option == 'Khác' ? '' : option;
-                                          }
-                                          _transportPick = option;
-                                          _transportExpanded = false;
-                                        }),
-                                      ),
-                                  ],
-                                ),
-                              ),
-                            ),
-                          if (_transportPick == 'Khác') ...[
-                            const SizedBox(height: 12),
-                            TextFormField(
-                              controller: _transport,
-                              decoration:
-                                  _dec(hint: 'Nhập phương thức vận chuyển'),
-                              maxLength: 128,
-                              validator: (value) => (value ?? '').trim().isEmpty
-                                  ? 'Vui lòng nhập phương thức vận chuyển'
-                                  : null,
-                            ),
-                          ],
-                          const SizedBox(height: 16),
-                          LayoutBuilder(
-                            builder: (context, c) {
-                              final qty = Column(
-                                crossAxisAlignment: CrossAxisAlignment.stretch,
-                                children: [
-                                  _label('Số lượng cua', required: true),
-                                  TextFormField(
-                                    controller: _quantity,
-                                    autovalidateMode:
-                                        AutovalidateMode.onUserInteraction,
-                                    keyboardType: TextInputType.number,
-                                    decoration:
-                                        _dec(hint: '0', suffix: _unit('con')),
-                                    validator: (value) =>
-                                        (value ?? '').trim().isEmpty
-                                            ? null
-                                            : CrabLotCreationValidator
-                                                .validateQuantity(value),
-                                  ),
-                                ],
-                              );
-                              final kg = Column(
-                                crossAxisAlignment: CrossAxisAlignment.stretch,
-                                children: [
-                                  _label('Tổng trọng lượng', required: true),
-                                  TextFormField(
-                                    controller: _totalKg,
-                                    inputFormatters: const [
-                                      VietnameseWeightInputFormatter()
-                                    ],
-                                    autovalidateMode:
-                                        AutovalidateMode.onUserInteraction,
-                                    keyboardType:
-                                        const TextInputType.numberWithOptions(
-                                            decimal: true),
-                                    decoration:
-                                        _dec(hint: '0', suffix: _unit('kg')),
-                                    validator: (value) {
-                                      if (value == null || value.trim().isEmpty)
-                                        return null;
-                                      return CrabLotCreationValidator
-                                          .validateTotalKilograms(value);
-                                    },
-                                  ),
-                                ],
-                              );
-                              if (c.maxWidth <= 420) {
-                                return Column(children: [
-                                  qty,
-                                  const SizedBox(height: 16),
-                                  kg
-                                ]);
-                              }
-                              return Row(
-                                children: [
-                                  Expanded(child: qty),
-                                  const SizedBox(width: 12),
-                                  Expanded(child: kg),
-                                ],
-                              );
-                            },
-                          ),
-                          const SizedBox(height: 12),
-                          _capacityPanel(),
-                          if (_averageGram != null) ...[
-                            const SizedBox(height: 8),
-                            Text(
-                                'Trọng lượng trung bình: ${VietnameseWeightInputFormatter.fromNumber(_averageGram)} g/con',
-                                style: GoogleFonts.beVietnamPro(
-                                    color: DashboardColors.brand,
                                     fontWeight: FontWeight.w600,
-                                    fontSize: 13)),
-                          ],
-                          if (_weightReference == LotWeightReference.below ||
-                              _weightReference == LotWeightReference.above) ...[
-                            const SizedBox(height: 8),
-                            Row(
-                              crossAxisAlignment: CrossAxisAlignment.start,
-                              children: [
-                                const Icon(Icons.warning_amber_rounded,
-                                    color: Colors.orange, size: 18),
-                                const SizedBox(width: 6),
-                                Expanded(
-                                  child: Text(
-                                    _weightReferenceMessage +
-                                        (_totalForQuantityError == null
-                                            ? ''
-                                            : '\nKhông thể lưu. $_totalForQuantityError'),
-                                    style: GoogleFonts.beVietnamPro(
-                                      color: Colors.orange.shade800,
-                                      fontSize: 12,
+                                  ),
+                                ),
+                              ),
+                              const SizedBox(height: 6),
+                              const SizedBox(height: 16),
+                              _label('Tên lô', required: true),
+                              TextFormField(
+                                controller: _name,
+                                autovalidateMode:
+                                    AutovalidateMode.onUserInteraction,
+                                decoration: _dec(hint: ''),
+                                validator: CrabLotCreationValidator.validateName,
+                              ),
+                              const SizedBox(height: 16),
+                              LayoutBuilder(
+                                builder: (context, c) {
+                                  final two = c.maxWidth > 420;
+                                  final date = Column(
+                                    crossAxisAlignment: CrossAxisAlignment.stretch,
+                                    children: [
+                                      _label('Ngày nhập dự kiến', required: true),
+                                      InputDecorator(
+                                        decoration: _dec(
+                                          hint: _dateLabel(_importDate),
+                                          suffix: Icon(Icons.lock_outline,
+                                              color: DashboardColors.textMuted
+                                                  .withValues(alpha: 0.7),
+                                              size: 18),
+                                        ),
+                                        child: Text(
+                                          _dateLabel(_importDate),
+                                          style: GoogleFonts.beVietnamPro(
+                                              color: DashboardColors.textPrimary,
+                                              fontSize: 14),
+                                        ),
+                                      ),
+                                    ],
+                                  );
+                                  final time = Column(
+                                    crossAxisAlignment: CrossAxisAlignment.stretch,
+                                    children: [
+                                      _label('Giờ nhập dự kiến', required: true),
+                                      InputDecorator(
+                                        decoration: _dec(
+                                          hint: _importTime.format(context),
+                                          suffix: Icon(Icons.lock_outline,
+                                              color: DashboardColors.textMuted
+                                                  .withValues(alpha: 0.7),
+                                              size: 18),
+                                        ),
+                                        child: Text(_importTime.format(context),
+                                            style: GoogleFonts.beVietnamPro(
+                                                color: DashboardColors.textPrimary,
+                                                fontSize: 14)),
+                                      ),
+                                    ],
+                                  );
+                                  if (!two) {
+                                    return Column(children: [
+                                      date,
+                                      const SizedBox(height: 16),
+                                      time
+                                    ]);
+                                  }
+                                  return Row(
+                                    crossAxisAlignment: CrossAxisAlignment.start,
+                                    children: [
+                                      Expanded(child: date),
+                                      const SizedBox(width: 12),
+                                      Expanded(child: time),
+                                    ],
+                                  );
+                                },
+                              ),
+                            ],
+                          ),
+                          const SizedBox(height: 14),
+                          _formSection(
+                            title: 'Giao nhận',
+                            icon: Icons.local_shipping_outlined,
+                            children: [
+                              _label('Nhà cung cấp', required: true),
+                              TextFormField(
+                                controller: _supplier,
+                                autovalidateMode:
+                                    AutovalidateMode.onUserInteraction,
+                                decoration: _dec(hint: ''),
+                                validator:
+                                    CrabLotCreationValidator.validateSupplier,
+                              ),
+                              const SizedBox(height: 16),
+                              _label('Khu vực nhập', required: true),
+                              _buildCurrentAreaField(),
+                              const SizedBox(height: 16),
+                              _label('Phương thức vận chuyển'),
+                              Material(
+                                color: DashboardColors.lightMint,
+                                borderRadius: BorderRadius.circular(12),
+                                child: InkWell(
+                                  borderRadius: BorderRadius.circular(12),
+                                  onTap: () => setState(
+                                    () => _transportExpanded = !_transportExpanded,
+                                  ),
+                                  child: InputDecorator(
+                                    decoration: _dec(
+                                      hint: 'Chọn phương thức vận chuyển',
+                                      suffix: Icon(
+                                        _transportExpanded
+                                            ? Icons.expand_less_rounded
+                                            : Icons.expand_more_rounded,
+                                        color: DashboardColors.brand,
+                                      ),
+                                    ).copyWith(
+                                      prefixIcon: const Icon(
+                                        Icons.local_shipping_outlined,
+                                        color: DashboardColors.brand,
+                                      ),
+                                    ),
+                                    child: Text(
+                                      _transportPick ??
+                                          'Chọn phương thức vận chuyển',
+                                      style: GoogleFonts.beVietnamPro(
+                                        color: _transportPick == null
+                                            ? DashboardColors.textMuted
+                                            : DashboardColors.textPrimary,
+                                        fontSize: 14,
+                                      ),
                                     ),
                                   ),
                                 ),
-                              ],
-                            ),
-                          ],
-                          const SizedBox(height: 16),
-                          _label('Khoảng trọng lượng mỗi con'),
-                          LayoutBuilder(
-                            builder: (context, constraints) {
-                              final min = _weightBoundInput(_minG, 'Tối thiểu');
-                              final max = _weightBoundInput(_maxG, 'Tối đa');
-                              if (constraints.maxWidth < 360) {
-                                return Column(
-                                  crossAxisAlignment:
-                                      CrossAxisAlignment.stretch,
-                                  children: [
-                                    min,
-                                    const SizedBox(height: 12),
-                                    max
-                                  ],
-                                );
-                              }
-                              return Row(
-                                crossAxisAlignment: CrossAxisAlignment.start,
-                                children: [
-                                  Expanded(child: min),
-                                  const SizedBox(width: 12),
-                                  Expanded(child: max),
-                                ],
-                              );
-                            },
-                          ),
-                          if (_declaredRangeWarning != null) ...[
-                            const SizedBox(height: 8),
-                            Text(_declaredRangeWarning!,
-                                style: TextStyle(
-                                    color: Colors.orange.shade800,
-                                    fontSize: 12)),
-                          ],
-                          if (_weightRelationError != null) ...[
-                            const SizedBox(height: 8),
-                            Text(_weightRelationError!,
-                                style: const TextStyle(
-                                    color: DashboardColors.risk, fontSize: 12)),
-                          ],
-                          const SizedBox(height: 16),
-                          if (widget.editingLot != null) ...[
-                            _label('Ảnh lô nhập hiện có'),
-                            Wrap(
-                              spacing: 8,
-                              runSpacing: 8,
-                              children: [
-                                for (var i = 0;
-                                    i < widget.editingLot!.imageUrls.length;
-                                    i++)
-                                  ClipRRect(
-                                    borderRadius: BorderRadius.circular(10),
-                                    child: CrabAuthImage(
-                                      crabId: widget.editingLot!.id,
-                                      index: i,
-                                      token: widget.service.token,
-                                      fallbackUrl:
-                                          widget.editingLot!.imageUrls[i],
-                                      proxyUrl: CrabAuthImage.lotProxyUrl(
-                                        widget.editingLot!.id,
-                                        i,
-                                      ),
-                                      width: 72,
-                                      height: 72,
+                              ),
+                              if (_transportExpanded)
+                                Padding(
+                                  padding: const EdgeInsets.only(top: 8),
+                                  child: Material(
+                                    color: Colors.white,
+                                    shape: RoundedRectangleBorder(
+                                      borderRadius: BorderRadius.circular(12),
+                                      side: BorderSide(
+                                          color: DashboardColors.cardBorder),
+                                    ),
+                                    clipBehavior: Clip.antiAlias,
+                                    child: Column(
+                                      children: [
+                                        for (final option in _transports)
+                                          ListTile(
+                                            dense: true,
+                                            leading: Icon(
+                                              _transportIcon(option),
+                                              color: DashboardColors.brand,
+                                            ),
+                                            title: Text(option),
+                                            selected: option == _transportPick,
+                                            selectedTileColor: DashboardColors.mint,
+                                            trailing: option == _transportPick
+                                                ? const Icon(Icons.check_rounded,
+                                                    color: DashboardColors.brand)
+                                                : null,
+                                            onTap: () => setState(() {
+                                              if (_transportPick != option) {
+                                                _transport.text =
+                                                    option == 'Khác' ? '' : option;
+                                              }
+                                              _transportPick = option;
+                                              _transportExpanded = false;
+                                            }),
+                                          ),
+                                      ],
                                     ),
                                   ),
+                                ),
+                              if (_transportPick == 'Khác') ...[
+                                const SizedBox(height: 12),
+                                TextFormField(
+                                  controller: _transport,
+                                  decoration:
+                                      _dec(hint: 'Nhập phương thức vận chuyển'),
+                                  maxLength: 128,
+                                  validator: (value) => (value ?? '').trim().isEmpty
+                                      ? 'Vui lòng nhập phương thức vận chuyển'
+                                      : null,
+                                ),
                               ],
-                            ),
-                            const SizedBox(height: 12),
-                          ],
-                          _label('Ảnh lô nhập', required: true),
-                          _photoPicker(),
-                          Text(
-                            '$_lotImageCount/$_maxLotImages ảnh',
-                            style: TextStyle(
-                                color: DashboardColors.textMuted, fontSize: 12),
+                            ],
                           ),
-                          if (_imageLimitMessage != null)
-                            Text(_imageLimitMessage!,
-                                style: const TextStyle(
-                                    color: DashboardColors.risk, fontSize: 12)),
-                          if (_showImageRequired && !_hasLotImage)
-                            const Text(
-                              'Vui lòng thêm ít nhất một ảnh lô nhập.',
-                              style: TextStyle(
-                                  color: DashboardColors.risk, fontSize: 12),
-                            ),
-                          const SizedBox(height: 16),
-                          _label('Ghi chú'),
-                          TextFormField(
-                            controller: _notes,
-                            maxLines: 3,
-                            autovalidateMode:
-                                AutovalidateMode.onUserInteraction,
-                            validator: (value) =>
-                                (value ?? '').trim().length > 1000
-                                    ? 'Ghi chú không được vượt quá 1.000 ký tự.'
-                                    : null,
-                            decoration: _dec(hint: '').copyWith(
-                              counterText: '${_notes.text.length}/1000',
-                            ),
+                          const SizedBox(height: 14),
+                          _formSection(
+                            title: 'Số lượng và trọng lượng',
+                            icon: Icons.scale_outlined,
+                            children: [
+                              LayoutBuilder(
+                                builder: (context, c) {
+                                  final qty = Column(
+                                    crossAxisAlignment: CrossAxisAlignment.stretch,
+                                    children: [
+                                      _label('Số lượng cua', required: true),
+                                      TextFormField(
+                                        controller: _quantity,
+                                        autovalidateMode:
+                                            AutovalidateMode.onUserInteraction,
+                                        keyboardType: TextInputType.number,
+                                        decoration:
+                                            _dec(hint: '0', suffix: _unit('con')),
+                                        validator: (value) =>
+                                            (value ?? '').trim().isEmpty
+                                                ? null
+                                                : CrabLotCreationValidator
+                                                    .validateQuantity(value),
+                                      ),
+                                    ],
+                                  );
+                                  final kg = Column(
+                                    crossAxisAlignment: CrossAxisAlignment.stretch,
+                                    children: [
+                                      _label('Tổng trọng lượng', required: true),
+                                      TextFormField(
+                                        controller: _totalKg,
+                                        inputFormatters: const [
+                                          VietnameseWeightInputFormatter()
+                                        ],
+                                        autovalidateMode:
+                                            AutovalidateMode.onUserInteraction,
+                                        keyboardType:
+                                            const TextInputType.numberWithOptions(
+                                                decimal: true),
+                                        decoration:
+                                            _dec(hint: '0', suffix: _unit('kg')),
+                                        validator: (value) {
+                                          if (value == null || value.trim().isEmpty)
+                                            return null;
+                                          return CrabLotCreationValidator
+                                              .validateTotalKilograms(value);
+                                        },
+                                      ),
+                                    ],
+                                  );
+                                  if (c.maxWidth <= 420) {
+                                    return Column(children: [
+                                      qty,
+                                      const SizedBox(height: 16),
+                                      kg
+                                    ]);
+                                  }
+                                  return Row(
+                                    children: [
+                                      Expanded(child: qty),
+                                      const SizedBox(width: 12),
+                                      Expanded(child: kg),
+                                    ],
+                                  );
+                                },
+                              ),
+                              const SizedBox(height: 12),
+                              _capacityPanel(),
+                              if (_averageGram != null) ...[
+                                const SizedBox(height: 8),
+                                Text(
+                                    'Trọng lượng trung bình: ${VietnameseWeightInputFormatter.fromNumber(_averageGram)} g/con',
+                                    style: GoogleFonts.beVietnamPro(
+                                        color: DashboardColors.brand,
+                                        fontWeight: FontWeight.w600,
+                                        fontSize: 13)),
+                              ],
+                              if (_weightReference == LotWeightReference.below ||
+                                  _weightReference == LotWeightReference.above) ...[
+                                const SizedBox(height: 8),
+                                Row(
+                                  crossAxisAlignment: CrossAxisAlignment.start,
+                                  children: [
+                                    const Icon(Icons.warning_amber_rounded,
+                                        color: Colors.orange, size: 18),
+                                    const SizedBox(width: 6),
+                                    Expanded(
+                                      child: Text(
+                                        _weightReferenceMessage +
+                                            (_totalForQuantityError == null
+                                                ? ''
+                                                : '\nKhông thể lưu. $_totalForQuantityError'),
+                                        style: GoogleFonts.beVietnamPro(
+                                          color: Colors.orange.shade800,
+                                          fontSize: 12,
+                                        ),
+                                      ),
+                                    ),
+                                  ],
+                                ),
+                              ],
+                              const SizedBox(height: 16),
+                              _label('Khoảng trọng lượng mỗi con'),
+                              LayoutBuilder(
+                                builder: (context, constraints) {
+                                  final min = _weightBoundInput(_minG, 'Tối thiểu');
+                                  final max = _weightBoundInput(_maxG, 'Tối đa');
+                                  if (constraints.maxWidth < 360) {
+                                    return Column(
+                                      crossAxisAlignment:
+                                          CrossAxisAlignment.stretch,
+                                      children: [
+                                        min,
+                                        const SizedBox(height: 12),
+                                        max
+                                      ],
+                                    );
+                                  }
+                                  return Row(
+                                    crossAxisAlignment: CrossAxisAlignment.start,
+                                    children: [
+                                      Expanded(child: min),
+                                      const SizedBox(width: 12),
+                                      Expanded(child: max),
+                                    ],
+                                  );
+                                },
+                              ),
+                              if (_declaredRangeWarning != null) ...[
+                                const SizedBox(height: 8),
+                                Text(_declaredRangeWarning!,
+                                    style: TextStyle(
+                                        color: Colors.orange.shade800,
+                                        fontSize: 12)),
+                              ],
+                              if (_weightRelationError != null) ...[
+                                const SizedBox(height: 8),
+                                Text(_weightRelationError!,
+                                    style: const TextStyle(
+                                        color: DashboardColors.risk, fontSize: 12)),
+                              ],
+                            ],
+                          ),
+                          const SizedBox(height: 14),
+                          _formSection(
+                            title: 'Ảnh và ghi chú',
+                            icon: Icons.photo_library_outlined,
+                            children: [
+                              if (widget.editingLot != null) ...[
+                                _label('Ảnh lô nhập hiện có'),
+                                Wrap(
+                                  spacing: 8,
+                                  runSpacing: 8,
+                                  children: [
+                                    for (var i = 0;
+                                        i < widget.editingLot!.imageUrls.length;
+                                        i++)
+                                      ClipRRect(
+                                        borderRadius: BorderRadius.circular(10),
+                                        child: CrabAuthImage(
+                                          crabId: widget.editingLot!.id,
+                                          index: i,
+                                          token: widget.service.token,
+                                          fallbackUrl:
+                                              widget.editingLot!.imageUrls[i],
+                                          proxyUrl: CrabAuthImage.lotProxyUrl(
+                                            widget.editingLot!.id,
+                                            i,
+                                          ),
+                                          width: 72,
+                                          height: 72,
+                                        ),
+                                      ),
+                                  ],
+                                ),
+                                const SizedBox(height: 12),
+                              ],
+                              _label('Ảnh lô nhập', required: true),
+                              _photoPicker(),
+                              Text(
+                                '$_lotImageCount/$_maxLotImages ảnh',
+                                style: TextStyle(
+                                    color: DashboardColors.textMuted, fontSize: 12),
+                              ),
+                              if (_imageLimitMessage != null)
+                                Text(_imageLimitMessage!,
+                                    style: const TextStyle(
+                                        color: DashboardColors.risk, fontSize: 12)),
+                              if (_showImageRequired && !_hasLotImage)
+                                const Text(
+                                  'Vui lòng thêm ít nhất một ảnh lô nhập.',
+                                  style: TextStyle(
+                                      color: DashboardColors.risk, fontSize: 12),
+                                ),
+                              const SizedBox(height: 16),
+                              _label('Ghi chú'),
+                              TextFormField(
+                                controller: _notes,
+                                maxLines: 3,
+                                autovalidateMode:
+                                    AutovalidateMode.onUserInteraction,
+                                validator: (value) =>
+                                    (value ?? '').trim().length > 1000
+                                        ? 'Ghi chú không được vượt quá 1.000 ký tự.'
+                                        : null,
+                                decoration: _dec(hint: '').copyWith(
+                                  counterText: '${_notes.text.length}/1000',
+                                ),
+                              ),
+                            ],
                           ),
                         ],
                       ),
@@ -1542,6 +1566,36 @@ class _CrabLotImportDialogState extends State<_CrabLotImportDialog> {
             ),
           ),
         ));
+  }
+
+  Widget _formSection({
+    required String title,
+    required IconData icon,
+    required List<Widget> children,
+  }) {
+    return Container(
+      padding: const EdgeInsets.all(16),
+      decoration: BoxDecoration(
+        color: Colors.white,
+        borderRadius: BorderRadius.circular(16),
+        border: Border.all(color: DashboardColors.cardBorder),
+      ),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          Row(children: [
+            Icon(icon, size: 20, color: DashboardColors.brand),
+            const SizedBox(width: 8),
+            Expanded(child: Text(title, style: GoogleFonts.beVietnamPro(
+              fontSize: 15, fontWeight: FontWeight.w700,
+              color: DashboardColors.textPrimary,
+            ))),
+          ]),
+          const SizedBox(height: 14),
+          ...children,
+        ],
+      ),
+    );
   }
 
   Widget _photoPicker() {
