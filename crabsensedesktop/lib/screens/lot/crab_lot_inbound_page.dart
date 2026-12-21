@@ -1215,6 +1215,50 @@ class _CrabLotInboundPageState extends State<CrabLotInboundPage> {
       ),
     );
   }
+  Widget _emptyLotList() {
+    return LayoutBuilder(builder: (context, constraints) {
+      return SingleChildScrollView(
+        child: ConstrainedBox(
+          constraints: BoxConstraints(minHeight: constraints.maxHeight),
+          child: Center(
+            child: Padding(
+              padding: const EdgeInsets.symmetric(horizontal: 24, vertical: 24),
+              child: ConstrainedBox(
+                constraints: const BoxConstraints(maxWidth: 420),
+                child: Column(
+                  mainAxisSize: MainAxisSize.min,
+                  children: [
+                    Container(
+                      width: 68, height: 68,
+                      decoration: const BoxDecoration(
+                        color: DashboardColors.mint, shape: BoxShape.circle,
+                      ),
+                      child: const Icon(Icons.inventory_2_outlined,
+                        size: 32, color: DashboardColors.brand),
+                    ),
+                    const SizedBox(height: 16),
+                    Text('Chưa có lô cua nhập', textAlign: TextAlign.center,
+                      style: bvText(fontSize: 17, fontWeight: FontWeight.w700,
+                        color: DashboardColors.textPrimary)),
+                    const SizedBox(height: 6),
+                    Text('Nhập lô mới để bắt đầu theo dõi thông tin và kiểm tra cua.',
+                      textAlign: TextAlign.center,
+                      style: bvText(fontSize: 13, color: DashboardColors.textMuted)),
+                    const SizedBox(height: 18),
+                    MgmtPrimaryButton(
+                      icon: Icons.add_rounded, label: 'Nhập lô đầu tiên',
+                      height: 42, horizontalPadding: 18,
+                      onTap: _svc.loading ? null : _import,
+                    ),
+                  ],
+                ),
+              ),
+            ),
+          ),
+        ),
+      );
+    });
+  }
 
   Widget _kpis(CrabLotInboundKpis k, {required bool compact}) {
     return LayoutBuilder(
@@ -1452,17 +1496,7 @@ class _CrabLotInboundPageState extends State<CrabLotInboundPage> {
     }
     if (filtered.isEmpty) {
       if (_svc.lots.isEmpty) {
-        return Center(
-          child: MgmtEmptyState(
-            icon: Icons.inventory_2_outlined,
-            title: 'Chưa có lô cua nhập',
-            action: MgmtPrimaryButton(
-              icon: Icons.add_rounded,
-              label: 'Nhập lô đầu tiên',
-              onTap: _import,
-            ),
-          ),
-        );
+        return _emptyLotList();
       }
       return MgmtEmptyState(
         icon: Icons.search_rounded,
