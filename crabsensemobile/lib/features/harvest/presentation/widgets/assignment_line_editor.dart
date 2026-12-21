@@ -15,10 +15,12 @@ class _LineResult {
 class _LineEditor extends StatefulWidget {
   const _LineEditor({
     required this.line,
+    required this.areaId,
     required this.sizeConfig,
     required this.onSave,
   });
   final Map<String, dynamic> line;
+  final String areaId;
   final FarmHarvestSizeConfig sizeConfig;
   final Future<String?> Function(_LineResult result) onSave;
   @override
@@ -263,6 +265,29 @@ class _LineEditorState extends State<_LineEditor> {
       _saving = true;
       _saveError = null;
     });
+    double? checkedWeight;
+    if (_harvest) {
+      final result = await checkHarvestWeight(context,
+        crabId: (widget.line['crabId'] ?? widget.line['CrabId']).toString(),
+        areaId: widget.areaId,
+        assignmentLineId: (widget.line['id'] ?? widget.line['Id']).toString(),
+        grams: _number(_weight.text)!.toDouble(), existingNote: _notes.text);
+      if (!mounted) return;
+      if (result == null || !result.ready) {
+        setState(() {
+          _saving = false;
+          _saveError = result?.message;
+          if (result != null) {
+            _weight.text = result.grams.toString();
+            if (result.note != null) _notes.text = result.note!;
+          }
+        });
+        return;
+      }
+      checkedWeight = result.grams;
+      _weight.text = checkedWeight.toString();
+      if (result.note != null) _notes.text = result.note!;
+    }
     final error = await widget.onSave(
       _LineResult(
         {
@@ -271,7 +296,7 @@ class _LineEditorState extends State<_LineEditor> {
           // Xác nhận đã lột và xác nhận vỏ còn mềm là hai lựa chọn riêng.
           if (_continueRaising || _harvest) 'moltConfirmed': _molt,
           if (_harvest) ...{
-            'weightGram': _number(_weight.text),
+            'weightGram': checkedWeight,
             'sizeConfigVersion': widget.sizeConfig.version,
             'carapaceLengthMm': _number(_length.text),
             'carapaceWidthMm': _number(_width.text),

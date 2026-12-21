@@ -206,7 +206,7 @@ class _PhotoThumbnail extends StatelessWidget {
 // Submit Button
 // ─────────────────────────────────────────────────────────────────────────────
 
-class _SubmitButton extends StatelessWidget {
+class _SubmitButton extends StatefulWidget {
   const _SubmitButton({
     required this.state,
     required this.sizeConfigVersion,
@@ -222,7 +222,59 @@ class _SubmitButton extends StatelessWidget {
   final UserRole? userRole;
 
   @override
+  State<_SubmitButton> createState() => _SubmitButtonState();
+}
+
+class _SubmitButtonState extends State<_SubmitButton> {
+  bool _checkingWeight = false;
+
+  Future<void> _submit() async {
+    final state = widget.state;
+    final bloc = context.read<HarvestBloc>();
+    final grams = state.parsedTotalWeight;
+    double? checkedWeight;
+    if (!state.keepRaising && widget.userRole == UserRole.farmStaff &&
+        state.crabId?.isNotEmpty == true && state.farmId.isNotEmpty &&
+        grams != null && grams.isFinite && grams > 0 && grams <= 10000) {
+      FocusScope.of(context).unfocus();
+      setState(() => _checkingWeight = true);
+      final result = await checkHarvestWeight(context,
+        crabId: state.crabId!, areaId: state.farmId, grams: grams, existingNote: state.notes);
+      if (!mounted) return;
+      setState(() => _checkingWeight = false);
+      if (result == null) return;
+      final latest = bloc.state;
+      if (latest is! HarvestFormState || latest.crabId != state.crabId ||
+          latest.farmId != state.farmId || latest.keepRaising ||
+          latest.parsedTotalWeight != grams) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          const SnackBar(content: Text('Thông tin đã thay đổi. Hãy kiểm tra lại trước khi lưu.')),
+        );
+        return;
+      }
+      if (result.grams != grams) bloc.add(HarvestWeightChanged(weightText: result.grams.toString()));
+      if (result.note != null && result.note != state.notes) {
+        bloc.add(HarvestNotesChanged(notes: result.note!));
+      }
+      if (!result.ready) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(content: Text(result.message ?? 'Cần kiểm tra cân nặng trước khi lưu.')),
+        );
+        return;
+      }
+      checkedWeight = result.grams;
+    }
+    bloc.add(SubmitHarvest(
+      sizeConfigVersion: widget.sizeConfigVersion,
+      operatorId: widget.operatorId, operatorName: widget.operatorName,
+      userRole: widget.userRole, checkedWeightGram: checkedWeight,
+    ));
+  }
+
+  @override
   Widget build(BuildContext context) {
+    final state = widget.state;
+    final userRole = widget.userRole;
     final hasPermission =
         userRole == UserRole.farmStaff || userRole == UserRole.farmManager;
 
@@ -233,18 +285,10 @@ class _SubmitButton extends StatelessWidget {
         onPressed:
             (!hasPermission ||
                 state.isSubmitting ||
-                (!state.keepRaising && sizeConfigVersion == null))
+                _checkingWeight ||
+                (!state.keepRaising && widget.sizeConfigVersion == null))
             ? null
-            : () {
-                context.read<HarvestBloc>().add(
-                  SubmitHarvest(
-                    sizeConfigVersion: sizeConfigVersion,
-                    operatorId: operatorId,
-                    operatorName: operatorName,
-                    userRole: userRole,
-                  ),
-                );
-              },
+            : _submit,
         style: ElevatedButton.styleFrom(
           backgroundColor: kHomeBlue,
           foregroundColor: Colors.white,
@@ -256,7 +300,7 @@ class _SubmitButton extends StatelessWidget {
           elevation: 6,
           shadowColor: kHomeBlue.withValues(alpha: 0.6),
         ),
-        child: state.isSubmitting
+        child: state.isSubmitting || _checkingWeight
             ? const SizedBox(
                 width: 24,
                 height: 24,

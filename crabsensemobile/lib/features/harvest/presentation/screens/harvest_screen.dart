@@ -22,6 +22,7 @@ import '../bloc/harvest_event.dart';
 import '../bloc/harvest_state.dart';
 import '../utils/harvest_size.dart';
 import '../widgets/harvest_assignments_screen.dart';
+import '../widgets/harvest_weight_review.dart';
 
 part 'harvest_attachments.dart';
 
@@ -205,11 +206,28 @@ class _HarvestView extends StatefulWidget {
 }
 
 class _HarvestViewState extends State<_HarvestView> {
+  final _weightInput = TextEditingController();
+  final _notesInput = TextEditingController();
   String? _farmId;
   Future<FarmHarvestSizeConfig>? _sizeConfig;
   String get operatorId => widget.operatorId;
   String get operatorName => widget.operatorName;
   UserRole? get userRole => widget.userRole;
+
+  @override
+  void dispose() {
+    _weightInput.dispose();
+    _notesInput.dispose();
+    super.dispose();
+  }
+
+  void _updateInput(TextEditingController controller, String text) {
+    if (controller.text != text) {
+      controller.value = TextEditingValue(
+        text: text, selection: TextSelection.collapsed(offset: text.length),
+      );
+    }
+  }
 
   Future<FarmHarvestSizeConfig>? _configFor(String farmId) {
     if (farmId != _farmId) {
@@ -286,6 +304,8 @@ class _HarvestViewState extends State<_HarvestView> {
       body: BlocConsumer<HarvestBloc, HarvestState>(
         listener: (context, state) {
           if (state is HarvestFormState) {
+            _updateInput(_weightInput, state.totalWeightText);
+            _updateInput(_notesInput, state.notes ?? '');
             if (state.isSubmitted) {
               final pending =
                   !state.keepRaising && state.createdHarvest?.isSynced == false;
@@ -602,7 +622,7 @@ class _HarvestViewState extends State<_HarvestView> {
     return Column(
       children: [
         TextFormField(
-          initialValue: state.totalWeightText,
+          controller: _weightInput,
           style: const TextStyle(color: CrabSenseColors.textPrimary),
           keyboardType: const TextInputType.numberWithOptions(decimal: true),
           inputFormatters: [
@@ -777,7 +797,7 @@ class _HarvestViewState extends State<_HarvestView> {
 
   Widget _buildNotesInput(BuildContext context, HarvestFormState state) {
     return TextFormField(
-      initialValue: state.notes,
+      controller: _notesInput,
       maxLines: 3,
       style: const TextStyle(color: CrabSenseColors.textPrimary),
       decoration: _fieldDecoration(

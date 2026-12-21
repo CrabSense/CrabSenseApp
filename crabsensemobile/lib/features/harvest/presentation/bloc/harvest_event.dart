@@ -184,9 +184,11 @@ class SubmitHarvest extends HarvestEvent {
     required this.operatorName,
     this.userRole,
     this.sizeConfigVersion,
+    this.checkedWeightGram,
   });
 
   final int? sizeConfigVersion;
+  final double? checkedWeightGram;
   final String operatorId;
   final String operatorName;
   final UserRole? userRole;
@@ -197,6 +199,7 @@ class SubmitHarvest extends HarvestEvent {
     operatorName,
     userRole,
     sizeConfigVersion,
+    checkedWeightGram,
   ];
 }
 

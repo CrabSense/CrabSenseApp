@@ -215,9 +215,9 @@ class HarvestBloc extends Bloc<HarvestEvent, HarvestState> {
     }
 
     // Validate total weight > 0 (Requirement 11.3)
-    final grams = s.parsedTotalWeight;
-    if (grams == null || grams <= 0) {
-      weightErr = 'Cân nặng sau lột phải lớn hơn 0';
+    final grams = event.checkedWeightGram ?? s.parsedTotalWeight;
+    if (grams == null || !grams.isFinite || grams <= 0 || (!s.keepRaising && grams > 10000)) {
+      weightErr = 'Cân nặng sau lột phải lớn hơn 0 và không quá 10.000 g';
       hasError = true;
     }
     final weightKg = grams == null ? null : grams / 1000;
