@@ -3,6 +3,7 @@ import 'package:flutter/material.dart';
 import '../../models/production_models.dart';
 import '../../models/harvest_assignment.dart';
 import '../../services/crab_lot_inbound_service.dart';
+import 'area_inspection_staff_picker.dart';
 
 class CrabLotAreaInspectionPanel extends StatefulWidget {
   const CrabLotAreaInspectionPanel(
@@ -90,53 +91,18 @@ class _AreaPanelState extends State<CrabLotAreaInspectionPanel> {
       final staff = await widget.service.fetchAreaInspectionStaff(area);
       if (!mounted) return;
       setState(() => _busy = false);
-      final selected = await showDialog<HarvestAssignmentStaff>(
-        context: context,
-        builder: (context) => SimpleDialog(
-          title: Text(
-              'Chọn nhân viên · ${widget.service.inspectionAreaName(area)}'),
-          children: [
-            SimpleDialogOption(
-              onPressed: () => Navigator.pop(
-                  context,
-                  HarvestAssignmentStaff(
-                      id: widget.service.currentUserId,
-                      fullName: widget.service.currentUserDisplayName)),
-              child: const Text('Quản lý tự kiểm tra'),
-            ),
-            if (staff.isEmpty)
-              const Padding(
-                  padding: EdgeInsets.all(16),
-                  child: Text('Không có nhân viên phù hợp.')),
-            for (final person in staff)
-              SimpleDialogOption(
-                  onPressed: () => Navigator.pop(context, person),
-                  child: Text(person.fullName)),
-            SimpleDialogOption(
-                onPressed: () => Navigator.pop(context),
-                child: const Text('Hủy')),
-          ],
+      final selected = await showAreaInspectionStaffPicker(
+        context,
+        areaName: widget.service.inspectionAreaName(area),
+        staff: staff,
+        manager: HarvestAssignmentStaff(
+          id: widget.service.currentUserId,
+          fullName: widget.service.currentUserDisplayName,
         ),
+        currentStaffId: task?['staffUserId'] as String?,
+        hasSubmittedReport: task?['status'] == 'Submitted',
       );
       if (!mounted || selected == null) return;
-      if (task?['status'] == 'Submitted') {
-        final confirmed = await showDialog<bool>(
-            context: context,
-            builder: (context) => AlertDialog(
-                  title: const Text('Đổi phân công?'),
-                  content: const Text(
-                      'Báo cáo hiện tại sẽ được lưu lịch sử và nhiệm vụ trở về chờ kiểm tra.'),
-                  actions: [
-                    TextButton(
-                        onPressed: () => Navigator.pop(context, false),
-                        child: const Text('Hủy')),
-                    FilledButton(
-                        onPressed: () => Navigator.pop(context, true),
-                        child: const Text('Xác nhận')),
-                  ],
-                ));
-        if (!mounted || confirmed != true) return;
-      }
       setState(() => _busy = true);
       await widget.service.assignAreaInspection(
           widget.lot.id, area, selected.id, task?['version'] as int?);
