@@ -52,7 +52,8 @@ void main() {
             5, grams, '250', '300'),
         isNotNull);
     expect(CrabLotCreationValidator.validateTotalForQuantity(1, grams), isNull);
-    expect(CrabLotCreationValidator.validateTotalForQuantity(1, '5001'),
+    expect(CrabLotCreationValidator.validateTotalForQuantity(1, '1000'), isNull);
+    expect(CrabLotCreationValidator.validateTotalForQuantity(1, '1001'),
         isNotNull);
   });
 }

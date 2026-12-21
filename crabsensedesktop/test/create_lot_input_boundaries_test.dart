@@ -27,7 +27,7 @@ void main() {
     expect(reference(5, '0,750'), LotWeightReference.within);
     expect(reference(5, '1'), LotWeightReference.within);
     expect(reference(5, '1,2'), LotWeightReference.above);
-    expect(CrabLotCreationValidator.validateTotalForQuantity(5, '25.000'), isNull);
-    expect(CrabLotCreationValidator.validateTotalForQuantity(5, '25.001'), isNotNull);
+    expect(CrabLotCreationValidator.validateTotalForQuantity(5, '5.000'), isNull);
+    expect(CrabLotCreationValidator.validateTotalForQuantity(5, '5.001'), isNotNull);
   });
 }

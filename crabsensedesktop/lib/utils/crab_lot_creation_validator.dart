@@ -11,7 +11,7 @@ class CrabLotCreationValidator {
   static const int maxQuantity = 2147483647; // Int32 API limit
   static const int maxNameLength = 128;
 
-  static const double maxIndividualWeightGram = 5000;
+  static const double maxIndividualWeightGram = 1000;
   static const double maxCostVnd = 999999999999.99;
 
   static const Set<String> supportedConditions = {
@@ -279,7 +279,7 @@ class CrabLotCreationValidator {
     }
     final grams = parseDecimal(normalized);
     if (grams != null && grams > maxIndividualWeightGram) {
-      return '$fieldLabel không được vượt 5.000 g/con.';
+      return '$fieldLabel không được vượt 1.000 g/con.';
     }
     if (_text(raw).isNotEmpty && parseDecimal(normalized) == 0) {
       return '$fieldLabel phải lớn hơn 0 hoặc để trống.';
@@ -287,7 +287,7 @@ class CrabLotCreationValidator {
     return _validateOptionalDecimal(
       normalized,
       scale: 2,
-      maximumUnits: '500000',
+      maximumUnits: '100000',
       zeroAsNull: true,
       fieldLabel: fieldLabel,
     );
@@ -297,7 +297,7 @@ class CrabLotCreationValidator {
     if (quantity <= 0 || validateTotalWeight(totalGrams) != null) return null;
     final grams = parseWeightDecimal(totalGrams)!;
     if (grams > quantity * maxIndividualWeightGram) {
-      return 'Tổng trọng lượng không được vượt 5.000 g × số lượng cua.';
+      return 'Tổng trọng lượng không được vượt 1.000 g × số lượng cua.';
     }
     return null;
   }
