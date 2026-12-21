@@ -258,6 +258,9 @@ class _NotificationList extends StatelessWidget {
       'body': item.message,
     });
     if (stocking != null) return stocking;
+    if (item.deepLink?.contains('notice=inspection-revoked') ?? false) {
+      return item.deepLink;
+    }
     if (item.deepLink?.startsWith('/work/crab-lot-stocking?') ?? false) {
       return item.deepLink;
     }
