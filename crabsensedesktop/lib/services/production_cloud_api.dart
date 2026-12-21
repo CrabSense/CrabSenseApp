@@ -1,5 +1,48 @@
 part of 'cloud_api_client.dart';
 
+extension AreaInspectionCloudApi on CloudApiClient {
+  Future<Map<String, dynamic>> _areaInspectionRequest(
+      String token, String path, String method, Map<String, dynamic>? data) async {
+    final request = http.Request(method, Uri.parse('${AppEnv.cloudApiUrl}$path'));
+    request.headers.addAll(authHeaders(token));
+    if (data != null) {
+      request.headers['Content-Type'] = 'application/json';
+      request.body = jsonEncode(data);
+    }
+    final response = await http.Response.fromStream(await _client.send(request));
+    final body = _decode(response);
+    if (response.statusCode < 200 || response.statusCode >= 300 || _isApiFailure(response, body)) {
+      throw CloudApiException(_errorMessage(body) ?? 'Không thực hiện được thao tác kiểm tra.',
+          statusCode: response.statusCode);
+    }
+    return body;
+  }
+
+  Future<List<Map<String, dynamic>>> fetchAreaInspections(String token, String lotId) async {
+    final body = await _areaInspectionRequest(token, '/api/crab-lots/$lotId/area-inspections', 'GET', null);
+    final data = _dataOf(body);
+    if (data is! List) throw CloudApiException('Dữ liệu kiểm tra theo khu không hợp lệ.');
+    return data.whereType<Map>().map((e) => Map<String, dynamic>.from(e)).toList();
+  }
+
+  Future<void> assignAreaInspection(String token, String lotId, String areaId,
+      String staffId, int? version) async {
+    await _areaInspectionRequest(token, '/api/crab-lots/$lotId/area-inspections/$areaId/assignment',
+        'PUT', {'staffUserId': staffId, 'expectedVersion': version});
+  }
+
+  Future<void> submitOwnAreaInspection(String token, String lotId, String areaId, Map<String, dynamic> payload) async {
+    await _areaInspectionRequest(token, '/api/crab-lots/$lotId/area-inspections/$areaId/submit', 'POST', payload);
+  }
+
+  Future<void> reviewAreaInspection(String token, String lotId, String areaId,
+      int version, bool accept, String notes) async {
+    await _areaInspectionRequest(token, '/api/crab-lots/$lotId/area-inspections/$areaId/review',
+        'POST', {'expectedVersion': version, 'accept': accept, 'notes': notes});
+  }
+}
+
+
 /// CRUD phân cấp Khu → Dãy → Hộp → Đợt → Cua (domain Cloud).
 extension ProductionCloudApi on CloudApiClient {
   Future<String> fetchNextAreaCode(String token, String farmId) async {
