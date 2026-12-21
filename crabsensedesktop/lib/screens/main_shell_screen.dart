@@ -940,7 +940,6 @@ class _MainShellScreenState extends State<MainShellScreen>
     if (_route == AppRoute.inboundLots) {
       return _shellTopBar(
         title: 'Quản lý nhập hàng',
-        subtitle: 'Quản lý lô cua và kết quả kiểm tra nhập kho',
         titleIcon: Icons.local_shipping_outlined,
         hideSearch: true,
       );
