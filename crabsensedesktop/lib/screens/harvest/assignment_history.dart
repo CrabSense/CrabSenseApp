@@ -144,7 +144,8 @@ extension _AssignmentHistory on _HarvestAssignmentPageState {
                     final harvested =
                         number('harvestedCount', 'HarvestedCount');
                     final deferred = number('deferredCount', 'DeferredCount');
-                    final completedLines = harvested + deferred;
+                    final died = number('diedCount', 'DiedCount');
+                    final completedLines = harvested + deferred + died;
 
                     final progress = total == 0
                         ? 0.0
@@ -228,16 +229,16 @@ extension _AssignmentHistory on _HarvestAssignmentPageState {
   }
 
   String _personName(String id) {
-    if (id.isEmpty) return 'Chưa ghi nhận';
+    if (id.isEmpty) return '';
     final currentName = widget.service.signedInUserName(id);
     if (currentName != null) return currentName;
     // Danh sách nhân viên đã được API giới hạn theo khu và quyền Manager.
     for (final staff in _staff) {
       if (staff.id.trim().toLowerCase() != id.toLowerCase()) continue;
       final name = staff.fullName.trim();
-      return name.isNotEmpty ? name : 'Chưa có tên';
+      return name;
     }
-    return 'Chưa tra được tên';
+    return '';
   }
 
   String _auditActionLabel(Object? raw) =>
@@ -561,7 +562,7 @@ extension _AssignmentHistory on _HarvestAssignmentPageState {
                     ])
                       if (_timeLabel(detail, key, label) case final time?)
                         Text(time),
-                    Text('Ghi chú: ${detail['notes'] ?? '—'}'),
+                    Text('Ghi chú: ${detail['notes'] ?? ''}'),
                     if (detail['submissionNotes'] != null)
                       Text('Ghi chú Staff: ${detail['submissionNotes']}'),
                     if (detail['reviewNotes'] != null)
@@ -581,13 +582,18 @@ extension _AssignmentHistory on _HarvestAssignmentPageState {
                                 )
                               : null,
                           title: Text(
-                            '${line['crabCode'] ?? line['CrabCode'] ?? '—'} · ${_assignmentLineStatusLabel(line['status'] ?? line['Status'])}',
+                            '${line['crabCode'] ?? line['CrabCode'] ?? ''} · ${_assignmentLineStatusLabel(line['status'] ?? line['Status'])}',
                           ),
                           subtitle: Column(
                             crossAxisAlignment: CrossAxisAlignment.start,
                             children: [
                               Text(
-                                'Hộp: ${_field(line, 'boxCode') ?? '—'} · Kết quả: ${_assignmentOutcomeLabel(_field(line, 'outcome'))} · ${_field(line, 'weightGram') ?? _field(line, 'pendingWeightGram') ?? '—'} g',
+                                [
+                                  'Hộp: ${_field(line, 'boxCode') ?? ''}',
+                                  'Kết quả: ${_assignmentOutcomeLabel(_field(line, 'outcome'))}',
+                                  if ((_field(line, 'weightGram') ?? _field(line, 'pendingWeightGram')) case final weight?)
+                                    '$weight g',
+                                ].join(' · '),
                               ),
                               for (final time in _lineTimes(line)) Text(time),
                               if (_field(line, 'checkedByUserId')
@@ -649,7 +655,7 @@ extension _AssignmentHistory on _HarvestAssignmentPageState {
                       for (final rawVoucher in vouchers.whereType<Map>())
                         ListTile(
                           title: Text(
-                            '${rawVoucher['voucherCode'] ?? rawVoucher['VoucherCode'] ?? '—'}'
+                            '${rawVoucher['voucherCode'] ?? rawVoucher['VoucherCode'] ?? ''}'
                             ' · ${_voucherStatusLabel(_field(rawVoucher, 'status'))}',
                           ),
                           subtitle: Text(
@@ -892,7 +898,7 @@ extension _AssignmentHistory on _HarvestAssignmentPageState {
           final pascalKey = '${key[0].toUpperCase()}${key.substring(1)}';
           final result = data[key] ?? data[pascalKey];
           return result == null || result.toString().isEmpty
-              ? '—'
+              ? ''
               : result.toString();
         }
 
@@ -928,7 +934,7 @@ extension _AssignmentHistory on _HarvestAssignmentPageState {
                   ),
                   Text('Số lượng: ${value(detail, 'totalQuantity')} cua'),
                   Text('Tổng khối lượng: ${value(detail, 'totalWeightKg')} kg'),
-                  if (value(detail, 'notes') != '—')
+                  if (value(detail, 'notes').isNotEmpty)
                     Text('Ghi chú: ${value(detail, 'notes')}'),
                   const Divider(),
                   const Text(

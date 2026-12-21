@@ -755,7 +755,7 @@ class _HarvestAssignmentPageState extends State<HarvestAssignmentPage> {
                                                   'AI nghi lột',
                                                 if (confidence != null)
                                                   'Độ tin cậy: ${(confidence * 100).toStringAsFixed(0)}%',
-                                                if (recordedAt != '—')
+                                                if (recordedAt.isNotEmpty)
                                                   'Đã ghi nhận lúc $recordedAt (giờ Việt Nam)',
                                                 if (statusLabel.isNotEmpty)
                                                   'Trạng thái: $statusLabel',

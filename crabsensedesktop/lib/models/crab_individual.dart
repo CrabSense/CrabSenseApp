@@ -166,7 +166,7 @@ class CrabIndividual {
   String get boxLabel {
     final code = (boxName ?? '').trim();
     if (code.isNotEmpty) return code;
-    return boxId.trim().isEmpty ? '—' : 'Hộp $boxId';
+    return boxId.trim().isEmpty ? '' : 'Hộp $boxId';
   }
 
   String get areaLabel {
@@ -175,13 +175,13 @@ class CrabIndividual {
     }
     if (areaCode.trim().isNotEmpty) return areaCode;
     if (areaName.trim().isNotEmpty) return areaName;
-    return '—';
+    return '';
   }
 
   String get rowLabel {
     final name = rowName.trim();
     if (name.isNotEmpty) return name;
-    return '—';
+    return '';
   }
 
   String get locationLine => '$areaLabel · $rowLabel · $boxLabel';
@@ -209,14 +209,14 @@ class CrabIndividual {
   String get sizeLabel {
     final w = normalizeCarapaceMm(shellSizeCm);
     final l = normalizeCarapaceMm(carapaceLengthMm);
-    if (w <= 0 && l <= 0) return '—';
+    if (w <= 0 && l <= 0) return '';
     if (l <= 0) return '${formatMm(w)} mm';
     if (w <= 0) return '${formatMm(l)} mm';
     return '${formatMm(w)} × ${formatMm(l)} mm';
   }
 
   String get weightLabel =>
-      weightGram > 0 ? '${weightGram.round()} g' : '—';
+      weightGram > 0 ? '${weightGram.round()} g' : '';
 
   CrabOperationalStatus get operationalStatus {
     return switch (lifecycleStatus) {

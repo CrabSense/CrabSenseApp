@@ -115,7 +115,7 @@ Future<void> showHarvestSlipDetailDialog(
             children: [
               _kv('Trạng thái', slip.statusLabel),
               _kv('Ngày giờ', slip.harvestDate),
-              _kv('Người thực hiện', slip.performedBy.isEmpty ? '—' : slip.performedBy),
+              _kv('Người thực hiện', slip.performedBy.isEmpty ? '' : slip.performedBy),
               _kv('Khu', slip.area),
               if (slip.note != null && slip.note!.isNotEmpty)
                 _kv('Ghi chú', slip.note!),
@@ -129,8 +129,8 @@ Future<void> showHarvestSlipDetailDialog(
                 Padding(
                   padding: const EdgeInsets.only(bottom: 8),
                   child: Text(
-                    '${line.crabCode.isEmpty ? '—' : line.crabCode}  ·  ${line.locationLine}\n'
-                    '${line.weightG}g  ·  Loại ${line.grade.isEmpty ? '—' : line.grade}'
+                    '${line.crabCode.isEmpty ? '' : line.crabCode}  ·  ${line.locationLine}\n'
+                    '${line.weightG}g  ·  Loại ${line.grade.isEmpty ? '' : line.grade}'
                     '${line.lotCode.isEmpty ? '' : '  ·  Lô ${line.lotCode}'}'
                     '${line.isSoftshell ? '  ·  Cua lột' : ''}'
                     '  ·  ${line.passed ? 'Đạt' : 'Không đạt'}',
@@ -271,7 +271,7 @@ class _SalesOrderDetailDialogState extends State<_SalesOrderDetailDialog> {
             children: [
               _kv('Trạng thái đơn', order.orderStatusLabel),
               _kv('Ngày giờ', formatHarvestDateTime(order.orderDate)),
-              _kv('Người bán', order.sellerName.isEmpty ? '—' : order.sellerName),
+              _kv('Người bán', order.sellerName.isEmpty ? '' : order.sellerName),
               _kv('Khách hàng', order.customerName),
               if (order.customerPhone.isNotEmpty)
                 _kv('Số điện thoại', order.customerPhone),

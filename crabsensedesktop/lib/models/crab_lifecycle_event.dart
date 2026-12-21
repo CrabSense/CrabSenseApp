@@ -241,7 +241,7 @@ class CrabLifecycleActor {
   factory CrabLifecycleActor.fromJson(Map<String, dynamic> json) => CrabLifecycleActor(
         type: _str(json, const ['type', 'Type'], fallback: 'SYSTEM'),
         id: _opt(json['id'] ?? json['Id']),
-        name: _str(json, const ['name', 'Name'], fallback: 'System'),
+        name: _str(json, const ['name', 'Name']),
       );
 }
 
@@ -307,8 +307,8 @@ class CrabLifecycleEvent {
     );
   }
 
-  String get boxLabel => location?.boxCode ?? '—';
-  String get actorLabel => actor.name.isEmpty ? '—' : actor.name;
+  String get boxLabel => location?.boxCode ?? '';
+  String get actorLabel => actor.name.isEmpty ? '' : actor.name;
   String sourceLabel() {
     switch (source.toUpperCase()) {
       case 'MANUAL':
@@ -445,13 +445,13 @@ String historyTimeLabel(DateTime dt) {
 }
 
 String fmtHistNum(num? v, {String suffix = ''}) {
-  if (v == null) return '—';
+  if (v == null) return '';
   final n = v == v.roundToDouble() ? v.toInt().toString() : v.toStringAsFixed(1);
   return suffix.isEmpty ? n : '$n $suffix';
 }
 
 String fmtHistSigned(num? v, {String suffix = 'g'}) {
-  if (v == null) return '—';
+  if (v == null) return '';
   final sign = v > 0 ? '+' : '';
   return '$sign${fmtHistNum(v, suffix: suffix)}';
 }

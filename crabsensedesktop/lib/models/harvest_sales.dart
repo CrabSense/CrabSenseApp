@@ -360,7 +360,7 @@ class HarvestableCrab {
       if (rowName.trim().isNotEmpty) rowName.trim(),
       if (boxCode.trim().isNotEmpty) boxCode.trim(),
     ];
-    return parts.isEmpty ? '—' : parts.join(' → ');
+    return parts.isEmpty ? '' : parts.join(' → ');
   }
 }
 
@@ -425,7 +425,7 @@ class InventoryCrab {
         'A' || 'GRADE_1' || '1' => 'Loại 1',
         'B' || 'GRADE_2' || '2' => 'Loại 2',
         'C' || 'GRADE_3' || '3' => 'Loại 3',
-        '' => '—',
+        '' => '',
         _ => grade,
       };
 
@@ -508,7 +508,7 @@ class HarvestSlipDetail extends HarvestSlip {
     final grades = lines
         .map((l) => l.grade.trim().toUpperCase())
         .where((g) => g.isNotEmpty);
-    if (grades.isEmpty) return '—';
+    if (grades.isEmpty) return '';
     final first = grades.first;
     return switch (first) {
       'A' || 'GRADE_1' || '1' => 'Loại 1',
@@ -649,7 +649,7 @@ class HarvestLineItem {
       if (boxCode.trim().isNotEmpty) boxCode.trim(),
     ];
     return parts.isEmpty
-        ? (boxCode.isEmpty ? '—' : boxCode)
+        ? (boxCode.isEmpty ? '' : boxCode)
         : parts.join(' → ');
   }
 }

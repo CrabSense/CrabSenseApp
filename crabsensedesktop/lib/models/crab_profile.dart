@@ -76,7 +76,7 @@ class CrabProfile {
   String get locationPath {
     final khu = areaName.isNotEmpty ? areaName : areaCode;
     final day = rowName.isNotEmpty ? rowName : rowCode;
-    final hop = boxCode.isNotEmpty ? boxCode : '—';
+    final hop = boxCode.isNotEmpty ? boxCode : '';
     return [khu, day, hop].where((s) => s.isNotEmpty).join(' → ');
   }
 

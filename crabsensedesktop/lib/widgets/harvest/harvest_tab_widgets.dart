@@ -456,7 +456,7 @@ class HarvestReadyCrabCard extends StatelessWidget {
                   ),
                 ),
                 Text(
-                  '${crab.boxCode.isEmpty ? '—' : crab.boxCode} • ${crab.weightG} g',
+                  '${crab.boxCode.isEmpty ? '' : crab.boxCode} • ${crab.weightG} g',
                   style: bvText(fontSize: 12, color: DashboardColors.textMuted),
                 ),
                 if (size != null)
@@ -880,7 +880,7 @@ class _HarvestSlipTableState extends State<HarvestSlipTable> {
       : null;
 
   Widget _dataRow(HarvestSlipDetail slip) {
-    final areaCode = slip.areaCode.ifEmpty(slip.farmingAreaId ?? slip.area);
+    final areaName = slip.area.trim();
     return Material(
       color: _selectedColor(slip) ?? Colors.transparent,
       child: InkWell(
@@ -901,35 +901,19 @@ class _HarvestSlipTableState extends State<HarvestSlipTable> {
                   : formatHarvestInstant(slip.harvestedAt, relative: true),
             ),
             Tooltip(
-              message: areaCode,
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                mainAxisAlignment: MainAxisAlignment.center,
-                children: [
-                  Text(
-                    areaCode,
-                    maxLines: 1,
-                    overflow: TextOverflow.ellipsis,
-                    style: bvText(fontWeight: FontWeight.w700, fontSize: 12.5),
-                  ),
-                  if (slip.area.isNotEmpty)
-                    Text(
-                      slip.area,
-                      maxLines: 1,
-                      overflow: TextOverflow.ellipsis,
-                      style: bvText(
-                        fontSize: 11,
-                        color: DashboardColors.textMuted,
-                      ),
-                    ),
-                ],
+              message: areaName,
+              child: Text(
+                areaName,
+                maxLines: 1,
+                overflow: TextOverflow.ellipsis,
+                style: bvText(fontWeight: FontWeight.w700, fontSize: 12.5),
               ),
             ),
             Text('${slip.quantity} con'),
             Text('${slip.totalWeightKg.toStringAsFixed(2)} kg'),
             Text(slip.productTypeLabel),
             Text(
-              slip.performedBy.ifEmpty('—'),
+              slip.performedBy.ifEmpty(''),
               maxLines: 2,
               overflow: TextOverflow.ellipsis,
             ),

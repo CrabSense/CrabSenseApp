@@ -1,0 +1,198 @@
+import 'dart:io';
+import 'dart:ui' as ui;
+
+import 'package:dio/dio.dart';
+import 'package:flutter/material.dart';
+import 'package:flutter/rendering.dart';
+import 'package:flutter/services.dart';
+import 'package:flutter_test/flutter_test.dart';
+
+import 'package:crabsensemobile/core/di/injection.dart';
+import 'package:crabsensemobile/core/network/api_client.dart';
+import 'package:crabsensemobile/features/harvest/presentation/widgets/harvest_inbound_confirmation_card.dart';
+import 'package:crabsensemobile/features/harvest/presentation/widgets/inbound_transaction_detail.dart';
+
+class _InboundApi extends Fake implements ApiClient {
+  _InboundApi({this.voucherUnavailable = false});
+
+  final bool voucherUnavailable;
+
+  @override
+  Future<Response<T>> get<T>(
+    String path, {
+    Map<String, dynamic>? queryParameters,
+    Options? options,
+  }) async {
+    if (path == '/harvest-vouchers/voucher' && voucherUnavailable) {
+      throw DioException(
+        requestOptions: RequestOptions(path: path),
+        type: DioExceptionType.connectionError,
+      );
+    }
+    final data = switch (path) {
+      '/frozen-storage-transactions/inbound' => {
+        'id': 'inbound',
+        'farmingAreaId': 'area',
+        'harvestVoucherId': 'voucher',
+        'type': 'Inbound',
+        'status': 'Completed',
+        'transactionCode': 'IN-TEST',
+        'requestedQuantity': 1,
+        'requestedWeightKg': 0.123,
+        'actualQuantity': 1,
+        'actualWeightKg': 0.123,
+      },
+      '/harvest-vouchers/voucher' => {
+        'id': 'voucher',
+        'farmingAreaId': 'area',
+        'voucherCode': 'HAR-TEST',
+        'lines': [
+          {
+            'crabCode': 'CRAB-TEST-01',
+            'weightGram': 123,
+            'barcodeValue': 'FC-TEST-01',
+          },
+        ],
+      },
+      '/harvest-vouchers' => [
+        {
+          'id': 'voucher',
+          'farmingAreaId': 'area',
+          'voucherCode': 'HAR-TEST',
+          'status': 'Completed',
+          'totalQuantity': 1,
+          'totalWeightKg': 0.123,
+        },
+      ],
+      '/frozen-lots' => [
+        {
+          'id': 'lot',
+          'farmingAreaId': 'area',
+          'lotCode': 'FZ-TEST-01',
+          'isOpenForInbound': true,
+        },
+      ],
+      '/frozen-storage-transactions' => [],
+      '/frozen-lots/lot/crab-items' => [
+        {
+          'id': 'item',
+          'harvestVoucherCode': 'HAR-TEST',
+          'crabCode': 'CRAB-TEST-01',
+          'stockState': 'PendingInbound',
+          'weightGram': 123,
+          'barcodeValue': 'FC-TEST-01',
+        },
+      ],
+      _ => throw StateError('Unexpected GET $path'),
+    };
+    return Response<T>(
+      requestOptions: RequestOptions(path: path),
+      data: {'success': true, 'data': data} as T,
+    );
+  }
+}
+
+void main() {
+  for (final voucherUnavailable in [false, true]) {
+    testWidgets(
+      'inbound details retain the summary (voucher unavailable: $voucherUnavailable)',
+      (tester) async {
+        sl.registerSingleton<ApiClient>(
+          _InboundApi(voucherUnavailable: voucherUnavailable),
+        );
+        addTearDown(() => sl.unregister<ApiClient>());
+        await tester.pumpWidget(
+          const MaterialApp(
+            home: Scaffold(
+              body: InboundTransactionDetail(id: 'inbound', areaId: 'area'),
+            ),
+          ),
+        );
+        await tester.pumpAndSettle();
+        expect(find.text('IN-TEST'), findsOneWidget);
+        expect(find.text('Thực nhập: 1 cua · 0.123 kg'), findsOneWidget);
+        if (voucherUnavailable) {
+          expect(find.text('Không tải được danh sách cua'), findsOneWidget);
+          expect(find.text('Thử lại'), findsOneWidget);
+        } else {
+          expect(find.text('Phiếu thu hoạch: HAR-TEST'), findsOneWidget);
+          expect(find.text('CRAB-TEST-01'), findsOneWidget);
+        }
+        expect(find.textContaining('FC-TEST-01'), findsNothing);
+      },
+    );
+  }
+
+  testWidgets('staff sees each pending crab without its barcode', (
+    tester,
+  ) async {
+    await tester.binding.setSurfaceSize(const Size(420, 580));
+    addTearDown(() => tester.binding.setSurfaceSize(null));
+    sl.registerSingleton<ApiClient>(_InboundApi());
+    addTearDown(() => sl.unregister<ApiClient>());
+    final capture = GlobalKey();
+    final output = Platform.environment['CRABSENSE_MOBILE_CAPTURE'];
+    if (output != null) {
+      final loader = FontLoader('PreviewFont')
+        ..addFont(
+          Future.value(
+            ByteData.sublistView(
+              File(
+                Platform.environment['CRABSENSE_CAPTURE_FONT']!,
+              ).readAsBytesSync(),
+            ),
+          ),
+        );
+      await tester.runAsync(loader.load);
+      final icons = FontLoader('MaterialIcons')
+        ..addFont(
+          Future.value(
+            ByteData.sublistView(
+              File(
+                Platform.environment['CRABSENSE_CAPTURE_ICONS']!,
+              ).readAsBytesSync(),
+            ),
+          ),
+        );
+      await tester.runAsync(icons.load);
+    }
+    await tester.pumpWidget(
+      RepaintBoundary(
+        key: capture,
+        child: MaterialApp(
+          debugShowCheckedModeBanner: false,
+          theme: ThemeData(
+            fontFamily: output == null ? null : 'PreviewFont',
+            colorSchemeSeed: const Color(0xFF087F68),
+          ),
+          home: Scaffold(
+            appBar: AppBar(title: const Text('Xác nhận nhập kho đông lạnh')),
+            body: const SingleChildScrollView(
+              child: HarvestInboundConfirmationCard(areaId: 'area'),
+            ),
+          ),
+        ),
+      ),
+    );
+    await tester.pumpAndSettle();
+    await tester.tap(find.byType(DropdownButtonFormField<String>).first);
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('HAR-TEST · 1 cua').last);
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Xem 1 cua chờ nhập'));
+    await tester.pumpAndSettle();
+    expect(find.text('CRAB-TEST-01'), findsOneWidget);
+    expect(find.textContaining('FC-TEST-01'), findsNothing);
+    if (output != null) {
+      await tester.runAsync(() async {
+        final boundary =
+            capture.currentContext!.findRenderObject()!
+                as RenderRepaintBoundary;
+        final image = await boundary.toImage(pixelRatio: 2);
+        final png = (await image.toByteData(format: ui.ImageByteFormat.png))!;
+        image.dispose();
+        File(output).writeAsBytesSync(png.buffer.asUint8List());
+      });
+    }
+  });
+}

@@ -23,7 +23,7 @@ String _frozenLotStatusLabel(String status) {
 String _date(DateTime date) => harvestCalendarDate(date);
 String _dateField(Map<String, dynamic> row, String key) {
   final date = DateTime.tryParse(_text(row, key));
-  return date == null ? '—' : _date(date);
+  return date == null ? '' : _date(date);
 }
 
 String frozenTransactionTypeLabel(String type) => switch (type.trim().toLowerCase()) {
@@ -93,6 +93,15 @@ Future<void> saveFrozenBarcodeImage(
   );
 }
 
+Future<void> showFrozenCrabBarcode(
+  BuildContext context,
+  HarvestSalesService service, {
+  required String barcodeValue,
+  required String crabCode,
+}) =>
+    _showLotBarcode(context, service, area: service.areaId,
+      lotId: '', lotCode: '', crabCode: crabCode, crabBarcode: barcodeValue);
+
 Future<void> _showLotBarcode(
   BuildContext context,
   HarvestSalesService service, {
@@ -100,18 +109,22 @@ Future<void> _showLotBarcode(
   required String lotId,
   required String lotCode,
   bool justCreated = false,
+  String? crabCode,
+  String? crabBarcode,
 }) async {
-  var imageFuture = service.loadFrozenLotBarcodePng(
-    lotId,
-    expectedArea: area,
-  );
+  Future<Uint8List> loadImage() => crabBarcode == null
+      ? service.loadFrozenLotBarcodePng(lotId, expectedArea: area)
+      : service.loadFrozenBarcodePng(crabBarcode);
+  var imageFuture = loadImage();
+  final barcodeLabel = crabCode ?? lotCode;
   await showDialog<void>(
     context: context,
     builder: (dialog) => StatefulBuilder(
       builder: (dialog, setState) => FutureBuilder<Uint8List>(
         future: imageFuture,
         builder: (dialog, snapshot) => AlertDialog(
-          title: Text(justCreated ? 'Đã tạo lô cấp đông $lotCode' : 'Barcode lô $lotCode'),
+          title: Text(crabBarcode != null ? 'Barcode cua $barcodeLabel'
+              : justCreated ? 'Đã tạo lô cấp đông $lotCode' : 'Barcode lô $lotCode'),
           content: SizedBox(
             width: 480,
             child: switch (snapshot.connectionState) {
@@ -125,10 +138,7 @@ Future<void> _showLotBarcode(
                     Text('Không tải được barcode: ${snapshot.error}'),
                     TextButton.icon(
                       onPressed: () => setState(() {
-                        imageFuture = service.loadFrozenLotBarcodePng(
-                          lotId,
-                          expectedArea: area,
-                        );
+                        imageFuture = loadImage();
                       }),
                       icon: const Icon(Icons.refresh),
                       label: const Text('Thử lại'),
@@ -147,12 +157,17 @@ Future<void> _showLotBarcode(
             },
           ),
           actions: [
+            if (!justCreated && crabBarcode == null)
+              TextButton(
+                onPressed: () => _showFrozenCrabBarcodeList(dialog, service, area, lotId, lotCode),
+                child: const Text('Barcode từng cua'),
+              ),
             if (snapshot.hasData)
               FilledButton.icon(
                 onPressed: () => saveFrozenBarcodeImage(
                   dialog,
                   snapshot.data!,
-                  barcodeName: lotCode,
+                  barcodeName: barcodeLabel,
                 ),
                 icon: const Icon(Icons.download),
                 label: const Text('Lưu ảnh'),
@@ -164,6 +179,44 @@ Future<void> _showLotBarcode(
           ],
         ),
       ),
+    ),
+  );
+}
+
+Future<void> _showFrozenCrabBarcodeList(BuildContext context,
+    HarvestSalesService service, String area, String lotId, String lotCode) async {
+  final items = service.loadFrozenItems({'id': lotId, 'farmingAreaId': area});
+  await showDialog<void>(
+    context: context,
+    builder: (dialog) => AlertDialog(
+      title: const Text('Barcode từng cua'),
+      content: SizedBox(
+        width: 420,
+        height: 320,
+        child: FutureBuilder<List<Map<String, dynamic>>>(
+          future: items,
+          builder: (_, snapshot) {
+            if (snapshot.connectionState != ConnectionState.done) {
+              return const Center(child: CircularProgressIndicator());
+            }
+            if (snapshot.hasError) return const Text('Không tải được danh sách cua.');
+            final rows = (snapshot.data ?? []).where((row) => _text(row, 'barcodeValue').isNotEmpty);
+            if (rows.isEmpty) return const Text('Lô chưa có barcode từng cua.');
+            return ListView(
+              children: [
+                for (final row in rows)
+                  ListTile(
+                    leading: const Icon(Icons.qr_code),
+                    title: Text(_text(row, 'crabCode')),
+                    onTap: () => showFrozenCrabBarcode(dialog, service,
+                      crabCode: _text(row, 'crabCode'), barcodeValue: _text(row, 'barcodeValue')),
+                  ),
+              ],
+            );
+          },
+        ),
+      ),
+      actions: [TextButton(onPressed: () => Navigator.pop(dialog), child: const Text('Đóng'))],
     ),
   );
 }
@@ -689,39 +742,142 @@ class _LotDetail extends StatefulWidget {
 class _LotDetailState extends State<_LotDetail> {
   final Set<String> _available = {};
   String _historyFilter = 'all';
+  final _movementCrabs = <String, Future<List<Map<String, dynamic>>>>{};
 
-  List<({String group, String title, String detail, DateTime? at})> _events() {
-    // Phiếu ghi lại các bước xử lý. Chỉ bản ghi biến động cho biết tồn kho trước và sau.
-    final events = <({String group, String title, String detail, DateTime? at})>[];
-    void add(String group, String title, String detail, Object? rawTime,
-        {bool allowUnknownTime = false}) {
-      final at = parseHarvestInstant(rawTime);
-      if (at != null || allowUnknownTime) {
-        events.add((group: group, title: title, detail: detail, at: at));
+  Future<List<Map<String, dynamic>>> _loadMovementCrabs(
+      Map<String, dynamic> transaction, int? quantity, num? weightKg) async {
+    if ((quantity ?? 0) <= 0 || weightKg == null ||
+        _text(transaction, 'status').toLowerCase() != 'completed') return [];
+    final type = _text(transaction, 'type').toLowerCase();
+    final txId = _text(transaction, 'id');
+    final voucherId = _text(transaction, 'harvestVoucherId');
+    final items = switch (type) {
+      'inbound' when voucherId.isNotEmpty =>
+        await widget.service.loadInboundVoucherItems(widget.lot, voucherId),
+      'outbound' when txId.isNotEmpty => widget.items
+          .where((item) => _text(item, 'outboundTransactionId') == txId).toList(),
+      _ => <Map<String, dynamic>>[],
+    };
+    final crabs = items.where((item) {
+      final stockState = _text(item, 'stockState').toLowerCase();
+      return _text(item, 'crabCode').isNotEmpty && _number(item, 'weightGram') != null
+          && (type == 'outbound' || stockState == 'available' || stockState == 'dispatched');
+    }).toList();
+    final grams = crabs.fold<num>(0, (sum, item) => sum + _number(item, 'weightGram')!);
+    if (crabs.length != quantity || grams.round() != (weightKg * 1000).round()) return [];
+    return crabs;
+  }
+
+  List<({
+    String group,
+    String title,
+    String detail,
+    DateTime? at,
+    bool isMovement,
+    List<String> stages,
+    List<Map<String, dynamic>>? crabs,
+    String transactionId,
+    Future<List<Map<String, dynamic>>> Function()? loadCrabs,
+  })> _events() {
+    final transactions = {
+      for (final row in widget.transactions)
+        if (_text(row, 'id').isNotEmpty) _text(row, 'id'): row,
+    };
+    final matchedTransactions = <String>{};
+    final events = <({
+      String group,
+      String title,
+      String detail,
+      DateTime? at,
+      bool isMovement,
+      List<String> stages,
+      List<Map<String, dynamic>>? crabs,
+      String transactionId,
+      Future<List<Map<String, dynamic>>> Function()? loadCrabs,
+    })>[];
+
+    List<String> stages(Map<String, dynamic> row) {
+      final steps = <String>[];
+      void add(String label, String key) {
+        final at = parseHarvestInstant(_text(row, key));
+        if (at != null) steps.add('$label: ${formatHarvestInstant(at)}');
       }
+
+      add('Gửi phiếu', 'createdAt');
+      add(_text(row, 'status').toLowerCase() == 'rejected'
+          ? 'Từ chối phiếu' : 'Duyệt phiếu', 'approvedAt');
+      add('Ghi nhận vào sổ kho', 'performedAt');
+      add('Hủy phiếu', 'cancelledAt');
+      return steps;
+    }
+
+    for (final row in widget.adjustments) {
+      final transactionId = _text(row, 'frozenStorageTransactionId');
+      final transaction = transactions[transactionId];
+      if (transaction != null) matchedTransactions.add(transactionId);
+      final reason = _text(row, 'reason');
+      final code = transaction == null ? '' : _text(transaction, 'transactionCode');
+      final delta = int.tryParse(_text(row, 'quantityDelta')) ?? 0;
+      final rawCrabs = row['crabs'] ?? row['Crabs'];
+      final crabs = rawCrabs is List
+          ? rawCrabs.whereType<Map>().map(Map<String, dynamic>.from).toList()
+          : <Map<String, dynamic>>[];
+      final group = transaction == null
+          ? (delta > 0 ? 'inbound' : delta < 0 ? 'outbound' : 'adjustment')
+          : _text(transaction, 'type').toLowerCase();
+      events.add((
+        group: group,
+        title: delta > 0 ? 'Nhập kho · +$delta cua'
+            : delta < 0 ? 'Xuất kho · $delta cua' : 'Biến động tồn',
+        detail: [
+          if (code.isNotEmpty) code,
+          '${_text(row, 'quantityBefore')} → ${_text(row, 'quantityAfter')} cua · ${_text(row, 'weightBeforeKg')} → ${_text(row, 'weightAfterKg')} kg',
+          if (reason.isNotEmpty) reason,
+        ].join('\n'),
+        at: parseHarvestInstant(_text(row, 'createdAt')),
+        isMovement: true,
+        stages: [
+          if (transaction != null) ...stages(transaction),
+          if ((row['matchedByInventoryTime'] ?? row['MatchedByInventoryTime']) == true)
+            'Danh sách cua đối chiếu theo thời điểm nhập kho.',
+        ],
+        crabs: crabs,
+        transactionId: transactionId,
+        loadCrabs: crabs.isEmpty && transaction != null
+            ? () => _loadMovementCrabs(transaction, delta.abs(), _number(row, 'weightDeltaKg')?.abs())
+            : null,
+      ));
     }
 
     for (final row in widget.transactions) {
+      if (matchedTransactions.contains(_text(row, 'id'))) continue;
       final type = _text(row, 'type').toLowerCase();
-      final typeLabel = frozenTransactionTypeLabel(type).toLowerCase();
       final code = _text(row, 'transactionCode');
-      final status = _text(row, 'status').toLowerCase();
-      add(type, 'Đã gửi phiếu $typeLabel',
-          '$code · ${frozenTransactionStatusLabel(row)} · Yêu cầu ${_text(row, 'requestedQuantity')} cua / ${_text(row, 'requestedWeightKg')} kg',
-          _text(row, 'createdAt'), allowUnknownTime: true);
-      add(type, status == 'rejected' ? 'Đã từ chối phiếu $typeLabel' : 'Đã duyệt phiếu $typeLabel',
-          code, _text(row, 'approvedAt'));
-      add(type, type == 'outbound' ? 'Đã ghi nhận giao' : 'Đã ghi nhận nhập kho',
-          '$code · Thực tế ${_text(row, 'actualQuantity')} cua / ${_text(row, 'actualWeightKg')} kg',
-          _text(row, 'performedAt'));
+      final status = frozenTransactionStatusLabel(row);
+      final performedAt = parseHarvestInstant(_text(row, 'performedAt'));
+      final completed = _text(row, 'status').toLowerCase() == 'completed';
+      final quantity = _text(row, completed ? 'actualQuantity' : 'requestedQuantity');
+      final weight = _text(row, completed ? 'actualWeightKg' : 'requestedWeightKg');
+      events.add((
+        group: type,
+        title: 'Phiếu ${frozenTransactionTypeLabel(type).toLowerCase()} · $status',
+        detail: [
+          if (code.isNotEmpty) code,
+          if (quantity.isNotEmpty) '$quantity cua',
+          if (weight.isNotEmpty) '$weight kg',
+        ].join(' · '),
+        at: performedAt ?? parseHarvestInstant(_text(row, 'approvedAt'))
+            ?? parseHarvestInstant(_text(row, 'createdAt')),
+        isMovement: false,
+        stages: stages(row),
+        crabs: completed ? [] : null,
+        transactionId: _text(row, 'id'),
+        loadCrabs: completed
+            ? () => _loadMovementCrabs(row, int.tryParse(quantity), num.tryParse(weight))
+            : null,
+      ));
     }
-    for (final row in widget.adjustments) {
-      final reason = _text(row, 'reason');
-      add('adjustment', 'Biến động tồn',
-          '${_text(row, 'quantityBefore')} → ${_text(row, 'quantityAfter')} cua · ${_text(row, 'weightBeforeKg')} → ${_text(row, 'weightAfterKg')} kg'
-          '${reason.isEmpty ? '' : '\n$reason'}',
-          _text(row, 'createdAt'), allowUnknownTime: true);
-    }
+
     events.sort((a, b) {
       if (a.at == null) return b.at == null ? 0 : 1;
       if (b.at == null) return -1;
@@ -730,6 +886,40 @@ class _LotDetailState extends State<_LotDetail> {
     return events;
   }
 
+  Widget _crabTile(Map<String, dynamic> crab) => ListTile(
+    dense: true,
+    title: Text(_text(crab, 'crabCode')),
+    subtitle: Text([
+      if (_text(crab, 'weightGram').isNotEmpty) '${_text(crab, 'weightGram')} g',
+      if (_text(crab, 'harvestVoucherCode').isNotEmpty) 'Phiếu ${_text(crab, 'harvestVoucherCode')}',
+    ].join(' · ')),
+  );
+
+  Widget _movementCrabDetails(
+    String id, Future<List<Map<String, dynamic>>> Function() load,
+  ) => FutureBuilder<List<Map<String, dynamic>>>(
+    future: _movementCrabs[id],
+    builder: (context, snapshot) {
+      if (snapshot.hasError) {
+        return ListTile(
+          dense: true,
+          title: const Text('Không tải được chi tiết từng cua.'),
+          trailing: TextButton(onPressed: () => setState(() {
+            _movementCrabs[id] = load();
+          }),
+            child: const Text('Thử lại')),
+        );
+      }
+      if (snapshot.connectionState != ConnectionState.done) {
+        return const Padding(padding: EdgeInsets.all(12), child: LinearProgressIndicator());
+      }
+      final crabs = snapshot.data ?? const [];
+      if (crabs.isEmpty) {
+        return const ListTile(dense: true, title: Text('Chưa có chi tiết từng cua.'));
+      }
+      return Column(children: crabs.map(_crabTile).toList());
+    },
+  );
   final _reason = TextEditingController();
   bool _busy = false;
   String? _error;
@@ -750,7 +940,7 @@ class _LotDetailState extends State<_LotDetail> {
         .fold<num>(0, (sum, r) => sum + (_number(r, 'weightGram') ?? 0));
     final lot = widget.lot;
     final events = _events().where((event) =>
-        _historyFilter == 'all' || event.group == _historyFilter).toList();
+        _historyFilter == 'all' || (_historyFilter == 'adjustment' ? event.isMovement : event.group == _historyFilter)).toList();
     return PopScope(
         canPop: !_busy,
         child: AlertDialog(
@@ -785,27 +975,44 @@ class _LotDetailState extends State<_LotDetail> {
                 ]),
                 if (events.isEmpty) const Text('Chưa có sự kiện phù hợp.'),
                 for (final event in events)
-                  ListTile(
+                  if (event.crabs == null && event.stages.isEmpty)
+                    ListTile(
+                      leading: const Icon(Icons.history),
+                      title: Text(event.title),
+                      subtitle: Text('${formatHarvestInstant(event.at)}\n${event.detail}'),
+                    )
+                  else
+                  ExpansionTile(
                     leading: const Icon(Icons.history),
                     title: Text(event.title),
                     subtitle: Text('${formatHarvestInstant(event.at)}\n${event.detail}'),
+                    onExpansionChanged: event.loadCrabs == null ? null : (expanded) {
+                      if (expanded && !_movementCrabs.containsKey(event.transactionId)) {
+                        setState(() {
+                          _movementCrabs[event.transactionId] = event.loadCrabs!();
+                        });
+                      }
+                    },
+                    children: [
+                      for (final stage in event.stages) ListTile(dense: true, title: Text(stage)),
+                      if (event.loadCrabs case final load?)
+                        _movementCrabDetails(event.transactionId, load)
+                      else if (event.crabs?.isEmpty == true)
+                        const ListTile(dense: true, title: Text('Chưa có chi tiết từng cua.')),
+                      for (final crab in event.crabs ?? const <Map<String, dynamic>>[])
+                        _crabTile(crab),
+                    ],
                   ),
-                const Divider(),
-                Text('Barcode (${widget.items.length})',
-                    style: Theme.of(context).textTheme.titleMedium),
-                if (_legacy)
+                if (_legacy) ...[
+                  const Divider(),
+                  Text('Đối soát cua còn tồn',
+                      style: Theme.of(context).textTheme.titleMedium),
                   const Text(
-                      'Chỉ tích các barcode thực tế còn trong kho; xác nhận một lần và không thể ghi đè.'),
-                  if (widget.items.isEmpty)
-                    Text((int.tryParse(_text(lot, 'quantity')) ?? 0) > 0
-                      ? 'Tồn tổng hợp chưa có barcode từng con. Cần đối soát nguồn gốc.'
-                      : 'Lô trống, chưa có barcode.'),
+                      'Chỉ chọn những con thực tế còn trong kho.'),
                 for (final row in widget.items)
                   CheckboxListTile(
-                    value: _legacy
-                        ? _available.contains(_text(row, 'id'))
-                        : _text(row, 'stockState').toLowerCase() == 'available',
-                    onChanged: !_legacy || _busy
+                    value: _available.contains(_text(row, 'id')),
+                    onChanged: _busy
                         ? null
                         : (v) => setState(() {
                               if (v == true) {
@@ -814,12 +1021,10 @@ class _LotDetailState extends State<_LotDetail> {
                                 _available.remove(_text(row, 'id'));
                               }
                             }),
-                    title: Text(
-                        '${_text(row, "barcodeValue")} · ${_text(row, "crabCode")}'),
+                    title: Text(_text(row, 'crabCode')),
                     subtitle: Text(
                         '${_text(row, "weightGram")} g · ${_text(row, "grade")} · ${_text(row, "stockState")} · Phiếu: ${_text(row, "harvestVoucherCode")}'),
                   ),
-                if (_legacy) ...[
                   Text(
                       'Đã chọn: ${_available.length} cua · ${(grams / 1000).toStringAsFixed(3)} kg; tồn yêu cầu: ${_text(widget.lot, "quantity")} cua · ${_text(widget.lot, "weightKg")} kg'),
                   TextField(
