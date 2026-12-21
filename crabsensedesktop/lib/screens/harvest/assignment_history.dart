@@ -904,36 +904,38 @@ extension _AssignmentHistory on _HarvestAssignmentPageState {
   Widget _detailSection(
       BuildContext ctx, IconData icon, String title, List<Widget> children) {
     final color = Theme.of(ctx).colorScheme.primary;
-    return Container(
-      width: double.infinity,
+    return Card(
       margin: const EdgeInsets.only(bottom: 12),
-      padding: const EdgeInsets.all(14),
-      decoration: BoxDecoration(
-        color: color.withValues(alpha: 0.045),
-        border: Border.all(color: DashboardColors.cardBorder),
+      elevation: 0,
+      color: color.withValues(alpha: 0.045),
+      shape: RoundedRectangleBorder(
+        side: BorderSide(color: DashboardColors.cardBorder),
         borderRadius: BorderRadius.circular(12),
       ),
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          Row(
-            children: [
-              Icon(icon, size: 19, color: color),
-              const SizedBox(width: 8),
-              Expanded(
-                child: Text(
-                  title,
-                  style: bvText(
-                    color: DashboardColors.textPrimary,
-                    fontWeight: FontWeight.w700,
+      child: Padding(
+        padding: const EdgeInsets.all(14),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Row(
+              children: [
+                Icon(icon, size: 19, color: color),
+                const SizedBox(width: 8),
+                Expanded(
+                  child: Text(
+                    title,
+                    style: bvText(
+                      color: DashboardColors.textPrimary,
+                      fontWeight: FontWeight.w700,
+                    ),
                   ),
                 ),
-              ),
-            ],
-          ),
-          const SizedBox(height: 8),
-          ...children,
-        ],
+              ],
+            ),
+            const SizedBox(height: 8),
+            ...children,
+          ],
+        ),
       ),
     );
   }
