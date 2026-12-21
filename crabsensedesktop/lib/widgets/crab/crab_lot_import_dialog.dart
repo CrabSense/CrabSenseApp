@@ -4,6 +4,7 @@ import 'dart:math';
 
 import 'package:file_picker/file_picker.dart';
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 import 'package:google_fonts/google_fonts.dart';
 
 import '../../models/production_models.dart';
@@ -168,7 +169,7 @@ class _CrabLotImportDialogState extends State<_CrabLotImportDialog> {
   Map<String, int> get _areaPlan {
     if (!_hasCapacity || _qty <= 0 || _qty > _availableCapacity) return {};
     final ids = _capacity.keys.where((id) => _capacity[id]! > 0).toList()..sort();
-    final plan = <String, int>{};
+    final plan = <String, int>{for (final id in _capacity.keys) id: 0};
     final rem = <String, int>{};
     for (final id in ids) {
       final n = _capacity[id]! * _qty;
@@ -184,13 +185,27 @@ class _CrabLotImportDialogState extends State<_CrabLotImportDialog> {
       if (left-- <= 0) break;
       plan[id] = plan[id]! + 1;
     }
+    // Every selected area must receive a positive quantity in the submitted plan.
+    if (_qty >= _capacity.length && _capacity.values.every((n) => n > 0)) {
+      for (final id in ids.where((id) => plan[id] == 0)) {
+        final donors = ids.where((other) => plan[other]! > 1).toList()
+          ..sort((a, b) {
+            final byCount = plan[b]!.compareTo(plan[a]!);
+            return byCount == 0 ? a.compareTo(b) : byCount;
+          });
+        if (donors.isNotEmpty) {
+          plan[donors.first] = plan[donors.first]! - 1;
+          plan[id] = 1;
+        }
+      }
+    }
     return {...plan, ..._manualPlan};
   }
 
   bool get _validAreaPlan {
     final plan = _areaPlan;
     return plan.isNotEmpty && plan.entries.every(
-      (e) => e.value >= 0 && e.value <= (_capacity[e.key] ?? -1)) &&
+      (e) => e.value > 0 && e.value <= (_capacity[e.key] ?? -1)) &&
       plan.values.fold<int>(0, (a, b) => a + b) == _qty;
   }
 
@@ -547,76 +562,129 @@ class _CrabLotImportDialogState extends State<_CrabLotImportDialog> {
     if (_loadingCapacity) return const LinearProgressIndicator();
     if (_capacityError != null) {
       return Row(children: [
-        Expanded(
-            child: Text(_capacityError!,
-                style: const TextStyle(color: DashboardColors.risk))),
+        Expanded(child: Text(_capacityError!,
+          style: TextStyle(color: DashboardColors.risk))),
         TextButton(onPressed: _loadCapacity, child: const Text('Tải lại')),
       ]);
     }
     if (!_hasCapacity) return const SizedBox.shrink();
-    final remaining = _availableCapacity - _qty;
     _resetPlanIfChanged();
+    final remaining = _availableCapacity - _qty;
     final plan = _areaPlan;
-    final invalid = _qty > 0 && (remaining < 0 || !_validAreaPlan);
+    final invalid = _qty > 0 && !_validAreaPlan;
+    final areas = _eligibleAreas.where(
+      (a) => _selectedAreas.contains(a.id.toLowerCase()),
+    ).toList();
+    final allocated = plan.values.fold<int>(0, (a, b) => a + b);
+    final message = _availableCapacity == 0
+        ? 'Các khu đã chọn không còn hộp khả dụng.'
+        : remaining < 0
+            ? 'Thiếu ${-remaining} hộp. Hãy chọn thêm khu hoặc giảm số cua.'
+            : _qty > 0 && _qty < areas.length
+                ? 'Số cua phải đủ để phân ít nhất 1 con cho mỗi khu đã chọn.'
+                : invalid
+                    ? 'Mỗi khu cần ít nhất 1 con, không vượt sức chứa và tổng phải bằng số cua nhập.'
+                    : null;
     return Container(
-      padding: const EdgeInsets.all(14),
+      padding: const EdgeInsets.all(16),
       decoration: BoxDecoration(
-        color: invalid ? Colors.red.shade50 : DashboardColors.lightMint,
-        borderRadius: BorderRadius.circular(12),
+        color: DashboardColors.lightMint,
+        borderRadius: BorderRadius.circular(14),
+        border: Border.all(color: DashboardColors.cardBorder),
       ),
-      child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-        if (_availableCapacity == 0)
-          const Text('Không còn hộp khả dụng trong các khu đã chọn.',
-              style: TextStyle(color: Colors.red)),
-        const Text('Sức chứa từng khu',
-            style: TextStyle(fontWeight: FontWeight.w600)),
-        for (final area in _eligibleAreas.where(
-            (area) => _selectedAreas.contains(area.id.toLowerCase())))
-          Padding(
-            padding: const EdgeInsets.symmetric(vertical: 3),
-            child: Row(children: [
-              Expanded(child: Text(area.areaName)),
-              Text('${_capacity[area.id.toLowerCase()] ?? 0} hộp'),
-            ]),
+      child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+        Row(children: [
+          const Icon(Icons.grid_view_rounded, size: 20, color: DashboardColors.brand),
+          const SizedBox(width: 8),
+          Expanded(child: Text('Sức chứa từng khu', style: GoogleFonts.beVietnamPro(
+            fontSize: 15, fontWeight: FontWeight.w700, color: DashboardColors.textPrimary,
+          ))),
+          IconButton(
+            tooltip: 'Tải lại sức chứa', onPressed: _loadCapacity,
+            icon: const Icon(Icons.refresh_rounded, size: 19),
+            visualDensity: VisualDensity.compact,
           ),
-        Text('Tổng sức chứa khả dụng: $_availableCapacity hộp'),
-        if (_availableCapacity > 0)
-          Text(
-              'Số lượng có thể nhập: 1–$_availableCapacity con'),
-        Text('Số cua nhập: $_qty con'),
-        Text('Sức chứa dự kiến còn lại: ${remaining < 0 ? 0 : remaining} hộp'),
-        if (invalid)
-          Text(
-              remaining < 0
-                  ? 'Thiếu ${-remaining} hộp.'
-                  : 'Phân bổ chưa khớp số cua hoặc vượt sức chứa.',
-              style: TextStyle(color: Colors.red.shade800)),
-        if (plan.isNotEmpty && widget.editingLot == null) ...[
-          const SizedBox(height: 12),
-          Row(children: [
-            const Expanded(child: Text('Phân bổ dự kiến',
-                style: TextStyle(fontWeight: FontWeight.w600))),
-            TextButton(onPressed: () => setState(() { _manualPlan.clear(); _planRevision++; }),
-                child: const Text('Tự phân bổ')),
+        ]),
+        const SizedBox(height: 8),
+        LayoutBuilder(builder: (context, constraints) {
+          final columns = constraints.maxWidth >= 480 ? 3 : 1;
+          final width = (constraints.maxWidth - 8 * (columns - 1)) / columns;
+          return Wrap(spacing: 8, runSpacing: 8, children: [
+            for (final item in [
+              ('Khả dụng', '$_availableCapacity hộp'),
+              ('Số cua nhập', '$_qty con'),
+              ('Dự kiến còn', '${remaining < 0 ? 0 : remaining} hộp'),
+            ])
+              SizedBox(width: width, child: Container(
+                padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
+                decoration: BoxDecoration(
+                  color: Colors.white, borderRadius: BorderRadius.circular(10),
+                ),
+                child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+                  Text(item.$1, style: TextStyle(fontSize: 12, color: DashboardColors.textMuted)),
+                  const SizedBox(height: 3),
+                  Text(item.$2, style: TextStyle(fontSize: 15, fontWeight: FontWeight.w700,
+                    color: DashboardColors.textPrimary)),
+                ]),
+              )),
+          ]);
+        }),
+        if (message != null) ...[
+          const SizedBox(height: 10),
+          Row(crossAxisAlignment: CrossAxisAlignment.start, children: [
+            Icon(Icons.warning_amber_rounded, color: DashboardColors.risk, size: 18),
+            const SizedBox(width: 6),
+            Expanded(child: Text(message, style: TextStyle(
+              color: DashboardColors.risk, fontSize: 12))),
           ]),
-          for (final area in _eligibleAreas.where(
-              (a) => plan.containsKey(a.id.toLowerCase())))
-            Padding(
-              padding: const EdgeInsets.only(bottom: 8),
-              child: Row(children: [
-                Expanded(child: Text(area.areaName)),
-                SizedBox(width: 100, child: TextFormField(
+        ],
+        const Padding(padding: EdgeInsets.symmetric(vertical: 12), child: Divider(height: 1)),
+        Row(children: [
+          Expanded(child: Text('Phân bổ dự kiến theo khu',
+            style: TextStyle(fontWeight: FontWeight.w700, color: DashboardColors.textPrimary))),
+          if (widget.editingLot == null && plan.isNotEmpty)
+            TextButton(
+              onPressed: _manualPlan.isEmpty ? null : () => setState(() {
+                _manualPlan.clear();
+                _planRevision++;
+              }),
+              child: const Text('Tự phân bổ'),
+            ),
+        ]),
+        for (final area in areas)
+          Padding(
+            padding: const EdgeInsets.only(top: 8),
+            child: Row(children: [
+              Expanded(child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+                Text(area.areaName, style: TextStyle(
+                  fontWeight: FontWeight.w600, color: DashboardColors.textPrimary)),
+                Text('${_capacity[area.id.toLowerCase()] ?? 0} hộp khả dụng',
+                  style: TextStyle(fontSize: 12, color: DashboardColors.textMuted)),
+              ])),
+              if (plan.isNotEmpty && widget.editingLot == null)
+                SizedBox(width: 88, child: TextFormField(
                   key: ValueKey('$_planSignature:$_planRevision:${area.id}'),
                   initialValue: '${plan[area.id.toLowerCase()] ?? 0}',
                   keyboardType: TextInputType.number,
-                  decoration: const InputDecoration(suffixText: 'con', isDense: true),
-                  onChanged: (value) {
-                    setState(() => _manualPlan[area.id.toLowerCase()] = int.tryParse(value) ?? -1);
-                  },
+                  inputFormatters: [FilteringTextInputFormatter.digitsOnly],
+                  textAlign: TextAlign.end,
+                  decoration: InputDecoration(
+                    suffixText: 'con', isDense: true,
+                    border: const OutlineInputBorder(),
+                    errorText: (plan[area.id.toLowerCase()] ?? 0) >
+                        (_capacity[area.id.toLowerCase()] ?? 0) ? 'Vượt số hộp' : null,
+                  ),
+                  onChanged: (value) => setState(() {
+                    _manualPlan[area.id.toLowerCase()] = int.tryParse(value) ?? -1;
+                  }),
                 )),
-              ]),
-            ),
-          Text('Đã phân bổ: ${plan.values.fold<int>(0, (a, b) => a + b)} / $_qty con'),
+            ]),
+          ),
+        if (plan.isNotEmpty && widget.editingLot == null) ...[
+          const SizedBox(height: 10),
+          Text('Đã phân bổ $allocated / $_qty con',
+            style: TextStyle(fontWeight: FontWeight.w600,
+              color: invalid ? DashboardColors.risk : DashboardColors.brand)),
         ],
       ]),
     );
