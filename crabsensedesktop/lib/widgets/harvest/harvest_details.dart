@@ -9,7 +9,6 @@ class HarvestDetailPanel extends StatefulWidget {
     required this.onComplete,
     required this.onPrint,
     required this.onPdf,
-    this.onViewCrab,
     this.loadPhoto,
   });
 
@@ -19,7 +18,6 @@ class HarvestDetailPanel extends StatefulWidget {
   final VoidCallback onComplete;
   final VoidCallback onPrint;
   final VoidCallback onPdf;
-  final ValueChanged<HarvestLineItem>? onViewCrab;
   final Future<Uint8List> Function(String)? loadPhoto;
 
   @override
@@ -122,13 +120,10 @@ class _HarvestDetailPanelState extends State<HarvestDetailPanel> {
                       ),
                     ),
                     const SizedBox(height: 14),
-                    _kv(
-                      'Khu vực',
-                      '${s.areaCode.ifEmpty(s.farmingAreaId ?? '')}\n(${s.area})',
-                    ),
+                    _kv('Khu vực', s.area),
                     _kv(
                       'Người thực hiện',
-                      s.performedBy.isEmpty ? '—' : s.performedBy,
+                      s.performedBy,
                     ),
                     _kv('Số cua thu hoạch', '${s.quantity} con'),
                     _kv(
@@ -139,7 +134,7 @@ class _HarvestDetailPanelState extends State<HarvestDetailPanel> {
                     _kv(
                       'Ghi chú',
                       (s.note == null || s.note!.trim().isEmpty)
-                          ? '—'
+                          ? ''
                           : s.note!,
                     ),
                     const SizedBox(height: 12),
@@ -151,7 +146,6 @@ class _HarvestDetailPanelState extends State<HarvestDetailPanel> {
                     for (final line in s.lines) ...[
                       _DetailCrabRow(
                           line: line,
-                          onView: widget.onViewCrab,
                           loadPhoto: widget.loadPhoto),
                       const SizedBox(height: 8),
                     ],
@@ -190,11 +184,9 @@ class _HarvestDetailPanelState extends State<HarvestDetailPanel> {
                       Text('Lý do từ chối: ${s.rejectionReason}'),
                     if (s.adjustmentReason?.isNotEmpty == true)
                       Text('Lý do điều chỉnh: ${s.adjustmentReason}'),
-                    if (s.approvedQuantity != null)
-                      Text('Số cua đã duyệt: ${s.approvedQuantity}'),
                     if ((s.executionShortfallCount ?? 0) > 0)
                       Text(
-                        'Thiếu so với duyệt: ${s.executionShortfallCount} · ${s.executionShortfallReason ?? "—"}',
+                        'Thiếu so với duyệt: ${s.executionShortfallCount} · ${s.executionShortfallReason ?? ""}',
                       ),
                   ],
                 ),
@@ -224,17 +216,17 @@ class _HarvestDetailPanelState extends State<HarvestDetailPanel> {
 }
 
 class _DetailCrabRow extends StatelessWidget {
-  const _DetailCrabRow({required this.line, this.onView, this.loadPhoto});
+  const _DetailCrabRow({required this.line, this.loadPhoto});
   final HarvestLineItem line;
-  final ValueChanged<HarvestLineItem>? onView;
   final Future<Uint8List> Function(String)? loadPhoto;
 
   @override
   Widget build(BuildContext context) {
     final size = line.widthMm != null && line.lengthMm != null
         ? '${line.widthMm!.round()} × ${line.lengthMm!.round()} mm'
-        : '—';
-    final gender = line.gender.isEmpty ? '' : ' • ${line.gender}';
+        : '';
+    final location = [line.boxCode, line.crabType, line.gender]
+        .where((value) => value.trim().isNotEmpty).join(' · ');
     return Container(
       padding: const EdgeInsets.all(10),
       decoration: BoxDecoration(
@@ -250,11 +242,11 @@ class _DetailCrabRow extends StatelessWidget {
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
                 Text(
-                  line.crabCode.isEmpty ? '—' : line.crabCode,
+                  line.crabCode,
                   style: bvText(fontWeight: FontWeight.w800),
                 ),
                 Text(
-                  '${line.boxCode.isEmpty ? '—' : line.boxCode}  ·  ${line.crabType.ifEmpty('Cua biển')}$gender',
+                  location,
                   style: bvText(
                     fontSize: 11.5,
                     color: DashboardColors.textMuted,
@@ -265,7 +257,7 @@ class _DetailCrabRow extends StatelessWidget {
                   style: bvText(fontSize: 12),
                 ),
                 Text(
-                  'Cỡ: ${line.grade.trim().toUpperCase().ifEmpty('—')}',
+                  'Cỡ: ${line.grade.trim().toUpperCase()}',
                   style: bvText(fontSize: 12),
                 ),
                 Text(
@@ -284,17 +276,6 @@ class _DetailCrabRow extends StatelessWidget {
                       urls: line.photoUrls, loadPhoto: loadPhoto),
                 ],
               ],
-            ),
-          ),
-          TextButton(
-            onPressed: onView == null ? null : () => onView!(line),
-            child: Text(
-              'Xem cua →',
-              style: bvText(
-                fontSize: 12,
-                fontWeight: FontWeight.w700,
-                color: DashboardColors.brand,
-              ),
             ),
           ),
         ],

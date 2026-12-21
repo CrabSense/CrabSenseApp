@@ -572,7 +572,7 @@ class _CreateHarvestModalState extends State<CreateHarvestModal> {
       _labeled(
         'Khu vực *',
         _readonlyField(
-          _svc.areaLabel.isEmpty ? '—' : _svc.areaLabel,
+          _svc.areaLabel.isEmpty ? '' : _svc.areaLabel,
           Icons.home_outlined,
         ),
         helper: 'Theo khu đang chọn trên thanh trên.',
@@ -588,7 +588,7 @@ class _CreateHarvestModalState extends State<CreateHarvestModal> {
       _labeled(
         'Người thực hiện *',
         _readonlyField(
-          _svc.performerName.isEmpty ? '—' : _svc.performerName,
+          _svc.performerName.isEmpty ? '' : _svc.performerName,
           Icons.person_outline_rounded,
         ),
       ),

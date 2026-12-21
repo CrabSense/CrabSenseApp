@@ -4,7 +4,6 @@ import '../utils/harvest_time.dart';
 
 import '../../../../core/di/injection.dart';
 import '../../../../core/network/api_client.dart';
-import 'package:mobile_scanner/mobile_scanner.dart';
 import 'harvest_feedback.dart';
 
 class FrozenOutboundCard extends StatefulWidget {
@@ -33,19 +32,6 @@ class _FrozenOutboundCardState extends State<FrozenOutboundCard> {
   String? _executionId;
   String? _executionError;
   bool _executionUncertain = false;
-  late final MobileScannerController _barcodeController =
-      MobileScannerController(formats: const [BarcodeFormat.code128]);
-
-  bool _scanningLot = false;
-  bool _barcodeHandled = false;
-  String? _lastLotBarcode;
-
-  @override
-  void dispose() {
-    _barcodeController.dispose();
-    super.dispose();
-  }
-
   @override
   void initState() {
     super.initState();
@@ -272,84 +258,35 @@ class _FrozenOutboundCardState extends State<FrozenOutboundCard> {
     }
   }
 
-  // Xử lý quét barcode lô cua. Nếu quét được, sẽ lập phiếu xuất toàn bộ lô.
-  Future<void> _onLotBarcodeDetected(BarcodeCapture capture) async {
-    if (!_scanningLot || _busy || _barcodeHandled) return;
-
-    final barcode = capture.barcodes
-        .map((item) => item.rawValue?.trim())
-        .whereType<String>()
-        .firstWhere((value) => value.isNotEmpty, orElse: () => '');
-
-    if (barcode.isEmpty) return;
-
-    if (mounted) {
-      setState(() {
-        _lastLotBarcode = barcode;
-      });
-    }
-    final normalizedBarcode = barcode.trim().toUpperCase();
-
-    if (!normalizedBarcode.startsWith('FZ-')) {
-      setState(() {
-        _scanningLot = false;
-        _error = 'Mã quét không phải barcode lô cấp đông: $normalizedBarcode';
-      });
-      await _barcodeController.stop();
-      return;
-    }
-
-    _barcodeHandled = true;
-    await _barcodeController.stop();
-
-    try {
-      final response = await _api.get<dynamic>(
-        '/frozen-lots/barcode/${Uri.encodeComponent(barcode)}',
-      );
-      final rawLot = _data(response.data);
-
-      if (rawLot is! Map) {
-        throw StateError('API không trả về thông tin lô hợp lệ.');
-      }
-
-      final lot = Map<String, dynamic>.from(rawLot);
-      if (_text(lot, 'farmingAreaId') != widget.areaId) {
-        throw StateError('Lô này không thuộc khu đang chọn.');
-      }
-      final lotStatus = _text(lot, 'status').toLowerCase();
-      if (lotStatus == 'expired') {
-        throw StateError('Lô cấp đông đã quá hạn.');
-      }
-      if (lotStatus != 'available') {
-        throw StateError('Lô không ở trạng thái sẵn sàng xuất.');
-      }
-
-      if (mounted) {
-        setState(() {
-          _scanningLot = false;
-          _error = null;
-        });
-      }
-
-      // Hàm này hiện có hộp thoại xác nhận trước khi tạo phiếu.
-      await _createOutbound(lot);
-    } on Object catch (error) {
-      if (mounted) {
-        setState(() {
-          _scanningLot = false;
-          _error = harvestErrorMessage(error);
-        });
-      }
-    }
+  Future<List<Map<String, dynamic>>> _loadLotItems(String lotId) async {
+    final response = await _api.get<dynamic>('/frozen-lots/$lotId/crab-items');
+    return _rows(_data(response.data));
   }
 
-  Future<void> _startLotScanner() async {
-    _barcodeHandled = false;
-    setState(() {
-      _lastLotBarcode = null;
-      _error = null;
-      _scanningLot = true;
-    });
+  Widget _lotCrabPreview(Future<List<Map<String, dynamic>>> items) {
+    return FutureBuilder<List<Map<String, dynamic>>>(
+      future: items,
+      builder: (context, snapshot) {
+        if (snapshot.connectionState != ConnectionState.done) {
+          return const LinearProgressIndicator();
+        }
+        if (snapshot.hasError) {
+          return const Text('Chưa tải được danh sách cua. Hệ thống sẽ kiểm tra lại khi xác nhận.');
+        }
+        final available = (snapshot.data ?? []).where(
+          (item) => _text(item, 'stockState').toLowerCase() == 'available',
+        ).toList();
+        if (available.isEmpty) return const Text('Chưa có chi tiết từng cua.');
+        return Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Text('Cua trong lô (${available.length})'),
+            for (final item in available)
+              Text('${_text(item, 'crabCode')} · ${_number(item, 'weightGram')} g'),
+          ],
+        );
+      },
+    );
   }
 
   Future<void> _createOutbound(Map<String, dynamic> displayedLot) async {
@@ -358,17 +295,23 @@ class _FrozenOutboundCardState extends State<FrozenOutboundCard> {
       return;
     }
 
+    final items = _loadLotItems(lotId);
     final accepted = await showDialog<bool>(
       context: context,
       builder: (dialogContext) => AlertDialog(
         title: const Text('Lập phiếu xuất toàn bộ lô?'),
-        content: Text(
+        scrollable: true,
+        content: Column(mainAxisSize: MainAxisSize.min, crossAxisAlignment: CrossAxisAlignment.start, children: [
+          Text(
           'Lô ${_text(displayedLot, 'lotCode')}: '
           '${_text(displayedLot, 'quantity')} cua · '
           '${_text(displayedLot, 'weightKg')} kg.\n\n'
           'Phiếu gồm toàn bộ tồn hiện tại. Lô sẽ ngừng nhận cua '
           'trong thời gian chờ duyệt.',
-        ),
+          ),
+          const SizedBox(height: 8),
+          _lotCrabPreview(items),
+        ]),
         actions: [
           TextButton(
             onPressed: () => Navigator.pop(dialogContext, false),
@@ -462,16 +405,21 @@ class _FrozenOutboundCardState extends State<FrozenOutboundCard> {
       return;
     }
 
+    final items = _loadLotItems(lotId);
     final accepted = await showDialog<bool>(
       context: context,
       builder: (dialogContext) => AlertDialog(
         title: const Text('Xác nhận giao toàn bộ lô?'),
-        content: Text(
+        scrollable: true,
+        content: Column(mainAxisSize: MainAxisSize.min, crossAxisAlignment: CrossAxisAlignment.start, children: [
+          Text(
           'Phiếu đã duyệt: ${_text(displayedTransaction, 'approvedQuantity').isEmpty ? _text(displayedTransaction, 'requestedQuantity') : _text(displayedTransaction, 'approvedQuantity')} cua · '
           '${_text(displayedTransaction, 'approvedWeightKg').isEmpty ? _text(displayedTransaction, 'requestedWeightKg') : _text(displayedTransaction, 'approvedWeightKg')} kg\n\n'
-          '${_text(displayedTransaction, 'notes').contains('[FC snapshot] ') ? 'Giao toàn bộ cua có barcode trong lô.' : 'Lô tồn tổng hợp được xuất theo số lượng và khối lượng đã duyệt.'}\n'
               'Chỉ xác nhận khi toàn bộ lô đã rời kho.',
-        ),
+          ),
+          const SizedBox(height: 8),
+          _lotCrabPreview(items),
+        ]),
         actions: [
           TextButton(
             onPressed: () => Navigator.pop(dialogContext, false),
@@ -530,10 +478,7 @@ class _FrozenOutboundCardState extends State<FrozenOutboundCard> {
           );
         }
 
-        final response = await _api.get<dynamic>(
-          '/frozen-lots/$lotId/crab-items',
-        );
-        final items = _rows(_data(response.data));
+        final items = await _loadLotItems(lotId);
         final availableItems = items
             .where(
               (item) => _text(item, 'stockState').toLowerCase() == 'available',
@@ -547,8 +492,8 @@ class _FrozenOutboundCardState extends State<FrozenOutboundCard> {
         };
 
         if (items.isNotEmpty) {
-          // Lô có barcode: gửi toàn bộ barcode Available, không cho chọn lẻ.
-          final barcodeWeightKg = _round3(
+          // Lô theo dõi từng con: gửi toàn bộ ID cua còn tồn, không cho chọn lẻ.
+          final itemsWeightKg = _round3(
             availableItems.fold<num>(
                   0,
                   (sum, item) => sum + _number(item, 'weightGram'),
@@ -557,27 +502,27 @@ class _FrozenOutboundCardState extends State<FrozenOutboundCard> {
           );
 
           if (availableItems.length != quantity ||
-              barcodeWeightKg != _round3(weightKg)) {
+              itemsWeightKg != _round3(weightKg)) {
             throw StateError(
-              'Barcode Available không khớp tồn lô. '
-              'Cần đối soát barcode trước khi giao.',
+              'Danh sách cua sẵn sàng xuất không khớp tồn lô. '
+              'Cần đối soát danh sách cua trước khi giao.',
             );
           }
 
-          final barcodeIds = availableItems
+          final itemIds = availableItems
               .map((item) => _text(item, 'id'))
               .where((id) => id.isNotEmpty)
               .toList();
 
-          if (barcodeIds.length != quantity) {
-            throw StateError('Danh sách barcode có ID không hợp lệ.');
+          if (itemIds.length != quantity) {
+            throw StateError('Danh sách cua có ID không hợp lệ.');
           }
 
-          payload['frozenCrabItemIds'] = barcodeIds;
+          payload['frozenCrabItemIds'] = itemIds;
         } else if (_hasHarvestVoucher(lot)) {
-          // Lô có Voucher cần barcode; không cho bỏ qua bước kiểm tra.
+          // Lô có phiếu thu hoạch phải đối chiếu danh sách cua.
           throw StateError(
-            'Lô có Voucher thu hoạch nhưng không tải được barcode.',
+            'Lô có phiếu thu hoạch nhưng chưa tải được danh sách cua.',
           );
         }
 
@@ -681,7 +626,7 @@ class _FrozenOutboundCardState extends State<FrozenOutboundCard> {
             subtitle: Text(
               '${status == 'approved' ? 'Đã duyệt' : 'Yêu cầu'}: $approvedQuantity cua · $approvedWeight kg'
               '${status == 'approved' && lot != null ? "\nTồn hiện tại: ${_text(lot, 'quantity')} cua · ${_text(lot, 'weightKg')} kg" : ""}'
-              '${time == "—" ? "" : "\n$timeAction: $time"}$expiryNote',
+              '${time.isEmpty ? "" : "\n$timeAction: $time"}$expiryNote',
             ),
           ),
           if (showExecutionFeedback || stockMismatch || canExecute)
@@ -791,39 +736,6 @@ class _FrozenOutboundCardState extends State<FrozenOutboundCard> {
                 ),
               ],
             ),
-            FilledButton.icon(
-              onPressed: _busy || _loading || _scanningLot
-                  ? null
-                  : _startLotScanner,
-              icon: const Icon(Icons.qr_code_scanner),
-              label: const Text('Quét barcode lô'),
-            ),
-            if (_scanningLot) ...[
-              const SizedBox(height: 12),
-              SizedBox(
-                height: 240,
-                child: ClipRRect(
-                  borderRadius: BorderRadius.circular(12),
-                  child: MobileScanner(
-                    controller: _barcodeController,
-                    onDetect: _onLotBarcodeDetected,
-                  ),
-                ),
-              ),
-              if (_lastLotBarcode != null) ...[
-                const SizedBox(height: 8),
-                Text('Mã quét được: $_lastLotBarcode'),
-              ],
-              TextButton(
-                onPressed: () async {
-                  await _barcodeController.stop();
-                  if (mounted) {
-                    setState(() => _scanningLot = false);
-                  }
-                },
-                child: const Text('Hủy quét'),
-              ),
-            ],
             const Text(
               'Phiếu xuất gồm toàn bộ số lượng và trọng lượng hiện có '
               'trong lô. Manager cần duyệt trước khi Staff xác nhận giao.',

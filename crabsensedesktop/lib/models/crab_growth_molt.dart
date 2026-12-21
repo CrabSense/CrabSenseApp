@@ -383,36 +383,36 @@ class CrabGrowthMoltData {
 }
 
 String fmtGram(double? v) {
-  if (v == null) return '—';
+  if (v == null) return '';
   final n = v.abs() % 1 == 0;
   return '${v.toStringAsFixed(n ? 0 : 1)} g';
 }
 
 String fmtSignedGram(double? v) {
-  if (v == null) return '—';
+  if (v == null) return '';
   final sign = v > 0 ? '+' : '';
   return '$sign${fmtGram(v)}';
 }
 
 String fmtMm(double? v) {
-  if (v == null) return '—';
+  if (v == null) return '';
   final n = v.abs() % 1 == 0;
   return '${v.toStringAsFixed(n ? 0 : 1)} mm';
 }
 
 String fmtShellSize(double? w, double? l) {
-  if (w == null && l == null) return '—';
+  if (w == null && l == null) return '';
   String n(double v) => v % 1 == 0 ? v.toStringAsFixed(0) : v.toStringAsFixed(1);
-  return '${w == null ? '—' : n(w)} × ${l == null ? '—' : n(l)} mm';
+  return '${[if (w != null) n(w), if (l != null) n(l)].join(' × ')} mm';
 }
 
 String fmtSignedMmPair(double? dw, double? dl) {
-  if (dw == null && dl == null) return '—';
+  if (dw == null && dl == null) return '';
   String n(double v) {
     final sign = v > 0 ? '+' : '';
     return '$sign${v % 1 == 0 ? v.toStringAsFixed(0) : v.toStringAsFixed(1)}';
   }
-  return '${dw == null ? '—' : n(dw)} × ${dl == null ? '—' : n(dl)} mm';
+  return '${[if (dw != null) n(dw), if (dl != null) n(dl)].join(' × ')} mm';
 }
 
 String fmtRelativeAgo(DateTime at) {

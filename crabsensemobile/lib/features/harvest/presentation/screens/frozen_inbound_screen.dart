@@ -73,7 +73,7 @@ class _FrozenInboundScreenState extends State<FrozenInboundScreen> {
         padding: const EdgeInsets.all(16),
         children: [
           Text(
-            'Chọn phiếu thu hoạch để đối chiếu barcode hoặc xem trạng thái nhập kho.',
+            'Chọn phiếu thu hoạch để đối chiếu số cua hoặc xem trạng thái nhập kho.',
             style: Theme.of(context).textTheme.bodyMedium,
           ),
           const SizedBox(height: 12),

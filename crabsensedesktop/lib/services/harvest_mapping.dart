@@ -45,13 +45,16 @@ extension _HarvestMapping on HarvestSalesService {
     final rawStatus = (json['status'] ?? json['Status'] ?? '').toString();
     final code = HarvestSalesService.frozenText(json, 'voucherCode').trim();
     final hasPendingInbound = pendingInboundVoucherCodes.contains(code.toUpperCase());
+    final areaId = (json['farmingAreaId'] ?? json['FarmingAreaId'])?.toString();
+    final areaName = (json['areaName'] ?? json['AreaName'] ?? '').toString().trim();
     return HarvestSlipDetail(
       id: (json['id'] ?? json['Id']).toString(),
       code: (json['voucherCode'] ?? json['VoucherCode'] ?? '').toString(),
       harvestDate: formatHarvestDateTime(at),
       batchId: '',
-      area: (json['areaName'] ?? json['AreaName'] ?? _session.selectedFarm.name)
-          .toString(),
+      area: areaName.isNotEmpty
+          ? areaName
+          : (areaId == _session.selectedFarm.id ? _session.selectedFarm.name : ''),
       quantity:
           (json['totalQuantity'] ?? json['TotalQuantity'] as num?)?.toInt() ??
               lines.length,
@@ -101,8 +104,7 @@ extension _HarvestMapping on HarvestSalesService {
           p.toString(),
       ],
       harvestedAt: at,
-      farmingAreaId:
-          (json['farmingAreaId'] ?? json['FarmingAreaId'])?.toString(),
+      farmingAreaId: areaId,
       areaCode: (json['areaCode'] ?? json['AreaCode'] ?? '').toString(),
       uiStatus: parseHarvestUiStatus(rawStatus, hasPendingInbound: hasPendingInbound),
     );

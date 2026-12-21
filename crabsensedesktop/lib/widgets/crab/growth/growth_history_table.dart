@@ -95,12 +95,12 @@ class GrowthHistoryTable extends StatelessWidget {
         children: [
           _cell(110, fmtDateVn(m.measuredAt)),
           _cell(110, m.weightGram.toStringAsFixed(m.weightGram % 1 == 0 ? 0 : 1), bold: true),
-          _cell(120, m.shellWidthMm == null ? '—' : m.shellWidthMm!.toStringAsFixed(m.shellWidthMm! % 1 == 0 ? 0 : 1)),
-          _cell(120, m.shellLengthMm == null ? '—' : m.shellLengthMm!.toStringAsFixed(m.shellLengthMm! % 1 == 0 ? 0 : 1)),
+          _cell(120, m.shellWidthMm == null ? '' : m.shellWidthMm!.toStringAsFixed(m.shellWidthMm! % 1 == 0 ? 0 : 1)),
+          _cell(120, m.shellLengthMm == null ? '' : m.shellLengthMm!.toStringAsFixed(m.shellLengthMm! % 1 == 0 ? 0 : 1)),
           SizedBox(
             width: 90,
             child: Text(
-              delta == null ? '—' : fmtSignedGram(delta),
+              delta == null ? '' : fmtSignedGram(delta),
               style: bvText(
                 fontSize: 12.5,
                 fontWeight: FontWeight.w700,
@@ -198,7 +198,7 @@ Future<void> showGrowthMeasurementDetail(BuildContext context, GrowthMeasurement
             _kv('Cân nặng', fmtGram(m.weightGram)),
             _kv('Kích thước', fmtShellSize(m.shellWidthMm, m.shellLengthMm)),
             _kv('Người ghi', m.recorderLabel),
-            _kv('Ghi chú', (m.note ?? '').trim().isEmpty ? '—' : m.note!.trim()),
+            _kv('Ghi chú', (m.note ?? '').trim().isEmpty ? '' : m.note!.trim()),
             if (m.photoUrls.isNotEmpty) ...[
               const SizedBox(height: 10),
               Wrap(

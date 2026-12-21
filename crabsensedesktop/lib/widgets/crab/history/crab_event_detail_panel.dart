@@ -111,13 +111,13 @@ class CrabEventDetailPanel extends StatelessWidget {
           ],
         ),
         const SizedBox(height: 14),
-        _kv('Cua', e.crabCode.isEmpty ? '—' : e.crabCode),
+        _kv('Cua', e.crabCode.isEmpty ? '' : e.crabCode),
         _location(e),
         ..._fields(e),
         _kv('Người thực hiện', e.actor.name),
         _kv('Nguồn', e.sourceLabel()),
         if ((e.cameraId ?? '').isNotEmpty || (cameraLabel ?? '').isNotEmpty)
-          _linkRow('Camera', cameraLabel ?? e.cameraId ?? '—', onOpenCamera),
+          _linkRow('Camera', cameraLabel ?? e.cameraId ?? '', onOpenCamera),
         if ((e.note ?? '').isNotEmpty) ...[
           const SizedBox(height: 8),
           Text('Ghi chú', style: bvText(fontSize: 11.5, color: DashboardColors.textMuted)),
@@ -156,7 +156,7 @@ class CrabEventDetailPanel extends StatelessWidget {
     switch (e.eventType) {
       case CrabLifecycleEventType.feeding:
         return [
-          _kv('Thức ăn', e.metaStr('foodType') ?? '—'),
+          _kv('Thức ăn', e.metaStr('foodType') ?? ''),
           _kv('Khẩu phần', fmtHistNum(e.metaNum('servedGram'), suffix: 'g')),
           _kv('Đã ăn', fmtHistNum(e.metaNum('eatenGram'), suffix: 'g')),
           _kvRow(
@@ -164,7 +164,7 @@ class CrabEventDetailPanel extends StatelessWidget {
             Row(
               children: [
                 Text(
-                  e.metaNum('feedingPercent') == null ? '—' : '${e.metaNum('feedingPercent')!.round()}%',
+                  e.metaNum('feedingPercent') == null ? '' : '${e.metaNum('feedingPercent')!.round()}%',
                   style: bvText(fontSize: 12.5, fontWeight: FontWeight.w700, color: DashboardColors.textPrimary),
                 ),
                 if (e.metaStr('feedingGrade') != null) ...[
@@ -187,25 +187,37 @@ class CrabEventDetailPanel extends StatelessWidget {
         ];
       case CrabLifecycleEventType.health:
         return [
-          _kv('Trước', e.metaStr('conditionBefore') ?? '—'),
-          _kv('Sau', e.metaStr('conditionAfter') ?? '—'),
+          _kv('Trước', e.metaStr('conditionBefore') ?? ''),
+          _kv('Sau', e.metaStr('conditionAfter') ?? ''),
         ];
       case CrabLifecycleEventType.moltStart:
       case CrabLifecycleEventType.moltComplete:
         final mins = e.metaNum('durationMinutes');
+        final shellExitStatus = e.metaStr('shellExitStatus');
+        final confirmedAt = DateTime.tryParse(e.metaStr('confirmedAt') ?? '');
+        final weightBeforeLabel = switch (e.metaStr('weightBeforeSource')) {
+          'history' => 'Cân nặng ghi trước sự kiện',
+          'stocking' => 'Cân nặng lúc nhập trại',
+          _ => 'Trước lột',
+        };
         return [
-          _kv('Lần', e.metaStr('moltNumber') ?? '—'),
-          _kv('Tình trạng', e.metaStr('resultLabel') ?? '—'),
+          _kv('Lần', e.metaStr('moltNumber') ?? ''),
+          _kv('Tình trạng', e.metaStr('resultLabel') ?? ''),
+          if (shellExitStatus == 'unknown') _kv('Giờ thoát vỏ', 'Chưa xác định'),
+          if (shellExitStatus == 'ai_confirmed')
+            _kv('AI phát hiện', fmtDateTimeVn(e.occurredAt)),
+          if (confirmedAt != null)
+            _kv('Manager xác nhận', fmtDateTimeVn(confirmedAt)),
           if (mins != null) _kv('Thời lượng', fmtDurationVn(Duration(minutes: mins.round()))),
-          _kv('Trước lột', fmtHistNum(e.metaNum('weightBefore'), suffix: 'g')),
+          _kv(weightBeforeLabel, fmtHistNum(e.metaNum('weightBefore'), suffix: 'g')),
           _kv('Sau lột', fmtHistNum(e.metaNum('weightAfter'), suffix: 'g')),
         ];
       case CrabLifecycleEventType.transfer:
         return [
-          _kv('Từ', e.metaStr('fromBoxCode') ?? '—'),
-          _kv('Đến', e.metaStr('toBoxCode') ?? '—'),
-          _kv('Khu', e.location?.farmAreaCode ?? '—'),
-          _kv('Dãy', e.location?.rowCode ?? '—'),
+          _kv('Từ', e.metaStr('fromBoxCode') ?? ''),
+          _kv('Đến', e.metaStr('toBoxCode') ?? ''),
+          _kv('Khu', e.location?.farmAreaCode ?? ''),
+          _kv('Dãy', e.location?.rowCode ?? ''),
           if ((e.metaStr('reason') ?? '').isNotEmpty) _kv('Lý do', e.metaStr('reason')!),
         ];
       case CrabLifecycleEventType.ai:
@@ -217,14 +229,14 @@ class CrabEventDetailPanel extends StatelessWidget {
       case CrabLifecycleEventType.profile:
         return [
           if (e.summary.isNotEmpty) _kv('Thay đổi', e.summary),
-          _kv('Trước', e.metaStr('conditionBefore') ?? '—'),
-          _kv('Sau', e.metaStr('conditionAfter') ?? '—'),
+          _kv('Trước', e.metaStr('conditionBefore') ?? ''),
+          _kv('Sau', e.metaStr('conditionAfter') ?? ''),
         ];
       case CrabLifecycleEventType.alertCreated:
       case CrabLifecycleEventType.alertResolved:
         return [
           _kv('Nội dung', e.summary),
-          _kv('Mức độ', e.metaStr('severityLabel') ?? e.severity ?? '—'),
+          _kv('Mức độ', e.metaStr('severityLabel') ?? e.severity ?? ''),
         ];
       default:
         return [
@@ -235,7 +247,7 @@ class CrabEventDetailPanel extends StatelessWidget {
 
   Widget _location(CrabLifecycleEvent e) {
     final loc = e.location;
-    if (loc == null) return _kv('Vị trí', '—');
+    if (loc == null) return _kv('Vị trí', '');
     return _kvRow(
       'Vị trí',
       Wrap(
@@ -307,14 +319,14 @@ class CrabEventDetailPanel extends StatelessWidget {
   }
 
   String _activityLine(num? score, String? label) {
-    if (score == null && (label == null || label.isEmpty)) return '—';
+    if (score == null && (label == null || label.isEmpty)) return '';
     final left = score == null ? '' : '${score.round()} / 100';
     if (label == null || label.isEmpty) return left;
     return left.isEmpty ? label : '$left  •  $label';
   }
 
   String _arrow(num? a, num? b, String unit) {
-    if (a == null && b == null) return '—';
+    if (a == null && b == null) return '';
     if (a == null) return fmtHistNum(b, suffix: unit);
     if (b == null) return fmtHistNum(a, suffix: unit);
     return '${fmtHistNum(a)} → ${fmtHistNum(b, suffix: unit)}';

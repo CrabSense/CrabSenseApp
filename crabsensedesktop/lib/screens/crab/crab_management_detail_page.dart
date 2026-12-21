@@ -246,7 +246,7 @@ class _CrabManagementDetailPageState extends State<CrabManagementDetailPage> {
         context,
         event: f,
         token: _svc.token,
-        cameraLabel: f.cameraId ?? '—',
+        cameraLabel: f.cameraId ?? '',
         onViewCamera: () => _showCameras(crab),
       );
       return;
@@ -811,7 +811,7 @@ class _CrabDetailHeader extends StatelessWidget {
         child: Padding(
           padding: const EdgeInsets.symmetric(vertical: 2, horizontal: 1),
           child: Text(
-            text.isEmpty ? '—' : text,
+            text,
             style: bvText(
               fontSize: 13,
               fontWeight: FontWeight.w700,

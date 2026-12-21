@@ -70,7 +70,7 @@ extension FrozenInventory on HarvestSalesService {
     }
     final voucherCode = HarvestSalesService.frozenText(voucher, 'voucherCode').trim();
     if (voucherCode.isEmpty) {
-      throw CloudApiException('Voucher không có mã để đối chiếu barcode.');
+      throw CloudApiException('Phiếu thu hoạch thiếu mã để đối chiếu danh sách cua.');
     }
 
     final items =

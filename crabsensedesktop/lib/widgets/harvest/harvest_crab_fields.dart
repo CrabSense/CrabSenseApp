@@ -88,7 +88,7 @@ extension _HarvestCrabFields on _CreateHarvestModalState {
               SizedBox(
                 width: 110,
                 child: Text(
-                  c.boxCode.isEmpty ? '—' : c.boxCode,
+                  c.boxCode.isEmpty ? '' : c.boxCode,
                   style: bvText(fontWeight: FontWeight.w600),
                 ),
               ),
@@ -180,7 +180,7 @@ extension _HarvestCrabFields on _CreateHarvestModalState {
           ),
           const SizedBox(height: 8),
           Text(
-            'Hộp ${c.boxCode.isEmpty ? '—' : c.boxCode}',
+            'Hộp ${c.boxCode.isEmpty ? '' : c.boxCode}',
             style: bvText(fontSize: 12.5, color: DashboardColors.textMuted),
           ),
           const SizedBox(height: 8),
@@ -280,7 +280,7 @@ extension _HarvestCrabFields on _CreateHarvestModalState {
       style: bvText(fontSize: 13.5, color: DashboardColors.textPrimary),
       decoration: _inputDeco(null).copyWith(
         suffixText: 'g',
-        hintText: '—',
+        hintText: '',
         contentPadding:
             const EdgeInsets.symmetric(horizontal: 10, vertical: 10),
       ),
@@ -289,7 +289,7 @@ extension _HarvestCrabFields on _CreateHarvestModalState {
 
   Widget _deltaText(int? delta, bool warn) {
     if (delta == null) {
-      return Text('—', style: bvText(color: DashboardColors.textMuted));
+      return Text('', style: bvText(color: DashboardColors.textMuted));
     }
     final sign = delta > 0 ? '+' : '';
     return Text(
@@ -381,7 +381,7 @@ extension _HarvestCrabFields on _CreateHarvestModalState {
                 Icons.trending_down_rounded,
                 'Chênh lệch',
                 deltaKg == null
-                    ? '—'
+                    ? ''
                     : '${deltaKg > 0 ? '+' : ''}${deltaKg.toStringAsFixed(3)} kg',
               ),
               const SizedBox(width: 12),

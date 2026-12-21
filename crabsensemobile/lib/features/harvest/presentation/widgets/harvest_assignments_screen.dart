@@ -487,7 +487,7 @@ class _HarvestAssignmentsScreenState extends State<HarvestAssignmentsScreen> {
     final time = harvestTimeLabel(rawTime, relative: true);
     return [
       '${_assignmentStatusLabel(task)} · ${task['lineCount']} cua',
-      if (time != '—') '${completed ? 'Hoàn tất' : 'Giao'}: $time',
+      if (time.isNotEmpty) '${completed ? 'Hoàn tất' : 'Giao'}: $time',
     ].join('\n');
   }
 
@@ -506,11 +506,11 @@ class _HarvestAssignmentsScreenState extends State<HarvestAssignmentsScreen> {
         _timeField(detail, 'harvestDate', 'Thu hoạch') ??
         _timeField(voucher, 'harvestDate', 'Thu hoạch');
     final quantity =
-        voucher['totalQuantity'] ?? voucher['TotalQuantity'] ?? '—';
+        voucher['totalQuantity'] ?? voucher['TotalQuantity'];
     final rawWeight = voucher['totalWeightKg'] ?? voucher['TotalWeightKg'];
     final kg = double.tryParse('$rawWeight');
     final grams = kg == null ? null : kg * 1000;
-    final weight = grams == null ? '—' : '${grams.toStringAsFixed(grams % 1 == 0 ? 0 : 1).replaceAll(".", ",")} g';
+    final weight = grams == null ? '' : '${grams.toStringAsFixed(grams % 1 == 0 ? 0 : 1).replaceAll(".", ",")} g';
 
     return Card(
       child: Padding(
@@ -522,7 +522,11 @@ class _HarvestAssignmentsScreenState extends State<HarvestAssignmentsScreen> {
               'Phiếu $code',
               style: const TextStyle(fontWeight: FontWeight.w600),
             ),
-            Text('$status · $quantity cua · $weight'),
+            Text([
+              status,
+              if (quantity != null) '$quantity cua',
+              if (weight.isNotEmpty) weight,
+            ].join(' · ')),
             if (time != null) Text(time),
             if (detail == null)
               Text(
@@ -556,11 +560,13 @@ class _HarvestAssignmentsScreenState extends State<HarvestAssignmentsScreen> {
         (line['crabCode'] ?? line['CrabCode'] ?? 'Chưa có mã cua').toString(),
       ),
       subtitle: Text(
-        'Hộp ${line['boxCode'] ?? line['BoxCode'] ?? '—'} · '
-        '${line['weightGram'] ?? line['WeightGram'] ?? '—'} g · '
-        'Hạng ${line['grade'] ?? line['Grade'] ?? '—'}'
-        '${condition == null ? '' : ' · $condition'}'
-        '${isSoftshell ? ' · Cua lột mềm' : ''}',
+        [
+          if (_field(line, 'boxCode') case final box?) 'Hộp $box',
+          if (_field(line, 'weightGram') case final weight?) '$weight g',
+          if (_field(line, 'grade') case final grade?) 'Hạng $grade',
+          if (condition != null) condition,
+          if (isSoftshell) 'Cua lột mềm',
+        ].join(' · '),
       ),
     );
   }
@@ -817,7 +823,8 @@ class _HarvestAssignmentsScreenState extends State<HarvestAssignmentsScreen> {
                     ListTile(
                       title: Text('${line['crabCode']} · ${line['boxCode']}'),
                       subtitle: Text(
-                    '${_outcome(line) == 'harvested' ? 'Đã thu hoạch' : '${_lineStatusLabel(line)} · ${_outcomeLabel(line)}'} · ${line['pendingWeightGram'] ?? "—"} g'
+                        '${_outcome(line) == 'harvested' ? 'Đã thu hoạch' : '${_lineStatusLabel(line)} · ${_outcomeLabel(line)}'}'
+                        '${line['pendingWeightGram'] == null ? '' : ' · ${line['pendingWeightGram']} g'}'
                         '${_remaining(line)}${_lineTimes(line)}'
                         '${_completedCrabSummary(line)}'
                         '${_outcome(line) == 'died' ? '\nĐã ghi nhận tử vong; không thể đổi sang thu hoạch.' : ''}',

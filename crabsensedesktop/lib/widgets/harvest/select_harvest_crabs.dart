@@ -193,7 +193,7 @@ class _SelectHarvestCrabsDialogState extends State<SelectHarvestCrabsDialog> {
                           ),
                           subtitle: Text(
                             enabled
-                                ? '${c.boxCode.isEmpty ? '—' : c.boxCode}  ·  ${c.weightG} g  ·  ${c.condition}'
+                                ? '${c.boxCode.isEmpty ? '' : c.boxCode}  ·  ${c.weightG} g  ·  ${c.condition}'
                                 : '${c.code}  ·  ${c.disableReason}',
                             style: bvText(
                               fontSize: 12,

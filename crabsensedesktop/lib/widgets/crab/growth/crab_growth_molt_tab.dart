@@ -215,7 +215,7 @@ class _CrabGrowthMoltTabState extends State<CrabGrowthMoltTab> {
       _Kpi(
         icon: Icons.monitor_weight_outlined,
         label: 'Cân nặng hiện tại',
-        value: loading ? null : (w == null ? '—' : fmtGram(w)),
+        value: loading ? null : (w == null ? '' : fmtGram(w)),
         sub: loading || wd == null ? null : '${wd >= 0 ? '↑' : '↓'} ${fmtSignedGram(wd)} so với lần đo trước',
         down: wd != null && wd < 0,
       ),
@@ -235,7 +235,7 @@ class _CrabGrowthMoltTabState extends State<CrabGrowthMoltTab> {
       _Kpi(
         icon: Icons.calendar_today_outlined,
         label: 'Lần lột xác gần nhất',
-        value: loading ? null : (molt == null ? '—' : fmtDateVn(molt.at)),
+        value: loading ? null : (molt == null ? '' : fmtDateVn(molt.at)),
         sub: loading || molt == null ? null : fmtRelativeAgo(molt.at),
       ),
     ];

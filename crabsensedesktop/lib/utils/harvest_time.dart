@@ -32,7 +32,7 @@ int harvestDaysRemaining(DateTime date, {DateTime? now}) =>
 
 String formatHarvestInstant(Object? value, {bool relative = false, DateTime? now}) {
   final instant = parseHarvestInstant(value);
-  if (instant == null) return '—';
+  if (instant == null) return '';
   final local = _vietnamClock(instant);
   final time = '${_two(local.hour)}:${_two(local.minute)}';
   if (relative) {

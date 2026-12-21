@@ -28,7 +28,7 @@ enum QualityGrade {
       case QualityGrade.gradeC:
         return 'Grade C';
       default:
-        return this == unspecified ? '—' : name.toUpperCase();
+        return this == unspecified ? '' : name.toUpperCase();
     }
   }
 

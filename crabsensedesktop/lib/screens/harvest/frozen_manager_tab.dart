@@ -1,4 +1,4 @@
-import 'outbound_snapshot.dart';
+
 import 'dart:typed_data';
 
 import 'package:flutter/material.dart';
@@ -76,9 +76,11 @@ class _FrozenManagerTabState extends State<FrozenManagerTab> {
     }
   }
 
-  String _value(Map<String, dynamic> row, String key) =>
-      (row[key] ?? row[key[0].toUpperCase() + key.substring(1)] ?? '—')
-          .toString();
+  String _value(Map<String, dynamic> row, String key) {
+    final value = (row[key] ?? row[key[0].toUpperCase() + key.substring(1)])
+        ?.toString().trim() ?? '';
+    return value == '—' ? '' : value;
+  }
 
   String _frozenItemStatusLabel(String status) =>
       switch (status.trim().toLowerCase()) {
@@ -90,84 +92,59 @@ class _FrozenManagerTabState extends State<FrozenManagerTab> {
         _ => status.isEmpty ? 'Không rõ trạng thái' : status,
       };
 
-  Widget _barcodeImage(String barcodeValue, {String? downloadName}) {
-    final cacheKey = '${widget.service.areaId}:$barcodeValue';
-    final imageFuture = _barcodeImageFutures.putIfAbsent(
-      cacheKey,
-      () => widget.service.loadFrozenBarcodePng(barcodeValue),
-    );
-    return FutureBuilder<Uint8List>(
-      future: imageFuture,
-      builder: (context, snapshot) {
-        if (snapshot.hasError) {
-          return const Tooltip(
-            message: 'Không tải được ảnh barcode',
-            child: SizedBox(
-              width: 150,
-              height: 56,
-              child: Center(child: Icon(Icons.broken_image_outlined)),
-            ),
-          );
-        }
-        if (!snapshot.hasData) {
-          return const SizedBox(
-            width: 150,
-            height: 56,
-            child: Center(
-              child: SizedBox(
-                width: 20,
-                height: 20,
-                child: CircularProgressIndicator(strokeWidth: 2),
-              ),
-            ),
-          );
-        }
-        final bytes = snapshot.data!;
-        final image = SizedBox(
-          width: 150,
-          height: 56,
-          child: Image.memory(bytes, fit: BoxFit.contain),
-        );
-        if (downloadName == null) return image;
-        return Row(
-          mainAxisSize: MainAxisSize.min,
-          children: [
-            image,
-            IconButton(
-              tooltip: 'Tải ảnh barcode cua',
-              icon: const Icon(Icons.download_outlined),
-              onPressed: () => saveFrozenBarcodeImage(
-                context,
-                bytes,
-                barcodeName: downloadName,
-              ),
-            ),
-          ],
-        );
-      },
-    );
+  Widget _crabItemTile(Map<String, dynamic> item) {
+    final crabCode = _value(item, 'crabCode');
+    final barcode = _value(item, 'barcodeValue');
+    return ListTile(
+        dense: true,
+        contentPadding: EdgeInsets.zero,
+        title: Text(crabCode),
+        subtitle: Text([
+          if (barcode.isNotEmpty) 'Barcode: $barcode',
+          if (_value(item, 'weightGram').isNotEmpty) "${_value(item, 'weightGram')} g",
+          if (_value(item, 'grade').isNotEmpty) "Hạng ${_value(item, 'grade')}",
+          _frozenItemStatusLabel(_value(item, 'stockState')),
+        ].where((part) => part.isNotEmpty).join(' · ')),
+        trailing: barcode.isEmpty ? null : _barcodePreview(barcode, crabCode),
+      );
   }
 
-  Widget _barcodeItemTile(Map<String, dynamic> item, {bool allowDownload = false}) {
-    final barcode = _value(item, 'barcodeValue').trim();
-    final crabCode = _value(item, 'crabCode').trim();
-    return ListTile(
-      dense: true,
-      contentPadding: EdgeInsets.zero,
-      title: Text(_value(item, 'crabCode')),
-      subtitle: Text(
-        'Barcode: $barcode · ${_value(item, 'weightGram')} g · '
-        'Hạng ${_value(item, 'grade')} · '
-        '${_frozenItemStatusLabel(_value(item, 'stockState'))}',
-      ),
-      trailing: barcode == '—' || barcode.isEmpty
-          ? null
-          : _barcodeImage(
-              barcode,
-              downloadName: allowDownload
-                  ? (crabCode.isEmpty || crabCode == '—' ? barcode : crabCode)
-                  : null,
+  Widget _barcodePreview(String barcode, String crabCode) {
+    final service = widget.service;
+    final key = '${service.scopeGeneration}:${service.areaId}:$barcode';
+    final label = crabCode.isEmpty ? barcode : crabCode;
+    final image = _barcodeImageFutures.putIfAbsent(key, () => service.loadFrozenBarcodePng(barcode));
+    return FutureBuilder<Uint8List>(
+      future: image,
+      builder: (context, snapshot) {
+        final bytes = snapshot.data;
+        return Row(mainAxisSize: MainAxisSize.min, children: [
+          if (bytes != null)
+            SizedBox(
+              width: 150,
+              height: 48,
+              child: InkWell(
+                onTap: () => showFrozenCrabBarcode(context, service, barcodeValue: barcode, crabCode: label),
+                child: Image.memory(bytes, fit: BoxFit.contain,
+                  errorBuilder: (_, __, ___) => const Icon(Icons.broken_image_outlined)),
+              ),
+            )
+          else if (snapshot.hasError)
+            IconButton(
+              tooltip: 'Thử xem lại barcode',
+              icon: const Icon(Icons.broken_image_outlined),
+              onPressed: () => showFrozenCrabBarcode(context, service, barcodeValue: barcode, crabCode: label),
+            )
+          else
+            const SizedBox.square(dimension: 20, child: CircularProgressIndicator(strokeWidth: 2)),
+          if (bytes != null)
+            IconButton(
+              tooltip: 'Lưu ảnh barcode cua',
+              icon: const Icon(Icons.download_outlined),
+              onPressed: () => saveFrozenBarcodeImage(context, bytes, barcodeName: label),
             ),
+        ]);
+      },
     );
   }
 
@@ -188,10 +165,10 @@ class _FrozenManagerTabState extends State<FrozenManagerTab> {
       return const Text('Không tìm thấy lô của phiếu nhập.');
     }
     final lotVoucherId = _value(lot, 'harvestVoucherId');
-    if (voucherId != '—' && lotVoucherId != '—' && voucherId != lotVoucherId) {
+    if (voucherId.isNotEmpty && lotVoucherId.isNotEmpty && voucherId != lotVoucherId) {
       return const Text('Voucher của phiếu nhập không khớp với lô.');
     }
-    if (voucherId == '—' || voucherId.trim().isEmpty) {
+    if (voucherId.isEmpty) {
       return const Text('Phiếu nhập chưa liên kết voucher thu hoạch.');
     }
 
@@ -213,7 +190,7 @@ class _FrozenManagerTabState extends State<FrozenManagerTab> {
           return Row(
             children: [
               const Expanded(
-                child: Text('Không tải được barcode của phiếu nhập.'),
+                child: Text('Không tải được danh sách cua của phiếu nhập.'),
               ),
               TextButton(onPressed: _reload, child: const Text('Thử lại')),
             ],
@@ -231,17 +208,19 @@ class _FrozenManagerTabState extends State<FrozenManagerTab> {
             )
             .toList();
         if (items.isEmpty) {
-          return const Text('Phiếu nhập chưa có barcode cua.');
+          return const Text('Phiếu nhập chưa có chi tiết từng cua.');
         }
+        final voucherCode = _value(items.first, 'harvestVoucherCode');
+        final voucherLabel = voucherCode.isEmpty ? '' : ' $voucherCode';
         return Column(
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
             const SizedBox(height: 8),
             Text(
-              'Barcode cua thuộc voucher (${items.length})',
+              'Cua thuộc phiếu thu hoạch$voucherLabel (${items.length} con)',
               style: const TextStyle(fontWeight: FontWeight.w600),
             ),
-            for (final item in items) _barcodeItemTile(item, allowDownload: true),
+            for (final item in items) _crabItemTile(item),
           ],
         );
       },
@@ -252,13 +231,11 @@ class _FrozenManagerTabState extends State<FrozenManagerTab> {
     Map<String, dynamic> transaction,
     List<Map<String, dynamic>> lots,
   ) {
-    final codes = outboundSnapshot(_value(transaction, 'notes'));
-    if (_value(transaction, 'status').toLowerCase() == 'rejected') {
-      return SelectableText(codes.isEmpty
-          ? 'Phiếu bị từ chối, không có dữ liệu barcode tại thời điểm lập phiếu.'
-          : 'Barcode khi lập phiếu (đã từ chối):\n${codes.join("\n")}');
+    final status = _value(transaction, 'status').toLowerCase();
+    if (status == 'rejected') {
+      return const Text('Phiếu bị từ chối, chưa xuất cua khỏi lô.');
     }
-    final lotId = _value(transaction, 'frozenLotId');
+     final lotId = _value(transaction, 'frozenLotId');
     final transactionId = _value(transaction, 'id');
     Map<String, dynamic>? matchingLot;
     for (final candidate in lots) {
@@ -289,7 +266,7 @@ class _FrozenManagerTabState extends State<FrozenManagerTab> {
           );
         }
         if (snapshot.hasError) {
-          return Text('Không tải được barcode của lô: ${snapshot.error}');
+          return Text('Không tải được danh sách cua của lô: ${snapshot.error}');
         }
 
         final allItems = snapshot.data ?? const [];
@@ -311,7 +288,7 @@ class _FrozenManagerTabState extends State<FrozenManagerTab> {
         };
 
         if (items.isEmpty) {
-          return const Text('Không có barcode cua phù hợp với phiếu xuất.');
+          return const Text('Phiếu xuất chưa có chi tiết từng cua.');
         }
 
         final weightKg = items.fold<num>(
@@ -331,7 +308,7 @@ class _FrozenManagerTabState extends State<FrozenManagerTab> {
               '${weightKg.toStringAsFixed(3)} kg',
               style: const TextStyle(fontWeight: FontWeight.w600),
             ),
-            for (final item in items) _barcodeItemTile(item),
+            for (final item in items) _crabItemTile(item),
           ],
         );
       },
@@ -374,7 +351,7 @@ class _FrozenManagerTabState extends State<FrozenManagerTab> {
     final id = _value(row, 'id');
     final outbound = _value(row, 'type').toLowerCase() == 'outbound';
     final voucher = _value(row, 'harvestVoucherId');
-    final voucherInbound = !outbound && voucher.isNotEmpty && voucher != '—';
+    final voucherInbound = !outbound && voucher.isNotEmpty;
     final action = cancel
         ? 'Hủy phiếu xuất'
         : approve
@@ -530,7 +507,7 @@ class _FrozenManagerTabState extends State<FrozenManagerTab> {
                         ),
                       if (approve && voucherInbound)
                         const Text(
-                          'Khi duyệt, barcode được xác nhận và tồn kho cập nhật ngay.',
+                          'Khi duyệt, cua được nhập kho và tồn kho cập nhật ngay.',
                         ),
                       if (!approve)
                         TextField(
@@ -787,7 +764,7 @@ class _FrozenManagerTabState extends State<FrozenManagerTab> {
                                         title: const Text('Chi tiết phiếu'),
                                         children: [_transactionCrabDetails(row, lots)],
                                       ),
-                                      if (_value(row, 'rejectionReason') != '—')
+                                      if (_value(row, 'rejectionReason').isNotEmpty)
                                         Text(
                                             'Lý do từ chối: ${_value(row, 'rejectionReason')}'),
                                       if ((_isPending(row) ||

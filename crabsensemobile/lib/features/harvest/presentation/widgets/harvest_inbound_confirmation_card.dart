@@ -231,6 +231,15 @@ class _HarvestInboundConfirmationCardState
 
   Map<String, dynamic>? get _transaction => _transactions[_voucherId];
 
+  num _pendingWeightGrams(List<Map<String, dynamic>> items) =>
+      items.fold<num>(0, (sum, item) => sum + _number(item, 'weightGram'));
+
+  bool _matchesVoucherWeight(List<Map<String, dynamic>> items, Map voucher) {
+    final weightKg = num.tryParse(_text(voucher, 'totalWeightKg'));
+    return weightKg == null ||
+        _pendingWeightGrams(items).round() == (weightKg * 1000).round();
+  }
+
   bool get _canSend {
     final pendingItems = _pendingVoucherItems;
     final voucher = _selectedVoucher;
@@ -241,7 +250,8 @@ class _HarvestInboundConfirmationCardState
         _itemsLoaded &&
         voucher != null &&
         pendingItems.isNotEmpty &&
-        pendingItems.length == _number(voucher, 'totalQuantity');
+        pendingItems.length == _number(voucher, 'totalQuantity') &&
+        _matchesVoucherWeight(pendingItems, voucher);
   }
 
   Future<void> _confirmInbound() async {
@@ -368,10 +378,7 @@ class _HarvestInboundConfirmationCardState
         .map((lot) => _text(lot, 'lotCode'))
         .firstOrNull;
     final expectedQuantity = _number(_selectedVoucher ?? {}, 'totalQuantity');
-    final grams = pendingItems.fold<num>(
-      0,
-      (sum, item) => sum + _number(item, 'weightGram'),
-    );
+    final grams = _pendingWeightGrams(pendingItems);
 
     return Card(
       child: Padding(
@@ -475,12 +482,12 @@ class _HarvestInboundConfirmationCardState
               if (_itemsLoaded && _voucherId != null && _lotId != null) ...[
                 if (pendingItems.isEmpty)
                   const Text(
-                    'Lô này chưa có barcode chờ nhập cho phiếu đã chọn.',
+                    'Lô này chưa có cua chờ nhập cho phiếu đã chọn.',
                   )
                 else
                   ExpansionTile(
                     tilePadding: EdgeInsets.zero,
-                    title: Text('Xem ${pendingItems.length} barcode chờ nhập'),
+                    title: Text('Xem ${pendingItems.length} cua chờ nhập'),
                     subtitle: Text('${grams.round()} g'),
                     children: [
                       for (final item in pendingItems)
@@ -488,16 +495,23 @@ class _HarvestInboundConfirmationCardState
                           dense: true,
                           contentPadding: EdgeInsets.zero,
                           title: Text(_text(item, 'crabCode')),
-                          subtitle: SelectableText(_text(item, 'barcodeValue')),
+                          subtitle: Text('${_number(item, 'weightGram')} g'),
                         ),
                     ],
                   ),
                 if (pendingItems.isNotEmpty &&
                     pendingItems.length != expectedQuantity)
                   const HarvestFeedback(
-                    title: 'Chưa đủ barcode',
+                    title: 'Số cua chưa khớp',
                     message:
-                        'Số barcode chờ nhập chưa khớp số cua trên phiếu. Hãy kiểm tra lại lô.',
+                        'Số cua chờ nhập chưa khớp số cua trên phiếu. Hãy kiểm tra lại lô.',
+                    warning: true,
+                  )
+                else if (pendingItems.isNotEmpty &&
+                    !_matchesVoucherWeight(pendingItems, _selectedVoucher ?? {}))
+                  const HarvestFeedback(
+                    title: 'Trọng lượng chưa khớp',
+                    message: 'Tổng trọng lượng cua chờ nhập khác với phiếu thu hoạch. Hãy kiểm tra lại lô.',
                     warning: true,
                   ),
               ],
