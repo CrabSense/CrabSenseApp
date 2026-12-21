@@ -103,6 +103,12 @@ String? assignedInspectionLocation(Map<dynamic, dynamic> data) {
 
 // Dùng cùng đích cho lịch sử, thông báo đẩy và thông báo cục bộ.
 String? workflowNotificationLocation(Map<dynamic, dynamic> data) {
+  final targetType = (data['targetType'] ?? data['TargetType'] ?? '').toString();
+  final taskId = (data['targetId'] ?? data['TargetId'] ?? '').toString();
+  if (targetType == 'crab_lot_area_inspection' &&
+      RegExp(r'^[0-9a-fA-F-]{36}$').hasMatch(taskId)) {
+    return Uri(path: '/work/area-inspection', queryParameters: {'taskId': taskId}).toString();
+  }
   final rejected = rejectedInspectionLocation(data);
   if (rejected != null) return rejected;
   final stocking = assignedStockingLocation(data);

@@ -26,6 +26,7 @@ class NotificationHistoryBloc
     required this._repository,
   }) : super(const NotificationHistoryInitial()) {
     on<NotificationHistoryLoadRequested>(_onLoadRequested);
+    on<NotificationHistoryRefreshRequested>(_onRefreshRequested);
     on<NotificationHistoryMoreRequested>(_onLoadMore);
     on<NotificationHistoryReadRequested>(_onReadRequested);
     on<NotificationHistoryItemAdded>(_onItemAdded);
@@ -47,6 +48,27 @@ class NotificationHistoryBloc
   ) async {
     emit(const NotificationHistoryLoading());
     await _fetchAndEmit(emit);
+  }
+
+  Future<void> _onRefreshRequested(
+    NotificationHistoryRefreshRequested event,
+    Emitter<NotificationHistoryState> emit,
+  ) async {
+    final revision = _revision;
+    final result = await _getHistory(page: 1, pageSize: _pageSize);
+    if (emit.isDone || revision != _revision) return;
+    result.fold((_) {}, (items) {
+      final current = state;
+      if (current is NotificationHistoryLoaded) {
+        final ids = items.map((item) => item.id).toSet();
+        emit(current.copyWith(items: [
+          ...items,
+          ...current.items.where((item) => !ids.contains(item.id)),
+        ]));
+      } else if (current is NotificationHistoryError) {
+        emit(NotificationHistoryLoaded(items: items, hasMore: items.length == _pageSize));
+      }
+    });
   }
 
   /// Adds a new item to history — optimistically updates the in-memory

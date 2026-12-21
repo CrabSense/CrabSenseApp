@@ -1,3 +1,4 @@
+import 'dart:async';
 import '../../../../shared/services/workflow_notification_route.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
@@ -34,11 +35,50 @@ class NotificationHistoryScreen extends StatelessWidget {
   );
 }
 
-class _NotificationHistoryView extends ConsumerWidget {
+class _NotificationHistoryView extends ConsumerStatefulWidget {
   const _NotificationHistoryView();
 
   @override
-  Widget build(BuildContext context, WidgetRef ref) =>
+  ConsumerState<_NotificationHistoryView> createState() =>
+      _NotificationHistoryViewState();
+}
+
+class _NotificationHistoryViewState
+    extends ConsumerState<_NotificationHistoryView> with WidgetsBindingObserver {
+  Timer? _refreshTimer;
+  bool _resumed = true;
+
+  void _refreshInbox() {
+    if (!mounted || !_resumed || ModalRoute.of(context)?.isCurrent != true) return;
+    final bloc = context.read<NotificationHistoryBloc>();
+    if (bloc.state is NotificationHistoryLoaded ||
+        bloc.state is NotificationHistoryError) {
+      bloc.add(const NotificationHistoryRefreshRequested());
+    }
+  }
+
+  @override
+  void initState() {
+    super.initState();
+    WidgetsBinding.instance.addObserver(this);
+    _refreshTimer = Timer.periodic(const Duration(seconds: 30), (_) => _refreshInbox());
+  }
+
+  @override
+  void didChangeAppLifecycleState(AppLifecycleState state) {
+    _resumed = state == AppLifecycleState.resumed;
+    if (_resumed) _refreshInbox();
+  }
+
+  @override
+  void dispose() {
+    _refreshTimer?.cancel();
+    WidgetsBinding.instance.removeObserver(this);
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) =>
       BlocConsumer<NotificationHistoryBloc, NotificationHistoryState>(
         listenWhen: (_, state) => state is NotificationHistoryLoaded,
         listener: (_, _) => ref.invalidate(unreadNotificationsCountProvider),
@@ -151,7 +191,24 @@ class _NotificationHistoryView extends ConsumerWidget {
     }
 
     if (state is NotificationHistoryLoaded) {
-      if (state.isEmpty) return const _EmptyState();
+      if (state.isEmpty) {
+        return RefreshIndicator(
+          onRefresh: () async {
+            final bloc = context.read<NotificationHistoryBloc>();
+            final finished = bloc.stream.firstWhere((state) =>
+                state is NotificationHistoryLoaded || state is NotificationHistoryError);
+            bloc.add(const NotificationHistoryLoadRequested());
+            await finished;
+          },
+          child: ListView(
+            physics: const AlwaysScrollableScrollPhysics(),
+            children: [
+              SizedBox(height: MediaQuery.sizeOf(context).height * 0.55,
+                child: const _EmptyState()),
+            ],
+          ),
+        );
+      }
       return _NotificationList(state: state);
     }
 
@@ -253,6 +310,9 @@ class _NotificationList extends StatelessWidget {
   }
 
   String? _destinationFor(NotificationHistoryItem item) {
+    if (item.deepLink?.startsWith('/work/area-inspection?') ?? false) {
+      return item.deepLink;
+    }
     final stocking = assignedStockingLocation({
       'typeCode': item.typeCode,
       'body': item.message,
