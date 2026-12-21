@@ -15,6 +15,7 @@ import '../../widgets/harvest/harvest_tab_widgets.dart';
 import '../../widgets/shared/mgmt_ui.dart';
 import 'frozen_manager_tab.dart';
 import 'frozen_all_areas_view.dart';
+import 'harvest_weight_review_dialog.dart';
 
 class HarvestSalesPage extends StatefulWidget {
   const HarvestSalesPage({
@@ -62,7 +63,12 @@ class _HarvestSalesPageState extends State<HarvestSalesPage>
       children: [
         Padding(
           padding: const EdgeInsets.fromLTRB(24, 8, 24, 0),
-          child: _HarvestHeader(onNavigate: widget.onNavigate),
+          child: _HarvestHeader(
+            onNavigate: widget.onNavigate,
+            onReviewWeights: service.session.user.role == UserRoles.farmManager
+                ? () => showDialog<void>(context: context, builder: (_) => HarvestWeightReviewDialog(service: service))
+                : null,
+          ),
         ),
         if (widget.onScopeChanged != null && service.session.farms.isNotEmpty)
           Padding(
@@ -123,8 +129,9 @@ class _HarvestSalesPageState extends State<HarvestSalesPage>
 }
 
 class _HarvestHeader extends StatelessWidget {
-  const _HarvestHeader({this.onNavigate});
+  const _HarvestHeader({this.onNavigate, this.onReviewWeights});
   final void Function(AppRoute route)? onNavigate;
+  final VoidCallback? onReviewWeights;
 
   @override
   Widget build(BuildContext context) {
@@ -179,6 +186,12 @@ class _HarvestHeader extends StatelessWidget {
                 ],
               ),
             ),
+            if (onReviewWeights != null)
+              OutlinedButton.icon(
+                onPressed: onReviewWeights,
+                icon: const Icon(Icons.monitor_weight_outlined),
+                label: const Text('Duyệt cân nặng'),
+              ),
           ],
         ),
       ],

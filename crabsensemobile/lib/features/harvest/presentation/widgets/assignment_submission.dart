@@ -36,6 +36,7 @@ extension _AssignmentSubmission on _HarvestAssignmentsScreenState {
       barrierDismissible: false,
       builder: (_) => _LineEditor(
         line: line,
+        areaId: areaId,
         sizeConfig: config,
         onSave: (result) => _saveLine(
           result,

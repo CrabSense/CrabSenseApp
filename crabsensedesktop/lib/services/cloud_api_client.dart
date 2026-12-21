@@ -968,6 +968,19 @@ class CloudApiClient {
     return ids;
   }
 
+  Future<List<Map<String, dynamic>>> fetchHarvestWeightReviews(String token, {String? farmingAreaId}) =>
+      _getDataList(token, '/api/harvest-weight-reviews', farmingAreaId: farmingAreaId);
+
+  Future<void> decideHarvestWeight(String token, String id, {
+    required String farmingAreaId, required bool approved, String? note,
+  }) async {
+    final uri = Uri.parse('$_base/api/harvest-weight-reviews/$id/decision');
+    final response = await _client.post(uri,
+      headers: {...authHeaders(token, farmId: farmingAreaId), 'Content-Type': 'application/json'},
+      body: jsonEncode({'approved': approved, if (note != null) 'note': note}));
+    _throwIfFailed(response, _decode(response), uri.path);
+  }
+
   Future<List<Map<String, dynamic>>> fetchFrozenLots(String token,
           {required String farmingAreaId}) =>
       _getDataList(token, '/api/frozen-lots', farmingAreaId: farmingAreaId);

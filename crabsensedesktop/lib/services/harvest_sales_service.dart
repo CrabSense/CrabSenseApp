@@ -254,6 +254,16 @@ class HarvestSalesService extends ChangeNotifier {
   String get areaName => _session.selectedFarm.name;
   String get areaId => _session.selectedFarm.id;
   String get token => _session.token;
+  Future<List<Map<String, dynamic>>> loadHarvestWeightReviews() =>
+      _api.fetchHarvestWeightReviews(token, farmingAreaId: allAreasSelected ? null : areaId);
+
+  Future<void> decideHarvestWeight(String id, String reviewAreaId, bool approve, {String? note}) async {
+    if ((!allAreasSelected && reviewAreaId != areaId) ||
+        !_session.farms.any((farm) => farm.id == reviewAreaId)) {
+      throw CloudApiException('Yêu cầu duyệt không thuộc khu đang mở.');
+    }
+    await _api.decideHarvestWeight(token, id, farmingAreaId: reviewAreaId, approved: approve, note: note);
+  }
 
   HarvestKpi get harvestKpi => _harvestKpi;
   SalesKpi get salesKpi => _salesKpi;

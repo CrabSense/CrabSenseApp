@@ -16,6 +16,7 @@ import '../../../authentication/presentation/bloc/auth_state.dart';
 import '../utils/harvest_size.dart';
 import '../utils/harvest_time.dart';
 import 'harvest_feedback.dart';
+import 'harvest_weight_review.dart';
 
 part 'assignment_line_editor.dart';
 part 'assignment_submission.dart';

@@ -382,7 +382,7 @@ class HarvestRemoteDataSourceImpl implements HarvestRemoteDataSource {
         {
           if (guid.hasMatch(crabId)) 'crabId': crabId,
           if (guid.hasMatch(model.boxId)) 'expectedBoxId': model.boxId,
-          'weightGram': model.totalWeight * 1000,
+          'weightGram': double.parse((model.totalWeight * 1000).toStringAsFixed(2)),
           // Xác nhận lột độc lập với cỡ.
           'isSoftshell': model.moltConfirmed,
           'carapaceLengthMm': model.carapaceLengthMm,
