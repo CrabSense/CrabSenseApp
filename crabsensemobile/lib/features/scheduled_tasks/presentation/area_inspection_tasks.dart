@@ -7,8 +7,9 @@ import '../../authentication/data/datasources/auth_local_data_source.dart';
 import '../../water_quality/data/repositories/scoped_history_service.dart';
 
 class AreaInspectionTasks extends StatefulWidget {
-  const AreaInspectionTasks({super.key, required this.selectedDate});
-  final DateTime selectedDate;
+  const AreaInspectionTasks({super.key, this.selectedDate, this.taskId});
+  final DateTime? selectedDate;
+  final String? taskId;
   @override
   State<AreaInspectionTasks> createState() => AreaInspectionTasksState();
 }
@@ -194,8 +195,10 @@ class AreaInspectionTasksState extends State<AreaInspectionTasks> {
       if (_error != null)
         TextButton(onPressed: refresh, child: Text('$_error Tải lại')),
       for (final task in _tasks.where((task) {
+        if (widget.taskId != null) return task['id']?.toString() == widget.taskId;
         final date = DateTime.tryParse(task['assignedAt']?.toString() ?? '');
-        return date != null && DateUtils.isSameDay(date.toLocal(), widget.selectedDate);
+        return date != null && widget.selectedDate != null &&
+            DateUtils.isSameDay(date.toLocal(), widget.selectedDate);
       }))
         Card(
           child: ListTile(

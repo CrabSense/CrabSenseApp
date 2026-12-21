@@ -45,3 +45,7 @@ class NotificationHistoryItemAdded extends NotificationHistoryEvent {
 class NotificationHistoryClearRequested extends NotificationHistoryEvent {
   const NotificationHistoryClearRequested();
 }
+
+class NotificationHistoryRefreshRequested extends NotificationHistoryEvent {
+  const NotificationHistoryRefreshRequested();
+}

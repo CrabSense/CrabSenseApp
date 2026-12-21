@@ -19,6 +19,7 @@ import '../features/crab_lot_inspection/presentation/screens/rejected_crab_inspe
 import '../features/crab_lot_inspection/presentation/screens/assigned_crab_inspection_notification_screen.dart';
 import '../features/crab_lot_stocking/presentation/screens/assigned_crab_stocking_notification_screen.dart';
 import 'package:flutter/material.dart';
+import '../features/scheduled_tasks/presentation/area_inspection_tasks.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
 import 'package:go_router/go_router.dart';
 
@@ -519,6 +520,16 @@ GoRouter createRouter(AuthBloc authBloc) {
         path: RoutePaths.scheduledTasks,
         name: 'scheduledTasks',
         builder: (context, state) => const ScheduledTasksScreen(),
+      ),
+      GoRoute(
+        path: '/work/area-inspection',
+        builder: (context, state) => Scaffold(
+          appBar: AppBar(title: const Text('Chi tiết kiểm tra theo khu')),
+          body: SingleChildScrollView(
+            padding: const EdgeInsets.all(16),
+            child: AreaInspectionTasks(taskId: state.uri.queryParameters['taskId'] ?? ''),
+          ),
+        ),
       ),
       GoRoute(
         path: RoutePaths.inboundTasks,
