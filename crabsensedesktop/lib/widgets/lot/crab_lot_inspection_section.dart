@@ -11,6 +11,7 @@ import '../../services/crab_service.dart';
 import '../../theme/dashboard_theme.dart';
 import 'crab_lot_direct_inspection_dialog.dart';
 import 'crab_lot_staff_assignment_dialog.dart';
+import 'crab_lot_area_inspection_panel.dart';
 import 'crab_lot_staff_review_dialog.dart';
 
 /// Shared Manager inspection entry point for both detail surfaces.
@@ -1659,12 +1660,37 @@ class _CrabLotInspectionSectionState extends State<CrabLotInspectionSection> {
   @override
   Widget build(BuildContext context) {
     final lot = _service.findById(widget.lotId);
+    final content = _buildContent(context);
+    if (lot == null || !_service.canManageLot(lot) ||
+        lot.workflowStatus == CrabLotWorkflowStatus.pending ||
+        lot.plannedAreaQuantities.length < 2) {
+      return content;
+    }
+    return Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+      content,
+      CrabLotAreaInspectionPanel(
+        key: ValueKey('${_service.inspectionScopeGeneration}:${lot.id}:history'),
+        service: _service, lot: lot, enabled: false, hideWhenEmpty: true,
+      ),
+    ]);
+  }
+
+  Widget _buildContent(BuildContext context) {
+    final lot = _service.findById(widget.lotId);
 
     if (lot == null || !_service.canManageLot(lot)) {
       return const SizedBox.shrink();
     }
 
     final state = _service.inspectionStateFor(lot.id);
+
+    if (lot.workflowStatus == CrabLotWorkflowStatus.pending &&
+        lot.plannedAreaQuantities.length > 1 && state.isVerifiedEmpty) {
+      return CrabLotAreaInspectionPanel(
+        key: ValueKey('${_service.inspectionScopeGeneration}:${lot.id}'),
+        service: _service, lot: lot, enabled: widget.enabled,
+      );
+    }
 
     final busy = state.isLoading ||
         state.isSubmitting ||

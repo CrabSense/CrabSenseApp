@@ -307,6 +307,17 @@ class CrabLotInboundService extends ChangeNotifier {
   List<FarmingBatchRecord> get lots => List.unmodifiable(_lots);
 
   String get token => _session.token;
+  String inspectionAreaName(String id) =>
+      _session.farms.where((f) => f.id == id).map((f) => f.name).firstOrNull ?? id;
+  Future<List<HarvestAssignmentStaff>> fetchAreaInspectionStaff(String area) =>
+      _api.fetchHarvestAssignmentStaff(token, farmingAreaId: area);
+  Future<List<Map<String, dynamic>>> fetchAreaInspections(String lot) => _api.fetchAreaInspections(token, lot);
+  Future<void> assignAreaInspection(String lot, String area, String staff, int? version) =>
+      _api.assignAreaInspection(token, lot, area, staff, version);
+  Future<void> submitOwnAreaInspection(String lot, String area, Map<String, dynamic> payload) =>
+      _api.submitOwnAreaInspection(token, lot, area, payload);
+  Future<void> reviewAreaInspection(String lot, String area, int version, bool accept, String notes) =>
+      _api.reviewAreaInspection(token, lot, area, version, accept, notes);
   String get currentUserId => _session.user.id;
   String get currentUserDisplayName {
     final name = _session.user.displayName.trim();

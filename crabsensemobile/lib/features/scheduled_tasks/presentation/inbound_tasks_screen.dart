@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:go_router/go_router.dart';
 
 import '../../../app/routes.dart';
+import 'area_inspection_tasks.dart';
 import '../../../core/theme/app_colors.dart';
 import '../../crab_lot_inspection/domain/models/crab_lot_inspection_models.dart';
 import '../../crab_lot_inspection/presentation/providers/crab_lot_inspection_provider.dart';
@@ -23,6 +24,7 @@ class InboundTasksScreen extends StatefulWidget {
 class _InboundTasksScreenState extends State<InboundTasksScreen> {
   late final CrabLotInspectionProvider _inspectionProvider;
   late final CrabLotStockingProvider _stockingProvider;
+  final _areaTasksKey = GlobalKey<AreaInspectionTasksState>();
   bool _openingInspection = false;
   bool _openingStocking = false;
   DateTime _selectedDate = DateUtils.dateOnly(DateTime.now());
@@ -49,6 +51,7 @@ class _InboundTasksScreenState extends State<InboundTasksScreen> {
   Future<void> _refresh() => Future.wait<void>([
     _inspectionProvider.loadTasks(),
     _stockingProvider.loadTasks(),
+    if (_areaTasksKey.currentState != null) _areaTasksKey.currentState!.refresh(),
   ]);
 
   Future<void> _openInspection(CrabLotInspectionTask task) async {
@@ -276,15 +279,16 @@ class _InboundTasksScreenState extends State<InboundTasksScreen> {
             ),
           ),
           const SizedBox(height: 10),
-          if (_selectedTab == 0)
+          if (_selectedTab == 0) ...[
+            AreaInspectionTasks(key: _areaTasksKey, selectedDate: _selectedDate),
             CrabLotInspectionTasksSection(
               provider: _inspectionProvider,
               selectedDate: _selectedDate,
               onOpenTask: _openInspection,
               visibleLimit: _inspectionLimit,
               onLoadMore: () => setState(() => _inspectionLimit += _taskPageSize),
-            )
-          else
+            ),
+          ] else
             CrabLotStockingTasksSection(
               provider: _stockingProvider,
               selectedDate: _selectedDate,
