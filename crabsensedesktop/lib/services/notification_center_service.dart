@@ -40,6 +40,8 @@ class AppNotification {
   final String? targetId;
   final String? targetAreaId;
   bool get isUncertainAi => reviewDetectionId != null;
+  bool get isAreaInspectionReminder =>
+      typeCode == 'crab_lot_area_inspection_overdue';
   bool get isStaffInspectionReport =>
       typeCode == 'crab_lot_inspection_report_submitted';
 
@@ -67,8 +69,12 @@ class AppNotification {
               ? 'Nhân viên đã gửi báo cáo kiểm tra. Nhấn để xem và đánh giá.'
               : 'Nhân viên đã gửi báo cáo kiểm tra lô $lotCode. Nhấn để xem và đánh giá.'
           : body,
-      inspectionLotId: inspectionReport ? _idFromBody(body, 'LotId') : null,
-      inspectionAreaId: inspectionReport ? _idFromBody(body, 'AreaId') : null,
+      inspectionLotId: typeCode == 'crab_lot_area_inspection_overdue'
+          ? str(m['targetId'] ?? m['TargetId'])
+          : inspectionReport ? _idFromBody(body, 'LotId') : null,
+      inspectionAreaId: typeCode == 'crab_lot_area_inspection_overdue'
+          ? str(m['targetAreaId'] ?? m['TargetAreaId'])
+          : inspectionReport ? _idFromBody(body, 'AreaId') : null,
       isRead: (m['isRead'] ?? m['IsRead']) == true,
       alertId: () {
         final v = str(m['alertId'] ?? m['AlertId']);
