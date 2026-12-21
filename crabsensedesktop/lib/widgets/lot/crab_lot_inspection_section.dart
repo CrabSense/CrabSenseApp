@@ -200,7 +200,11 @@ class _CrabLotInspectionSectionState extends State<CrabLotInspectionSection> {
       _isCurrent(inbound, lotId, inboundGeneration) &&
       identical(widget.crabService, crabs) &&
       crabs.scopeGeneration == crabGeneration &&
-      crabs.canManageCurrentArea &&
+      (crabs.canManageCurrentArea ||
+          (crabs.allAreasSelected && inbound.allAreasSelected &&
+              inbound.findById(lotId) != null &&
+              inbound.canManageLot(inbound.findById(lotId)!))) &&
+      inbound.allAreasSelected == crabs.allAreasSelected &&
       inbound.areaId.isNotEmpty &&
       inbound.areaId == crabs.farmId &&
       inbound.token == crabs.token;
@@ -515,6 +519,9 @@ class _CrabLotInspectionSectionState extends State<CrabLotInspectionSection> {
         !scopeCurrent() ||
         lot == null ||
         !service.canAssignStaffInspection(lot)) {
+      if (mounted && !_dialogOpen && !_executing && !_synchronizing) {
+        _message('Chưa thể phân công. Vui lòng tải lại thông tin lô và kiểm tra phạm vi khu.');
+      }
       return;
     }
 
