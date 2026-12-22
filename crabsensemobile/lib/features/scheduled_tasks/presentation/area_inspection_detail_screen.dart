@@ -42,15 +42,40 @@ class _AreaQualityFormState extends State<AreaInspectionDetailScreen> {
     return n != null && n >= 0 && n <= 2147483647 ? n : null;
   }
 
+  int? get _boxLimit {
+    final value = widget.task['totalBoxCount'];
+    return value is int && value >= 0 ? value : null;
+  }
+
+  String? get _receivedError {
+    final text = _received.text.trim();
+    if (text.isEmpty) return null;
+    if (text.startsWith('-')) return 'Số cua thực nhận không được là số âm.';
+    if (text.contains('.') || text.contains(','))
+      return 'Số cua thực nhận phải là số nguyên.';
+    final n = _number(_received);
+    if (n == null || n <= 0)
+      return 'Số cua thực nhận phải là số nguyên lớn hơn 0.';
+    final limit = _boxLimit;
+    if (limit == null) return 'Chưa tải được tổng số hộp của khu vực.';
+    if (n > limit)
+      return 'Số cua thực nhận không được vượt quá $limit hộp của khu vực.';
+    return null;
+  }
+
   int? _countNumber(TextEditingController controller) =>
       controller.text.trim().isEmpty ? 0 : _number(controller);
 
-  bool get _canClassify => (_number(_received) ?? 0) > 0;
+  bool get _canClassify =>
+      (_number(_received) ?? 0) > 0 &&
+      _boxLimit != null &&
+      _receivedError == null;
 
   bool get _canConclude {
     final total = _number(_received);
     final counts = _counts.map(_countNumber).toList();
-    return total != null &&
+    return _canClassify &&
+        total != null &&
         total > 0 &&
         counts.every((n) => n != null) &&
         counts.fold<int>(0, (sum, n) => sum + (n ?? 0)) == total;
@@ -80,10 +105,18 @@ class _AreaQualityFormState extends State<AreaInspectionDetailScreen> {
   }) => TextFormField(
     controller: controller,
     enabled: enabled,
-    keyboardType: TextInputType.number,
-    inputFormatters: [FilteringTextInputFormatter.digitsOnly],
+    keyboardType: positive
+        ? const TextInputType.numberWithOptions(signed: true, decimal: true)
+        : TextInputType.number,
+    inputFormatters: [
+      if (positive)
+        FilteringTextInputFormatter.allow(RegExp(r'[0-9.,+-]'))
+      else
+        FilteringTextInputFormatter.digitsOnly,
+    ],
     decoration: InputDecoration(
       labelText: label,
+      errorText: positive ? _receivedError : null,
       hintText: positive ? null : '0',
       suffixText: 'con',
       isDense: true,
@@ -94,7 +127,7 @@ class _AreaQualityFormState extends State<AreaInspectionDetailScreen> {
     onChanged: (_) => _numbersChanged(),
     validator: (_) {
       final n = positive ? _number(controller) : _countNumber(controller);
-      return n == null || (positive && n == 0)
+      return n == null || (positive && !_canClassify)
           ? 'Nhập số nguyên hợp lệ.'
           : null;
     },
@@ -324,7 +357,10 @@ class _AreaQualityFormState extends State<AreaInspectionDetailScreen> {
   bool get _ready {
     final total = _number(_received);
     final counts = _counts.map(_countNumber).toList();
-    if (total == null || total <= 0 || counts.any((n) => n == null))
+    if (!_canClassify ||
+        total == null ||
+        total <= 0 ||
+        counts.any((n) => n == null))
       return false;
     final sum = counts.fold<int>(0, (a, b) => a + b!);
     return sum == total &&
@@ -452,7 +488,19 @@ class _AreaQualityFormState extends State<AreaInspectionDetailScreen> {
                   const SizedBox(height: 22),
                   _sectionTitle('01', 'Số lượng tiếp nhận'),
                   _numberField(_received, 'Số cua thực nhận *', positive: true),
-                  if (total != null && planned is int && total != planned)
+                  Padding(
+                    padding: const EdgeInsets.only(top: 8),
+                    child: Text(
+                      _boxLimit == null
+                          ? 'Chưa tải được tổng số hộp của khu vực.'
+                          : 'Tổng số hộp trong khu: $_boxLimit hộp (gồm cả hộp đang sử dụng).',
+                      style: Theme.of(context).textTheme.bodySmall,
+                    ),
+                  ),
+                  if (_canClassify &&
+                      total != null &&
+                      planned is int &&
+                      total != planned)
                     Padding(
                       padding: const EdgeInsets.only(top: 8),
                       child: Text(
