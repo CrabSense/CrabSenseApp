@@ -402,9 +402,9 @@ List<CrabSummaryKpi> crabManagementSummaryKpis(CrabManagementSummary s) => [
         accentColor: const Color(0xFF7C3AED),
       ),
       CrabSummaryKpi(
-        label: 'SẮP THU HOẠCH',
-        value: formatInt(s.readyHarvest),
-        subtext: '${s.pct(s.readyHarvest).toStringAsFixed(1)}%',
+        label: 'ĐÃ THU HOẠCH',
+        value: formatInt(s.harvested),
+        subtext: '${s.pct(s.harvested).toStringAsFixed(1)}%',
         icon: Icons.shopping_basket_outlined,
         accentColor: DashboardColors.seaGreen,
       ),
@@ -446,6 +446,7 @@ CrabManagementSummary summarizeCrabs(List<CrabIndividual> crabs) {
     missing: crabs.where((c) => c.lifecycleStatus == CrabLifecycleStatus.missing).length,
     molting: molting,
     readyHarvest: ready,
+    harvested: crabs.where((c) => c.lifecycleStatus == CrabLifecycleStatus.harvested).length,
     aliveRate: total == 0 ? 0 : (growing + molting + ready) / total * 100,
     monitoring: monitoring,
     pendingDeath: crabs

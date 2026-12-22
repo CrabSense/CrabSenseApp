@@ -21,12 +21,13 @@ class _OutboundApi extends Fake implements ApiClient {
   };
 
   Map<String, Object> get _lot => {
-      'id': 'lot',
-      'farmingAreaId': 'area',
-      'status': completed ? 'Shipped' : 'Reserved',
-      'quantity': completed ? 0 : 2,
-      'weightKg': completed ? 0 : 0.5,
-    };
+    'id': 'lot',
+    'lotCode': 'FZ-KHU-D-TEST',
+    'farmingAreaId': 'area',
+    'status': completed ? 'Shipped' : 'Reserved',
+    'quantity': completed ? 0 : 2,
+    'weightKg': completed ? 0 : 0.5,
+  };
 
   @override
   Future<Response<T>> get<T>(
@@ -102,5 +103,24 @@ void main() {
     expect(find.text('OUT-001 · Đã giao'), findsOneWidget);
     expect(confirm, findsNothing);
     expect(api.executions, 1);
+  });
+
+  testWidgets('shows shipped lot and zero stock in outbound history', (
+    tester,
+  ) async {
+    sl.registerSingleton<ApiClient>(_OutboundApi()..completed = true);
+    addTearDown(() => sl.unregister<ApiClient>());
+    await tester.pumpWidget(
+      const MaterialApp(
+        home: Scaffold(body: FrozenOutboundCard(areaId: 'area')),
+      ),
+    );
+    await tester.pumpAndSettle();
+    expect(find.textContaining('Lịch sử xuất kho'), findsOneWidget);
+    expect(
+      find.textContaining('Đã xuất hết · Tồn còn: 0 cua · 0 kg'),
+      findsOneWidget,
+    );
+    expect(find.textContaining('Lô khác'), findsNothing);
   });
 }

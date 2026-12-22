@@ -658,7 +658,7 @@ class CrabService extends ChangeNotifier {
         CrabLifecycleStatus.pendingDeath =>
           CrabManagementStatusFilter.pendingDeath,
         CrabLifecycleStatus.missing => CrabManagementStatusFilter.missing,
-        CrabLifecycleStatus.harvested => CrabManagementStatusFilter.all,
+        CrabLifecycleStatus.harvested => CrabManagementStatusFilter.harvested,
       };
     }
     _currentPage = 1;
@@ -679,6 +679,7 @@ class CrabService extends ChangeNotifier {
   void setStatusFilter(CrabManagementStatusFilter value) {
     _statusFilter = value;
     _lifecycleFilter = switch (value) {
+      CrabManagementStatusFilter.harvested => CrabLifecycleStatus.harvested,
       CrabManagementStatusFilter.growing => CrabLifecycleStatus.growing,
       CrabManagementStatusFilter.molting => CrabLifecycleStatus.molting,
       CrabManagementStatusFilter.readyHarvest =>
