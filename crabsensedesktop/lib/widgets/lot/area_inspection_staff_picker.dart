@@ -10,7 +10,6 @@ Future<HarvestAssignmentStaff?> showAreaInspectionStaffPicker(
   BuildContext context, {
   required String areaName,
   required List<HarvestAssignmentStaff> staff,
-  required HarvestAssignmentStaff manager,
   String? currentStaffId,
 }) {
   // The lot drawer is itself a root OverlayEntry. A Navigator dialog can
@@ -42,7 +41,6 @@ Future<HarvestAssignmentStaff?> showAreaInspectionStaffPicker(
                     child: _AreaStaffPicker(
                       areaName: areaName,
                       staff: staff,
-                      manager: manager,
                       currentStaffId: currentStaffId,
                       onClose: close,
                     )),
@@ -57,13 +55,11 @@ class _AreaStaffPicker extends StatefulWidget {
   const _AreaStaffPicker({
     required this.areaName,
     required this.staff,
-    required this.manager,
     this.currentStaffId,
     required this.onClose,
   });
   final String areaName;
   final List<HarvestAssignmentStaff> staff;
-  final HarvestAssignmentStaff manager;
   final String? currentStaffId;
   final ValueChanged<HarvestAssignmentStaff?> onClose;
 
@@ -78,7 +74,7 @@ class _AreaStaffPickerState extends State<_AreaStaffPicker> {
   @override
   void initState() {
     super.initState();
-    for (final person in [widget.manager, ...widget.staff]) {
+    for (final person in widget.staff) {
       if (person.id == widget.currentStaffId) _selected = person;
     }
   }
@@ -92,7 +88,6 @@ class _AreaStaffPickerState extends State<_AreaStaffPicker> {
   @override
   Widget build(BuildContext context) {
     final unique = <String, HarvestAssignmentStaff>{
-      widget.manager.id.toLowerCase(): widget.manager,
       for (final person in widget.staff)
         if (person.id.trim().isNotEmpty) person.id.toLowerCase(): person,
     };
@@ -147,23 +142,16 @@ class _AreaStaffPickerState extends State<_AreaStaffPicker> {
                             itemCount: people.length,
                             itemBuilder: (context, index) {
                               final person = people[index];
-                              final isManager = person.id == widget.manager.id;
                               final selected = _selected?.id == person.id;
                               return ListTile(
                                 selected: selected,
                                 shape: RoundedRectangleBorder(
                                     borderRadius: BorderRadius.circular(10)),
-                                leading: Icon(isManager
-                                    ? Icons.person_outline
-                                    : Icons.badge_outlined),
-                                title: Text(isManager
-                                    ? 'Quản lý tự kiểm tra'
-                                    : (person.fullName.trim().isEmpty
-                                        ? 'Nhân viên'
-                                        : person.fullName)),
-                                subtitle: Text(isManager
-                                    ? widget.manager.fullName
-                                    : _identifier(person)),
+                                leading: const Icon(Icons.badge_outlined),
+                                title: Text(person.fullName.trim().isEmpty
+                                    ? 'Nhân viên'
+                                    : person.fullName),
+                                subtitle: Text(_identifier(person)),
                                 trailing: Icon(
                                     selected
                                         ? Icons.check_circle

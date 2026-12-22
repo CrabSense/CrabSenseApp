@@ -4,7 +4,6 @@ import 'area_quality_form.dart';
 import 'package:flutter/material.dart';
 
 import '../../models/production_models.dart';
-import '../../models/harvest_assignment.dart';
 import '../../services/crab_lot_inbound_service.dart';
 import 'area_inspection_staff_picker.dart';
 
@@ -97,11 +96,11 @@ class _AreaPanelState extends State<CrabLotAreaInspectionPanel> {
       final selected = await showAreaInspectionStaffPicker(
         context,
         areaName: widget.service.inspectionAreaName(area),
-        staff: staff,
-        manager: HarvestAssignmentStaff(
-          id: widget.service.currentUserId,
-          fullName: widget.service.currentUserDisplayName,
-        ),
+        staff: staff
+            .where((person) =>
+                person.id.toLowerCase() !=
+                widget.service.currentUserId.toLowerCase())
+            .toList(),
         currentStaffId: task?['staffUserId'] as String?,
       );
       if (!mounted || selected == null) return;
@@ -119,8 +118,8 @@ class _AreaPanelState extends State<CrabLotAreaInspectionPanel> {
   }
 
   Future<void> _takeOverAndSubmit(
-      String area, Map<String, dynamic> task) async {
-    if (task['staffUserId'] == widget.service.currentUserId) {
+      String area, Map<String, dynamic>? task) async {
+    if (task != null && task['staffUserId'] == widget.service.currentUserId) {
       await _selfSubmit(area, task);
       return;
     }
@@ -130,7 +129,7 @@ class _AreaPanelState extends State<CrabLotAreaInspectionPanel> {
     });
     try {
       await widget.service.assignAreaInspection(widget.lot.id, area,
-          widget.service.currentUserId, task['version'] as int?);
+          widget.service.currentUserId, task?['version'] as int?);
       await _load();
       if (!mounted) return;
       final updated = _task(area);
@@ -299,7 +298,6 @@ class _AreaPanelState extends State<CrabLotAreaInspectionPanel> {
     final color = _statusColor(context, status);
     final person =
         task == null ? null : _names[task['staffUserId']] ?? 'Chưa xác định';
-    final own = task?['staffUserId'] == widget.service.currentUserId;
     final canAct = widget.enabled && !_busy && _error == null;
     return Container(
       margin: const EdgeInsets.only(top: 12),
@@ -386,11 +384,12 @@ class _AreaPanelState extends State<CrabLotAreaInspectionPanel> {
                       onPressed: canAct ? () => _assign(entry.key, task) : null,
                       icon: const Icon(Icons.swap_horiz, size: 18),
                       label: const Text('Đổi nhân viên')),
-                if ((own && status == 'Assigned') ||
+                if (task == null ||
+                    status == 'Assigned' ||
                     status == 'ChangesRequested')
                   FilledButton(
                       onPressed: canAct
-                          ? () => _takeOverAndSubmit(entry.key, task!)
+                          ? () => _takeOverAndSubmit(entry.key, task)
                           : null,
                       child: const Text('Tự kiểm tra')),
                 if (status == 'Submitted') ...[
