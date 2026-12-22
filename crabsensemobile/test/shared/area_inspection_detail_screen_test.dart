@@ -22,6 +22,7 @@ void main() {
                             'lotCode': 'LOT-001',
                             'areaName': 'Khu A',
                             'plannedQuantity': 5,
+                            'totalBoxCount': 10,
                             'version': 3,
                           },
                         ),
@@ -48,6 +49,20 @@ void main() {
       tester.widget<TextFormField>(find.byType(TextFormField).at(1)).enabled,
       isFalse,
     );
+    for (final input in ['-2', '1.5', '0', '11']) {
+      await tester.enterText(find.byType(TextFormField).at(0), input);
+      await tester.pump();
+      expect(
+        tester.widget<TextFormField>(find.byType(TextFormField).at(1)).enabled,
+        isFalse,
+      );
+    }
+    await tester.enterText(find.byType(TextFormField).at(0), '6');
+    await tester.pump();
+    expect(find.text('Chênh lệch so với dự kiến: +1 con'), findsOneWidget);
+    await tester.enterText(find.byType(TextFormField).at(0), '4');
+    await tester.pump();
+    expect(find.text('Chênh lệch so với dự kiến: -1 con'), findsOneWidget);
     await tester.enterText(find.byType(TextFormField).at(0), '5');
     await tester.pump();
     expect(
