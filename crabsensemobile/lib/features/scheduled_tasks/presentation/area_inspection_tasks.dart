@@ -1,3 +1,4 @@
+import 'area_inspection_detail_screen.dart';
 import 'package:dio/dio.dart';
 import 'package:flutter/material.dart';
 
@@ -7,8 +8,17 @@ import '../../authentication/data/datasources/auth_local_data_source.dart';
 import '../../water_quality/data/repositories/scoped_history_service.dart';
 
 class AreaInspectionTasks extends StatefulWidget {
-  const AreaInspectionTasks({super.key, required this.selectedDate});
+  const AreaInspectionTasks({
+    super.key,
+    required this.selectedDate,
+    this.focusedTaskId,
+    this.onFocusDate,
+    this.onTasksChanged,
+  });
   final DateTime selectedDate;
+  final String? focusedTaskId;
+  final ValueChanged<DateTime>? onFocusDate;
+  final VoidCallback? onTasksChanged;
   @override
   State<AreaInspectionTasks> createState() => AreaInspectionTasksState();
 }
@@ -19,6 +29,13 @@ class AreaInspectionTasksState extends State<AreaInspectionTasks> {
   String? _error;
   HistoryIdentity? _identity;
   int _generation = 0;
+
+  bool hasTasksForDate(DateTime date) => _tasks.any((task) {
+    final assigned = DateTime.tryParse(task['assignedAt']?.toString() ?? '');
+    return (widget.focusedTaskId != null &&
+            task['id']?.toString() == widget.focusedTaskId) ||
+        (assigned != null && DateUtils.isSameDay(assigned.toLocal(), date));
+  });
 
   @override
   void initState() {
@@ -63,11 +80,23 @@ class AreaInspectionTasksState extends State<AreaInspectionTasks> {
           .whereType<Map>()
           .map((e) => Map<String, dynamic>.from(e))
           .toList();
+      if (widget.focusedTaskId != null) {
+        tasks.sort(
+          (a, b) => (a['id']?.toString() == widget.focusedTaskId ? 0 : 1)
+              .compareTo(b['id']?.toString() == widget.focusedTaskId ? 0 : 1),
+        );
+      }
       if (mounted && generation == _generation) {
         setState(() {
           _tasks = tasks;
           _identity = identity;
         });
+        for (final task in tasks) {
+          if (task['id']?.toString() != widget.focusedTaskId) continue;
+          final date = DateTime.tryParse(task['assignedAt']?.toString() ?? '');
+          if (date != null) widget.onFocusDate?.call(date);
+          break;
+        }
       }
     } catch (e) {
       if (mounted && generation == _generation) {
@@ -76,89 +105,19 @@ class AreaInspectionTasksState extends State<AreaInspectionTasks> {
         });
       }
     } finally {
-      if (mounted && generation == _generation) setState(() => _busy = false);
+      if (mounted && generation == _generation) {
+        setState(() => _busy = false);
+        widget.onTasksChanged?.call();
+      }
     }
   }
 
   Future<void> _submit(Map<String, dynamic> task) async {
     final identity = _identity;
     if (identity == null || _busy) return;
-    String quantity = '', dead = '0', notes = '', result = 'Good';
-    String? error;
-    final payload = await showDialog<Map<String, dynamic>>(
-      context: context,
-      builder: (context) => StatefulBuilder(
-        builder: (context, update) => AlertDialog(
-          title: const Text('Gửi báo cáo kiểm tra khu'),
-          content: SingleChildScrollView(
-            child: Column(
-              mainAxisSize: MainAxisSize.min,
-              children: [
-                Text('Số cua dự kiến: ${task['plannedQuantity']} con'),
-                TextField(
-                  key: const ValueKey('area-quantity'),
-                  keyboardType: TextInputType.number,
-                  onChanged: (v) => quantity = v,
-                  decoration: const InputDecoration(
-                    labelText: 'Số cua thực nhận *',
-                  ),
-                ),
-                TextFormField(
-                  initialValue: '0',
-                  keyboardType: TextInputType.number,
-                  onChanged: (v) => dead = v,
-                  decoration: const InputDecoration(labelText: 'Số cua chết *'),
-                ),
-                DropdownButtonFormField<String>(
-                  value: result,
-                  items: const [
-                    DropdownMenuItem(value: 'Good', child: Text('Đạt')),
-                    DropdownMenuItem(value: 'Bad', child: Text('Không đạt')),
-                  ],
-                  onChanged: (value) => update(() => result = value ?? 'Good'),
-                ),
-                TextField(
-                  maxLength: 2000,
-                  maxLines: 3,
-                  onChanged: (v) => notes = v,
-                  decoration: const InputDecoration(labelText: 'Ghi chú'),
-                ),
-                if (error != null)
-                  Text(error!, style: const TextStyle(color: Colors.red)),
-              ],
-            ),
-          ),
-          actions: [
-            TextButton(
-              onPressed: () => Navigator.pop(context),
-              child: const Text('Hủy'),
-            ),
-            FilledButton(
-              onPressed: () {
-                final q = int.tryParse(quantity.trim());
-                final d = int.tryParse(dead.trim());
-                if (q == null ||
-                    d == null ||
-                    q <= 0 ||
-                    d < 0 ||
-                    d > q ||
-                    (result == 'Good' && d == q) ||
-                    (result == 'Bad' && notes.trim().isEmpty)) {
-                  update(() => error = 'Kiểm tra số lượng và ghi chú kết quả.');
-                  return;
-                }
-                Navigator.pop(context, {
-                  'expectedVersion': task['version'],
-                  'actualQuantity': q,
-                  'deadQuantity': d,
-                  'result': result,
-                  'notes': notes.trim(),
-                });
-              },
-              child: const Text('Gửi báo cáo'),
-            ),
-          ],
-        ),
+    final payload = await Navigator.of(context).push<Map<String, dynamic>>(
+      MaterialPageRoute<Map<String, dynamic>>(
+        builder: (_) => AreaInspectionDetailScreen(task: task),
       ),
     );
     if (!mounted || payload == null) return;
@@ -195,12 +154,22 @@ class AreaInspectionTasksState extends State<AreaInspectionTasks> {
         TextButton(onPressed: refresh, child: Text('$_error Tải lại')),
       for (final task in _tasks.where((task) {
         final date = DateTime.tryParse(task['assignedAt']?.toString() ?? '');
-        return date != null && DateUtils.isSameDay(date.toLocal(), widget.selectedDate);
+        return (widget.focusedTaskId != null &&
+                task['id']?.toString() == widget.focusedTaskId) ||
+            (date != null &&
+                DateUtils.isSameDay(date.toLocal(), widget.selectedDate));
       }))
         Card(
+          color: task['id']?.toString() == widget.focusedTaskId
+              ? const Color(0xFFE4F3EF)
+              : null,
           child: ListTile(
             title: Text(
               '${task['lotCode'] ?? task['crabLotId']} · ${task['areaName'] ?? task['farmingAreaId']}',
+              style: const TextStyle(
+                color: Color(0xFF153B56),
+                fontWeight: FontWeight.w700,
+              ),
             ),
             subtitle: Text(
               'Dự kiến: ${task['plannedQuantity']} con\n'
@@ -210,6 +179,7 @@ class AreaInspectionTasksState extends State<AreaInspectionTasks> {
                 'Accepted' => 'Đã duyệt',
                 _ => 'Cần kiểm tra lại',
               }}',
+              style: const TextStyle(color: Color(0xFF526F79)),
             ),
             trailing:
                 !_busy &&

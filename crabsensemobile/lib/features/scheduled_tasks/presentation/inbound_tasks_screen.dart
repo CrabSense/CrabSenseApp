@@ -15,7 +15,13 @@ import '../../crab_lot_stocking/presentation/widgets/crab_lot_stocking_tasks_sec
 
 /// Staff inbox for the inbound-lot workflow: inspection followed by stocking.
 class InboundTasksScreen extends StatefulWidget {
-  const InboundTasksScreen({super.key});
+  const InboundTasksScreen({
+    super.key,
+    this.initialAreaTaskId,
+    this.initialInspectionLotCode,
+  });
+  final String? initialAreaTaskId;
+  final String? initialInspectionLotCode;
 
   @override
   State<InboundTasksScreen> createState() => _InboundTasksScreenState();
@@ -25,6 +31,8 @@ class _InboundTasksScreenState extends State<InboundTasksScreen> {
   late final CrabLotInspectionProvider _inspectionProvider;
   late final CrabLotStockingProvider _stockingProvider;
   final _areaTasksKey = GlobalKey<AreaInspectionTasksState>();
+  String? _focusedAreaTaskId;
+  String? _focusedLotCode;
   bool _openingInspection = false;
   bool _openingStocking = false;
   DateTime _selectedDate = DateUtils.dateOnly(DateTime.now());
@@ -36,9 +44,25 @@ class _InboundTasksScreenState extends State<InboundTasksScreen> {
   @override
   void initState() {
     super.initState();
+    _focusedAreaTaskId = widget.initialAreaTaskId;
+    _focusedLotCode = widget.initialInspectionLotCode;
     _inspectionProvider = CrabLotInspectionProvider.fromServices();
     _stockingProvider = CrabLotStockingProvider.fromServices();
     _refresh();
+  }
+
+  @override
+  void didUpdateWidget(covariant InboundTasksScreen oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    if (oldWidget.initialAreaTaskId == widget.initialAreaTaskId &&
+        oldWidget.initialInspectionLotCode == widget.initialInspectionLotCode)
+      return;
+    _focusedAreaTaskId = widget.initialAreaTaskId;
+    _focusedLotCode = widget.initialInspectionLotCode;
+    _selectedTab = 0;
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (mounted) _refresh();
+    });
   }
 
   @override
@@ -48,11 +72,23 @@ class _InboundTasksScreenState extends State<InboundTasksScreen> {
     super.dispose();
   }
 
-  Future<void> _refresh() => Future.wait<void>([
-    _inspectionProvider.loadTasks(),
-    _stockingProvider.loadTasks(),
-    if (_areaTasksKey.currentState != null) _areaTasksKey.currentState!.refresh(),
-  ]);
+  Future<void> _refresh() async {
+    await Future.wait<void>([
+      _inspectionProvider.loadTasks(),
+      _stockingProvider.loadTasks(),
+      if (_areaTasksKey.currentState != null)
+        _areaTasksKey.currentState!.refresh(),
+    ]);
+    if (!mounted || _focusedLotCode == null) return;
+    for (final task in _inspectionProvider.tasks) {
+      if (task.lotCode.toLowerCase() == _focusedLotCode!.toLowerCase()) {
+        setState(
+          () => _selectedDate = DateUtils.dateOnly(task.assignedAt.toLocal()),
+        );
+        break;
+      }
+    }
+  }
 
   Future<void> _openInspection(CrabLotInspectionTask task) async {
     if (!mounted ||
@@ -133,9 +169,9 @@ class _InboundTasksScreenState extends State<InboundTasksScreen> {
   }
 
   void _showMessage(String message) {
-    ScaffoldMessenger.maybeOf(context)?.showSnackBar(
-      SnackBar(content: Text(message)),
-    );
+    ScaffoldMessenger.maybeOf(
+      context,
+    )?.showSnackBar(SnackBar(content: Text(message)));
   }
 
   Future<void> _selectDate() async {
@@ -150,6 +186,8 @@ class _InboundTasksScreenState extends State<InboundTasksScreen> {
     );
     if (picked != null && mounted) {
       setState(() {
+        _focusedAreaTaskId = null;
+        _focusedLotCode = null;
         _selectedDate = DateUtils.dateOnly(picked);
         _inspectionLimit = _taskPageSize;
         _stockingLimit = _taskPageSize;
@@ -169,136 +207,158 @@ class _InboundTasksScreenState extends State<InboundTasksScreen> {
       if (!didPop) context.go(RoutePaths.dashboard);
     },
     child: Scaffold(
-    backgroundColor: const Color(0xFFF6FAF7),
-    appBar: AppBar(
-      automaticallyImplyLeading: false,
-      leading: IconButton(
-        tooltip: 'Quay lại',
-        onPressed: () => context.go(RoutePaths.dashboard),
-        color: Colors.white,
-        icon: const Icon(Icons.arrow_back_rounded),
-      ),
-      title: const Text(
-        'Nhiệm vụ nhập hàng',
-        style: TextStyle(
+      backgroundColor: const Color(0xFFF6FAF7),
+      appBar: AppBar(
+        automaticallyImplyLeading: false,
+        leading: IconButton(
+          tooltip: 'Quay lại',
+          onPressed: () => context.go(RoutePaths.dashboard),
           color: Colors.white,
-          fontWeight: FontWeight.w700,
+          icon: const Icon(Icons.arrow_back_rounded),
         ),
+        title: const Text(
+          'Nhiệm vụ nhập hàng',
+          style: TextStyle(color: Colors.white, fontWeight: FontWeight.w700),
+        ),
+        backgroundColor: CrabSenseColors.headerBg,
+        foregroundColor: Colors.white,
+        iconTheme: const IconThemeData(color: Colors.white),
+        surfaceTintColor: Colors.transparent,
+        elevation: 0,
       ),
-      backgroundColor: CrabSenseColors.headerBg,
-      foregroundColor: Colors.white,
-      iconTheme: const IconThemeData(color: Colors.white),
-      surfaceTintColor: Colors.transparent,
-      elevation: 0,
-    ),
-    body: RefreshIndicator(
-      color: CrabSenseColors.primary,
-      onRefresh: _refresh,
-      child: ListView(
-        physics: const AlwaysScrollableScrollPhysics(),
-        padding: const EdgeInsets.fromLTRB(12, 14, 12, 28),
-        children: [
-          Material(
-            color: CrabSenseColors.surface,
-            borderRadius: BorderRadius.circular(16),
-            child: InkWell(
-              onTap: _selectDate,
+      body: RefreshIndicator(
+        color: CrabSenseColors.primary,
+        onRefresh: _refresh,
+        child: ListView(
+          physics: const AlwaysScrollableScrollPhysics(),
+          padding: const EdgeInsets.fromLTRB(12, 14, 12, 28),
+          children: [
+            Material(
+              color: CrabSenseColors.surface,
               borderRadius: BorderRadius.circular(16),
-              child: Container(
-                padding: const EdgeInsets.symmetric(
-                  horizontal: 16,
-                  vertical: 14,
-                ),
-                decoration: BoxDecoration(
-                  borderRadius: BorderRadius.circular(16),
-                  border: Border.all(color: CrabSenseColors.border),
-                ),
-                child: Row(
-                  children: [
-                    const Icon(
-                      Icons.calendar_month_rounded,
-                      color: CrabSenseColors.primary,
-                    ),
-                    const SizedBox(width: 12),
-                    Expanded(
-                      child: Column(
-                        crossAxisAlignment: CrossAxisAlignment.start,
-                        children: [
-                          Text(
-                            'Ngày xem nhiệm vụ',
-                            style: Theme.of(context).textTheme.bodySmall?.copyWith(
-                                  color: CrabSenseColors.textSecondary,
-                                ),
-                          ),
-                          const SizedBox(height: 2),
-                          Text(
-                            _formatDate(_selectedDate),
-                            style: Theme.of(context).textTheme.titleSmall?.copyWith(
-                                  color: CrabSenseColors.textPrimary,
-                                  fontWeight: FontWeight.w700,
-                                ),
-                          ),
-                        ],
+              child: InkWell(
+                onTap: _selectDate,
+                borderRadius: BorderRadius.circular(16),
+                child: Container(
+                  padding: const EdgeInsets.symmetric(
+                    horizontal: 16,
+                    vertical: 14,
+                  ),
+                  decoration: BoxDecoration(
+                    borderRadius: BorderRadius.circular(16),
+                    border: Border.all(color: CrabSenseColors.border),
+                  ),
+                  child: Row(
+                    children: [
+                      const Icon(
+                        Icons.calendar_month_rounded,
+                        color: CrabSenseColors.primary,
                       ),
-                    ),
-                    const Icon(
-                      Icons.keyboard_arrow_down_rounded,
-                      color: CrabSenseColors.textSecondary,
-                    ),
-                  ],
+                      const SizedBox(width: 12),
+                      Expanded(
+                        child: Column(
+                          crossAxisAlignment: CrossAxisAlignment.start,
+                          children: [
+                            Text(
+                              'Ngày xem nhiệm vụ',
+                              style: Theme.of(context).textTheme.bodySmall
+                                  ?.copyWith(
+                                    color: CrabSenseColors.textSecondary,
+                                  ),
+                            ),
+                            const SizedBox(height: 2),
+                            Text(
+                              _formatDate(_selectedDate),
+                              style: Theme.of(context).textTheme.titleSmall
+                                  ?.copyWith(
+                                    color: CrabSenseColors.textPrimary,
+                                    fontWeight: FontWeight.w700,
+                                  ),
+                            ),
+                          ],
+                        ),
+                      ),
+                      const Icon(
+                        Icons.keyboard_arrow_down_rounded,
+                        color: CrabSenseColors.textSecondary,
+                      ),
+                    ],
+                  ),
                 ),
               ),
             ),
-          ),
-          const SizedBox(height: 12),
-          Container(
-            padding: const EdgeInsets.all(4),
-            decoration: BoxDecoration(
-              color: const Color(0xFFE8F5EF),
-              borderRadius: BorderRadius.circular(16),
-            ),
-            child: Row(
-              children: [
-                Expanded(
-                  child: _TaskTabButton(
-                    label: 'Kiểm tra lô cua',
-                    icon: Icons.fact_check_outlined,
-                    selected: _selectedTab == 0,
-                    onTap: () => setState(() => _selectedTab = 0),
+            const SizedBox(height: 12),
+            Container(
+              padding: const EdgeInsets.all(4),
+              decoration: BoxDecoration(
+                color: const Color(0xFFE8F5EF),
+                borderRadius: BorderRadius.circular(16),
+              ),
+              child: Row(
+                children: [
+                  Expanded(
+                    child: _TaskTabButton(
+                      label: 'Kiểm tra lô cua',
+                      icon: Icons.fact_check_outlined,
+                      selected: _selectedTab == 0,
+                      onTap: () => setState(() => _selectedTab = 0),
+                    ),
                   ),
-                ),
-                Expanded(
-                  child: _TaskTabButton(
-                    label: 'Nhiệm vụ thả cua',
-                    icon: Icons.sailing_rounded,
-                    selected: _selectedTab == 1,
-                    onTap: () => setState(() => _selectedTab = 1),
+                  Expanded(
+                    child: _TaskTabButton(
+                      label: 'Nhiệm vụ thả cua',
+                      icon: Icons.sailing_rounded,
+                      selected: _selectedTab == 1,
+                      onTap: () => setState(() => _selectedTab = 1),
+                    ),
                   ),
+                ],
+              ),
+            ),
+            const SizedBox(height: 10),
+            if (_selectedTab == 0) ...[
+              CrabLotInspectionTasksSection(
+                areaTasks: AreaInspectionTasks(
+                  key: _areaTasksKey,
+                  selectedDate: _selectedDate,
+                  focusedTaskId: _focusedAreaTaskId,
+                  onTasksChanged: () {
+                    if (mounted) setState(() {});
+                  },
+                  onFocusDate: (date) {
+                    if (mounted && _focusedAreaTaskId != null) {
+                      setState(
+                        () =>
+                            _selectedDate = DateUtils.dateOnly(date.toLocal()),
+                      );
+                    }
+                  },
                 ),
-              ],
-            ),
-          ),
-          const SizedBox(height: 10),
-          if (_selectedTab == 0) ...[
-            AreaInspectionTasks(key: _areaTasksKey, selectedDate: _selectedDate),
-            CrabLotInspectionTasksSection(
-              provider: _inspectionProvider,
-              selectedDate: _selectedDate,
-              onOpenTask: _openInspection,
-              visibleLimit: _inspectionLimit,
-              onLoadMore: () => setState(() => _inspectionLimit += _taskPageSize),
-            ),
-          ] else
-            CrabLotStockingTasksSection(
-              provider: _stockingProvider,
-              selectedDate: _selectedDate,
-              onOpenTask: _openStocking,
-              visibleLimit: _stockingLimit,
-              onLoadMore: () => setState(() => _stockingLimit += _taskPageSize),
-            ),
-        ],
+                hasAreaTasks:
+                    _areaTasksKey.currentState?.hasTasksForDate(
+                      _selectedDate,
+                    ) ??
+                    false,
+                provider: _inspectionProvider,
+                selectedDate: _selectedDate,
+                focusedLotCode: _focusedLotCode,
+                onOpenTask: _openInspection,
+                visibleLimit: _inspectionLimit,
+                onLoadMore: () =>
+                    setState(() => _inspectionLimit += _taskPageSize),
+              ),
+            ] else
+              CrabLotStockingTasksSection(
+                provider: _stockingProvider,
+                selectedDate: _selectedDate,
+                onOpenTask: _openStocking,
+                visibleLimit: _stockingLimit,
+                onLoadMore: () =>
+                    setState(() => _stockingLimit += _taskPageSize),
+              ),
+          ],
+        ),
       ),
-    ),
     ),
   );
 }
@@ -318,40 +378,40 @@ class _TaskTabButton extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) => Material(
-        color: selected ? CrabSenseColors.surface : Colors.transparent,
-        borderRadius: BorderRadius.circular(12),
-        child: InkWell(
-          onTap: onTap,
-          borderRadius: BorderRadius.circular(12),
-          child: Padding(
-            padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 12),
-            child: Row(
-              mainAxisAlignment: MainAxisAlignment.center,
-              children: [
-                Icon(
-                  icon,
-                  size: 18,
+    color: selected ? CrabSenseColors.surface : Colors.transparent,
+    borderRadius: BorderRadius.circular(12),
+    child: InkWell(
+      onTap: onTap,
+      borderRadius: BorderRadius.circular(12),
+      child: Padding(
+        padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 12),
+        child: Row(
+          mainAxisAlignment: MainAxisAlignment.center,
+          children: [
+            Icon(
+              icon,
+              size: 18,
+              color: selected
+                  ? CrabSenseColors.primary
+                  : CrabSenseColors.textSecondary,
+            ),
+            const SizedBox(width: 7),
+            Flexible(
+              child: Text(
+                label,
+                maxLines: 1,
+                overflow: TextOverflow.ellipsis,
+                style: Theme.of(context).textTheme.labelLarge?.copyWith(
                   color: selected
                       ? CrabSenseColors.primary
                       : CrabSenseColors.textSecondary,
+                  fontWeight: FontWeight.w700,
                 ),
-                const SizedBox(width: 7),
-                Flexible(
-                  child: Text(
-                    label,
-                    maxLines: 1,
-                    overflow: TextOverflow.ellipsis,
-                    style: Theme.of(context).textTheme.labelLarge?.copyWith(
-                          color: selected
-                              ? CrabSenseColors.primary
-                              : CrabSenseColors.textSecondary,
-                          fontWeight: FontWeight.w700,
-                        ),
-                  ),
-                ),
-              ],
+              ),
             ),
-          ),
+          ],
         ),
-      );
+      ),
+    ),
+  );
 }
