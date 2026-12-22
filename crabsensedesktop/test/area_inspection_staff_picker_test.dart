@@ -30,8 +30,6 @@ void main() {
                                 result = await showAreaInspectionStaffPicker(
                                     drawerContext,
                                     areaName: 'Khu 1',
-                                    manager: const HarvestAssignmentStaff(
-                                        id: 'manager', fullName: 'Quản lý'),
                                     staff: const [
                                       HarvestAssignmentStaff(
                                           id: 'staff',
@@ -72,8 +70,6 @@ void main() {
         onPressed: () async {
           result = await showAreaInspectionStaffPicker(context,
               areaName: 'Khu 1',
-              manager: const HarvestAssignmentStaff(
-                  id: 'manager', fullName: 'Quản lý'),
               staff: const [
                 HarvestAssignmentStaff(
                     id: 'staff1', fullName: 'Hai Staff', userCode: 'S01'),
@@ -86,6 +82,7 @@ void main() {
     ))));
     await tester.tap(find.text('Mở'));
     await tester.pumpAndSettle();
+    expect(find.text('Quản lý tự kiểm tra'), findsNothing);
     expect(find.text('Hai Staff'), findsNWidgets(2));
     await tester.tapAt(const Offset(5, 5));
     await tester.pumpAndSettle();
