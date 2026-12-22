@@ -19,9 +19,11 @@ class InboundTasksScreen extends StatefulWidget {
     super.key,
     this.initialAreaTaskId,
     this.initialInspectionLotCode,
+    this.notice,
   });
   final String? initialAreaTaskId;
   final String? initialInspectionLotCode;
+  final String? notice;
 
   @override
   State<InboundTasksScreen> createState() => _InboundTasksScreenState();
@@ -316,6 +318,14 @@ class _InboundTasksScreenState extends State<InboundTasksScreen> {
               ),
             ),
             const SizedBox(height: 10),
+            if (widget.notice == 'inspection-revoked')
+              const Padding(
+                padding: EdgeInsets.only(bottom: 12),
+                child: Text(
+                  'Quản lý đã thu hồi nhiệm vụ kiểm tra này. Bạn không thể gửi báo cáo cho nhiệm vụ đã thu hồi.',
+                  style: TextStyle(color: Color(0xFF986200)),
+                ),
+              ),
             if (_selectedTab == 0) ...[
               CrabLotInspectionTasksSection(
                 areaTasks: AreaInspectionTasks(

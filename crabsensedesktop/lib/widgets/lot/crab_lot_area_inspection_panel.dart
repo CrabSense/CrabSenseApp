@@ -1,3 +1,4 @@
+import 'area_inspection_recheck_form.dart';
 import 'inline_inspection_host.dart';
 import 'area_quality_form.dart';
 import 'package:flutter/material.dart';
@@ -79,7 +80,7 @@ class _AreaPanelState extends State<CrabLotAreaInspectionPanel> {
   String _status(String? status) => switch (status) {
         'Assigned' => 'Chờ kiểm tra',
         'Submitted' => 'Chờ duyệt',
-        'ChangesRequested' => 'Cần kiểm tra lại',
+        'ChangesRequested' => 'Đã từ chối',
         'Accepted' => 'Đã duyệt',
         _ => 'Chưa phân công',
       };
@@ -108,6 +109,35 @@ class _AreaPanelState extends State<CrabLotAreaInspectionPanel> {
       await widget.service.assignAreaInspection(
           widget.lot.id, area, selected.id, task?['version'] as int?);
       await _load();
+    } catch (e) {
+      if (mounted)
+        setState(() {
+          _busy = false;
+          _error = e.toString();
+        });
+    }
+  }
+
+  Future<void> _takeOverAndSubmit(
+      String area, Map<String, dynamic> task) async {
+    if (task['staffUserId'] == widget.service.currentUserId) {
+      await _selfSubmit(area, task);
+      return;
+    }
+    setState(() {
+      _busy = true;
+      _error = null;
+    });
+    try {
+      await widget.service.assignAreaInspection(widget.lot.id, area,
+          widget.service.currentUserId, task['version'] as int?);
+      await _load();
+      if (!mounted) return;
+      final updated = _task(area);
+      if (updated != null &&
+          updated['staffUserId'] == widget.service.currentUserId) {
+        await _selfSubmit(area, updated);
+      }
     } catch (e) {
       if (mounted)
         setState(() {
@@ -163,30 +193,12 @@ class _AreaPanelState extends State<CrabLotAreaInspectionPanel> {
 
   Future<void> _review(
       String area, Map<String, dynamic> task, bool accept) async {
-    String notes = '';
     final text = accept
         ? ''
-        : await showDialog<String>(
-            context: context,
-            builder: (context) => AlertDialog(
-              title: const Text('Yêu cầu kiểm tra lại'),
-              content: TextField(
-                  onChanged: (value) => notes = value,
-                  maxLength: 2000,
-                  maxLines: 3,
-                  decoration: const InputDecoration(labelText: 'Ghi chú')),
-              actions: [
-                TextButton(
-                    onPressed: () => Navigator.pop(context),
-                    child: const Text('Hủy')),
-                FilledButton(
-                    onPressed: () {
-                      if (!accept && notes.trim().isEmpty) return;
-                      Navigator.pop(context, notes.trim());
-                    },
-                    child: const Text('Xác nhận')),
-              ],
-            ),
+        : await showAreaInspectionRecheckForm(
+            context,
+            lotCode: widget.lot.batchCode,
+            areaName: widget.service.inspectionAreaName(area),
           );
     if (!mounted || text == null) return;
     setState(() {
@@ -354,7 +366,7 @@ class _AreaPanelState extends State<CrabLotAreaInspectionPanel> {
           Text('Ghi chú kiểm tra: ${task['notes']}'),
         if (task?['reviewNotes'] != null &&
             task!['reviewNotes'].toString().isNotEmpty)
-          Text('Ghi chú duyệt: ${task['reviewNotes']}'),
+          Text('Lý do từ chối: ${task['reviewNotes']}'),
         if (widget.enabled && status != 'Accepted') ...[
           const SizedBox(height: 12),
           Wrap(
@@ -374,11 +386,12 @@ class _AreaPanelState extends State<CrabLotAreaInspectionPanel> {
                       onPressed: canAct ? () => _assign(entry.key, task) : null,
                       icon: const Icon(Icons.swap_horiz, size: 18),
                       label: const Text('Đổi nhân viên')),
-                if (own &&
-                    (status == 'Assigned' || status == 'ChangesRequested'))
+                if ((own && status == 'Assigned') ||
+                    status == 'ChangesRequested')
                   FilledButton(
-                      onPressed:
-                          canAct ? () => _selfSubmit(entry.key, task!) : null,
+                      onPressed: canAct
+                          ? () => _takeOverAndSubmit(entry.key, task!)
+                          : null,
                       child: const Text('Tự kiểm tra')),
                 if (status == 'Submitted') ...[
                   FilledButton(
@@ -389,7 +402,7 @@ class _AreaPanelState extends State<CrabLotAreaInspectionPanel> {
                       onPressed: canAct
                           ? () => _review(entry.key, task!, false)
                           : null,
-                      child: const Text('Yêu cầu kiểm tra lại')),
+                      child: const Text('Từ chối kiểm tra')),
                 ],
               ]),
         ],

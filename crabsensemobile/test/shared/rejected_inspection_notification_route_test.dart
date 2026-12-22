@@ -1,7 +1,20 @@
+import 'package:crabsensemobile/features/notifications/data/models/notification_history_item_model.dart';
 import 'package:crabsensemobile/shared/services/workflow_notification_route.dart';
 import 'package:flutter_test/flutter_test.dart';
 
 void main() {
+  test('area recheck opens the assigned area task', () {
+    const id = '7fa49ef6-0fce-43ae-bea9-de2a2374e73c';
+    final item = NotificationHistoryItemModel.fromApi({
+      'typeCode': 'crab_lot_inspection_report_rejected',
+      'targetType': 'crab_lot_area_inspection',
+      'targetId': id,
+      'body': 'Quản lý yêu cầu kiểm tra lại.',
+    });
+    expect(Uri.parse(item.deepLink!).path, '/work/inbound-tasks');
+    expect(Uri.parse(item.deepLink!).queryParameters['areaTaskId'], id);
+  });
+
   test('opens rejected report by target ID', () {
     const id = '7fa49ef6-0fce-43ae-bea9-de2a2374e73c';
     final location = workflowNotificationLocation({

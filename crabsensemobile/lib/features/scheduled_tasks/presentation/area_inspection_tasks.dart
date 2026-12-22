@@ -30,6 +30,8 @@ class AreaInspectionTasksState extends State<AreaInspectionTasks> {
   String? _error;
   HistoryIdentity? _identity;
   int _generation = 0;
+  String? _openedRecheck;
+  bool _focusUnavailable = false;
 
   bool get isLoading => _busy;
   bool get hasError => _error != null;
@@ -94,11 +96,25 @@ class AreaInspectionTasksState extends State<AreaInspectionTasks> {
         setState(() {
           _tasks = tasks;
           _identity = identity;
+          _focusUnavailable =
+              widget.focusedTaskId != null &&
+              !tasks.any(
+                (task) => task['id']?.toString() == widget.focusedTaskId,
+              );
         });
         for (final task in tasks) {
           if (task['id']?.toString() != widget.focusedTaskId) continue;
           final date = DateTime.tryParse(task['assignedAt']?.toString() ?? '');
           if (date != null) widget.onFocusDate?.call(date);
+          final id = task['id']?.toString();
+          if (task['status'] == 'Assigned' &&
+              id != null &&
+              _openedRecheck != id) {
+            _openedRecheck = id;
+            WidgetsBinding.instance.addPostFrameCallback((_) {
+              if (mounted && widget.focusedTaskId == id) _submit(task);
+            });
+          }
           break;
         }
       }
@@ -154,6 +170,13 @@ class AreaInspectionTasksState extends State<AreaInspectionTasks> {
     crossAxisAlignment: CrossAxisAlignment.stretch,
     children: [
       if (_busy) const LinearProgressIndicator(),
+      if (_focusUnavailable && !_busy && _error == null)
+        const Padding(
+          padding: EdgeInsets.symmetric(vertical: 12),
+          child: Text(
+            'Nhiệm vụ không còn được phân công cho bạn hoặc không còn khả dụng.',
+          ),
+        ),
       if (_error != null)
         TextButton(onPressed: refresh, child: Text('$_error Tải lại')),
       for (final task in _tasks.where((task) {
@@ -184,14 +207,13 @@ class AreaInspectionTasksState extends State<AreaInspectionTasks> {
                 'Assigned' => 'Chờ kiểm tra',
                 'Submitted' => 'Chờ duyệt',
                 'Accepted' => 'Đã duyệt',
+                'ChangesRequested' => 'Đã từ chối',
                 _ => 'Cần kiểm tra lại',
-              }}',
+              }}'
+              '${task['status'] == 'ChangesRequested' && task['reviewNotes'] != null ? '\nLý do: ${task['reviewNotes']}' : ''}',
               style: const TextStyle(color: Color(0xFF526F79)),
             ),
-            trailing:
-                !_busy &&
-                    (task['status'] == 'Assigned' ||
-                        task['status'] == 'ChangesRequested')
+            trailing: !_busy && task['status'] == 'Assigned'
                 ? TextButton(
                     onPressed: () => _submit(task),
                     child: const Text('Kiểm tra'),

@@ -473,6 +473,15 @@ class _AreaQualityFormState extends State<AreaInspectionDetailScreen> {
                       ],
                     ),
                   ),
+                  if (widget.task['reviewNotes'] is String &&
+                      (widget.task['reviewNotes'] as String).trim().isNotEmpty)
+                    Padding(
+                      padding: const EdgeInsets.only(top: 12),
+                      child: Text(
+                        "Lý do kiểm tra lại: ${widget.task['reviewNotes']}",
+                        style: const TextStyle(color: Color(0xFF986200)),
+                      ),
+                    ),
                   const SizedBox(height: 22),
                   _sectionTitle('01', 'Số lượng tiếp nhận'),
                   _numberField(_received, 'Số cua thực nhận *', positive: true),
