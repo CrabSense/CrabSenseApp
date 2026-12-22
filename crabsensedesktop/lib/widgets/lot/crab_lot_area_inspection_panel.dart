@@ -164,28 +164,30 @@ class _AreaPanelState extends State<CrabLotAreaInspectionPanel> {
   Future<void> _review(
       String area, Map<String, dynamic> task, bool accept) async {
     String notes = '';
-    final text = await showDialog<String>(
-      context: context,
-      builder: (context) => AlertDialog(
-        title: Text(accept ? 'Duyệt báo cáo khu' : 'Yêu cầu kiểm tra lại'),
-        content: TextField(
-            onChanged: (value) => notes = value,
-            maxLength: 2000,
-            maxLines: 3,
-            decoration: const InputDecoration(labelText: 'Ghi chú')),
-        actions: [
-          TextButton(
-              onPressed: () => Navigator.pop(context),
-              child: const Text('Hủy')),
-          FilledButton(
-              onPressed: () {
-                if (!accept && notes.trim().isEmpty) return;
-                Navigator.pop(context, notes.trim());
-              },
-              child: const Text('Xác nhận')),
-        ],
-      ),
-    );
+    final text = accept
+        ? ''
+        : await showDialog<String>(
+            context: context,
+            builder: (context) => AlertDialog(
+              title: const Text('Yêu cầu kiểm tra lại'),
+              content: TextField(
+                  onChanged: (value) => notes = value,
+                  maxLength: 2000,
+                  maxLines: 3,
+                  decoration: const InputDecoration(labelText: 'Ghi chú')),
+              actions: [
+                TextButton(
+                    onPressed: () => Navigator.pop(context),
+                    child: const Text('Hủy')),
+                FilledButton(
+                    onPressed: () {
+                      if (!accept && notes.trim().isEmpty) return;
+                      Navigator.pop(context, notes.trim());
+                    },
+                    child: const Text('Xác nhận')),
+              ],
+            ),
+          );
     if (!mounted || text == null) return;
     setState(() {
       _busy = true;
