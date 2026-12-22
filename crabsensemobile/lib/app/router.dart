@@ -531,6 +531,7 @@ GoRouter createRouter(AuthBloc authBloc) {
         name: 'inboundTasks',
         builder: (context, state) => InboundTasksScreen(
           initialAreaTaskId: state.uri.queryParameters['areaTaskId'],
+          notice: state.uri.queryParameters['notice'],
           initialInspectionLotCode:
               state.uri.queryParameters['inspectionLotCode'],
         ),

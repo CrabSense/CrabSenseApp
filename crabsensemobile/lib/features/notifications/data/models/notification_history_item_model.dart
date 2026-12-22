@@ -65,9 +65,21 @@ class NotificationHistoryItemModel extends NotificationHistoryItem {
       message: message,
       category: str(json['channel'] ?? json['Channel'] ?? 'in_app'),
       receivedAt: created ?? DateTime.now(),
-      deepLink: stockingLocation ?? rejectedInspectionLocation({...json, 'body': message, 'typeCode': typeCode}) ??
+      deepLink:
+          stockingLocation ??
+          (str(json['targetType'] ?? json['TargetType']) ==
+                  'crab_lot_area_inspection'
+              ? workflowNotificationLocation(json)
+              : null) ??
+          rejectedInspectionLocation({
+            ...json,
+            'body': message,
+            'typeCode': typeCode,
+          }) ??
           workflowNotificationLocation(json) ??
-          (serverDeepLink.isNotEmpty ? serverDeepLink : _workDestination(typeCode, message)),
+          (serverDeepLink.isNotEmpty
+              ? serverDeepLink
+              : _workDestination(typeCode, message)),
       typeCode: typeCode.isEmpty ? null : typeCode,
       isRead: (json['isRead'] ?? json['IsRead']) == true,
     );
