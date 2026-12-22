@@ -3,8 +3,15 @@ import 'package:flutter/services.dart';
 
 /// Quality report for one assigned area. Counts are mutually exclusive.
 class AreaInspectionDetailScreen extends StatefulWidget {
-  const AreaInspectionDetailScreen({super.key, required this.task});
+  const AreaInspectionDetailScreen({
+    super.key,
+    required this.task,
+    this.onCancel,
+    this.onSubmit,
+  });
   final Map<String, dynamic> task;
+  final VoidCallback? onCancel;
+  final Future<void> Function(Map<String, dynamic>)? onSubmit;
 
   @override
   State<AreaInspectionDetailScreen> createState() => _AreaQualityFormState();
@@ -52,6 +59,7 @@ class _AreaQualityFormState extends State<AreaInspectionDetailScreen> {
   final _notes = TextEditingController();
   String? _result;
   bool _confirming = false;
+  String? _submitError;
 
   int? _number(TextEditingController controller) {
     final n = int.tryParse(controller.text.trim());
@@ -416,18 +424,30 @@ class _AreaQualityFormState extends State<AreaInspectionDetailScreen> {
       ),
     );
     if (!mounted) return;
-    setState(() => _confirming = false);
-    if (approved == true) {
-      Navigator.of(context).pop({
-        'expectedVersion': widget.task['version'],
-        'actualQuantity': total,
-        'healthyQuantity': counts[0],
-        'weakQuantity': counts[1],
-        'injuredQuantity': counts[2],
-        'deadQuantity': counts[3],
-        'result': _result,
-        'notes': _notes.text.trim(),
-      });
+    if (approved != true) {
+      setState(() => _confirming = false);
+      return;
+    }
+    final payload = <String, dynamic>{
+      'expectedVersion': widget.task['version'],
+      'actualQuantity': total,
+      'healthyQuantity': counts[0],
+      'weakQuantity': counts[1],
+      'injuredQuantity': counts[2],
+      'deadQuantity': counts[3],
+      'result': _result,
+      'notes': _notes.text.trim(),
+    };
+    if (widget.onSubmit == null) {
+      Navigator.of(context).pop(payload);
+      return;
+    }
+    try {
+      await widget.onSubmit!(payload);
+    } catch (e) {
+      if (mounted) setState(() => _submitError = e.toString());
+    } finally {
+      if (mounted) setState(() => _confirming = false);
     }
   }
 
@@ -436,194 +456,220 @@ class _AreaQualityFormState extends State<AreaInspectionDetailScreen> {
     final total = _number(_received);
     final counts = _counts.map(_countNumber).toList();
     final planned = widget.task['plannedQuantity'];
-    return Scaffold(
-      appBar: AppBar(title: const Text('Đánh giá chất lượng cua')),
-      body: SafeArea(
-        child: Center(
-          child: ConstrainedBox(
-            constraints: const BoxConstraints(maxWidth: 840),
-            child: Form(
-              key: _form,
-              child: ListView(
-                padding: const EdgeInsets.all(16),
-                children: [
-                  Container(
-                    padding: const EdgeInsets.all(18),
-                    decoration: BoxDecoration(
-                      color: const Color(0xFFE4F3ED),
-                      borderRadius: BorderRadius.circular(18),
-                    ),
-                    child: Row(
-                      crossAxisAlignment: CrossAxisAlignment.start,
-                      children: [
-                        const Icon(
-                          Icons.inventory_2_outlined,
-                          color: Color(0xFF17664E),
-                          size: 28,
-                        ),
-                        const SizedBox(width: 12),
-                        Expanded(
-                          child: Column(
-                            crossAxisAlignment: CrossAxisAlignment.start,
-                            children: [
-                              const Text(
-                                'LÔ ĐƯỢC PHÂN CÔNG',
-                                style: TextStyle(
-                                  color: Color(0xFF17664E),
-                                  fontSize: 11,
-                                  fontWeight: FontWeight.w800,
-                                  letterSpacing: 1,
-                                ),
-                              ),
-                              const SizedBox(height: 4),
-                              Text(
-                                '${widget.task['lotCode'] ?? widget.task['crabLotId']}',
-                                style: const TextStyle(
-                                  color: Color(0xFF153B56),
-                                  fontWeight: FontWeight.w800,
-                                  fontSize: 19,
-                                ),
-                              ),
-                              const SizedBox(height: 4),
-                              Text(
-                                'Khu vực: ${widget.task['areaName'] ?? widget.task['farmingAreaId']}',
-                                style: const TextStyle(
-                                  color: Color(0xFF153B56),
-                                ),
-                              ),
-                              Text(
-                                'Dự kiến: $planned con',
-                                style: const TextStyle(
-                                  color: Color(0xFF365E62),
-                                ),
-                              ),
-                            ],
+    return PopScope(
+      canPop: widget.onCancel == null,
+      onPopInvokedWithResult: (didPop, _) {
+        if (!didPop && !_confirming) widget.onCancel?.call();
+      },
+      child: Scaffold(
+        appBar: AppBar(
+          automaticallyImplyLeading: widget.onCancel == null,
+          leading: widget.onCancel == null
+              ? null
+              : IconButton(
+                  tooltip: 'Đóng đánh giá',
+                  onPressed: _confirming ? null : widget.onCancel,
+                  icon: const Icon(Icons.close),
+                ),
+          title: const Text('Đánh giá chất lượng cua'),
+        ),
+        body: SafeArea(
+          child: Center(
+            child: ConstrainedBox(
+              constraints: const BoxConstraints(maxWidth: 840),
+              child: Form(
+                key: _form,
+                child: ListView(
+                  padding: const EdgeInsets.all(16),
+                  children: [
+                    Container(
+                      padding: const EdgeInsets.all(18),
+                      decoration: BoxDecoration(
+                        color: const Color(0xFFE4F3ED),
+                        borderRadius: BorderRadius.circular(18),
+                      ),
+                      child: Row(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [
+                          const Icon(
+                            Icons.inventory_2_outlined,
+                            color: Color(0xFF17664E),
+                            size: 28,
                           ),
-                        ),
-                      ],
+                          const SizedBox(width: 12),
+                          Expanded(
+                            child: Column(
+                              crossAxisAlignment: CrossAxisAlignment.start,
+                              children: [
+                                const Text(
+                                  'LÔ ĐƯỢC PHÂN CÔNG',
+                                  style: TextStyle(
+                                    color: Color(0xFF17664E),
+                                    fontSize: 11,
+                                    fontWeight: FontWeight.w800,
+                                    letterSpacing: 1,
+                                  ),
+                                ),
+                                const SizedBox(height: 4),
+                                Text(
+                                  '${widget.task['lotCode'] ?? widget.task['crabLotId']}',
+                                  style: const TextStyle(
+                                    color: Color(0xFF153B56),
+                                    fontWeight: FontWeight.w800,
+                                    fontSize: 19,
+                                  ),
+                                ),
+                                const SizedBox(height: 4),
+                                Text(
+                                  'Khu vực: ${widget.task['areaName'] ?? widget.task['farmingAreaId']}',
+                                  style: const TextStyle(
+                                    color: Color(0xFF153B56),
+                                  ),
+                                ),
+                                Text(
+                                  'Dự kiến: $planned con',
+                                  style: const TextStyle(
+                                    color: Color(0xFF365E62),
+                                  ),
+                                ),
+                              ],
+                            ),
+                          ),
+                        ],
+                      ),
                     ),
-                  ),
-                  const SizedBox(height: 22),
-                  _sectionTitle(
-                    '01',
-                    'Số lượng tiếp nhận',
-                  ),
-                  _numberField(_received, 'Số cua thực nhận *', positive: true),
-                  Padding(
-                    padding: const EdgeInsets.only(top: 8),
-                    child: Text(
-                      _boxLimit == null
-                          ? 'Chưa tải được tổng số hộp của khu vực.'
-                          : 'Tổng số hộp trong khu: $_boxLimit hộp (gồm cả hộp đang sử dụng).',
-                      style: Theme.of(context).textTheme.bodySmall,
+                    const SizedBox(height: 22),
+                    _sectionTitle(
+                      '01',
+                      'Số lượng tiếp nhận',
                     ),
-                  ),
-                  if (_canClassify &&
-                      total != null &&
-                      planned is int &&
-                      total != planned)
+                    _numberField(_received, 'Số cua thực nhận *',
+                        positive: true),
                     Padding(
                       padding: const EdgeInsets.only(top: 8),
                       child: Text(
-                        'Chênh lệch so với dự kiến: ${total - planned > 0 ? '+' : ''}${total - planned} con',
-                        style: const TextStyle(color: Color(0xFF986200)),
+                        _boxLimit == null
+                            ? 'Chưa tải được tổng số hộp của khu vực.'
+                            : 'Tổng số hộp trong khu: $_boxLimit hộp (gồm cả hộp đang sử dụng).',
+                        style: Theme.of(context).textTheme.bodySmall,
                       ),
                     ),
-                  const SizedBox(height: 22),
-                  _sectionTitle(
-                    '02',
-                    'Phân loại chất lượng',
-                  ),
-                  LayoutBuilder(
-                    builder: (context, constraints) {
-                      final columns = constraints.maxWidth >= 330 ? 2 : 1;
-                      final width =
-                          (constraints.maxWidth - 12 * (columns - 1)) / columns;
-                      return Wrap(
-                        spacing: 12,
-                        runSpacing: 12,
-                        children: [
-                          for (var i = 0; i < _groups.length; i++)
-                            SizedBox(width: width, child: _groupField(i)),
-                        ],
-                      );
-                    },
-                  ),
-                  const SizedBox(height: 12),
-                  _summary(total, counts),
-                  const SizedBox(height: 22),
-                  _sectionTitle(
-                    '03',
-                    'Kết luận kiểm tra',
-                  ),
-                  Wrap(
-                    spacing: 10,
-                    runSpacing: 8,
-                    children: [
-                      ChoiceChip(
-                        label: const Text('Đạt'),
-                        selected: _result == 'Good',
-                        onSelected: _canConclude
-                            ? (_) => setState(() => _result = 'Good')
-                            : null,
+                    if (_canClassify &&
+                        total != null &&
+                        planned is int &&
+                        total != planned)
+                      Padding(
+                        padding: const EdgeInsets.only(top: 8),
+                        child: Text(
+                          'Chênh lệch so với dự kiến: ${total - planned > 0 ? '+' : ''}${total - planned} con',
+                          style: const TextStyle(color: Color(0xFF986200)),
+                        ),
                       ),
-                      ChoiceChip(
-                        label: const Text('Không đạt'),
-                        selected: _result == 'Bad',
-                        onSelected: _canConclude
-                            ? (_) => setState(() => _result = 'Bad')
-                            : null,
-                      ),
-                    ],
-                  ),
-                  const SizedBox(height: 12),
-                  TextFormField(
-                    controller: _notes,
-                    enabled: _canConclude && _result != null,
-                    maxLines: 4,
-                    maxLength: 2000,
-                    onChanged: (_) => setState(() {}),
-                    decoration: InputDecoration(
-                      labelText: _result == 'Bad' || (counts[2] ?? 0) > 0
-                          ? 'Ghi chú *'
-                          : 'Ghi chú',
-                      hintText: 'Mô tả thương tích hoặc dấu hiệu bất thường',
-                      alignLabelWithHint: true,
-                      border: OutlineInputBorder(
-                        borderRadius: BorderRadius.circular(12),
-                      ),
+                    const SizedBox(height: 22),
+                    _sectionTitle(
+                      '02',
+                      'Phân loại chất lượng',
                     ),
-                    validator: (v) => (_result == 'Bad' ||
-                                (_countNumber(_counts[2]) ?? 0) > 0) &&
-                            (v ?? '').trim().isEmpty
-                        ? 'Vui lòng nhập ghi chú.'
-                        : null,
-                  ),
-                  const SizedBox(height: 8),
-                ],
+                    LayoutBuilder(
+                      builder: (context, constraints) {
+                        final columns = constraints.maxWidth >= 330 ? 2 : 1;
+                        final width =
+                            (constraints.maxWidth - 12 * (columns - 1)) /
+                                columns;
+                        return Wrap(
+                          spacing: 12,
+                          runSpacing: 12,
+                          children: [
+                            for (var i = 0; i < _groups.length; i++)
+                              SizedBox(width: width, child: _groupField(i)),
+                          ],
+                        );
+                      },
+                    ),
+                    const SizedBox(height: 12),
+                    _summary(total, counts),
+                    const SizedBox(height: 22),
+                    _sectionTitle(
+                      '03',
+                      'Kết luận kiểm tra',
+                    ),
+                    Wrap(
+                      spacing: 10,
+                      runSpacing: 8,
+                      children: [
+                        ChoiceChip(
+                          label: const Text('Đạt'),
+                          selected: _result == 'Good',
+                          onSelected: _canConclude
+                              ? (_) => setState(() => _result = 'Good')
+                              : null,
+                        ),
+                        ChoiceChip(
+                          label: const Text('Không đạt'),
+                          selected: _result == 'Bad',
+                          onSelected: _canConclude
+                              ? (_) => setState(() => _result = 'Bad')
+                              : null,
+                        ),
+                      ],
+                    ),
+                    const SizedBox(height: 12),
+                    TextFormField(
+                      controller: _notes,
+                      enabled: _canConclude && _result != null,
+                      maxLines: 4,
+                      maxLength: 2000,
+                      onChanged: (_) => setState(() {}),
+                      decoration: InputDecoration(
+                        labelText: _result == 'Bad' || (counts[2] ?? 0) > 0
+                            ? 'Ghi chú *'
+                            : 'Ghi chú',
+                        hintText: 'Mô tả thương tích hoặc dấu hiệu bất thường',
+                        alignLabelWithHint: true,
+                        border: OutlineInputBorder(
+                          borderRadius: BorderRadius.circular(12),
+                        ),
+                      ),
+                      validator: (v) => (_result == 'Bad' ||
+                                  (_countNumber(_counts[2]) ?? 0) > 0) &&
+                              (v ?? '').trim().isEmpty
+                          ? 'Vui lòng nhập ghi chú.'
+                          : null,
+                    ),
+                    const SizedBox(height: 8),
+                  ],
+                ),
               ),
             ),
           ),
         ),
-      ),
-      bottomNavigationBar: SafeArea(
-        top: false,
-        child: Padding(
-          padding: const EdgeInsets.fromLTRB(16, 8, 16, 12),
-          child: Center(
-            heightFactor: 1,
-            child: ConstrainedBox(
-              constraints: const BoxConstraints(maxWidth: 808),
-              child: Column(
-                mainAxisSize: MainAxisSize.min,
-                crossAxisAlignment: CrossAxisAlignment.stretch,
-                children: [
-                  FilledButton.icon(
-                    onPressed: _ready && !_confirming ? _confirm : null,
-                    icon: const Icon(Icons.send_outlined),
-                    label: const Text('Gửi báo cáo'),
-                  ),
-                ],
+        bottomNavigationBar: SafeArea(
+          top: false,
+          child: Padding(
+            padding: const EdgeInsets.fromLTRB(16, 8, 16, 12),
+            child: Center(
+              heightFactor: 1,
+              child: ConstrainedBox(
+                constraints: const BoxConstraints(maxWidth: 808),
+                child: Column(
+                  mainAxisSize: MainAxisSize.min,
+                  crossAxisAlignment: CrossAxisAlignment.stretch,
+                  children: [
+                    if (_submitError != null)
+                      Text(_submitError!,
+                          style: TextStyle(
+                              color: Theme.of(context).colorScheme.error)),
+                    if (widget.onCancel != null)
+                      TextButton(
+                          onPressed: _confirming ? null : widget.onCancel,
+                          child: const Text('Hủy')),
+                    FilledButton.icon(
+                      onPressed: _ready && !_confirming ? _confirm : null,
+                      icon: const Icon(Icons.send_outlined),
+                      label: const Text('Gửi báo cáo'),
+                    ),
+                  ],
+                ),
               ),
             ),
           ),

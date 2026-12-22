@@ -1,3 +1,4 @@
+import 'inline_inspection_host.dart';
 import 'area_quality_form.dart';
 import 'package:flutter/material.dart';
 
@@ -118,14 +119,30 @@ class _AreaPanelState extends State<CrabLotAreaInspectionPanel> {
   }
 
   Future<void> _selfSubmit(String area, Map<String, dynamic> task) async {
+    final scope = InlineInspectionHost.maybeOf(context);
+    final formTask = <String, dynamic>{
+      ...task,
+      'lotCode': widget.lot.batchCode,
+      'areaName': widget.service.inspectionAreaName(area),
+    };
+    if (scope != null) {
+      scope.show(AreaInspectionDetailScreen(
+        task: formTask,
+        onCancel: scope.close,
+        onSubmit: (payload) async {
+          await widget.service
+              .submitOwnAreaInspection(widget.lot.id, area, payload);
+          if (!mounted) return;
+          await _load();
+          scope.close();
+        },
+      ));
+      return;
+    }
+
     final payload = await Navigator.of(context).push<Map<String, dynamic>>(
-      MaterialPageRoute<Map<String, dynamic>>(
-        builder: (_) => AreaInspectionDetailScreen(task: {
-          ...task,
-          'lotCode': widget.lot.batchCode,
-          'areaName': widget.service.inspectionAreaName(area),
-        }),
-      ),
+      MaterialPageRoute(
+          builder: (_) => AreaInspectionDetailScreen(task: formTask)),
     );
     if (!mounted || payload == null) return;
     setState(() {
