@@ -316,6 +316,10 @@ class CrabLotInboundService extends ChangeNotifier {
       _api.assignAreaInspection(token, lot, area, staff, version);
   Future<void> submitOwnAreaInspection(String lot, String area, Map<String, dynamic> payload) =>
       _api.submitOwnAreaInspection(token, lot, area, payload);
+  Future<void> decideAreaInspection(String lot, String area, int version,
+      String decision, int accepted, String notes) =>
+      _api.decideAreaInspection(token, lot, area, version, decision, accepted, notes);
+
   Future<void> reviewAreaInspection(String lot, String area, int version, bool accept, String notes) =>
       _api.reviewAreaInspection(token, lot, area, version, accept, notes);
   String get currentUserId => _session.user.id;

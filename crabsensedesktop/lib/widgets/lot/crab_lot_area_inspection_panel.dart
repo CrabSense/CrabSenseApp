@@ -1,4 +1,5 @@
 import 'area_inspection_recheck_form.dart';
+import 'area_inspection_disposition_form.dart';
 import 'inline_inspection_host.dart';
 import 'area_quality_form.dart';
 import 'package:flutter/material.dart';
@@ -119,7 +120,9 @@ class _AreaPanelState extends State<CrabLotAreaInspectionPanel> {
 
   Future<void> _takeOverAndSubmit(
       String area, Map<String, dynamic>? task) async {
-    if (task != null && task['staffUserId'] == widget.service.currentUserId) {
+    if (task != null &&
+        task['staffUserId'] == widget.service.currentUserId &&
+        task['status'] != 'Accepted') {
       await _selfSubmit(area, task);
       return;
     }
@@ -219,6 +222,37 @@ class _AreaPanelState extends State<CrabLotAreaInspectionPanel> {
     }
   }
 
+  Future<void> _decide(String area, Map<String, dynamic> task) async {
+    final decision = await showAreaInspectionDispositionForm(context,
+        areaName: widget.service.inspectionAreaName(area),
+        live: (task['actualQuantity'] as int) - (task['deadQuantity'] as int),
+        canRejectLot: widget.lot.plannedAreaQuantities.keys
+            .every((id) => _task(id)?['status'] == 'Accepted'));
+    if (!mounted || decision == null) return;
+    setState(() {
+      _busy = true;
+      _error = null;
+    });
+    try {
+      await widget.service.decideAreaInspection(
+          widget.lot.id,
+          area,
+          task['version'] as int,
+          decision.decision,
+          decision.accepted,
+          decision.notes);
+      await widget.service.refreshOne(widget.lot.id);
+      await widget.service.loadInspectionDetails(widget.lot.id, force: true);
+      if (mounted) await _load();
+    } catch (e) {
+      if (mounted)
+        setState(() {
+          _busy = false;
+          _error = e.toString();
+        });
+    }
+  }
+
   int _compareAreaNames(String a, String b) {
     final pattern = RegExp(r'\d+|\D+');
     final left =
@@ -240,6 +274,14 @@ class _AreaPanelState extends State<CrabLotAreaInspectionPanel> {
         'ChangesRequested' => Colors.deepOrange.shade800,
         'Assigned' => Colors.teal.shade800,
         _ => Theme.of(context).colorScheme.onSurfaceVariant,
+      };
+
+  String _dispositionLabel(String value) => switch (value) {
+        'Accepted' || 'Accept' => 'Tiếp nhận',
+        'Partial' => 'Tiếp nhận một phần',
+        'RejectArea' => 'Từ chối khu',
+        'RejectLot' => 'Từ chối toàn lô',
+        _ => value,
       };
 
   Widget _qualitySummary(BuildContext context, Map<String, dynamic> task) {
@@ -324,7 +366,7 @@ class _AreaPanelState extends State<CrabLotAreaInspectionPanel> {
                 decoration: BoxDecoration(
                     color: color.withValues(alpha: 0.10),
                     borderRadius: BorderRadius.circular(20)),
-                child: Text(_status(status),
+                child: Text(status == 'Accepted' && task?['result'] == 'Bad' && task?['disposition'] == null ? 'Chờ xử lý' : _status(status),
                     style:
                         TextStyle(color: color, fontWeight: FontWeight.w600)),
               ),
@@ -365,6 +407,32 @@ class _AreaPanelState extends State<CrabLotAreaInspectionPanel> {
         if (task?['reviewNotes'] != null &&
             task!['reviewNotes'].toString().isNotEmpty)
           Text('Lý do từ chối: ${task['reviewNotes']}'),
+        if (task?['disposition'] != null) ...[
+          const SizedBox(height: 8),
+          Text(
+              'Xử lý: ${_dispositionLabel(task!['disposition'] as String)} · ${task['acceptedLiveQuantity'] ?? 0} con'),
+          if (task['dispositionNotes'] != null)
+            Text('Lý do: ${task['dispositionNotes']}'),
+        ],
+        if (widget.enabled &&
+            status == 'Accepted' &&
+            task?['result'] == 'Bad' &&
+            task?['disposition'] == null) ...[
+          const SizedBox(height: 8),
+          const Text('Báo cáo không đạt · Chờ quyết định xử lý'),
+          Wrap(spacing: 8, runSpacing: 8, children: [
+            FilledButton(
+                onPressed: canAct ? () => _decide(entry.key, task!) : null,
+                child: const Text('Xử lý kết quả')),
+            OutlinedButton(
+                onPressed: canAct ? () => _assign(entry.key, task) : null,
+                child: const Text('Đổi nhân viên')),
+            OutlinedButton(
+                onPressed:
+                    canAct ? () => _takeOverAndSubmit(entry.key, task) : null,
+                child: const Text('Tự kiểm tra')),
+          ]),
+        ],
         if (widget.enabled && status != 'Accepted') ...[
           const SizedBox(height: 12),
           Wrap(

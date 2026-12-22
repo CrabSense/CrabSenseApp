@@ -35,6 +35,12 @@ extension AreaInspectionCloudApi on CloudApiClient {
     await _areaInspectionRequest(token, '/api/crab-lots/$lotId/area-inspections/$areaId/submit', 'POST', payload);
   }
 
+  Future<void> decideAreaInspection(String token, String lotId, String areaId,
+      int version, String decision, int accepted, String notes) async {
+    await _areaInspectionRequest(token, '/api/crab-lots/$lotId/area-inspections/$areaId/disposition',
+        'POST', {'expectedVersion': version, 'decision': decision, 'acceptedLiveQuantity': accepted, 'notes': notes});
+  }
+
   Future<void> reviewAreaInspection(String token, String lotId, String areaId,
       int version, bool accept, String notes) async {
     await _areaInspectionRequest(token, '/api/crab-lots/$lotId/area-inspections/$areaId/review',
