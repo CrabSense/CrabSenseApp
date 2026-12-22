@@ -102,7 +102,6 @@ class _AreaPanelState extends State<CrabLotAreaInspectionPanel> {
           fullName: widget.service.currentUserDisplayName,
         ),
         currentStaffId: task?['staffUserId'] as String?,
-        hasSubmittedReport: task?['status'] == 'Submitted',
       );
       if (!mounted || selected == null) return;
       setState(() => _busy = true);
@@ -244,21 +243,39 @@ class _AreaPanelState extends State<CrabLotAreaInspectionPanel> {
     return Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
       Text('Thực nhận: $total con',
           style: const TextStyle(fontWeight: FontWeight.w700)),
-      const SizedBox(height: 8),
-      Wrap(spacing: 8, runSpacing: 8, children: [
-        for (final group in groups)
-          Container(
-            padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
-            decoration: BoxDecoration(
-              color: group.$3.withValues(alpha: 0.07),
-              border: Border.all(color: group.$3.withValues(alpha: 0.25)),
-              borderRadius: BorderRadius.circular(12),
+      const SizedBox(height: 10),
+      LayoutBuilder(builder: (context, constraints) {
+        final columns = constraints.maxWidth >= 480 ? 4 : 2;
+        const gap = 8.0;
+        final width = (constraints.maxWidth - gap * (columns - 1)) / columns;
+        return Wrap(spacing: gap, runSpacing: gap, children: [
+          for (final group in groups)
+            Container(
+              width: width,
+              padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
+              decoration: BoxDecoration(
+                color: group.$3.withValues(alpha: 0.07),
+                border: Border.all(color: group.$3.withValues(alpha: 0.25)),
+                borderRadius: BorderRadius.circular(12),
+              ),
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Text(group.$1,
+                      style: TextStyle(
+                          color: group.$3, fontWeight: FontWeight.w600)),
+                  const SizedBox(height: 4),
+                  Text('${group.$2} con',
+                      style: TextStyle(
+                          color: group.$3, fontWeight: FontWeight.w700)),
+                  Text(
+                      '${((group.$2 as int) * 100 / total).toStringAsFixed(1)}%',
+                      style: TextStyle(color: group.$3)),
+                ],
+              ),
             ),
-            child: Text(
-                '${group.$1}  ${group.$2} con · ${((group.$2 as int) * 100 / total).toStringAsFixed(1)}%',
-                style: TextStyle(color: group.$3, fontWeight: FontWeight.w700)),
-          ),
-      ]),
+        ]);
+      }),
     ]);
   }
 
@@ -301,7 +318,8 @@ class _AreaPanelState extends State<CrabLotAreaInspectionPanel> {
               ),
             ]),
         const SizedBox(height: 10),
-        Text('Số cua dự kiến: ${entry.value} con'),
+        Text('Số cua dự kiến: ${entry.value} con',
+            style: Theme.of(context).textTheme.bodyMedium),
         if (person != null) ...[
           const SizedBox(height: 4),
           Text('Người kiểm tra: $person'),
@@ -309,10 +327,26 @@ class _AreaPanelState extends State<CrabLotAreaInspectionPanel> {
         if (status == 'Submitted' ||
             status == 'Accepted' ||
             status == 'ChangesRequested') ...[
+          const SizedBox(height: 12),
+          Divider(color: Theme.of(context).colorScheme.outlineVariant),
           const SizedBox(height: 8),
           if (task != null) _qualitySummary(context, task),
-          const SizedBox(height: 8),
-          Text('Kết quả: ${task?['result'] == 'Good' ? 'Đạt' : 'Không đạt'}'),
+          const SizedBox(height: 12),
+          Align(
+            alignment: Alignment.centerLeft,
+            child: Chip(
+              avatar: Icon(
+                  task?['result'] == 'Good'
+                      ? Icons.check_circle_outline
+                      : Icons.error_outline,
+                  size: 18),
+              label: Text(
+                  'Kết quả: ${task?['result'] == 'Good' ? 'Đạt' : 'Không đạt'}'),
+              backgroundColor:
+                  (task?['result'] == 'Good' ? Colors.green : Colors.red)
+                      .withValues(alpha: 0.10),
+            ),
+          ),
         ],
         if (task?['notes'] != null && task!['notes'].toString().isNotEmpty)
           Text('Ghi chú kiểm tra: ${task['notes']}'),
@@ -321,33 +355,41 @@ class _AreaPanelState extends State<CrabLotAreaInspectionPanel> {
           Text('Ghi chú duyệt: ${task['reviewNotes']}'),
         if (widget.enabled && status != 'Accepted') ...[
           const SizedBox(height: 12),
-          Wrap(spacing: 8, runSpacing: 8, children: [
-            if (task == null)
-              FilledButton.icon(
-                  onPressed: canAct ? () => _assign(entry.key, null) : null,
-                  icon: const Icon(Icons.person_add_alt_1_outlined, size: 18),
-                  label: const Text('Phân công')),
-            if (task != null)
-              OutlinedButton.icon(
-                  onPressed: canAct ? () => _assign(entry.key, task) : null,
-                  icon: const Icon(Icons.swap_horiz, size: 18),
-                  label: const Text('Đổi nhân viên')),
-            if (own && (status == 'Assigned' || status == 'ChangesRequested'))
-              FilledButton(
-                  onPressed:
-                      canAct ? () => _selfSubmit(entry.key, task!) : null,
-                  child: const Text('Tự kiểm tra')),
-            if (status == 'Submitted') ...[
-              FilledButton(
-                  onPressed:
-                      canAct ? () => _review(entry.key, task!, true) : null,
-                  child: const Text('Duyệt báo cáo')),
-              OutlinedButton(
-                  onPressed:
-                      canAct ? () => _review(entry.key, task!, false) : null,
-                  child: const Text('Yêu cầu kiểm tra lại')),
-            ],
-          ]),
+          Wrap(
+              alignment: WrapAlignment.end,
+              spacing: 8,
+              runSpacing: 8,
+              children: [
+                if (task == null)
+                  FilledButton.icon(
+                      onPressed: canAct ? () => _assign(entry.key, null) : null,
+                      icon:
+                          const Icon(Icons.person_add_alt_1_outlined, size: 18),
+                      label: const Text('Phân công')),
+                if (task != null &&
+                    (status == 'Assigned' || status == 'ChangesRequested'))
+                  OutlinedButton.icon(
+                      onPressed: canAct ? () => _assign(entry.key, task) : null,
+                      icon: const Icon(Icons.swap_horiz, size: 18),
+                      label: const Text('Đổi nhân viên')),
+                if (own &&
+                    (status == 'Assigned' || status == 'ChangesRequested'))
+                  FilledButton(
+                      onPressed:
+                          canAct ? () => _selfSubmit(entry.key, task!) : null,
+                      child: const Text('Tự kiểm tra')),
+                if (status == 'Submitted') ...[
+                  FilledButton(
+                      onPressed:
+                          canAct ? () => _review(entry.key, task!, true) : null,
+                      child: const Text('Duyệt báo cáo')),
+                  OutlinedButton(
+                      onPressed: canAct
+                          ? () => _review(entry.key, task!, false)
+                          : null,
+                      child: const Text('Yêu cầu kiểm tra lại')),
+                ],
+              ]),
         ],
       ]),
     );

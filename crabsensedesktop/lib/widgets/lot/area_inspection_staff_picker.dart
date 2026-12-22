@@ -12,7 +12,6 @@ Future<HarvestAssignmentStaff?> showAreaInspectionStaffPicker(
   required List<HarvestAssignmentStaff> staff,
   required HarvestAssignmentStaff manager,
   String? currentStaffId,
-  bool hasSubmittedReport = false,
 }) {
   // The lot drawer is itself a root OverlayEntry. A Navigator dialog can
   // appear beneath it, so insert the picker above the drawer on that overlay.
@@ -45,7 +44,6 @@ Future<HarvestAssignmentStaff?> showAreaInspectionStaffPicker(
                       staff: staff,
                       manager: manager,
                       currentStaffId: currentStaffId,
-                      hasSubmittedReport: hasSubmittedReport,
                       onClose: close,
                     )),
               )),
@@ -61,14 +59,12 @@ class _AreaStaffPicker extends StatefulWidget {
     required this.staff,
     required this.manager,
     this.currentStaffId,
-    required this.hasSubmittedReport,
     required this.onClose,
   });
   final String areaName;
   final List<HarvestAssignmentStaff> staff;
   final HarvestAssignmentStaff manager;
   final String? currentStaffId;
-  final bool hasSubmittedReport;
   final ValueChanged<HarvestAssignmentStaff?> onClose;
 
   @override
@@ -179,12 +175,6 @@ class _AreaStaffPickerState extends State<_AreaStaffPicker> {
                               );
                             },
                           )),
-                if (widget.hasSubmittedReport) ...[
-                  const SizedBox(height: 8),
-                  Text(
-                      'Đổi người sẽ lưu lịch sử báo cáo và đưa nhiệm vụ về chờ kiểm tra.',
-                      style: TextStyle(color: colors.error)),
-                ],
                 const Divider(height: 24),
                 Wrap(alignment: WrapAlignment.end, spacing: 8, children: [
                   TextButton(
