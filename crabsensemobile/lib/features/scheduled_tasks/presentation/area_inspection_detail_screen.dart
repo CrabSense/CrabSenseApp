@@ -1,3 +1,4 @@
+import 'inspection_report_confirmation_dialog.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 
@@ -377,24 +378,11 @@ class _AreaQualityFormState extends State<AreaInspectionDetailScreen> {
     setState(() => _confirming = true);
     final approved = await showDialog<bool>(
       context: context,
-      builder: (context) => AlertDialog(
-        title: const Text('Xác nhận gửi báo cáo'),
-        content: Text(
-          'Thực nhận: $total con\n'
-          'Khỏe: ${counts[0]} · Yếu: ${counts[1]}\n'
-          'Bị thương: ${counts[2]} · Chết: ${counts[3]}\n'
-          'Kết quả: ${_result == 'Good' ? 'Đạt' : 'Không đạt'}',
-        ),
-        actions: [
-          TextButton(
-            onPressed: () => Navigator.pop(context, false),
-            child: const Text('Quay lại'),
-          ),
-          FilledButton(
-            onPressed: () => Navigator.pop(context, true),
-            child: const Text('Xác nhận gửi'),
-          ),
-        ],
+      builder: (context) => InspectionReportConfirmationDialog(
+        total: total,
+        counts: counts,
+        isGood: _result == 'Good',
+        notes: _notes.text,
       ),
     );
     if (!mounted) return;
@@ -488,15 +476,6 @@ class _AreaQualityFormState extends State<AreaInspectionDetailScreen> {
                   const SizedBox(height: 22),
                   _sectionTitle('01', 'Số lượng tiếp nhận'),
                   _numberField(_received, 'Số cua thực nhận *', positive: true),
-                  Padding(
-                    padding: const EdgeInsets.only(top: 8),
-                    child: Text(
-                      _boxLimit == null
-                          ? 'Chưa tải được tổng số hộp của khu vực.'
-                          : 'Tổng số hộp trong khu: $_boxLimit hộp (gồm cả hộp đang sử dụng).',
-                      style: Theme.of(context).textTheme.bodySmall,
-                    ),
-                  ),
                   if (_canClassify &&
                       total != null &&
                       planned is int &&
