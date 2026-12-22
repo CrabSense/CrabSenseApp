@@ -36,13 +36,39 @@ void main() {
     );
     await tester.tap(find.text('Open'));
     await tester.pumpAndSettle();
+    expect(
+      tester
+          .widget<FilledButton>(
+            find.widgetWithText(FilledButton, 'Gửi báo cáo'),
+          )
+          .onPressed,
+      isNull,
+    );
+    expect(
+      tester.widget<TextFormField>(find.byType(TextFormField).at(1)).enabled,
+      isFalse,
+    );
     await tester.enterText(find.byType(TextFormField).at(0), '5');
-    await tester.enterText(find.byType(TextFormField).at(1), '1');
     await tester.pump();
-    expect(find.text('Số cua sống thực tế: 4 con'), findsOneWidget);
-    await tester.ensureVisible(find.text('Đạt'));
+    expect(
+      tester.widget<TextFormField>(find.byType(TextFormField).at(1)).enabled,
+      isTrue,
+    );
+    await tester.enterText(find.byType(TextFormField).at(1), '4');
+    await tester.pump();
+    await tester.enterText(find.byType(TextFormField).at(4), '1');
+    await tester.pump();
+    await tester.scrollUntilVisible(
+      find.text('Đã phân loại: 5 / 5 con'),
+      250,
+      scrollable: find.byType(Scrollable).first,
+    );
+    await tester.scrollUntilVisible(
+      find.text('Đạt'),
+      250,
+      scrollable: find.byType(Scrollable).first,
+    );
     await tester.tap(find.text('Đạt'));
-    await tester.drag(find.byType(ListView), const Offset(0, -700));
     await tester.pumpAndSettle();
     await tester.tap(find.text('Gửi báo cáo'));
     await tester.pumpAndSettle();
@@ -51,10 +77,12 @@ void main() {
     expect(submitted, {
       'expectedVersion': 3,
       'actualQuantity': 5,
+      'healthyQuantity': 4,
+      'weakQuantity': 0,
+      'injuredQuantity': 0,
       'deadQuantity': 1,
       'result': 'Good',
       'notes': '',
     });
   });
 }
-

@@ -1,3 +1,4 @@
+import 'area_quality_form.dart';
 import 'package:flutter/material.dart';
 
 import '../../models/production_models.dart';
@@ -117,74 +118,14 @@ class _AreaPanelState extends State<CrabLotAreaInspectionPanel> {
   }
 
   Future<void> _selfSubmit(String area, Map<String, dynamic> task) async {
-    String quantity = '', dead = '0', notes = '', result = 'Good';
-    String? error;
-    final payload = await showDialog<Map<String, dynamic>>(
-      context: context,
-      builder: (context) => StatefulBuilder(
-          builder: (context, update) => AlertDialog(
-                title: Text(
-                    'Kiểm tra · ${widget.service.inspectionAreaName(area)}'),
-                content: SingleChildScrollView(
-                    child: Column(mainAxisSize: MainAxisSize.min, children: [
-                  Text('Dự kiến: ${task['plannedQuantity']} con'),
-                  TextField(
-                      key: const ValueKey('quantity'),
-                      keyboardType: TextInputType.number,
-                      onChanged: (v) => quantity = v,
-                      decoration: const InputDecoration(
-                          labelText: 'Số cua thực nhận *')),
-                  TextFormField(
-                      initialValue: '0',
-                      keyboardType: TextInputType.number,
-                      onChanged: (v) => dead = v,
-                      decoration:
-                          const InputDecoration(labelText: 'Số cua chết *')),
-                  DropdownButtonFormField<String>(
-                      initialValue: result,
-                      items: const [
-                        DropdownMenuItem(value: 'Good', child: Text('Đạt')),
-                        DropdownMenuItem(
-                            value: 'Bad', child: Text('Không đạt')),
-                      ],
-                      onChanged: (v) => update(() => result = v ?? 'Good')),
-                  TextField(
-                      maxLength: 2000,
-                      maxLines: 3,
-                      onChanged: (v) => notes = v,
-                      decoration: const InputDecoration(labelText: 'Ghi chú')),
-                  if (error != null)
-                    Text(error!, style: const TextStyle(color: Colors.red)),
-                ])),
-                actions: [
-                  TextButton(
-                      onPressed: () => Navigator.pop(context),
-                      child: const Text('Hủy')),
-                  FilledButton(
-                      onPressed: () {
-                        final q = int.tryParse(quantity.trim()),
-                            d = int.tryParse(dead.trim());
-                        if (q == null ||
-                            d == null ||
-                            q <= 0 ||
-                            d < 0 ||
-                            d > q ||
-                            (result == 'Good' && d == q) ||
-                            (result == 'Bad' && notes.trim().isEmpty)) {
-                          update(() => error = 'Kiểm tra số lượng và ghi chú.');
-                          return;
-                        }
-                        Navigator.pop(context, {
-                          'expectedVersion': task['version'],
-                          'actualQuantity': q,
-                          'deadQuantity': d,
-                          'result': result,
-                          'notes': notes.trim()
-                        });
-                      },
-                      child: const Text('Gửi báo cáo')),
-                ],
-              )),
+    final payload = await Navigator.of(context).push<Map<String, dynamic>>(
+      MaterialPageRoute<Map<String, dynamic>>(
+        builder: (_) => AreaInspectionDetailScreen(task: {
+          ...task,
+          'lotCode': widget.lot.batchCode,
+          'areaName': widget.service.inspectionAreaName(area),
+        }),
+      ),
     );
     if (!mounted || payload == null) return;
     setState(() {
@@ -272,6 +213,38 @@ class _AreaPanelState extends State<CrabLotAreaInspectionPanel> {
         _ => Theme.of(context).colorScheme.onSurfaceVariant,
       };
 
+  Widget _qualitySummary(BuildContext context, Map<String, dynamic> task) {
+    final total = task['actualQuantity'];
+    final groups = [
+      ('Khỏe', task['healthyQuantity'], const Color(0xFF18765C)),
+      ('Yếu', task['weakQuantity'], const Color(0xFF986200)),
+      ('Bị thương', task['injuredQuantity'], const Color(0xFFAD5428)),
+      ('Chết', task['deadQuantity'], const Color(0xFFB43B45)),
+    ];
+    if (total is! int || total <= 0 || groups.any((g) => g.$2 is! int)) {
+      return const Text('Báo cáo cũ chưa có số liệu phân loại sức khỏe.');
+    }
+    return Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+      Text('Thực nhận: $total con',
+          style: const TextStyle(fontWeight: FontWeight.w700)),
+      const SizedBox(height: 8),
+      Wrap(spacing: 8, runSpacing: 8, children: [
+        for (final group in groups)
+          Container(
+            padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
+            decoration: BoxDecoration(
+              color: group.$3.withValues(alpha: 0.07),
+              border: Border.all(color: group.$3.withValues(alpha: 0.25)),
+              borderRadius: BorderRadius.circular(12),
+            ),
+            child: Text(
+                '${group.$1}  ${group.$2} con · ${((group.$2 as int) * 100 / total).toStringAsFixed(1)}%',
+                style: TextStyle(color: group.$3, fontWeight: FontWeight.w700)),
+          ),
+      ]),
+    ]);
+  }
+
   Widget _areaCard(BuildContext context, MapEntry<String, int> entry) {
     final task = _task(entry.key);
     final status = task?['status'] as String?;
@@ -320,8 +293,8 @@ class _AreaPanelState extends State<CrabLotAreaInspectionPanel> {
             status == 'Accepted' ||
             status == 'ChangesRequested') ...[
           const SizedBox(height: 8),
-          Text(
-              'Thực nhận: ${task?['actualQuantity']} con · Chết: ${task?['deadQuantity']} con'),
+          if (task != null) _qualitySummary(context, task),
+          const SizedBox(height: 8),
           Text('Kết quả: ${task?['result'] == 'Good' ? 'Đạt' : 'Không đạt'}'),
         ],
         if (task?['notes'] != null && task!['notes'].toString().isNotEmpty)
