@@ -14,6 +14,9 @@ class CrabLotInspectionTasksSection extends StatelessWidget {
     required this.provider,
     required this.selectedDate,
     required this.onOpenTask,
+    this.focusedLotCode,
+    this.areaTasks,
+    this.hasAreaTasks = false,
     this.visibleLimit,
     this.onLoadMore,
   });
@@ -21,6 +24,9 @@ class CrabLotInspectionTasksSection extends StatelessWidget {
   final CrabLotInspectionProvider provider;
   final DateTime? selectedDate;
   final ValueChanged<CrabLotInspectionTask> onOpenTask;
+  final String? focusedLotCode;
+  final Widget? areaTasks;
+  final bool hasAreaTasks;
   final int? visibleLimit;
   final VoidCallback? onLoadMore;
 
@@ -30,12 +36,25 @@ class CrabLotInspectionTasksSection extends StatelessWidget {
       listenable: provider,
       builder: (context, _) {
         final tasks = provider.tasks
-            .where((task) => selectedDate == null ||
-                DateUtils.isSameDay(
-                  task.assignedAt.toLocal(),
-                  selectedDate!,
-                ))
+            .where(
+              (task) =>
+                  selectedDate == null ||
+                  DateUtils.isSameDay(task.assignedAt.toLocal(), selectedDate!),
+            )
             .toList(growable: false);
+        if (focusedLotCode != null) {
+          tasks.sort(
+            (a, b) =>
+                (a.lotCode.toLowerCase() == focusedLotCode!.toLowerCase()
+                        ? 0
+                        : 1)
+                    .compareTo(
+                      b.lotCode.toLowerCase() == focusedLotCode!.toLowerCase()
+                          ? 0
+                          : 1,
+                    ),
+          );
+        }
         final loading = provider.loadingTasks;
         final error = provider.taskError;
 
@@ -52,6 +71,7 @@ class CrabLotInspectionTasksSection extends StatelessWidget {
             children: [
               _buildHeader(context, loading),
               const SizedBox(height: 16),
+              if (areaTasks != null) areaTasks!,
               if (loading)
                 const _InspectionLoading()
               else if (error != null)
@@ -66,7 +86,7 @@ class CrabLotInspectionTasksSection extends StatelessWidget {
                   message: 'Hãy tải danh sách nhiệm vụ kiểm tra.',
                   onRetry: provider.loadTasks,
                 )
-              else if (tasks.isEmpty)
+              else if (tasks.isEmpty && !hasAreaTasks)
                 _InspectionNotice(
                   icon: Icons.assignment_outlined,
                   message: selectedDate == null
@@ -78,19 +98,35 @@ class CrabLotInspectionTasksSection extends StatelessWidget {
                   Padding(
                     key: ValueKey(task.inspectionAssignmentId),
                     padding: const EdgeInsets.only(bottom: 10),
-                    child: _InspectionTaskCard(
-                      task: task,
-                      onOpen: provider.canOpenTask(task)
-                          ? () {
-                              if (provider.canOpenTask(task)) {
-                                onOpenTask(task);
+                    child: DecoratedBox(
+                      decoration: BoxDecoration(
+                        border:
+                            focusedLotCode != null &&
+                                task.lotCode.toLowerCase() ==
+                                    focusedLotCode!.toLowerCase()
+                            ? Border.all(
+                                color: CrabSenseColors.primary,
+                                width: 2,
+                              )
+                            : null,
+                        borderRadius: BorderRadius.circular(16),
+                      ),
+                      child: _InspectionTaskCard(
+                        task: task,
+                        onOpen: provider.canOpenTask(task)
+                            ? () {
+                                if (provider.canOpenTask(task)) {
+                                  onOpenTask(task);
+                                }
                               }
-                            }
-                          : null,
+                            : null,
+                      ),
                     ),
                   ),
-              if (!loading && error == null &&
-                  onLoadMore != null && tasks.length > (visibleLimit ?? tasks.length))
+              if (!loading &&
+                  error == null &&
+                  onLoadMore != null &&
+                  tasks.length > (visibleLimit ?? tasks.length))
                 OutlinedButton(
                   onPressed: onLoadMore,
                   child: const Text('Xem thêm nhiệm vụ kiểm tra'),
@@ -292,7 +328,11 @@ class _InspectionTaskCard extends StatelessWidget {
 }
 
 class _InspectionStatus extends StatelessWidget {
-  const _InspectionStatus({required this.label, required this.accepted, required this.rejected});
+  const _InspectionStatus({
+    required this.label,
+    required this.accepted,
+    required this.rejected,
+  });
 
   final String label;
   final bool accepted;

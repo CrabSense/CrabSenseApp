@@ -8,12 +8,13 @@
 ///               1.7 (offline auth error),
 ///               17.1 (traceability public access, ≤ 500 ms QR decode)
 library;
+
 import '../features/harvest/presentation/screens/frozen_inbound_screen.dart';
 import '../features/harvest/presentation/screens/frozen_outbound_screen.dart';
 import '../features/harvest/presentation/widgets/harvest_assignments_screen.dart';
 
-
-import '../features/authentication/domain/entities/user.dart' show UserRoleExtension;
+import '../features/authentication/domain/entities/user.dart'
+    show UserRoleExtension;
 
 import '../features/crab_lot_inspection/presentation/screens/rejected_crab_inspection_screen.dart';
 import '../features/crab_lot_inspection/presentation/screens/assigned_crab_inspection_notification_screen.dart';
@@ -118,7 +119,8 @@ GoRouter createRouter(AuthBloc authBloc) {
       final authState = authBloc.state;
       final path = state.fullPath ?? state.uri.path;
 
-      final isAuthenticated = authState is Authenticated && authState.user.role.canUseMobile;
+      final isAuthenticated =
+          authState is Authenticated && authState.user.role.canUseMobile;
       final isInitializing = authState is AuthInitial;
 
       if (isInitializing) {
@@ -126,8 +128,7 @@ GoRouter createRouter(AuthBloc authBloc) {
       }
 
       if (!isAuthenticated) {
-        final isAllowedUnauthenticatedPath =
-            path == RoutePaths.login;
+        final isAllowedUnauthenticatedPath = path == RoutePaths.login;
         return isAllowedUnauthenticatedPath ? null : RoutePaths.login;
       }
 
@@ -288,10 +289,16 @@ GoRouter createRouter(AuthBloc authBloc) {
           bloc: authBloc,
           builder: (context, auth) {
             if (auth is! Authenticated || !auth.user.role.canUseMobile) {
-              return const Scaffold(body: Center(child: Text('Không có quyền truy cập.')));
+              return const Scaffold(
+                body: Center(child: Text('Không có quyền truy cập.')),
+              );
             }
-            return WaterBenchScreen(key: ValueKey(auth.user.id), user: auth.user,
-              api: sl<ApiClient>(), initialAreaId: state.uri.queryParameters['farmingAreaId']);
+            return WaterBenchScreen(
+              key: ValueKey(auth.user.id),
+              user: auth.user,
+              api: sl<ApiClient>(),
+              initialAreaId: state.uri.queryParameters['farmingAreaId'],
+            );
           },
         ),
       ),
@@ -510,10 +517,9 @@ GoRouter createRouter(AuthBloc authBloc) {
       ),
       GoRoute(
         path: '/work/crab-lot-inspection',
-        builder: (context, state) =>
-            AssignedCrabInspectionNotificationScreen(
-              lotCode: state.uri.queryParameters['lotCode'] ?? '',
-            ),
+        builder: (context, state) => AssignedCrabInspectionNotificationScreen(
+          lotCode: state.uri.queryParameters['lotCode'] ?? '',
+        ),
       ),
       GoRoute(
         path: RoutePaths.scheduledTasks,
@@ -523,7 +529,11 @@ GoRouter createRouter(AuthBloc authBloc) {
       GoRoute(
         path: RoutePaths.inboundTasks,
         name: 'inboundTasks',
-        builder: (context, state) => const InboundTasksScreen(),
+        builder: (context, state) => InboundTasksScreen(
+          initialAreaTaskId: state.uri.queryParameters['areaTaskId'],
+          initialInspectionLotCode:
+              state.uri.queryParameters['inspectionLotCode'],
+        ),
       ),
 
       // ── /operations ──────────────────────────────────────────────────
@@ -634,7 +644,6 @@ GoRouter createRouter(AuthBloc authBloc) {
           return AiResultsScreen(videoId: vid, boxId: boxId);
         },
       ),
-
     ],
   );
 }
@@ -667,7 +676,11 @@ class _SplashScreenState extends State<_SplashScreen> {
       fit: StackFit.expand,
       children: [
         // 2026-12-06 15:05 (+07): bỏ ảnh login_splash (AI), dùng nền sóng + logo web.
-        const FeWaveBackground(base: Color(0xFFF7FBFB), blur: false, opacity: 1),
+        const FeWaveBackground(
+          base: Color(0xFFF7FBFB),
+          blur: false,
+          opacity: 1,
+        ),
         Center(
           child: Image.asset(
             'assets/images/crabsense_web_logo.png',

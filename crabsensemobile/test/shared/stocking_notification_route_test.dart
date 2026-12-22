@@ -25,11 +25,23 @@ void main() {
     expect(uri.queryParameters['lotCode'], 'LOT-20261216-003');
   });
 
+  test('Area inspection notification opens the inbound task', () {
+    final location = workflowNotificationLocation({
+      'targetType': 'crab_lot_area_inspection',
+      'targetId': lotId,
+    });
+    final uri = Uri.parse(location!);
+    expect(uri.path, '/work/inbound-tasks');
+    expect(uri.queryParameters['areaTaskId'], lotId);
+  });
+
   test('Inspection assignments still open inspection', () {
     final location = workflowNotificationLocation({
       'typeCode': 'assignment_assigned',
       'body': 'Bạn được phân công kiểm tra lô LOT-20261216-003.',
     });
-    expect(Uri.parse(location!).path, '/work/crab-lot-inspection');
+    final uri = Uri.parse(location!);
+    expect(uri.path, '/work/inbound-tasks');
+    expect(uri.queryParameters['inspectionLotCode'], 'LOT-20261216-003');
   });
 }
