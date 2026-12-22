@@ -303,8 +303,6 @@ class _CrabManagementPageState extends State<CrabManagementPage> {
           _kpis(),
           const SizedBox(height: 12),
           _filters(),
-          const SizedBox(height: 10),
-          _chips(),
           const SizedBox(height: 12),
           Expanded(
             child: wide
@@ -476,9 +474,9 @@ class _CrabManagementPageState extends State<CrabManagementPage> {
           ),
           _Kpi(
             icon: Icons.shopping_basket_outlined,
-            label: 'SẮP THU HOẠCH',
-            value: formatInt(s.readyHarvest),
-            hint: '${s.pct(s.readyHarvest).toStringAsFixed(1)}%',
+            label: 'ĐÃ THU HOẠCH',
+            value: formatInt(s.harvested),
+            hint: '${s.pct(s.harvested).toStringAsFixed(1)}%',
             color: DashboardColors.seaGreen,
           ),
           _Kpi(
@@ -521,7 +519,7 @@ class _CrabManagementPageState extends State<CrabManagementPage> {
                 child: MgmtDropdown<String>(
                   valueLabel: _areaValueLabel,
                   items: [
-                    (kAllFilter, 'Tất cả'),
+                    (kAllFilter, 'Tất cả khu'),
                     ..._svc.areaFilterItems,
                   ],
                   onSelected: _svc.setAreaFilter,
@@ -532,7 +530,7 @@ class _CrabManagementPageState extends State<CrabManagementPage> {
                 child: MgmtDropdown<String>(
                   valueLabel: _rowValueLabel,
                   items: [
-                    (kAllFilter, 'Tất cả'),
+                    (kAllFilter, 'Tất cả dãy'),
                     ..._svc.rowFilterItems,
                   ],
                   onSelected: _svc.setRowFilter,
@@ -543,7 +541,7 @@ class _CrabManagementPageState extends State<CrabManagementPage> {
                 child: MgmtDropdown<String>(
                   valueLabel: _boxValueLabel,
                   items: [
-                    (kAllFilter, 'Tất cả'),
+                    (kAllFilter, 'Tất cả hộp'),
                     ..._svc.boxFilterItems,
                   ],
                   onSelected: _svc.setBoxFilter,
@@ -553,10 +551,10 @@ class _CrabManagementPageState extends State<CrabManagementPage> {
               Expanded(
                 child: MgmtDropdown<String>(
                   valueLabel: _svc.batchFilter == kAllFilter
-                      ? 'Tất cả'
+                      ? 'Tất cả lô cua'
                       : _svc.batchFilter,
                   items: [
-                    for (final b in _svc.batchOptions) (b, b == kAllFilter ? 'Tất cả' : b),
+                    for (final b in _svc.batchOptions) (b, b == kAllFilter ? 'Tất cả lô cua' : b),
                   ],
                   onSelected: _svc.setBatchFilter,
                 ),
@@ -568,9 +566,9 @@ class _CrabManagementPageState extends State<CrabManagementPage> {
             children: [
               Expanded(
                 child: MgmtDropdown<CrabGender?>(
-                  valueLabel: _svc.genderFilter?.label ?? 'Tất cả',
+                  valueLabel: _svc.genderFilter?.label ?? 'Tất cả giới tính',
                   items: [
-                    (null, 'Tất cả'),
+                    (null, 'Tất cả giới tính'),
                     for (final g in CrabGender.values) (g, g.label),
                   ],
                   onSelected: _svc.setGenderFilter,
@@ -578,27 +576,18 @@ class _CrabManagementPageState extends State<CrabManagementPage> {
               ),
               const SizedBox(width: 10),
               Expanded(
-                child: MgmtDropdown<CrabLifecycleStatus?>(
-                  valueLabel: _svc.lifecycleFilter?.label ?? 'Tất cả',
-                  items: [
-                    (null, 'Tất cả'),
-                    for (final s in CrabLifecycleStatus.values) (s, s.label),
-                  ],
-                  onSelected: _svc.setLifecycleFilter,
-                ),
-              ),
-              const SizedBox(width: 10),
-              Expanded(
                 child: MgmtDropdown<CrabDisplayHealth?>(
-                  valueLabel: _svc.healthFilter?.label ?? 'Tất cả',
+                  valueLabel: _svc.healthFilter?.label ?? 'Tất cả sức khỏe',
                   items: [
-                    (null, 'Tất cả'),
+                    (null, 'Tất cả sức khỏe'),
                     for (final h in CrabDisplayHealth.values) (h, h.label),
                   ],
                   onSelected: _svc.setHealthFilter,
                 ),
               ),
-              const Spacer(),
+              const SizedBox(width: 10),
+              Expanded(child: _statusDropdown()),
+              const SizedBox(width: 10),
               MgmtOutlineButton(
                 icon: Icons.filter_alt_off_outlined,
                 label: 'Xóa bộ lọc',
@@ -623,63 +612,52 @@ class _CrabManagementPageState extends State<CrabManagementPage> {
   }
 
   String get _areaValueLabel {
-    if (_svc.areaFilter == kAllFilter) return 'Tất cả';
+    if (_svc.areaFilter == kAllFilter) return 'Tất cả khu';
     for (final e in _svc.areaFilterItems) {
       if (e.$1 == _svc.areaFilter) return e.$2;
     }
-    return 'Tất cả';
+    return 'Tất cả khu';
   }
 
   String get _rowValueLabel {
-    if (_svc.rowFilter == kAllFilter) return 'Tất cả';
+    if (_svc.rowFilter == kAllFilter) return 'Tất cả dãy';
     for (final e in _svc.rowFilterItems) {
       if (e.$1 == _svc.rowFilter) return e.$2;
     }
-    return 'Tất cả';
+    return 'Tất cả dãy';
   }
 
   String get _boxValueLabel {
-    if (_svc.boxFilter == kAllFilter) return 'Tất cả';
+    if (_svc.boxFilter == kAllFilter) return 'Tất cả hộp';
     for (final e in _svc.boxFilterItems) {
       if (e.$1 == _svc.boxFilter) return e.$2;
     }
-    return 'Tất cả';
+    return 'Tất cả hộp';
   }
 
-  Widget _chips() {
-    final s = _svc.summary;
-    final items = <(CrabManagementStatusFilter, String, int, IconData)>[
-      (CrabManagementStatusFilter.all, 'Tất cả', s.total, Icons.circle),
-      (CrabManagementStatusFilter.growing, 'Đang nuôi', s.alive, Icons.eco_outlined),
-      (
-        CrabManagementStatusFilter.monitoring,
-        'Theo dõi',
-        s.monitoring,
-        Icons.warning_amber_rounded,
-      ),
-      (CrabManagementStatusFilter.molting, 'Đang lột xác', s.molting, Icons.sync_outlined),
-      (
-        CrabManagementStatusFilter.readyHarvest,
-        'Sắp thu hoạch',
-        s.readyHarvest,
-        Icons.shopping_basket_outlined,
-      ),
-      (CrabManagementStatusFilter.pendingDeath, 'Chờ xác nhận chết', s.pendingDeath, Icons.hourglass_top_rounded),
-      (CrabManagementStatusFilter.dead, 'Chết', s.dead, Icons.favorite_border),
-      (CrabManagementStatusFilter.missing, 'Thất lạc', s.missing, Icons.search_off),
+  Widget _statusDropdown() {
+    const statuses = [
+      CrabManagementStatusFilter.all,
+      CrabManagementStatusFilter.growing,
+      CrabManagementStatusFilter.monitoring,
+      CrabManagementStatusFilter.molting,
+      CrabManagementStatusFilter.harvested,
+      CrabManagementStatusFilter.pendingDeath,
+      CrabManagementStatusFilter.dead,
+      CrabManagementStatusFilter.missing,
     ];
-    return Wrap(
-      spacing: 8,
-      runSpacing: 8,
-      children: [
-        for (final item in items)
-          _Chip(
-            label: '${item.$2} (${item.$3})',
-            icon: item.$4,
-            selected: _svc.statusFilter == item.$1,
-            onTap: () => _svc.setStatusFilter(item.$1),
-          ),
+
+    String label(CrabManagementStatusFilter status) =>
+        status == CrabManagementStatusFilter.all
+            ? 'Tất cả trạng thái'
+            : status.label;
+
+    return MgmtDropdown<CrabManagementStatusFilter>(
+      valueLabel: label(_svc.statusFilter),
+      items: [
+        for (final status in statuses) (status, label(status)),
       ],
+      onSelected: _svc.setStatusFilter,
     );
   }
 
@@ -924,62 +902,6 @@ class _CrabManagementPageState extends State<CrabManagementPage> {
       child: Text(
         'Chọn một cua để xem chi tiết',
         style: bvText(fontSize: 13, color: DashboardColors.textMuted),
-      ),
-    );
-  }
-}
-
-class _Chip extends StatelessWidget {
-  const _Chip({
-    required this.label,
-    required this.icon,
-    required this.selected,
-    required this.onTap,
-  });
-
-  final String label;
-  final IconData icon;
-  final bool selected;
-  final VoidCallback onTap;
-
-  @override
-  Widget build(BuildContext context) {
-    return Material(
-      color: selected ? DashboardColors.mintActive : Colors.white,
-      borderRadius: BorderRadius.circular(999),
-      child: InkWell(
-        onTap: onTap,
-        borderRadius: BorderRadius.circular(999),
-        child: Container(
-          padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 7),
-          decoration: BoxDecoration(
-            borderRadius: BorderRadius.circular(999),
-            border: Border.all(
-              color: selected ? DashboardColors.brand : DashboardColors.cardBorder,
-            ),
-          ),
-          child: Row(
-            mainAxisSize: MainAxisSize.min,
-            children: [
-              Icon(
-                icon,
-                size: 14,
-                color: selected ? DashboardColors.brand : DashboardColors.textMuted,
-              ),
-              const SizedBox(width: 6),
-              Text(
-                label,
-                style: bvText(
-                  fontSize: 12.5,
-                  fontWeight: selected ? FontWeight.w700 : FontWeight.w500,
-                  color: selected
-                      ? DashboardColors.brand
-                      : DashboardColors.textPrimary,
-                ),
-              ),
-            ],
-          ),
-        ),
       ),
     );
   }

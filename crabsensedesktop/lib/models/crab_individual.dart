@@ -244,6 +244,8 @@ class CrabIndividual {
         return needsHealthWatch;
       case CrabManagementStatusFilter.molting:
         return lifecycleStatus == CrabLifecycleStatus.molting;
+      case CrabManagementStatusFilter.harvested:
+        return lifecycleStatus == CrabLifecycleStatus.harvested;
       case CrabManagementStatusFilter.readyHarvest:
         return lifecycleStatus == CrabLifecycleStatus.readyHarvest;
       case CrabManagementStatusFilter.dead:
@@ -392,6 +394,7 @@ class CrabManagementSummary {
     required this.dead,
     required this.molting,
     required this.readyHarvest,
+    this.harvested = 0,
     required this.aliveRate,
     this.monitoring = 0,
     this.missing = 0,
@@ -403,6 +406,7 @@ class CrabManagementSummary {
   final int dead;
   final int molting;
   final int readyHarvest;
+  final int harvested;
   final double aliveRate;
   final int monitoring;
   final int missing;

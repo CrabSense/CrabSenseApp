@@ -41,6 +41,7 @@ enum CrabManagementStatusFilter {
   monitoring,
   molting,
   readyHarvest,
+  harvested,
   dead,
   pendingDeath,
   missing;
@@ -51,6 +52,7 @@ enum CrabManagementStatusFilter {
         CrabManagementStatusFilter.monitoring => 'Theo dõi',
         CrabManagementStatusFilter.molting => 'Đang lột xác',
         CrabManagementStatusFilter.readyHarvest => 'Sắp thu hoạch',
+        CrabManagementStatusFilter.harvested => 'Đã thu hoạch',
         CrabManagementStatusFilter.dead => 'Chết',
         CrabManagementStatusFilter.pendingDeath => 'Chờ xác nhận chết',
         CrabManagementStatusFilter.missing => 'Thất lạc',

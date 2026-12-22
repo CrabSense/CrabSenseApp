@@ -544,14 +544,18 @@ class _FrozenOutboundCardState extends State<FrozenOutboundCard> {
     );
   }
 
+  bool _lotHasOpenOutbound(Map<String, dynamic> lot) =>
+      lot['hasOpenOutbound'] == true ||
+      _hasOpenOutboundTransaction(_text(lot, 'id'));
+
+  bool _canCreateOutbound(Map<String, dynamic> lot) =>
+      _text(lot, 'status').toLowerCase() == 'available' &&
+      _number(lot, 'quantity') > 0 &&
+      !_lotHasOpenOutbound(lot);
+
   Widget _lotCard(Map<String, dynamic> lot) {
-    final lotId = _text(lot, 'id');
     final status = _text(lot, 'status');
-    final canCreate =
-        status.toLowerCase() == 'available' &&
-        _number(lot, 'quantity') > 0 &&
-        lot['hasOpenOutbound'] != true &&
-        !_hasOpenOutboundTransaction(lotId);
+    final canCreate = _canCreateOutbound(lot);
 
     return Card(
       child: ListTile(
@@ -595,6 +599,8 @@ class _FrozenOutboundCardState extends State<FrozenOutboundCard> {
         transaction['approvedWeightKg'] ??
         transaction['ApprovedWeightKg'] ??
         _number(transaction, 'requestedWeightKg');
+    final delivered = status == 'completed';
+    final shipped = lot != null && _text(lot, 'status').toLowerCase() == 'shipped';
     final stockMismatch =
         canExecute &&
         lot != null &&
@@ -624,8 +630,9 @@ class _FrozenOutboundCardState extends State<FrozenOutboundCard> {
               '${_statusLabel(_text(transaction, 'status'))}',
             ),
             subtitle: Text(
-              '${status == 'approved' ? 'Đã duyệt' : 'Yêu cầu'}: $approvedQuantity cua · $approvedWeight kg'
+              '${delivered ? 'Đã giao' : status == 'approved' ? 'Đã duyệt' : 'Yêu cầu'}: ${delivered ? transaction['actualQuantity'] ?? approvedQuantity : approvedQuantity} cua · ${delivered ? transaction['actualWeightKg'] ?? approvedWeight : approvedWeight} kg'
               '${status == 'approved' && lot != null ? "\nTồn hiện tại: ${_text(lot, 'quantity')} cua · ${_text(lot, 'weightKg')} kg" : ""}'
+              '${delivered && lot != null ? "\nLô ${_text(lot, 'lotCode')}\n${shipped ? 'Đã xuất hết · Tồn còn' : 'Tồn hiện tại'}: ${_text(lot, 'quantity')} cua · ${_text(lot, 'weightKg')} kg" : ""}'
               '${time.isEmpty ? "" : "\n$timeAction: $time"}$expiryNote',
             ),
           ),
@@ -710,10 +717,12 @@ class _FrozenOutboundCardState extends State<FrozenOutboundCard> {
     final actionable = outboundTransactions.where((row) =>
         const {'pendingapproval', 'approved'}.contains(_text(row, 'status').toLowerCase())).toList();
     final closed = outboundTransactions.where((row) => !actionable.contains(row));
-    final readyLots = _lots.where((lot) =>
-        _text(lot, 'status').toLowerCase() == 'available' &&
-        _number(lot, 'quantity') > 0);
-    final otherLots = _lots.where((lot) => !readyLots.contains(lot));
+    final readyLots = _lots.where(_canCreateOutbound).toList();
+    final headingColor = Theme.of(context).colorScheme.primary;
+    final headingStyle = Theme.of(context).textTheme.titleMedium?.copyWith(
+      color: headingColor,
+      fontWeight: FontWeight.w800,
+    );
 
     return Card(
       child: Padding(
@@ -736,49 +745,55 @@ class _FrozenOutboundCardState extends State<FrozenOutboundCard> {
                 ),
               ],
             ),
-            const Text(
-              'Phiếu xuất gồm toàn bộ số lượng và trọng lượng hiện có '
-              'trong lô. Manager cần duyệt trước khi Staff xác nhận giao.',
-            ),
             if (_loading) const LinearProgressIndicator(),
             if (_error != null) ...[
               const SizedBox(height: 8),
               HarvestFeedback(title: 'Không thể xử lý xuất kho', message: _error!),
             ],
             const SizedBox(height: 12),
-            Text(
-              'Phiếu xuất cần theo dõi',
-              style: Theme.of(context).textTheme.titleSmall,
+            Row(
+              children: [
+                Icon(Icons.inventory_2_outlined, size: 20, color: headingColor),
+                const SizedBox(width: 8),
+                Expanded(child: Text('Lô sẵn sàng xuất', style: headingStyle)),
+              ],
             ),
+            const SizedBox(height: 4),
+            if (!_loading && !_hasMoreLots && readyLots.isEmpty) const Text('Không có lô sẵn sàng xuất.'),
+            if (readyLots.isNotEmpty) const Text('Mỗi phiếu xuất gồm toàn bộ tồn của một lô.'),
+            for (final lot in readyLots) _lotCard(lot),
+            if (_hasMoreLots)
+              OutlinedButton(
+                onPressed: _loading || _busy ? null : () => _loadMore(lots: true),
+                child: const Text('Tải thêm lô đông'),
+              ),
+            const SizedBox(height: 12),
+            Row(
+              children: [
+                Icon(Icons.pending_actions_outlined, size: 20, color: headingColor),
+                const SizedBox(width: 8),
+                Expanded(child: Text('Phiếu đang xử lý', style: headingStyle)),
+              ],
+            ),
+            const SizedBox(height: 4),
             if (!_loading && !_hasMoreTransactions && actionable.isEmpty)
               const Text('Không có phiếu xuất đang chờ xử lý.'),
             for (final transaction in actionable) _transactionCard(transaction),
             if (closed.isNotEmpty)
               ExpansionTile(
-                title: Text('Phiếu đã kết thúc (${closed.length})'),
+                initiallyExpanded: true,
+                tilePadding: EdgeInsets.zero,
+                leading: Icon(Icons.history, size: 20, color: headingColor),
+                title: Text(
+                  'Lịch sử xuất kho (${closed.length})',
+                  style: headingStyle,
+                ),
                 children: [for (final transaction in closed) _transactionCard(transaction)],
               ),
             if (_hasMoreTransactions)
               OutlinedButton(
                 onPressed: _loading || _busy ? null : () => _loadMore(lots: false),
                 child: const Text('Tải thêm phiếu xuất'),
-              ),
-            const SizedBox(height: 12),
-            Text(
-              'Lô sẵn sàng xuất',
-              style: Theme.of(context).textTheme.titleSmall,
-            ),
-            if (!_loading && !_hasMoreLots && readyLots.isEmpty) const Text('Không có lô sẵn sàng xuất.'),
-            for (final lot in readyLots) _lotCard(lot),
-            if (otherLots.isNotEmpty)
-              ExpansionTile(
-                title: Text('Lô khác (${otherLots.length})'),
-                children: [for (final lot in otherLots) _lotCard(lot)],
-              ),
-            if (_hasMoreLots)
-              OutlinedButton(
-                onPressed: _loading || _busy ? null : () => _loadMore(lots: true),
-                child: const Text('Tải thêm lô đông'),
               ),
           ],
         ),
