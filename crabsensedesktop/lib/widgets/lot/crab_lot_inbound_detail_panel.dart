@@ -1,3 +1,4 @@
+import 'inline_inspection_host.dart';
 import '../../utils/vietnamese_weight_input_formatter.dart';
 import 'package:flutter/material.dart';
 
@@ -65,7 +66,10 @@ class CrabLotInboundDetailPanel extends StatelessWidget {
   final Widget? inspectionSection;
 
   @override
-  Widget build(BuildContext context) {
+  Widget build(BuildContext context) =>
+      InlineInspectionHost(child: _buildDetail(context));
+
+  Widget _buildDetail(BuildContext context) {
     final status = lot.workflowStatus;
     return Container(
       decoration: mgmtCardDeco(radius: 16),
@@ -293,8 +297,11 @@ class CrabLotInboundDetailPanel extends StatelessWidget {
                                   'Phương thức vận chuyển',
                                   lot.transportationMethod == 'Khác'
                                       ? lot.otherTransportationMethod
-                                      : lot.transportationMethod ?? noteValue(
-                                          lot, const ['Phương thức', 'Vận chuyển']),
+                                      : lot.transportationMethod ??
+                                          noteValue(lot, const [
+                                            'Phương thức',
+                                            'Vận chuyển'
+                                          ]),
                                 ),
                               ],
                             ),
