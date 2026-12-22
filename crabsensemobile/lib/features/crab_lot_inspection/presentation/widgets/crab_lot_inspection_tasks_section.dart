@@ -17,6 +17,9 @@ class CrabLotInspectionTasksSection extends StatelessWidget {
     this.focusedLotCode,
     this.areaTasks,
     this.hasAreaTasks = false,
+    this.areaLoading = false,
+    this.areaHasError = false,
+    this.onRefresh,
     this.visibleLimit,
     this.onLoadMore,
   });
@@ -27,6 +30,9 @@ class CrabLotInspectionTasksSection extends StatelessWidget {
   final String? focusedLotCode;
   final Widget? areaTasks;
   final bool hasAreaTasks;
+  final bool areaLoading;
+  final bool areaHasError;
+  final Future<void> Function()? onRefresh;
   final int? visibleLimit;
   final VoidCallback? onLoadMore;
 
@@ -55,7 +61,7 @@ class CrabLotInspectionTasksSection extends StatelessWidget {
                     ),
           );
         }
-        final loading = provider.loadingTasks;
+        final loading = provider.loadingTasks || areaLoading;
         final error = provider.taskError;
 
         return Container(
@@ -86,7 +92,7 @@ class CrabLotInspectionTasksSection extends StatelessWidget {
                   message: 'Hãy tải danh sách nhiệm vụ kiểm tra.',
                   onRetry: provider.loadTasks,
                 )
-              else if (tasks.isEmpty && !hasAreaTasks)
+              else if (tasks.isEmpty && !hasAreaTasks && !areaHasError)
                 _InspectionNotice(
                   icon: Icons.assignment_outlined,
                   message: selectedDate == null
@@ -98,29 +104,15 @@ class CrabLotInspectionTasksSection extends StatelessWidget {
                   Padding(
                     key: ValueKey(task.inspectionAssignmentId),
                     padding: const EdgeInsets.only(bottom: 10),
-                    child: DecoratedBox(
-                      decoration: BoxDecoration(
-                        border:
-                            focusedLotCode != null &&
-                                task.lotCode.toLowerCase() ==
-                                    focusedLotCode!.toLowerCase()
-                            ? Border.all(
-                                color: CrabSenseColors.primary,
-                                width: 2,
-                              )
-                            : null,
-                        borderRadius: BorderRadius.circular(16),
-                      ),
-                      child: _InspectionTaskCard(
-                        task: task,
-                        onOpen: provider.canOpenTask(task)
-                            ? () {
-                                if (provider.canOpenTask(task)) {
-                                  onOpenTask(task);
-                                }
+                    child: _InspectionTaskCard(
+                      task: task,
+                      onOpen: provider.canOpenTask(task)
+                          ? () {
+                              if (provider.canOpenTask(task)) {
+                                onOpenTask(task);
                               }
-                            : null,
-                      ),
+                            }
+                          : null,
                     ),
                   ),
               if (!loading &&
@@ -179,7 +171,7 @@ class CrabLotInspectionTasksSection extends StatelessWidget {
         ),
         IconButton(
           tooltip: 'Tải lại nhiệm vụ kiểm tra',
-          onPressed: loading ? null : provider.loadTasks,
+          onPressed: loading ? null : (onRefresh ?? provider.loadTasks),
           icon: const Icon(
             Icons.refresh_rounded,
             color: CrabSenseColors.primary,

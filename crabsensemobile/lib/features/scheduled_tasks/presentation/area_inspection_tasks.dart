@@ -4,6 +4,7 @@ import 'package:flutter/material.dart';
 
 import '../../../core/di/injection.dart';
 import '../../../core/network/api_client.dart';
+import '../../../core/theme/app_colors.dart';
 import '../../authentication/data/datasources/auth_local_data_source.dart';
 import '../../water_quality/data/repositories/scoped_history_service.dart';
 
@@ -29,6 +30,9 @@ class AreaInspectionTasksState extends State<AreaInspectionTasks> {
   String? _error;
   HistoryIdentity? _identity;
   int _generation = 0;
+
+  bool get isLoading => _busy;
+  bool get hasError => _error != null;
 
   bool hasTasksForDate(DateTime date) => _tasks.any((task) {
     final assigned = DateTime.tryParse(task['assignedAt']?.toString() ?? '');
@@ -160,9 +164,12 @@ class AreaInspectionTasksState extends State<AreaInspectionTasks> {
                 DateUtils.isSameDay(date.toLocal(), widget.selectedDate));
       }))
         Card(
-          color: task['id']?.toString() == widget.focusedTaskId
-              ? const Color(0xFFE4F3EF)
-              : null,
+          color: CrabSenseColors.surfaceAlt,
+          elevation: 0,
+          shape: RoundedRectangleBorder(
+            borderRadius: BorderRadius.circular(16),
+            side: const BorderSide(color: CrabSenseColors.border),
+          ),
           child: ListTile(
             title: Text(
               '${task['lotCode'] ?? task['crabLotId']} · ${task['areaName'] ?? task['farmingAreaId']}',

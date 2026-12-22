@@ -334,6 +334,9 @@ class _InboundTasksScreenState extends State<InboundTasksScreen> {
                     }
                   },
                 ),
+                areaLoading: _areaTasksKey.currentState?.isLoading ?? true,
+                areaHasError: _areaTasksKey.currentState?.hasError ?? false,
+                onRefresh: _refresh,
                 hasAreaTasks:
                     _areaTasksKey.currentState?.hasTasksForDate(
                       _selectedDate,
