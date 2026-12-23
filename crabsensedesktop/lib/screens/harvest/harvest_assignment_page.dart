@@ -305,7 +305,7 @@ class _HarvestAssignmentPageState extends State<HarvestAssignmentPage> {
           ),
           SimpleDialogOption(
             onPressed: () => Navigator.pop(context, 'softshell'),
-            child: const Text('Cua đã lột và vỏ mềm'),
+            child: const Text('Cua đã lột'),
           ),
           SimpleDialogOption(
             onPressed: () => Navigator.pop(context),

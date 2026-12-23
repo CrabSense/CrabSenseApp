@@ -474,7 +474,7 @@ class _FrozenOutboundCardState extends State<FrozenOutboundCard> {
             _round3(weightKg) != _round3(approvedWeight)) {
           throw StateError(
             'Tồn lô không khớp số lượng/trọng lượng đã duyệt. '
-            'Liên hệ Manager để đối soát trước khi xuất.',
+            'Liên hệ Manager để kiểm tra trước khi xuất.',
           );
         }
 
@@ -505,7 +505,7 @@ class _FrozenOutboundCardState extends State<FrozenOutboundCard> {
               itemsWeightKg != _round3(weightKg)) {
             throw StateError(
               'Danh sách cua sẵn sàng xuất không khớp tồn lô. '
-              'Cần đối soát danh sách cua trước khi giao.',
+              'Cần kiểm tra danh sách cua trước khi giao.',
             );
           }
 
@@ -653,7 +653,7 @@ class _FrozenOutboundCardState extends State<FrozenOutboundCard> {
                           : (_executionId == _text(transaction, 'id')
                                     ? _executionError
                                     : null) ??
-                                'Tồn hiện tại không khớp phiếu đã duyệt. Liên hệ Manager để đối soát.',
+                                'Tồn hiện tại không khớp phiếu đã duyệt. Liên hệ Manager để kiểm tra.',
                     ),
                   Wrap(
                     alignment: WrapAlignment.end,

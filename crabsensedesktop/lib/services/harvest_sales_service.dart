@@ -107,7 +107,7 @@ class HarvestSalesService extends ChangeNotifier {
         final m = Map<String, dynamic>.from(row);
         final crab = frozenText(m, 'crabId');
         if (crab.isEmpty || originals.containsKey(crab))
-          throw CloudApiException('Phiếu có dòng legacy cần đối soát.');
+          throw CloudApiException('Phiếu có dòng legacy cần kiểm tra.');
         originals[crab] = m;
       }
       if (originals.keys.toSet().difference(oldIds).isNotEmpty ||

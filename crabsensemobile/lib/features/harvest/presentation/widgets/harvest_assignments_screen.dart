@@ -224,7 +224,8 @@ class _HarvestAssignmentsScreenState extends State<HarvestAssignmentsScreen> {
     if (left <= Duration.zero) return '\nĐã hết hạn thu hoạch';
     final label = left <= const Duration(minutes: 30) ? 'Khẩn cấp' :
         left <= const Duration(hours: 1) ? 'Ưu tiên' : 'Thu hoạch';
-    return '\n$label · Còn ${left.inMinutes} phút ${left.inSeconds % 60} giây';
+    return '\n$label · Còn ${left.inHours} giờ '
+        '${left.inMinutes % 60} phút ${left.inSeconds % 60} giây';
   }
 
   // Sắp theo deadline của từng cua để Staff xử lý box sắp hết hạn trước.

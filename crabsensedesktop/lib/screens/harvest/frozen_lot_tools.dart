@@ -1005,7 +1005,7 @@ class _LotDetailState extends State<_LotDetail> {
                   ),
                 if (_legacy) ...[
                   const Divider(),
-                  Text('Đối soát cua còn tồn',
+                  Text('Kiểm tra cua còn tồn',
                       style: Theme.of(context).textTheme.titleMedium),
                   const Text(
                       'Chỉ chọn những con thực tế còn trong kho.'),
@@ -1032,7 +1032,7 @@ class _LotDetailState extends State<_LotDetail> {
                       enabled: !_busy,
                       maxLength: 1000,
                       decoration: const InputDecoration(
-                          labelText: 'Lý do đối soát bắt buộc')),
+                          labelText: 'Lý do kiểm tra bắt buộc')),
                 ],
                 if (_error != null)
                   Text(_error!,
@@ -1065,7 +1065,7 @@ class _LotDetailState extends State<_LotDetail> {
                           }
                         },
                   child:
-                      Text(_busy ? 'Đang xác nhận...' : 'Xác nhận đối soát')),
+                      Text(_busy ? 'Đang xác nhận...' : 'Xác nhận kiểm tra')),
           ],
         ));
   }
