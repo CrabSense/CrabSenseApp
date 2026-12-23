@@ -159,12 +159,13 @@ class _AreaPanelState extends State<CrabLotAreaInspectionPanel> {
     if (scope != null) {
       scope.show(AreaInspectionDetailScreen(
         task: formTask,
+        managerConfirmation: true,
         onCancel: scope.close,
         onSubmit: (payload) async {
           await widget.service
               .submitOwnAreaInspection(widget.lot.id, area, payload);
           if (!mounted) return;
-          await _load();
+          await _refreshAfterConfirmation();
           scope.close();
         },
       ));
@@ -173,7 +174,7 @@ class _AreaPanelState extends State<CrabLotAreaInspectionPanel> {
 
     final payload = await Navigator.of(context).push<Map<String, dynamic>>(
       MaterialPageRoute(
-          builder: (_) => AreaInspectionDetailScreen(task: formTask)),
+          builder: (_) => AreaInspectionDetailScreen(task: formTask, managerConfirmation: true)),
     );
     if (!mounted || payload == null) return;
     setState(() {
@@ -183,7 +184,7 @@ class _AreaPanelState extends State<CrabLotAreaInspectionPanel> {
     try {
       await widget.service
           .submitOwnAreaInspection(widget.lot.id, area, payload);
-      await _load();
+      await _refreshAfterConfirmation();
     } catch (e) {
       if (mounted)
         setState(() {
@@ -191,6 +192,12 @@ class _AreaPanelState extends State<CrabLotAreaInspectionPanel> {
           _error = e.toString();
         });
     }
+  }
+
+  Future<void> _refreshAfterConfirmation() async {
+    await widget.service.refreshOne(widget.lot.id);
+    await widget.service.loadInspectionDetails(widget.lot.id, force: true);
+    if (mounted) await _load();
   }
 
   Future<void> _review(
@@ -465,11 +472,15 @@ class _AreaPanelState extends State<CrabLotAreaInspectionPanel> {
                       onPressed:
                           canAct ? () => _review(entry.key, task!, true) : null,
                       child: const Text('Duyệt báo cáo')),
-                  OutlinedButton(
+                  FilledButton(
+                      style: FilledButton.styleFrom(
+                        backgroundColor: Theme.of(context).colorScheme.error,
+                        foregroundColor: Theme.of(context).colorScheme.onError,
+                      ),
                       onPressed: canAct
                           ? () => _review(entry.key, task!, false)
                           : null,
-                      child: const Text('Từ chối kiểm tra')),
+                      child: const Text('Từ chối duyệt')),
                 ],
               ]),
         ],

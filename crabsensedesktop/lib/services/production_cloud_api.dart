@@ -32,7 +32,7 @@ extension AreaInspectionCloudApi on CloudApiClient {
   }
 
   Future<void> submitOwnAreaInspection(String token, String lotId, String areaId, Map<String, dynamic> payload) async {
-    await _areaInspectionRequest(token, '/api/crab-lots/$lotId/area-inspections/$areaId/submit', 'POST', payload);
+    await _areaInspectionRequest(token, '/api/crab-lots/$lotId/area-inspections/$areaId/confirm', 'POST', payload);
   }
 
   Future<void> decideAreaInspection(String token, String lotId, String areaId,
