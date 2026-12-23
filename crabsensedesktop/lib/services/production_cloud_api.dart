@@ -1262,9 +1262,11 @@ extension ProductionCloudApi on CloudApiClient {
   Future<List<CrabManagementListItem>> _fetchAllCrabs(
     String token, {
     String? farmId,
+    String? lotId,
   }) async {
     final uri = Uri.parse('${AppEnv.cloudApiUrl}/api/crabs').replace(
       queryParameters: {
+        if (lotId != null) 'crabLotId': lotId,
         'page': '1',
         'pageSize': '0',
         if (farmId != null && farmId.isNotEmpty) 'farmingAreaId': farmId,
@@ -1276,6 +1278,10 @@ extension ProductionCloudApi on CloudApiClient {
     );
     return _parseList(res, 'items', CrabManagementListItem.fromJson);
   }
+
+  Future<List<CrabManagementListItem>> fetchPlacedCrabsForLot(
+    String token, String lotId, {String? areaId}
+  ) => _fetchAllCrabs(token, farmId: areaId, lotId: lotId);
 
   // The server scopes an unfiltered request to the manager's assigned areas.
   Future<List<CrabManagementListItem>> fetchCrabManagementList(String token,

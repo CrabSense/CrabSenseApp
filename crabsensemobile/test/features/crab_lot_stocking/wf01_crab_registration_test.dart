@@ -476,4 +476,35 @@ void main() {
       expect(adapter.posts, 2);
     },
   );
+  test('concurrent progress refreshes versions and saves a batch that still fits', () async {
+    adapter.registered = 90;
+    final p = await provider(session());
+    final task = p.tasks.single;
+    final reviewed = p.details!;
+    final draft = request(reviewed, [item(), item(), item()]);
+    adapter.registered = 92;
+    adapter.operations = 1;
+
+    final result = await p.register(task, reviewed, draft, p.scopeGeneration);
+    expect(result?.registeredQuantity, 95);
+    expect(adapter.posts, 1);
+    expect(p.details?.remainingQuantity, 0);
+  });
+
+  test('overfilled draft never posts or silently drops crabs after teammate saves', () async {
+    adapter.registered = 90;
+    final p = await provider(session());
+    final task = p.tasks.single;
+    final reviewed = p.details!;
+    final draft = request(reviewed, [item(), item(), item(), item(), item()]);
+    adapter.registered = 92;
+    adapter.operations = 1;
+
+    expect(await p.register(task, reviewed, draft, p.scopeGeneration), isNull);
+    expect(adapter.posts, 0);
+    expect(p.details?.remainingQuantity, 3);
+    expect(p.registrationError(task), contains('3 con'));
+    expect(draft.items.length, 5);
+  });
+
 }

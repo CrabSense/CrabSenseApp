@@ -79,4 +79,27 @@ void main() {
     await old;
     expect(service.crabs.map((c) => c.id), ['crab-b']);
   });
+  test('lot-specific read includes newly placed crabs without using the list cache', () async {
+    var visible = false;
+    final api = CloudApiClient(client: MockClient((request) async {
+      expect(request.url.path, '/api/crabs');
+      expect(request.url.queryParameters['crabLotId'], 'lot-a');
+      expect(request.url.queryParameters['farmingAreaId'], isNull);
+      return http.Response(jsonEncode({'data': [
+        if (visible)
+          {'id': 'placed', 'crabLotId': 'lot-a', 'boxId': 'box1', 'farmingAreaId': 'a'},
+        {'id': 'planned', 'crabLotId': 'lot-a', 'farmingAreaId': 'a'},
+        {'id': 'other', 'crabLotId': 'lot-b', 'boxId': 'box2', 'farmingAreaId': 'b'},
+        {'id': 'out-of-scope', 'crabLotId': 'lot-a', 'boxId': 'box3', 'farmingAreaId': 'x'},
+      ]}), 200);
+    }));
+    final service = CrabService(session: session, api: api);
+    addTearDown(service.dispose);
+    expect(await service.loadPlacedCrabsForLot('lot-a'), isEmpty);
+    visible = true;
+    expect((await service.loadPlacedCrabsForLot('lot-a')).map((crab) => crab.id),
+        ['placed']);
+    expect(service.crabs, isEmpty);
+  });
+
 }

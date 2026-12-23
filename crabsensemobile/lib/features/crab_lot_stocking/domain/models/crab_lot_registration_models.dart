@@ -115,7 +115,7 @@ class RegistrationRequest {
         d.lotStatus != 'Allocating' ||
         d.closedAt != null ||
         a.startedAt == null ||
-        d.stockedAt?.isAtSameMomentAs(a.startedAt!) != true ||
+        d.stockedAt == null || a.startedAt!.isBefore(d.stockedAt!) ||
         expectedLotVersion != d.lotConcurrencyVersion ||
         expectedAssignmentVersion != a.concurrencyVersion ||
         expectedLotVersion < 0 ||

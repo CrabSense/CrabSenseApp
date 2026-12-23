@@ -634,7 +634,7 @@ void _validateLotLifecycle({
   required DateTime? closedAt,
 }) {
   if (assignmentStatus == CrabLotStockingAssignmentStatus.assigned) {
-    if (stockedAt != null || startedAt != null) {
+    if (startedAt != null || (enforceMutationLifecycle && stockedAt != null)) {
       throw const FormatException(
         'Unstarted stocking has execution timestamps.',
       );
@@ -642,7 +642,7 @@ void _validateLotLifecycle({
   } else {
     if (startedAt == null ||
         stockedAt == null ||
-        !startedAt.isAtSameMomentAs(stockedAt)) {
+        startedAt.isBefore(stockedAt)) {
       throw const FormatException(
         'Stocking assignment and lot timestamps differ.',
       );
@@ -659,7 +659,9 @@ void _validateLotLifecycle({
     CrabLotStockingAssignmentStatus.completed => 'Completed',
   };
 
-  if (lotStatus != expectedLotStatus) {
+  if (lotStatus != expectedLotStatus &&
+      !(assignmentStatus == CrabLotStockingAssignmentStatus.completed &&
+          lotStatus == 'Allocating')) {
     throw const FormatException('Stocking assignment and lot statuses differ.');
   }
 
