@@ -467,6 +467,7 @@ class _MainShellScreenState extends State<MainShellScreen>
 
   String? _workflowTargetId;
   int _workflowOpenCount = 0;
+  bool _openRearingLimit = false;
 
   void _openWorkflowNotification(AppNotification notification) {
     // Ưu tiên khu của đối tượng để dịch vụ desktop tải đúng dữ liệu.
@@ -478,12 +479,14 @@ class _MainShellScreenState extends State<MainShellScreen>
     }
     _onFarmChanged(farms.first);
     // Cua chưa giao chỉ mở danh sách phân công, không dùng mã cua làm mã nhiệm vụ.
-    final candidate = notification.targetType == 'harvest_candidate';
+    final due = notification.targetType == 'harvest_rearing_limit';
+    final candidate = due || notification.targetType == 'harvest_candidate';
     _navigate(candidate || notification.targetType == 'harvest_assignment'
         ? AppRoute.harvestAssignments
         : AppRoute.harvestSales);
     setState(() {
       _workflowTargetId = candidate ? null : notification.targetId;
+      _openRearingLimit = due;
       _workflowOpenCount++;
     });
   }
@@ -519,6 +522,7 @@ class _MainShellScreenState extends State<MainShellScreen>
   void _navigate(AppRoute route) {
     _notificationCenter.load(silent: true);
     _workflowTargetId = null;
+    _openRearingLimit = false;
     if (route == AppRoute.cameraAi) route = AppRoute.farmAreas;
     if (route == AppRoute.feed) route = AppRoute.productionCrabManagement;
     if (route == AppRoute.farmingBatchManagement ||
@@ -1518,6 +1522,7 @@ class _MainShellScreenState extends State<MainShellScreen>
           service: _harvestAssignmentService,
           onScopeChanged: _onFarmChanged,
           singleArea: HarvestAssignmentPage(
+            openDueTab: _openRearingLimit,
             key: ValueKey('${_session.selectedFarm.id}:$_workflowOpenCount'),
             initialTargetId: _workflowTargetId,
             service: _harvestAssignmentService,

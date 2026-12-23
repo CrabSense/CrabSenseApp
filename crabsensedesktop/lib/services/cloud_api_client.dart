@@ -2490,12 +2490,18 @@ class CloudApiClient {
   }
 
   /// Gửi yêu cầu tạo task thu hoạch đến BE.
+  Future<List<Map<String, dynamic>>> fetchHarvestDueCrabs(
+    String token, {required String farmingAreaId}
+  ) => _getDataList(token, '/api/harvest-assignments/rearing-limit',
+      farmingAreaId: farmingAreaId);
+
   Future<Map<String, dynamic>> createHarvestAssignment(
     String token, {
     required String farmingAreaId,
     required String assignedToUserId,
     required List<String> crabIds,
     List<String> moltCrabIds = const [],
+    bool rearingLimit = false,
     bool confirmUrgent = false,
     String? notes,
     bool selfPerform = false,
@@ -2513,6 +2519,7 @@ class CloudApiClient {
         if (selfPerform) 'selfPerform': true else 'assignedToUserId': assignedToUserId,
         'crabIds': crabIds,
         if (moltCrabIds.isNotEmpty) 'moltCrabIds': moltCrabIds,
+        if (rearingLimit) 'rearingLimit': true,
         if (confirmUrgent) 'confirmUrgent': true,
         if (notes != null && notes.trim().isNotEmpty) 'notes': notes.trim(),
       }),

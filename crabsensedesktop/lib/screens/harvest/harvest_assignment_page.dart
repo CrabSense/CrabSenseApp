@@ -26,6 +26,7 @@ class HarvestAssignmentPage extends StatefulWidget {
     required this.service,
     required this.areaId,
     this.initialTargetId,
+    this.openDueTab = false,
     required this.areaLabel,
     required this.isManager,
   });
@@ -35,6 +36,7 @@ class HarvestAssignmentPage extends StatefulWidget {
   /// Truyền từ MainShell để trang nhận ra khi người dùng đổi khu.
   final String areaId;
   final String? initialTargetId;
+  final bool openDueTab;
   final String areaLabel;
   final bool isManager;
 
@@ -52,6 +54,13 @@ class _HarvestAssignmentPageState extends State<HarvestAssignmentPage> {
   final _countdownClock = ValueNotifier<DateTime>(DateTime.now());
   Timer? _countdownTicker;
   List<Map<String, dynamic>> _aiCandidates = [];
+  List<Map<String, dynamic>> _dueCrabs = [];
+  String? _dueError;
+  String? _aiError;
+  late bool _showDue = widget.openDueTab;
+
+  List<Map<String, dynamic>> get _activeCandidates =>
+      _showDue ? _dueCrabs : _aiCandidates;
   final Map<String, Future<Uint8List>> _candidateImageFutures = {};
 
   List<HarvestAssignmentStaff> _staff = [];
@@ -102,6 +111,9 @@ class _HarvestAssignmentPageState extends State<HarvestAssignmentPage> {
       _conflictingCrabCode = null;
       _staff = [];
       _aiCandidates = [];
+      _dueCrabs = [];
+      _dueError = null;
+      _aiError = null;
       _candidateImageFutures.clear();
       _countdownTicker?.cancel();
       _assignments = [];
@@ -135,10 +147,19 @@ class _HarvestAssignmentPageState extends State<HarvestAssignmentPage> {
         farmingAreaId: area,
       );
 
-      /// Lấy danh sách cua do AI gợi ý thu hoạch, để hiển thị ảnh phát hiện AI.
-      final candidates = await widget.service.loadAiHarvestCandidates(
-        farmingAreaId: area,
-      );
+      // Tách lỗi từng nguồn để vẫn giao được cua đến hạn khi AI lỗi.
+      List<Map<String, dynamic>> candidates = [], due = [];
+      String? aiError, dueError;
+      try {
+        due = await widget.service.loadDueCrabs(area);
+      } catch (e) {
+        dueError = managerHarvestError(e);
+      }
+      try {
+        candidates = await widget.service.loadAiHarvestCandidates(farmingAreaId: area);
+      } catch (e) {
+        aiError = managerHarvestError(e);
+      }
 
       final assignments = await widget.service.loadAssignments(area);
       if (!mounted ||
@@ -147,12 +168,15 @@ class _HarvestAssignmentPageState extends State<HarvestAssignmentPage> {
           generation != widget.service.scopeGeneration) return;
       setState(() {
         _assignments = assignments;
+        _dueCrabs = due;
+        _dueError = dueError;
+        _aiError = aiError;
         _staff = staff;
         // Ưu tiên các box có hạn gần nhất, giữ thứ tự cũ khi cùng hạn.
         _aiCandidates = [...candidates]..sort((a, b) =>
             (_deadline(a) ?? DateTime(9999)).compareTo(_deadline(b) ?? DateTime(9999)));
         _selectedCrabIds.retainAll(
-          candidates.map((row) => _candidateValue(row, 'crabId')).toSet(),
+          _activeCandidates.map((row) => _candidateValue(row, 'crabId')).toSet(),
         );
         _candidateImageFutures.clear();
 
@@ -340,7 +364,7 @@ class _HarvestAssignmentPageState extends State<HarvestAssignmentPage> {
 
     if (!_staff.any((staff) => staff.id == _selectedStaffId) ||
         !submittedIds.every(
-          (id) => _aiCandidates.any(
+          (id) => _activeCandidates.any(
             (candidate) => _candidateValue(candidate, 'crabId') == id,
           ),
         )) {
@@ -363,7 +387,7 @@ class _HarvestAssignmentPageState extends State<HarvestAssignmentPage> {
       final invalid = <String>[];
       final urgent = <String>[];
       final moltIds = <String>[];
-      for (final row in _aiCandidates) {
+      for (final row in (_showDue ? <Map<String, dynamic>>[] : _aiCandidates)) {
         final id = _candidateValue(row, 'crabId');
         if (!submittedIds.contains(id)) continue;
         final end = _deadline(row);
@@ -407,6 +431,7 @@ class _HarvestAssignmentPageState extends State<HarvestAssignmentPage> {
       }
       final result = await widget.service.createAssignment(
         moltCrabIds: moltIds,
+        rearingLimit: _showDue,
         confirmUrgent: urgent.isNotEmpty,
         farmingAreaId: area,
         assignedToUserId: _selectedStaffId!,
@@ -432,6 +457,7 @@ class _HarvestAssignmentPageState extends State<HarvestAssignmentPage> {
           (candidate) =>
               submittedIds.contains(_candidateValue(candidate, 'crabId')),
         );
+        _dueCrabs.removeWhere((row) => submittedIds.contains(_candidateValue(row, 'crabId')));
         _selectedCrabIds.clear();
         _selectedStaffId = null;
         _notesController.clear();
@@ -463,11 +489,11 @@ class _HarvestAssignmentPageState extends State<HarvestAssignmentPage> {
     }
   }
 
-  List<Map<String, dynamic>> get _visibleAiCandidates {
+  List<Map<String, dynamic>> get _visibleCandidates {
     final query = _searchController.text.trim().toLowerCase();
-    if (query.isEmpty) return _aiCandidates;
+    if (query.isEmpty) return _activeCandidates;
 
-    return _aiCandidates
+    return _activeCandidates
         .where((candidate) {
           return _candidateValue(
                 candidate,
@@ -494,7 +520,14 @@ class _HarvestAssignmentPageState extends State<HarvestAssignmentPage> {
 
     if (widget.areaId.isEmpty)
       return const Center(child: Text('Chưa được phân công khu nuôi.'));
-    final candidates = _visibleAiCandidates;
+    return MgmtScrollablePage(
+      minimumHeight: 560,
+      child: _content(context),
+    );
+  }
+
+  Widget _content(BuildContext context) {
+    final candidates = _visibleCandidates;
 
     return Column(
       children: [
@@ -571,6 +604,7 @@ class _HarvestAssignmentPageState extends State<HarvestAssignmentPage> {
                     )
                   else
                     DropdownButtonFormField<String>(
+                      isExpanded: true,
                       value: _selectedStaffId,
                       decoration: _decoration('Chọn nhân viên').copyWith(
                         errorText: _staffError,
@@ -583,6 +617,7 @@ class _HarvestAssignmentPageState extends State<HarvestAssignmentPage> {
                               staff.userCode == null || staff.userCode!.isEmpty
                                   ? staff.fullName
                                   : '${staff.fullName} · ${staff.userCode}',
+                              overflow: TextOverflow.ellipsis,
                             ),
                           ),
                       ],
@@ -605,6 +640,29 @@ class _HarvestAssignmentPageState extends State<HarvestAssignmentPage> {
                       color: DashboardColors.textPrimary,
                     ),
                   ),
+                  const SizedBox(height: 8),
+                  Wrap(
+                    spacing: 8,
+                    children: [
+                      for (final dueTab in [false, true])
+                        ChoiceChip(
+                          label: Text(dueTab
+                              ? 'Đến hạn 45 ngày (${_dueCrabs.length})'
+                              : 'Đề xuất từ AI'),
+                          selected: _showDue == dueTab,
+                          onSelected: _submitting || _loading ? null : (_) {
+                            if (_showDue == dueTab) return;
+                            setState(() {
+                              _showDue = dueTab;
+                              _selectedCrabIds.clear();
+                              _candidateError = null;
+                            });
+                          },
+                        ),
+                    ],
+                  ),
+                  if ((_showDue ? _dueError : _aiError) case final String message)
+                    Text(message, style: bvText(color: Theme.of(context).colorScheme.error)),
                   if (_candidateError != null)
                     Text(_candidateError!, style: bvText(color: Theme.of(context).colorScheme.error)),
                   const SizedBox(height: 8),
@@ -632,6 +690,7 @@ class _HarvestAssignmentPageState extends State<HarvestAssignmentPage> {
                           : candidates.isEmpty
                               ? Center(
                                   child: Text(
+                                    _showDue ? 'Không có cua đến hạn cần giao.' :
                                     'Không có cua được AI đề xuất trong khu này.',
                                     style: bvText(
                                         color: DashboardColors.textMuted),
@@ -647,6 +706,32 @@ class _HarvestAssignmentPageState extends State<HarvestAssignmentPage> {
                                     final candidate = candidates[index];
                                     final crabId =
                                         _candidateValue(candidate, 'crabId');
+                                    if (_showDue) {
+                                      final dueAt = formatHarvestInstant(_candidateValue(candidate, 'dueAt'));
+                                      final stocked = formatHarvestInstant(_candidateValue(candidate, 'stockedAt'));
+                                      return Material(
+                                        type: MaterialType.transparency,
+                                        child: CheckboxListTile(
+                                        title: Text(
+                                          '${_candidateValue(candidate, 'crabCode')} · '
+                                          'Hộp ${_candidateValue(candidate, 'boxCode')}',
+                                        ),
+                                        subtitle: Text('Ngày thả $stocked · Hạn thu hoạch $dueAt'),
+                                        value: _selectedCrabIds.contains(crabId),
+                                        onChanged: _submitting ? null : (selected) {
+                                          setState(() {
+                                            if (selected == true) {
+                                              _selectedCrabIds.add(crabId);
+                                            } else {
+                                              _selectedCrabIds.remove(crabId);
+                                            }
+                                            _candidateError = null;
+                                            _error = null;
+                                          });
+                                        },
+                                        ),
+                                      );
+                                    }
                                     final detectionId = _candidateValue(
                                         candidate, 'detectionId');
                                     final uncertain = _candidateValue(

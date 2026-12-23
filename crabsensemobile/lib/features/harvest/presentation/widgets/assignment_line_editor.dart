@@ -49,6 +49,7 @@ class _LineEditorState extends State<_LineEditor> {
       (widget.line['outcome'] ?? widget.line['Outcome'] ?? 'Harvested')
           .toString();
   bool get _harvest => _outcome == 'Harvested';
+  bool get _mustHarvest => widget.line['mustHarvest'] == true;
   bool get _continueRaising => _outcome == 'ContinueRaising';
   bool get _died => _outcome == 'Died';
   late bool _molt =
@@ -227,6 +228,11 @@ class _LineEditorState extends State<_LineEditor> {
   }
 
   Future<void> _save() async {
+    // Bản nháp trước hạn có thể vẫn đang chọn Tiếp tục nuôi.
+    if (_mustHarvest && _continueRaising) {
+      setState(() => _saveError = 'Cua đã đủ 45 ngày nuôi. Hãy chọn kết quả khác.');
+      return;
+    }
     if (_saving || _picking) return;
     final invalid = _form.currentState!.validateGranularly();
     if (invalid.isNotEmpty) {
@@ -355,7 +361,11 @@ class _LineEditorState extends State<_LineEditor> {
                   style: Theme.of(sheetContext).textTheme.titleLarge,
                 ),
               ),
-              for (final option in _outcomeOptions.entries)
+              if (_mustHarvest)
+                const ListTile(title: Text('Cua đã đủ 45 ngày nuôi.')),
+              for (final option in _outcomeOptions.entries.where(
+                (option) => !_mustHarvest || option.key != 'ContinueRaising',
+              ))
                 ListTile(
                   title: Text(option.value),
                   selected: _outcome == option.key,

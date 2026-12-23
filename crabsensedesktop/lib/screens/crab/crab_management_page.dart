@@ -264,8 +264,26 @@ class _CrabManagementPageState extends State<CrabManagementPage> {
   @override
   Widget build(BuildContext context) {
     final selected = _selected;
-    final wide = MediaQuery.sizeOf(context).width >= 1180;
+    return LayoutBuilder(
+      builder: (context, constraints) {
+        final wide = constraints.maxWidth >= 900;
+        final viewportHeight = constraints.maxHeight;
+        const minContentHeight = 760.0;
+        if (viewportHeight < minContentHeight) {
+          return SingleChildScrollView(
+            primary: false,
+            child: SizedBox(
+              height: minContentHeight,
+              child: _pageContent(selected, wide),
+            ),
+          );
+        }
+        return _pageContent(selected, wide);
+      },
+    );
+  }
 
+  Widget _pageContent(CrabIndividual? selected, bool wide) {
     return Padding(
       padding: const EdgeInsets.fromLTRB(22, 6, 22, 12),
       child: Column(
@@ -639,7 +657,6 @@ class _CrabManagementPageState extends State<CrabManagementPage> {
     const statuses = [
       CrabManagementStatusFilter.all,
       CrabManagementStatusFilter.growing,
-      CrabManagementStatusFilter.monitoring,
       CrabManagementStatusFilter.molting,
       CrabManagementStatusFilter.harvested,
       CrabManagementStatusFilter.pendingDeath,
@@ -825,7 +842,10 @@ class _CrabManagementPageState extends State<CrabManagementPage> {
       decoration: const BoxDecoration(
         border: Border(top: BorderSide(color: DashboardColors.mint)),
       ),
-      child: Row(
+      child: Wrap(
+        spacing: 6,
+        runSpacing: 6,
+        crossAxisAlignment: WrapCrossAlignment.center,
         children: [
           Text(
             filtered.isEmpty
@@ -834,7 +854,6 @@ class _CrabManagementPageState extends State<CrabManagementPage> {
             style: bvText(fontSize: 12.5, color: DashboardColors.textMuted),
           ),
           if (n > 0) ...[
-            const SizedBox(width: 12),
             Text(
               'Đã chọn $n cua',
               style: bvText(
@@ -843,9 +862,6 @@ class _CrabManagementPageState extends State<CrabManagementPage> {
                 color: DashboardColors.brand,
               ),
             ),
-            const SizedBox(width: 8),
-            const SizedBox(width: 6),
-            const SizedBox(width: 6),
             MgmtOutlineButton(
               icon: Icons.download_outlined,
               label: 'Xuất dữ liệu',
@@ -853,7 +869,6 @@ class _CrabManagementPageState extends State<CrabManagementPage> {
               height: 34,
             ),
           ],
-          const Spacer(),
           MgmtPageBtn(
             icon: Icons.chevron_left_rounded,
             onTap: _svc.currentPage > 1
@@ -861,23 +876,19 @@ class _CrabManagementPageState extends State<CrabManagementPage> {
                 : null,
           ),
           for (var i = from; i <= to; i++) ...[
-            const SizedBox(width: 6),
             MgmtPageBtn(
               label: '$i',
               active: i == _svc.currentPage,
               onTap: () => _svc.goToPage(i),
             ),
           ],
-          const SizedBox(width: 6),
           MgmtPageBtn(
             icon: Icons.chevron_right_rounded,
             onTap: _svc.currentPage < totalPages
                 ? () => _svc.goToPage(_svc.currentPage + 1)
                 : null,
           ),
-          const SizedBox(width: 16),
           Text('Hiển thị', style: bvText(fontSize: 12, color: DashboardColors.textMuted)),
-          const SizedBox(width: 8),
           MgmtDropdown<int>(
             width: 110,
             valueLabel: '${_svc.pageSize}',

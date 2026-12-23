@@ -199,16 +199,17 @@ class MgmtDropdown<T> extends StatelessWidget {
   Widget build(BuildContext context) {
     return SizedBox(
       width: width,
-      child: PopupMenuButton<T>(
+      child: PopupMenuButton<(T,)>(
         tooltip: '',
         offset: const Offset(0, 44),
         shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
         color: Colors.white,
-        onSelected: onSelected,
+        onSelected: (selection) => onSelected(selection.$1),
         itemBuilder: (_) => [
           for (final (v, label) in items)
-            PopupMenuItem<T>(
-              value: v,
+            PopupMenuItem<(T,)>(
+              // A null route result means dismissal. Wrap nullable choices.
+              value: (v,),
               height: 38,
               child: Text(
                 label,
@@ -908,6 +909,37 @@ class MgmtEmptyState extends StatelessWidget {
         ],
       ),
     ),
+    );
+  }
+}
+
+/// Gives a page with expanded panels room to scroll in a short window.
+class MgmtScrollablePage extends StatelessWidget {
+  const MgmtScrollablePage({
+    super.key,
+    required this.minimumHeight,
+    required this.child,
+  });
+
+  final double minimumHeight;
+  final Widget child;
+
+  @override
+  Widget build(BuildContext context) {
+    return LayoutBuilder(
+      builder: (context, constraints) {
+        final compact = constraints.maxHeight < minimumHeight;
+        return SingleChildScrollView(
+          primary: false,
+          physics: compact
+              ? const ClampingScrollPhysics()
+              : const NeverScrollableScrollPhysics(),
+          child: SizedBox(
+            height: compact ? minimumHeight : constraints.maxHeight,
+            child: child,
+          ),
+        );
+      },
     );
   }
 }

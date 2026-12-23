@@ -667,11 +667,6 @@ class CrabService extends ChangeNotifier {
 
   void setHealthFilter(CrabDisplayHealth? value) {
     _healthFilter = value;
-    if (value == CrabDisplayHealth.monitoring) {
-      _statusFilter = CrabManagementStatusFilter.monitoring;
-    } else if (_statusFilter == CrabManagementStatusFilter.monitoring) {
-      _statusFilter = CrabManagementStatusFilter.all;
-    }
     _currentPage = 1;
     notifyListeners();
   }
@@ -690,9 +685,6 @@ class CrabService extends ChangeNotifier {
       CrabManagementStatusFilter.missing => CrabLifecycleStatus.missing,
       _ => null,
     };
-    _healthFilter = value == CrabManagementStatusFilter.monitoring
-        ? CrabDisplayHealth.monitoring
-        : null;
     _currentPage = 1;
     notifyListeners();
   }

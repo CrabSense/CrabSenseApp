@@ -114,26 +114,34 @@ class CrabQuickDetail extends StatelessWidget {
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.stretch,
               children: [
-                Row(
-                  children: [
-                    Expanded(
-                      child: MgmtOutlineButton(
-                        icon: Icons.history_rounded,
-                        label: 'Xem lịch sử',
-                        onTap: onHistory,
-                        height: 38,
-                      ),
-                    ),
-                    const SizedBox(width: 8),
-                    Expanded(
-                      child: MgmtOutlineButton(
-                        icon: Icons.edit_outlined,
-                        label: 'Xem hộp',
-                        onTap: onOpenBox,
-                        height: 38,
-                      ),
-                    ),
-                  ],
+                LayoutBuilder(
+                  builder: (context, constraints) {
+                    final history = MgmtOutlineButton(
+                      icon: Icons.history_rounded,
+                      label: 'Xem lịch sử',
+                      onTap: onHistory,
+                      height: 38,
+                    );
+                    final box = MgmtOutlineButton(
+                      icon: Icons.edit_outlined,
+                      label: 'Xem hộp',
+                      onTap: onOpenBox,
+                      height: 38,
+                    );
+                    if (constraints.maxWidth < 260) {
+                      return Column(
+                        crossAxisAlignment: CrossAxisAlignment.stretch,
+                        children: [history, const SizedBox(height: 8), box],
+                      );
+                    }
+                    return Row(
+                      children: [
+                        Expanded(child: history),
+                        const SizedBox(width: 8),
+                        Expanded(child: box),
+                      ],
+                    );
+                  },
                 ),
                 const SizedBox(height: 8),
                 MgmtPrimaryButton(
