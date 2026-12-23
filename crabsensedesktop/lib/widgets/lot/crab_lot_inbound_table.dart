@@ -8,11 +8,9 @@ import '../shared/mgmt_ui.dart';
 import 'crab_lot_status_badge.dart';
 
 enum CrabLotRowMenu {
+  detail,
   view,
   edit,
-  place,
-  crabs,
-  boxes,
   printSlip,
   cancel,
 }
@@ -35,7 +33,6 @@ class CrabLotInboundTable extends StatelessWidget {
     required this.checkedIds,
     required this.onToggle,
     required this.onToggleAll,
-    required this.onSelectRow,
     required this.onOpenCode,
     required this.onView,
     required this.onMenu,
@@ -50,7 +47,6 @@ class CrabLotInboundTable extends StatelessWidget {
   final Set<String> checkedIds;
   final ValueChanged<FarmingBatchRecord> onToggle;
   final VoidCallback onToggleAll;
-  final ValueChanged<FarmingBatchRecord> onSelectRow;
   final ValueChanged<FarmingBatchRecord> onOpenCode;
   final ValueChanged<FarmingBatchRecord> onView;
   final void Function(FarmingBatchRecord lot, CrabLotRowMenu action) onMenu;
@@ -131,7 +127,6 @@ class CrabLotInboundTable extends StatelessWidget {
         }
         return Colors.white;
       }),
-      onSelectChanged: (_) => onSelectRow(lot),
       cells: [
         DataCell(
           Checkbox(
@@ -155,9 +150,10 @@ class CrabLotInboundTable extends StatelessWidget {
             ),
           ),
         ),
-        DataCell(Text(
-          lot.lotName,
-          style: bvText(fontSize: 13, color: DashboardColors.textPrimary),
+        DataCell(InkWell(
+          onTap: () => onOpenCode(lot),
+          child: Text(lot.lotName, style: bvText(fontSize: 13,
+            color: DashboardColors.brand, fontWeight: FontWeight.w600)),
         )),
         DataCell(Text(
           formatDate(lot.startDate),
@@ -200,14 +196,13 @@ class CrabLotInboundTable extends StatelessWidget {
                 color: Colors.white,
                 onSelected: (a) => onMenu(lot, a),
                 itemBuilder: (_) => [
+                  _item(CrabLotRowMenu.detail, 'Mở trang chi tiết'),
                   _item(CrabLotRowMenu.view, 'Xem nhanh lô nhập'),
                   if (!lot.isClosed && canManageLot?.call(lot) == true)
                     _item(CrabLotRowMenu.edit, 'Chỉnh sửa thông tin'),
                   if (canDeleteLot?.call(lot) == true && lot.workflowStatus == CrabLotWorkflowStatus.pending &&
                       !lot.isClosed && lot.stockedAt == null && lot.registeredQuantity == 0)
                     _item(CrabLotRowMenu.cancel, 'Xóa mềm lô'),
-                  _item(CrabLotRowMenu.crabs, 'Xem danh sách cua'),
-                  _item(CrabLotRowMenu.boxes, 'Xem hộp đã phân'),
                   _item(CrabLotRowMenu.printSlip, 'In phiếu nhập'),
                 ],
                 child: Icon(Icons.more_horiz_rounded,

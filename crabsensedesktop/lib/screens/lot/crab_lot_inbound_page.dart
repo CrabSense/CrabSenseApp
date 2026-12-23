@@ -3,6 +3,7 @@ import 'dart:io';
 
 import 'package:file_picker/file_picker.dart';
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 import '../../widgets/lot/soft_delete_lot_dialog.dart';
 
 import '../../models/crab_lot_status.dart';
@@ -12,11 +13,8 @@ import '../../services/crab_lot_inbound_service.dart';
 import '../../services/crab_service.dart';
 import '../../theme/dashboard_theme.dart';
 import '../../utils/app_formatters.dart';
-import '../../widgets/crab/crab_auth_image.dart';
-import '../../widgets/crab/crab_bulk_add_dialog.dart';
 import '../../widgets/crab/crab_lot_import_dialog.dart';
 import '../../widgets/lot/crab_lot_inbound_detail_panel.dart';
-import '../../widgets/lot/crab_lot_inspection_section.dart';
 import '../../widgets/lot/crab_lot_inbound_table.dart';
 import '../../widgets/shared/mgmt_ui.dart';
 
@@ -27,6 +25,7 @@ class CrabLotInboundPage extends StatefulWidget {
     required this.crabService,
     this.onNavigate,
     this.onOpenDetail,
+    this.onOpenInspection,
     this.inspectionReviewLotId,
     this.inspectionReviewRequestId = 0,
     this.onInspectionReviewOpened,
@@ -36,6 +35,7 @@ class CrabLotInboundPage extends StatefulWidget {
   final CrabService crabService;
   final void Function(AppRoute route)? onNavigate;
   final void Function(FarmingBatchRecord lot)? onOpenDetail;
+  final void Function(FarmingBatchRecord lot)? onOpenInspection;
   final String? inspectionReviewLotId;
   final int inspectionReviewRequestId;
   final ValueChanged<int>? onInspectionReviewOpened;
@@ -47,17 +47,12 @@ class CrabLotInboundPage extends StatefulWidget {
 class _CrabLotInboundPageState extends State<CrabLotInboundPage> {
   final _pageContentKey = GlobalKey();
   final _searchCtrl = TextEditingController();
-  final _supplierSearchCtrl = TextEditingController();
   final _checked = <String>{};
-  final _inspectionKpiRequestedLotIds = <String>{};
   final _staffInspectionLotIds = <String>{};
   OverlayEntry? _detailPanelEntry;
-  OverlayEntry? _supplierPanelEntry;
   Timer? _staffInspectionPollTimer;
   bool _detailPanelHiddenForDialog = false;
-  bool _inspectionKpiReadsRunning = false;
   bool _staffInspectionPollRunning = false;
-  int _inspectionKpiScopeGeneration = -1;
   String? _selectedId;
   bool _openingInspectionNotification = false;
   int _handledInspectionReviewRequestId = 0;
@@ -95,24 +90,19 @@ class _CrabLotInboundPageState extends State<CrabLotInboundPage> {
   void dispose() {
     _detailPanelEntry?.remove();
     _detailPanelEntry = null;
-    _supplierPanelEntry?.remove();
-    _supplierPanelEntry = null;
     _staffInspectionPollTimer?.cancel();
     _staffInspectionPollTimer = null;
     _svc.removeListener(_onUpdate);
     widget.crabService.removeListener(_onUpdate);
     _searchCtrl.dispose();
-    _supplierSearchCtrl.dispose();
     super.dispose();
   }
 
   void _onUpdate() {
     if (!mounted) return;
     if (_searchCtrl.text != _svc.search) _searchCtrl.text = _svc.search;
-    _queueInspectionKpiReads();
     _trackStaffInspectionLots();
     _detailPanelEntry?.markNeedsBuild();
-    _supplierPanelEntry?.markNeedsBuild();
     setState(() {});
     _tryOpenInspectionReviewNotification();
   }
@@ -150,7 +140,7 @@ class _CrabLotInboundPageState extends State<CrabLotInboundPage> {
       await _svc.loadInspectionDetails(lot.id, force: true);
       if (!mounted) return;
       _handledInspectionReviewRequestId = requestId;
-      _openDetailPanel(lot, initialTabIndex: 1);
+      (widget.onOpenInspection ?? widget.onOpenDetail)?.call(lot);
       widget.onInspectionReviewOpened?.call(requestId);
     } finally {
       _openingInspectionNotification = false;
@@ -216,61 +206,7 @@ class _CrabLotInboundPageState extends State<CrabLotInboundPage> {
     }
   }
 
-  void _queueInspectionKpiReads() {
-    final generation = _svc.inspectionScopeGeneration;
-    if (_inspectionKpiScopeGeneration != generation) {
-      _inspectionKpiScopeGeneration = generation;
-      _inspectionKpiRequestedLotIds.clear();
-    }
-    if (_inspectionKpiReadsRunning) return;
-
-    final lotsToRead = _svc.lots
-        .where(_svc.canManageLot)
-        .where((lot) =>
-            !_inspectionKpiRequestedLotIds.contains(lot.id) &&
-            _svc.inspectionStateFor(lot.id).status ==
-                CrabLotInspectionLoadStatus.notLoaded)
-        .toList();
-    if (lotsToRead.isEmpty) return;
-
-    _inspectionKpiRequestedLotIds.addAll(lotsToRead.map((lot) => lot.id));
-    _inspectionKpiReadsRunning = true;
-    () async {
-      try {
-        for (var offset = 0; offset < lotsToRead.length; offset += 4) {
-          if (!mounted || !_svc.isInspectionScopeCurrent(generation)) break;
-          final end = (offset + 4).clamp(0, lotsToRead.length).toInt();
-          final group = lotsToRead.sublist(offset, end);
-          await Future.wait(
-            group.map((lot) => _svc.loadInspectionDetails(lot.id)),
-          );
-        }
-      } finally {
-        _inspectionKpiReadsRunning = false;
-        if (mounted) {
-          setState(() {});
-          _queueInspectionKpiReads();
-        }
-      }
-    }();
-  }
-
-  int get _actualLiveCrabTotal => _svc.lots.fold<int>(0, (total, lot) {
-        if (!_svc.canManageLot(lot)) return total;
-        return total +
-            (_actualLiveQuantity(_svc.inspectionStateFor(lot.id)) ?? 0);
-      });
-
-  int? _actualLiveQuantity(CrabLotInspectionState state) =>
-      state.details?.latestReport?.actualLiveQuantity ??
-      state.confirmedStaffAssignment?.latestReport?.actualLiveQuantity ??
-      state.confirmedResponse?.actualLiveQuantity;
-
-  void _openDetailPanel(
-    FarmingBatchRecord lot, {
-    int initialTabIndex = 0,
-  }) {
-    _closeSupplierPanel();
+  void _openDetailPanel(FarmingBatchRecord lot) {
     _detailPanelEntry?.remove();
     _detailPanelEntry = null;
     _detailPanelHiddenForDialog = false;
@@ -285,8 +221,7 @@ class _CrabLotInboundPageState extends State<CrabLotInboundPage> {
           final pageBox = _pageContentKey.currentContext?.findRenderObject();
           final overlayBox = overlay.context.findRenderObject();
           var right = 22.0;
-          var panelWidth =
-              (screenSize.width - 342).clamp(0.0, 620.0).toDouble();
+          var panelWidth = (screenSize.width - 44).clamp(0.0, 440.0).toDouble();
           if (pageBox is RenderBox && overlayBox is RenderBox) {
             final pageOrigin = pageBox.localToGlobal(
               Offset.zero,
@@ -295,40 +230,44 @@ class _CrabLotInboundPageState extends State<CrabLotInboundPage> {
             right = overlayBox.size.width -
                 (pageOrigin.dx + pageBox.size.width - 22);
             final contentWidth = pageBox.size.width - 44;
-            panelWidth = contentWidth < 320
-                ? contentWidth
-                : (contentWidth * 0.48).clamp(320.0, 620.0).toDouble();
+            panelWidth = contentWidth.clamp(0.0, 440.0).toDouble();
           }
           final currentLot = _svc.findById(lot.id) ?? lot;
           return Offstage(
             offstage: _detailPanelHiddenForDialog,
-            child: Stack(
-              fit: StackFit.expand,
-              children: [
-                Positioned.fill(
-                  child: GestureDetector(
-                    behavior: HitTestBehavior.opaque,
-                    onTap: _closeDetailPanel,
-                    child: ColoredBox(
-                      color: Colors.black.withValues(alpha: 0.12),
-                    ),
-                  ),
-                ),
-                Positioned(
-                  top: 16,
-                  right: right,
-                  bottom: 12,
-                  width: panelWidth,
-                  child: Material(
-                    color: Colors.transparent,
-                    child: _detailPanel(
-                      currentLot,
-                      initialTabIndex: initialTabIndex,
-                    ),
-                  ),
-                ),
-              ],
-            ),
+            child: CallbackShortcuts(
+                bindings: {
+                  const SingleActivator(LogicalKeyboardKey.escape):
+                      _closeDetailPanel
+                },
+                child: Focus(
+                    autofocus: true,
+                    child: Stack(
+                      fit: StackFit.expand,
+                      children: [
+                        Positioned.fill(
+                          child: GestureDetector(
+                            behavior: HitTestBehavior.opaque,
+                            onTap: _closeDetailPanel,
+                            child: ColoredBox(
+                              color: Colors.black.withValues(alpha: 0.12),
+                            ),
+                          ),
+                        ),
+                        Positioned(
+                          top: 16,
+                          right: right,
+                          bottom: 12,
+                          width: panelWidth,
+                          child: Material(
+                            color: Colors.transparent,
+                            child: _detailPanel(
+                              currentLot,
+                            ),
+                          ),
+                        ),
+                      ],
+                    ))),
           );
         },
       );
@@ -343,162 +282,6 @@ class _CrabLotInboundPageState extends State<CrabLotInboundPage> {
     if (mounted && _selectedId != null) {
       setState(() => _selectedId = null);
     }
-  }
-
-  void _openSupplierPanel() {
-    _closeDetailPanel();
-    _supplierSearchCtrl.clear();
-    _supplierPanelEntry?.remove();
-    _supplierPanelEntry = null;
-    WidgetsBinding.instance.addPostFrameCallback((_) {
-      if (!mounted || _pageContentKey.currentContext == null) return;
-      final overlay = Overlay.of(context, rootOverlay: true);
-      _supplierPanelEntry = OverlayEntry(
-        builder: (overlayContext) {
-          final screenSize = MediaQuery.sizeOf(overlayContext);
-          final pageBox = _pageContentKey.currentContext?.findRenderObject();
-          final overlayBox = overlay.context.findRenderObject();
-          var right = 22.0;
-          var panelWidth =
-              (screenSize.width - 342).clamp(0.0, 620.0).toDouble();
-          if (pageBox is RenderBox && overlayBox is RenderBox) {
-            final pageOrigin = pageBox.localToGlobal(
-              Offset.zero,
-              ancestor: overlayBox,
-            );
-            right = overlayBox.size.width -
-                (pageOrigin.dx + pageBox.size.width - 22);
-            final contentWidth = pageBox.size.width - 44;
-            panelWidth = contentWidth < 320
-                ? contentWidth
-                : (contentWidth * 0.48).clamp(320.0, 620.0).toDouble();
-          }
-          final query = _supplierSearchCtrl.text.trim().toLowerCase();
-          final suppliers = _svc.supplierOptions
-              .where((name) => name.toLowerCase().contains(query))
-              .toList();
-          return Stack(
-            fit: StackFit.expand,
-            children: [
-              Positioned.fill(
-                child: GestureDetector(
-                  behavior: HitTestBehavior.opaque,
-                  onTap: _closeSupplierPanel,
-                  child:
-                      ColoredBox(color: Colors.black.withValues(alpha: 0.12)),
-                ),
-              ),
-              Positioned(
-                top: 16,
-                right: right,
-                bottom: 12,
-                width: panelWidth,
-                child: Material(
-                  color: Colors.transparent,
-                  child: _supplierPanel(suppliers),
-                ),
-              ),
-            ],
-          );
-        },
-      );
-      overlay.insert(_supplierPanelEntry!);
-    });
-  }
-
-  void _closeSupplierPanel() {
-    _supplierPanelEntry?.remove();
-    _supplierPanelEntry = null;
-  }
-
-  Widget _supplierPanel(List<String> suppliers) {
-    return Container(
-      decoration: mgmtCardDeco(radius: 16),
-      clipBehavior: Clip.antiAlias,
-      child: Column(
-        children: [
-          Padding(
-            padding: const EdgeInsets.fromLTRB(18, 12, 8, 8),
-            child: Row(
-              children: [
-                Text(
-                  'NHÀ CUNG CẤP',
-                  style: bvText(
-                    fontSize: 11.5,
-                    fontWeight: FontWeight.w800,
-                    letterSpacing: 0.5,
-                    color: DashboardColors.textMuted,
-                  ),
-                ),
-                const Spacer(),
-                IconButton(
-                  tooltip: 'Đóng',
-                  onPressed: _closeSupplierPanel,
-                  icon: Icon(Icons.close_rounded,
-                      size: 18, color: DashboardColors.textMuted),
-                  splashRadius: 16,
-                ),
-              ],
-            ),
-          ),
-          const Divider(height: 1, color: DashboardColors.mint),
-          Padding(
-            padding: const EdgeInsets.all(14),
-            child: TextField(
-              controller: _supplierSearchCtrl,
-              onChanged: (_) => _supplierPanelEntry?.markNeedsBuild(),
-              decoration: InputDecoration(
-                hintText: 'Tìm nhà cung cấp...',
-                prefixIcon: const Icon(Icons.search_rounded),
-                isDense: true,
-                border: OutlineInputBorder(
-                  borderRadius: BorderRadius.circular(12),
-                ),
-              ),
-            ),
-          ),
-          Expanded(
-            child: ListView(
-              padding: const EdgeInsets.fromLTRB(12, 0, 12, 12),
-              children: [
-                _supplierTile('Tất cả nhà cung cấp', null),
-                if (suppliers.isEmpty)
-                  Padding(
-                    padding: const EdgeInsets.all(20),
-                    child: Text(
-                      'Không tìm thấy nhà cung cấp.',
-                      textAlign: TextAlign.center,
-                      style: bvText(color: DashboardColors.textMuted),
-                    ),
-                  ),
-                for (final name in suppliers) _supplierTile(name, name),
-              ],
-            ),
-          ),
-        ],
-      ),
-    );
-  }
-
-  Widget _supplierTile(String title, String? supplier) {
-    final isSelected = _svc.supplierFilter == (supplier ?? '');
-    final count = supplier == null
-        ? _svc.lots.length
-        : _svc.lots.where((lot) => lot.supplierName?.trim() == supplier).length;
-    return Material(
-      color: Colors.transparent,
-      child: ListTile(
-        dense: true,
-        selected: isSelected,
-        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(10)),
-        title: Text(title, maxLines: 1, overflow: TextOverflow.ellipsis),
-        trailing: Text('$count lô'),
-        onTap: () {
-          _svc.setSupplierFilter(supplier ?? '');
-          _closeSupplierPanel();
-        },
-      ),
-    );
   }
 
   void _setDetailPanelHiddenForDialog(bool hidden) {
@@ -589,7 +372,8 @@ class _CrabLotInboundPageState extends State<CrabLotInboundPage> {
     ];
 
     final belongsToCurrentArea = inbound.allAreasSelected
-        ? lot.farmingAreaIds.any((id) => crabService.assignedFarms.any((farm) => farm.id == id))
+        ? lot.farmingAreaIds
+            .any((id) => crabService.assignedFarms.any((farm) => farm.id == id))
         : lot.farmingAreaIds.contains(area);
 
     if (!belongsToCurrentArea) {
@@ -661,18 +445,6 @@ class _CrabLotInboundPageState extends State<CrabLotInboundPage> {
     );
   }
 
-  Future<void> _place(FarmingBatchRecord lot) async {
-    await _showDialogWithDetailPanelHidden(
-      () => showCrabBulkAddDialog(
-        context,
-        widget.crabService,
-        initialLotId: lot.id,
-      ),
-    );
-    await _svc.load();
-    await widget.crabService.load();
-  }
-
   Future<void> _cancel(FarmingBatchRecord lot) async {
     final reason = await showDialog<String>(
       context: context,
@@ -682,7 +454,8 @@ class _CrabLotInboundPageState extends State<CrabLotInboundPage> {
     final ok = await _svc.deleteUnused(lot.id, reason);
     if (!mounted) return;
     ScaffoldMessenger.of(context).showSnackBar(SnackBar(
-      content: Text(ok ? 'Đã xóa mềm lô.' : (_svc.error ?? 'Không thể xóa lô.')),
+      content:
+          Text(ok ? 'Đã xóa mềm lô.' : (_svc.error ?? 'Không thể xóa lô.')),
     ));
     if (ok) {
       setState(() {
@@ -756,8 +529,14 @@ class _CrabLotInboundPageState extends State<CrabLotInboundPage> {
             name: data.name,
             supplierName: data.supplierName,
             notes: noteParts.join('\n'),
-            transportationMethod: data.transport == null ? '' : (const ['Xe lạnh', 'Xe thường', 'Xe bồn nước', 'Thuyền'].contains(data.transport) ? data.transport : 'Khác'),
-            otherTransportationMethod: data.transport == null ? '' : data.transport,
+            transportationMethod: data.transport == null
+                ? ''
+                : (const ['Xe lạnh', 'Xe thường', 'Xe bồn nước', 'Thuyền']
+                        .contains(data.transport)
+                    ? data.transport
+                    : 'Khác'),
+            otherTransportationMethod:
+                data.transport == null ? '' : data.transport,
             quantity: data.quantity,
             totalWeightKg: data.totalWeightKg,
             weightMinGram: data.weightMinGram,
@@ -896,10 +675,8 @@ class _CrabLotInboundPageState extends State<CrabLotInboundPage> {
         _openDetailPanel(lot);
       case CrabLotRowMenu.edit:
         _edit(lot);
-      case CrabLotRowMenu.place:
-        return;
-      case CrabLotRowMenu.crabs:
-      case CrabLotRowMenu.boxes:
+      case CrabLotRowMenu.detail:
+        _closeDetailPanel();
         widget.onOpenDetail?.call(lot);
       case CrabLotRowMenu.printSlip:
         _printSlips([lot]);
@@ -1022,102 +799,6 @@ class _CrabLotInboundPageState extends State<CrabLotInboundPage> {
     setState(() {});
   }
 
-  List<String> _lotImages(FarmingBatchRecord lot) {
-    if (lot.imageUrls.isNotEmpty) {
-      return lot.imageUrls.where((u) => u.trim().isNotEmpty).toList();
-    }
-    final crabs = widget.crabService.crabsInLot(
-      lotId: lot.id,
-      lotCode: lot.batchCode,
-    );
-    final urls = <String>[];
-    for (final c in crabs) {
-      final p = widget.crabService.profileOf(c.id);
-      if (p == null) continue;
-      for (final u in [...p.imageUrls, if (p.avatarUrl != null) p.avatarUrl!]) {
-        if (u.trim().isEmpty) continue;
-        if (!urls.contains(u)) urls.add(u);
-      }
-    }
-    return urls;
-  }
-
-  void _openImage(FarmingBatchRecord lot, String url) {
-    final urls = _lotImages(lot);
-    final index = urls.indexOf(url);
-    _showDialogWithDetailPanelHidden<void>(
-      () => showDialog<void>(
-        context: context,
-        builder: (ctx) => Dialog(
-          backgroundColor: Colors.black,
-          child: Stack(
-            children: [
-              InteractiveViewer(
-                child: Center(
-                  child: CrabAuthImage(
-                    crabId: '',
-                    index: index < 0 ? 0 : index,
-                    token: widget.crabService.token,
-                    fallbackUrl: url,
-                    proxyUrl: lot.imageUrls.isNotEmpty && index >= 0
-                        ? CrabAuthImage.lotProxyUrl(lot.id, index)
-                        : null,
-                    fit: BoxFit.contain,
-                    error: const Icon(
-                      Icons.broken_image_outlined,
-                      color: Colors.white,
-                      size: 48,
-                    ),
-                  ),
-                ),
-              ),
-              Positioned(
-                top: 8,
-                right: 8,
-                child: IconButton(
-                  onPressed: () => Navigator.pop(ctx),
-                  icon: const Icon(Icons.close, color: Colors.white),
-                ),
-              ),
-            ],
-          ),
-        ),
-      ),
-    );
-  }
-
-  Future<void> _addLotPhotos(FarmingBatchRecord lot) async {
-    final current = _svc.findById(lot.id);
-    if (current == null || !_svc.canUploadLotPhotos(current)) return;
-
-    final picked = await FilePicker.platform.pickFiles(
-      allowMultiple: true,
-      type: FileType.custom,
-      allowedExtensions: const [
-        'jpg',
-        'jpeg',
-        'png',
-        'webp',
-        'gif',
-        'heic',
-        'heif'
-      ],
-    );
-    if (picked == null) return;
-    final paths = [
-      for (final f in picked.files)
-        if (f.path != null && f.path!.isNotEmpty) f.path!,
-    ];
-    if (paths.isEmpty) return;
-    final updated = await _svc.uploadPhotos(lot.id, paths);
-    if (!mounted) return;
-    if (updated == null) {
-      ScaffoldMessenger.of(context).showSnackBar(
-        SnackBar(content: Text(_svc.error ?? 'Không tải được ảnh lô')),
-      );
-    }
-  }
-
   @override
   Widget build(BuildContext context) {
     if (_selectedId != null && _detailPanelEntry == null) {
@@ -1163,42 +844,16 @@ class _CrabLotInboundPageState extends State<CrabLotInboundPage> {
     );
   }
 
-  Widget _detailPanel(
-    FarmingBatchRecord lot, {
-    int initialTabIndex = 0,
-  }) {
-    final inspectionState = _svc.inspectionStateFor(lot.id);
-
-    return CrabLotInboundDetailPanel(
-      lot: lot,
-      initialTabIndex: initialTabIndex,
-      inspectionDetails:
-          inspectionState.details ?? inspectionState.confirmedStaffAssignment,
-      inspectionSection: _svc.canManageLot(lot)
-          ? CrabLotInspectionSection(
-              key: ValueKey(
-                '${_svc.inspectionScopeGeneration}:${lot.id}',
-              ),
-              service: _svc,
-              crabService: widget.crabService,
-              lotId: lot.id,
-              onInspectionDialogVisibilityChanged:
-                  _setDetailPanelHiddenForDialog,
-            )
-          : null,
-      crabs: widget.crabService.crabsInLot(
-        lotId: lot.id,
-        lotCode: lot.batchCode,
-      ),
-      imageUrls: _lotImages(lot),
-      token: widget.crabService.token,
-      onClose: _closeDetailPanel,
-      onPlace: null,
-      onOpenFull: () => widget.onOpenDetail?.call(lot),
-      onOpenImage: (url) => _openImage(lot, url),
-      onAddPhotos: _svc.canUploadLotPhotos(lot) ? () => _edit(lot) : null,
-    );
-  }
+  Widget _detailPanel(FarmingBatchRecord lot) => CrabLotInboundDetailPanel(
+        lot: lot,
+        onClose: _closeDetailPanel,
+        onOpenFull: widget.onOpenDetail == null
+            ? null
+            : () {
+                _closeDetailPanel();
+                widget.onOpenDetail!(lot);
+              },
+      );
 
   Widget _header() {
     return Align(
@@ -1216,6 +871,7 @@ class _CrabLotInboundPageState extends State<CrabLotInboundPage> {
       ),
     );
   }
+
   Widget _emptyLotList() {
     return LayoutBuilder(builder: (context, constraints) {
       return SingleChildScrollView(
@@ -1230,25 +886,34 @@ class _CrabLotInboundPageState extends State<CrabLotInboundPage> {
                   mainAxisSize: MainAxisSize.min,
                   children: [
                     Container(
-                      width: 68, height: 68,
+                      width: 68,
+                      height: 68,
                       decoration: const BoxDecoration(
-                        color: DashboardColors.mint, shape: BoxShape.circle,
+                        color: DashboardColors.mint,
+                        shape: BoxShape.circle,
                       ),
                       child: const Icon(Icons.inventory_2_outlined,
-                        size: 32, color: DashboardColors.brand),
+                          size: 32, color: DashboardColors.brand),
                     ),
                     const SizedBox(height: 16),
-                    Text('Chưa có lô cua nhập', textAlign: TextAlign.center,
-                      style: bvText(fontSize: 17, fontWeight: FontWeight.w700,
-                        color: DashboardColors.textPrimary)),
+                    Text('Chưa có lô cua nhập',
+                        textAlign: TextAlign.center,
+                        style: bvText(
+                            fontSize: 17,
+                            fontWeight: FontWeight.w700,
+                            color: DashboardColors.textPrimary)),
                     const SizedBox(height: 6),
-                    Text('Nhập lô mới để bắt đầu theo dõi thông tin và kiểm tra cua.',
-                      textAlign: TextAlign.center,
-                      style: bvText(fontSize: 13, color: DashboardColors.textMuted)),
+                    Text(
+                        'Nhập lô mới để bắt đầu theo dõi thông tin và kiểm tra cua.',
+                        textAlign: TextAlign.center,
+                        style: bvText(
+                            fontSize: 13, color: DashboardColors.textMuted)),
                     const SizedBox(height: 18),
                     MgmtPrimaryButton(
-                      icon: Icons.add_rounded, label: 'Nhập lô đầu tiên',
-                      height: 42, horizontalPadding: 18,
+                      icon: Icons.add_rounded,
+                      label: 'Nhập lô đầu tiên',
+                      height: 42,
+                      horizontalPadding: 18,
                       onTap: _svc.loading ? null : _import,
                     ),
                   ],
@@ -1274,8 +939,8 @@ class _CrabLotInboundPageState extends State<CrabLotInboundPage> {
         final cols = c.maxWidth >= 1180
             ? 5
             : c.maxWidth >= 640
-                    ? 3
-                    : 2;
+                ? 3
+                : 2;
         final gap = compact ? 7.0 : 10.0;
         final w = (c.maxWidth - gap * (cols - 1)) / cols;
         final items = [
@@ -1295,8 +960,8 @@ class _CrabLotInboundPageState extends State<CrabLotInboundPage> {
           ),
           _Kpi(
             icon: Icons.set_meal_outlined,
-            label: 'TỔNG CUA NHẬP',
-            value: formatInt(_actualLiveCrabTotal),
+            label: 'CUA KHAI BÁO',
+            value: formatInt(k.totalCrabs),
             hint: '',
             color: kLotCoral,
           ),
@@ -1308,12 +973,20 @@ class _CrabLotInboundPageState extends State<CrabLotInboundPage> {
             color: DashboardColors.risk,
           ),
           _Kpi(
-            icon: Icons.groups_outlined,
-            label: 'NHÀ CUNG CẤP',
-            value: formatInt(k.supplierCount),
+            icon: Icons.pending_actions_outlined,
+            label: 'LÔ ĐANG XỬ LÝ',
+            value: formatInt(_svc.lots
+                .where((lot) =>
+                    !lot.isClosed &&
+                    const {
+                      CrabLotWorkflowStatus.pending,
+                      CrabLotWorkflowStatus.inspecting,
+                      CrabLotWorkflowStatus.allocating,
+                      CrabLotWorkflowStatus.pendingApproval
+                    }.contains(lot.workflowStatus))
+                .length),
             hint: '',
             color: kLotTeal,
-            onTap: _openSupplierPanel,
           ),
         ];
         return Wrap(
@@ -1535,8 +1208,10 @@ class _CrabLotInboundPageState extends State<CrabLotInboundPage> {
           }
         });
       },
-      onSelectRow: _openDetailPanel,
-      onOpenCode: _openDetailPanel,
+      onOpenCode: (lot) {
+        _closeDetailPanel();
+        widget.onOpenDetail?.call(lot);
+      },
       onView: _openDetailPanel,
       onMenu: _onMenu,
       canManageLot: _svc.canEditLot,

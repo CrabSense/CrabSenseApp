@@ -15,6 +15,7 @@ class AppTopBar extends StatelessWidget {
     this.searchHint = 'Tìm kiếm...',
     this.onSearchChanged,
     this.displayName = 'Admin',
+    this.userRole,
     this.alertCount = 5,
     this.leading,
     this.centerTitle,
@@ -35,6 +36,7 @@ class AppTopBar extends StatelessWidget {
   final String searchHint;
   final ValueChanged<String>? onSearchChanged;
   final String displayName;
+  final String? userRole;
   final int alertCount;
   final Widget? leading;
   final Widget? centerTitle;
@@ -78,129 +80,129 @@ class AppTopBar extends StatelessWidget {
           onTap: onNotificationsTap,
         ),
         const SizedBox(width: 10),
-        _UserChip(name: displayName, onLogout: onLogout),
+        _UserChip(name: displayName, role: userRole, onLogout: onLogout),
       ],
     );
 
     return Padding(
       padding: const EdgeInsets.fromLTRB(12, 12, 12, 0),
       child: Container(
-      height: subtitle != null ? 88 : 80,
-      padding: const EdgeInsets.symmetric(horizontal: 24),
-      decoration: BoxDecoration(
-        color: Colors.white,
-        borderRadius: BorderRadius.circular(16),
-        border: Border.all(color: const Color(0x1A147E75)),
-        boxShadow: const [
-          BoxShadow(
-            color: Color(0x0F164850),
-            blurRadius: 18,
-            offset: Offset(0, 6),
-          ),
-        ],
-      ),
-      child: Row(
-        children: [
-          if (leading != null) ...[leading!, const SizedBox(width: 12)],
-          if (title != null)
-            Expanded(
-              flex: 2,
-              child: Column(
-                mainAxisAlignment: MainAxisAlignment.center,
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  Row(
-                    children: [
-                      Icon(
-                        titleIcon ?? Icons.ssid_chart_rounded,
-                        size: 22,
-                        color: Color(0xFF147E75),
-                      ),
-                      const SizedBox(width: 8),
-                      Expanded(
-                        child: Text(
-                          title!,
-                          maxLines: 1,
-                          overflow: TextOverflow.ellipsis,
-                          style: text(
-                            color: DashboardColors.textPrimary,
-                            fontSize: 20,
-                            fontWeight: FontWeight.w700,
+        height: subtitle != null ? 88 : 80,
+        padding: const EdgeInsets.symmetric(horizontal: 24),
+        decoration: BoxDecoration(
+          color: Colors.white,
+          borderRadius: BorderRadius.circular(16),
+          border: Border.all(color: const Color(0x1A147E75)),
+          boxShadow: const [
+            BoxShadow(
+              color: Color(0x0F164850),
+              blurRadius: 18,
+              offset: Offset(0, 6),
+            ),
+          ],
+        ),
+        child: Row(
+          children: [
+            if (leading != null) ...[leading!, const SizedBox(width: 12)],
+            if (title != null)
+              Expanded(
+                flex: 2,
+                child: Column(
+                  mainAxisAlignment: MainAxisAlignment.center,
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Row(
+                      children: [
+                        Icon(
+                          titleIcon ?? Icons.ssid_chart_rounded,
+                          size: 22,
+                          color: Color(0xFF147E75),
+                        ),
+                        const SizedBox(width: 8),
+                        Expanded(
+                          child: Text(
+                            title!,
+                            maxLines: 1,
+                            overflow: TextOverflow.ellipsis,
+                            style: text(
+                              color: DashboardColors.textPrimary,
+                              fontSize: 20,
+                              fontWeight: FontWeight.w700,
+                            ),
                           ),
+                        ),
+                      ],
+                    ),
+                    if (subtitle != null) ...[
+                      const SizedBox(height: 2),
+                      Text(
+                        subtitle!,
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
+                        style: text(
+                          color: DashboardColors.textMuted,
+                          fontSize: 12.5,
+                          fontWeight: FontWeight.w500,
                         ),
                       ),
                     ],
-                  ),
-                  if (subtitle != null) ...[
-                    const SizedBox(height: 2),
-                    Text(
-                      subtitle!,
-                      maxLines: 1,
-                      overflow: TextOverflow.ellipsis,
-                      style: text(
-                        color: DashboardColors.textMuted,
-                        fontSize: 12.5,
-                        fontWeight: FontWeight.w500,
-                      ),
-                    ),
                   ],
-                ],
+                ),
               ),
-            ),
-          if (!hideSearch || centerTitle != null) ...[
-            const SizedBox(width: 16),
-            Expanded(
-              flex: 2,
-              child: centerTitle ??
-                  (hideSearch
-                      ? const SizedBox.shrink()
-                      : Align(
-                          alignment: Alignment.centerLeft,
-                          child: Container(
-                            height: 40,
-                            constraints: const BoxConstraints(maxWidth: 420),
-                            decoration: _pillDecoration(),
-                            child: TextField(
-                              key: searchKey,
-                              onChanged: onSearchChanged,
-                              style: text(
-                                color: DashboardColors.textPrimary,
-                                fontSize: 13,
-                              ),
-                              decoration: InputDecoration(
-                                hintText: searchHint,
-                                hintStyle: text(
-                                  color: DashboardColors.textMuted,
+            if (!hideSearch || centerTitle != null) ...[
+              const SizedBox(width: 16),
+              Expanded(
+                flex: 2,
+                child: centerTitle ??
+                    (hideSearch
+                        ? const SizedBox.shrink()
+                        : Align(
+                            alignment: Alignment.centerLeft,
+                            child: Container(
+                              height: 40,
+                              constraints: const BoxConstraints(maxWidth: 420),
+                              decoration: _pillDecoration(),
+                              child: TextField(
+                                key: searchKey,
+                                onChanged: onSearchChanged,
+                                style: text(
+                                  color: DashboardColors.textPrimary,
                                   fontSize: 13,
                                 ),
-                                prefixIcon: Icon(
-                                  Icons.search,
-                                  color: DashboardColors.textMuted,
-                                  size: 20,
+                                decoration: InputDecoration(
+                                  hintText: searchHint,
+                                  hintStyle: text(
+                                    color: DashboardColors.textMuted,
+                                    fontSize: 13,
+                                  ),
+                                  prefixIcon: Icon(
+                                    Icons.search,
+                                    color: DashboardColors.textMuted,
+                                    size: 20,
+                                  ),
+                                  border: InputBorder.none,
+                                  contentPadding:
+                                      const EdgeInsets.symmetric(vertical: 10),
                                 ),
-                                border: InputBorder.none,
-                                contentPadding:
-                                    const EdgeInsets.symmetric(vertical: 10),
                               ),
                             ),
-                          ),
-                        )),
-            ),
-          ],
-          const SizedBox(width: 12),
-          Flexible(
-            flex: 3,
-            child: Align(
-              alignment: Alignment.centerRight,
-              child: FittedBox(
-                fit: BoxFit.scaleDown,
+                          )),
+              ),
+            ],
+            const SizedBox(width: 12),
+            Flexible(
+              flex: 3,
+              child: Align(
                 alignment: Alignment.centerRight,
-                child: trailing,
+                child: FittedBox(
+                  fit: BoxFit.scaleDown,
+                  alignment: Alignment.centerRight,
+                  child: trailing,
+                ),
               ),
             ),
-          ),
-        ],
-      ),
+          ],
+        ),
       ),
     );
   }
@@ -242,12 +244,13 @@ class _NotificationPill extends StatelessWidget {
               color: DashboardColors.textMuted,
               size: 22,
             ),
-                if (alertCount > 0)
+            if (alertCount > 0)
               Positioned(
                 right: -4,
                 top: -4,
                 child: Container(
-                  constraints: const BoxConstraints(minWidth: 16, minHeight: 16),
+                  constraints:
+                      const BoxConstraints(minWidth: 16, minHeight: 16),
                   padding: const EdgeInsets.symmetric(horizontal: 4),
                   decoration: const BoxDecoration(
                     color: DashboardColors.risk,
@@ -272,9 +275,10 @@ class _NotificationPill extends StatelessWidget {
 }
 
 class _UserChip extends StatelessWidget {
-  const _UserChip({required this.name, this.onLogout});
+  const _UserChip({required this.name, this.role, this.onLogout});
 
   final String name;
+  final String? role;
   final VoidCallback? onLogout;
 
   @override
@@ -312,7 +316,13 @@ class _UserChip extends StatelessWidget {
                 ),
               ),
               Text(
-                'Admin Panel',
+                switch (role) {
+                  UserRoles.farmManager => 'Farm Manager',
+                  UserRoles.farmAdministrator => 'Farm Administrator',
+                  UserRoles.systemAdministrator => 'System Administrator',
+                  UserRoles.farmStaff => 'Farm Staff',
+                  _ => 'Tài khoản',
+                },
                 style: text(
                   color: DashboardColors.textMuted,
                   fontSize: 9,
