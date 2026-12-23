@@ -330,10 +330,11 @@ class _CrabLotStockingSectionState extends State<CrabLotStockingSection> {
             'Vui lòng chọn khu của lô hoặc tải lại trang.'),
       );
     }
-    if (widget.lot.plannedAreaQuantities.length > 1) {
+    if (widget.lot.plannedAreaQuantities.isNotEmpty || widget.lot.farmingAreaIds.length == 1) {
       return CrabLotMultiAreaSection(
         key: ValueKey('$_lotId:${widget.lot.plannedAreaQuantities.entries.join(",")}'),
         service: _service, lot: widget.lot, areaNames: _areaNames,
+        loadInspections: _inbound.fetchAreaInspections,
         enabled: widget.enabled, scopeCurrent: () => _current,
         onWorkflowRefresh: () async {
           await _inbound.refreshOne(_lotId);

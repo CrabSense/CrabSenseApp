@@ -136,7 +136,7 @@ class CrabLotStockingRepository {
       final task = CrabLotStockingTask.fromJson(_object(item));
       if (!task.isAssignedStaff ||
           task.isResponsibleManager ||
-          !_same(task.assignedStaffUserId, staffUserId) ||
+          !task.hasStaff(staffUserId) ||
           !lots.add(task.crabLotId.toLowerCase()) ||
           !assignments.add(task.assignmentId.toLowerCase())) {
         throw const FormatException('Invalid or duplicate stocking task.');
@@ -198,7 +198,7 @@ class CrabLotStockingRepository {
         !_same(assignment.crabLotId, lotId) ||
         !_same(assignment.inspectionReportId, previous.inspectionReportId) ||
         !_same(assignment.assignedByUserId, previous.assignedByUserId) ||
-        !_same(assignment.assignedStaffUserId, staffUserId) ||
+        !assignment.hasStaff(staffUserId) ||
         !_same(assignment.farmingAreaId, previous.farmingAreaId) ||
         assignment.targetQuantity != previous.targetQuantity ||
         assignment.notes != previous.notes ||
@@ -473,7 +473,7 @@ class CrabLotStockingRepository {
     if (!_same(details.crabLotId, lotId) ||
         !_same(assignment.crabLotId, lotId) ||
         !_same(assignment.id, assignmentId) ||
-        !_same(assignment.assignedStaffUserId, staffUserId) ||
+        !assignment.hasStaff(staffUserId) ||
         !details.isAssignedStaff ||
         details.isResponsibleManager) {
       throw const FormatException('Stocking detail identity mismatch.');

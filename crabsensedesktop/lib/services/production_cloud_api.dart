@@ -2252,6 +2252,20 @@ extension Wf01StockingCloudApi on CloudApiClient {
     return result;
   }
 
+  Future<void> updateCrabLotStockingTeam(String token, CrabLotStockingTask task,
+      List<String> staffIds, {String? reason}) async {
+    _requireStockingGuid(task.crabLotId);
+    final data = await _sendStockingRequest(token, 'PATCH',
+      '/api/crab-lots/${Uri.encodeComponent(task.crabLotId)}/stocking/team',
+      payload: {'farmingAreaId': task.farmingAreaId, 'staffUserIds': staffIds,
+        'expectedLotVersion': task.lotConcurrencyVersion,
+        'expectedAssignmentVersion': task.assignmentConcurrencyVersion, 'reason': reason});
+    final row = _stockingObject(data);
+    if (!_stockingSameId(row['id']?.toString() ?? '', task.assignmentId)) {
+      throw const FormatException('Invalid stocking team response.');
+    }
+  }
+
   Future<void> adjustCrabLotAreaPlan(String token, String lotId, int version, Map<String, int> plan) async {
     _requireStockingGuid(lotId);
     final data = await _sendStockingRequest(token, 'PUT',
