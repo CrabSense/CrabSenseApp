@@ -1,3 +1,4 @@
+import '../../theme/lot_detail_design.dart';
 import '../../utils/vietnamese_weight_input_formatter.dart';
 import 'dart:async';
 
@@ -6,19 +7,18 @@ import 'package:file_picker/file_picker.dart';
 import 'package:google_fonts/google_fonts.dart';
 
 import '../../models/crab_lot_status.dart';
-import '../../models/crab_lot_inspection_models.dart';
-import '../../utils/stocking_area_decisions.dart';
+import '../../models/production_models.dart';
+import '../../utils/lot_inspection_statistics.dart';
 import '../../widgets/lot/assigned_crabs_panel.dart';
 import '../../navigation/app_route.dart';
 import '../../services/crab_lot_inbound_service.dart';
 import '../../services/crab_service.dart';
-import '../../theme/dashboard_theme.dart';
 import '../../widgets/dashboard/glass_card.dart';
 import '../../widgets/lot/crab_lot_status_badge.dart';
 import '../../widgets/lot/crab_lot_stocking_section.dart';
 import '../../widgets/lot/crab_lot_inspection_section.dart';
 import '../../widgets/lot/crab_lot_detail_history.dart';
-import '../../widgets/crab/crab_auth_image.dart';
+import '../../widgets/lot/crab_lot_activity_history.dart';
 
 class CrabLotInboundDetailPage extends StatefulWidget {
   const CrabLotInboundDetailPage({
@@ -45,19 +45,23 @@ class CrabLotInboundDetailPage extends StatefulWidget {
       _CrabLotInboundDetailPageState();
 }
 
-class _CrabLotInboundDetailPageState extends State<CrabLotInboundDetailPage> {
+class _CrabLotInboundDetailPageState extends State<CrabLotInboundDetailPage>
+    with SingleTickerProviderStateMixin {
   var _loading = false;
   late int _selectedTab = widget.initialTab.clamp(0, 5).toInt();
   bool _writing = false;
   final ScrollController _scrollController = ScrollController();
+  late final TabController _tabController;
 
   void _selectTab(int index) {
     if (_selectedTab == index) return;
+    _loadAreaMetrics();
     // Keep the compact header visible when switching from a long tab.
-    if (_scrollController.hasClients && _scrollController.offset > 144) {
-      _scrollController.jumpTo(144);
+    if (_scrollController.hasClients && _scrollController.offset > 192) {
+      _scrollController.jumpTo(192);
     }
     setState(() => _selectedTab = index);
+    if (_tabController.index != index) _tabController.animateTo(index);
   }
 
   Timer? _lotRefreshTimer;
@@ -88,6 +92,8 @@ class _CrabLotInboundDetailPageState extends State<CrabLotInboundDetailPage> {
   @override
   void initState() {
     super.initState();
+    _tabController =
+        TabController(length: 6, vsync: this, initialIndex: _selectedTab);
     widget.service.addListener(_rebuild);
     widget.crabService.addListener(_rebuild);
     _refresh();
@@ -99,6 +105,7 @@ class _CrabLotInboundDetailPageState extends State<CrabLotInboundDetailPage> {
 
   @override
   void dispose() {
+    _tabController.dispose();
     _scrollController.dispose();
     _lotRefreshTimer?.cancel();
     widget.service.removeListener(_rebuild);
@@ -143,14 +150,16 @@ class _CrabLotInboundDetailPageState extends State<CrabLotInboundDetailPage> {
   }
 
   @override
-  Widget build(BuildContext context) {
+  Widget build(BuildContext context) => LotDetailDesign(child: _buildContent(context));
+
+  Widget _buildContent(BuildContext context) {
     final lot = widget.service.findById(widget.lotId);
     if (lot == null) {
       return Center(
         child: _loading
             ? const CircularProgressIndicator()
             : Text('Không tìm thấy lô',
-                style: GoogleFonts.notoSans(color: DashboardColors.textMuted)),
+                style: GoogleFonts.beVietnamPro(color: LotDetailTokens.textSecondary)),
       );
     }
 
@@ -158,50 +167,15 @@ class _CrabLotInboundDetailPageState extends State<CrabLotInboundDetailPage> {
     final inspection = widget.service.inspectionStateFor(lot.id);
     final report = inspection.details?.latestReport ??
         inspection.confirmedStaffAssignment?.latestReport;
-    int? received;
-    int? eligible;
-    final rows = _metricsScope == widget.service.inspectionScopeGeneration
-        ? _areaRows
-        : null;
-    if (rows != null && rows.isNotEmpty) {
-      final expected = lot.farmingAreaIds.map((id) => id.toLowerCase()).toSet();
-      final byArea = <String, Map<String, dynamic>>{};
-      var valid = expected.isNotEmpty;
-      for (final row in rows) {
-        final id = row['farmingAreaId'];
-        if (id is! String ||
-            !expected.contains(id.toLowerCase()) ||
-            byArea.containsKey(id.toLowerCase())) {
-          valid = false;
-          break;
-        }
-        byArea[id.toLowerCase()] = row;
-      }
-      if (valid && byArea.length == expected.length) {
-        final quantities = byArea.values.map((r) => r['actualQuantity']);
-        if (quantities.every((n) => n is int && n >= 0)) {
-          received = quantities.cast<int>().fold<int>(0, (a, b) => a + b);
-        }
-        try {
-          final decisions = StockingAreaDecisions.fromRows(rows,
-              expectedAreas: lot.farmingAreaIds);
-          if (decisions.allDecided) {
-            eligible = byArea.values.fold<int>(
-                0, (sum, row) => sum + (row['acceptedLiveQuantity'] as int));
-          }
-        } on FormatException {
-          // Keep the unverified total unavailable.
-        }
-      }
-    } else if (rows != null && report != null) {
-      received = report.actualQuantity;
-      if (report.isAccepted) {
-        eligible = report.result == CrabLotInspectionResult.good
-            ? report.actualLiveQuantity
-            : 0;
-      }
-    }
-    final target = lot.registrationTargetQuantity ?? eligible;
+    final stats = LotInspectionStatistics.fromReports(
+        rows: lot.isPartialScope
+            ? null
+            : (_metricsScope == widget.service.inspectionScopeGeneration
+                ? _areaRows
+                : null),
+        areaIds: lot.farmingAreaIds,
+        legacyReport: report);
+    final target = lot.registrationTargetQuantity ?? stats.eligible;
     final progress = target != null && target > 0
         ? (placed / target).clamp(0.0, 1.0).toDouble()
         : null;
@@ -214,7 +188,7 @@ class _CrabLotInboundDetailPageState extends State<CrabLotInboundDetailPage> {
       slivers: [
         SliverToBoxAdapter(
           child: Padding(
-            padding: const EdgeInsets.symmetric(horizontal: 24),
+            padding: const EdgeInsets.symmetric(horizontal: LotDetailFixedHeaderDelegate.pageInset),
             child: SizedBox(
                 height: 32,
                 child: Row(children: [
@@ -235,13 +209,17 @@ class _CrabLotInboundDetailPageState extends State<CrabLotInboundDetailPage> {
         ),
         SliverPersistentHeader(
           pinned: true,
-          delegate: LotDetailStickyHeaderDelegate(
-            identity: LayoutBuilder(builder: (context, constraints) {
+          delegate: LotDetailFixedHeaderDelegate(
+            horizontalInset: LotDetailFixedHeaderDelegate.pageInset,
+            topCorners: true,
+            child: LayoutBuilder(builder: (context, constraints) {
               final compact = constraints.maxWidth < 720;
               final name = lot.lotName == lot.batchCode
                   ? lot.batchCode
                   : '${lot.lotName} · ${lot.batchCode}';
-              return Row(children: [
+              return Padding(
+                padding: const EdgeInsets.symmetric(horizontal: 8),
+                child: Row(children: [
                 IconButton(
                     tooltip: 'Về danh sách lô',
                     onPressed: widget.onBack,
@@ -250,10 +228,10 @@ class _CrabLotInboundDetailPageState extends State<CrabLotInboundDetailPage> {
                     child: Text(name,
                         maxLines: 1,
                         overflow: TextOverflow.ellipsis,
-                        style: GoogleFonts.notoSans(
+                        style: GoogleFonts.beVietnamPro(
                             fontSize: 24,
                             fontWeight: FontWeight.w700,
-                            color: DashboardColors.textPrimary))),
+                            color: LotDetailTokens.textPrimary))),
                 const SizedBox(width: 8),
                 CrabLotStatusBadge(
                     status: lot.displayWorkflowStatus, isClosed: lot.isClosed),
@@ -266,45 +244,86 @@ class _CrabLotInboundDetailPageState extends State<CrabLotInboundDetailPage> {
                 ],
                 if (action != null)
                   if (compact)
-                    IconButton(
-                        tooltip: action.$1,
-                        onPressed: () => _selectTab(action.$2),
-                        icon: const Icon(Icons.arrow_forward_rounded))
+                    if (action.$1 == 'Quản lý phân công' &&
+                        lot.workflowStatus == CrabLotWorkflowStatus.allocating)
+                      IconButton.filled(
+                          tooltip: action.$1,
+                          onPressed: () => _selectTab(action.$2),
+                          icon: const Icon(Icons.assignment_outlined))
+                    else
+                      IconButton(
+                          tooltip: action.$1,
+                          onPressed: () => _selectTab(action.$2),
+                          icon: const Icon(Icons.arrow_forward_rounded))
                   else ...[
                     const SizedBox(width: 8),
-                    TextButton(
+                    if (action.$1 == 'Quản lý phân công' &&
+                        lot.workflowStatus == CrabLotWorkflowStatus.allocating)
+                      FilledButton.icon(
                         onPressed: () => _selectTab(action.$2),
-                        child: Text(action.$1))
+                        icon: const Icon(Icons.assignment_outlined, size: 18),
+                        label: Text(action.$1),
+                      )
+                    else
+                      TextButton(
+                          onPressed: () => _selectTab(action.$2),
+                          child: Text(action.$1))
                   ],
-              ]);
-            }),
-            summary: _compactSummary(lot.initialQuantity, received, eligible,
-                placed, target, progress),
-            tabs: SingleChildScrollView(
-              scrollDirection: Axis.horizontal,
-              child: Row(children: [
-                for (final (index, label, icon) in const [
-                  (0, 'Tổng quan', Icons.inventory_2_outlined),
-                  (1, 'Kiểm tra đầu vào', Icons.fact_check_outlined),
-                  (2, 'Phân công thả cua', Icons.assignment_outlined),
-                  (3, 'Cua đã phân hộp', Icons.grid_view_outlined),
-                  (4, 'Hình ảnh', Icons.photo_library_outlined),
-                  (5, 'Lịch sử', Icons.timeline_rounded),
-                ])
-                  TextButton.icon(
-                      onPressed: () => _selectTab(index),
-                      style: TextButton.styleFrom(
-                          foregroundColor: _selectedTab == index
-                              ? DashboardColors.brand
-                              : DashboardColors.textMuted,
-                          shape: RoundedRectangleBorder(
-                              borderRadius: BorderRadius.circular(8)),
-                          backgroundColor: _selectedTab == index
-                              ? DashboardColors.lightMint
-                              : Colors.transparent),
-                      icon: Icon(icon, size: 18),
-                      label: Text(label)),
               ]),
+              );
+            }),
+          ),
+        ),
+        SliverToBoxAdapter(
+          child: Padding(
+            padding: const EdgeInsets.symmetric(horizontal: LotDetailFixedHeaderDelegate.pageInset),
+            child: Material(
+              color: LotDetailTokens.surface,
+              child: _compactSummary(
+                lot.isPartialScope ? null : lot.initialQuantity,
+                stats, placed, target, progress,
+              ),
+            ),
+          ),
+        ),
+        SliverPersistentHeader(
+          pinned: true,
+          delegate: LotDetailFixedHeaderDelegate(
+            horizontalInset: LotDetailFixedHeaderDelegate.pageInset,
+            bottomCorners: true,
+            child: Padding(
+              padding: const EdgeInsets.symmetric(horizontal: 16),
+              child: TabBar(
+              controller: _tabController,
+              isScrollable: true,
+              tabAlignment: TabAlignment.start,
+              indicatorSize: TabBarIndicatorSize.tab,
+              indicator: UnderlineTabIndicator(
+                  borderSide:
+                      BorderSide(color: LotDetailTokens.primary, width: 3)),
+              dividerColor: LotDetailTokens.border,
+              overlayColor: WidgetStateProperty.resolveWith((states) =>
+                  states.contains(WidgetState.focused) &&
+                      FocusManager.instance.highlightMode == FocusHighlightMode.traditional
+                      ? LotDetailTokens.primary.withValues(alpha: 0.10)
+                      : Colors.transparent),
+              labelColor: LotDetailTokens.primary,
+              unselectedLabelColor: LotDetailTokens.textSecondary,
+              labelStyle:
+                  const TextStyle(fontSize: 14, fontWeight: FontWeight.w700),
+              unselectedLabelStyle:
+                  const TextStyle(fontSize: 14, fontWeight: FontWeight.w500),
+              labelPadding: const EdgeInsets.symmetric(horizontal: 16),
+              onTap: _selectTab,
+              tabs: const [
+                Tab(text: 'Tổng quan'),
+                Tab(text: 'Kiểm tra đầu vào'),
+                Tab(text: 'Phân công thả cua'),
+                Tab(text: 'Cua đã phân hộp'),
+                Tab(text: 'Hình ảnh'),
+                Tab(text: 'Lịch sử'),
+              ],
+            ),
             ),
           ),
         ),
@@ -330,102 +349,10 @@ class _CrabLotInboundDetailPageState extends State<CrabLotInboundDetailPage> {
                     enabled: !_writing,
                   ),
               ];
-              final details = <Widget>[
-                GlassCard(
-                  padding: const EdgeInsets.all(20),
-                  child: Column(
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    children: [
-                      Row(
-                        children: [
-                          const Icon(Icons.inventory_2_outlined,
-                              color: DashboardColors.brand, size: 22),
-                          const SizedBox(width: 10),
-                          _section('Thông tin lô'),
-                        ],
-                      ),
-                      LayoutBuilder(
-                        builder: (context, constraints) {
-                          const gap = 12.0;
-                          final columns = constraints.maxWidth >= 660
-                              ? 3
-                              : constraints.maxWidth >= 420
-                                  ? 2
-                                  : 1;
-                          final width =
-                              (constraints.maxWidth - gap * (columns - 1)) /
-                                  columns;
-                          return Wrap(
-                            spacing: gap,
-                            runSpacing: gap,
-                            children: [
-                              _infoGroup(width, 'Thông tin nhập',
-                                  Icons.local_shipping_outlined, [
-                                ('Ngày nhập', _date(lot.startDate)),
-                                (
-                                  'Nhà cung cấp',
-                                  lot.supplierName?.trim().isNotEmpty == true
-                                      ? lot.supplierName!
-                                      : '—'
-                                ),
-                                if (lot.transportationMethod != null ||
-                                    _transport(lot.notes) != null)
-                                  (
-                                    'Phương thức vận chuyển',
-                                    lot.transportationMethod == 'Khác'
-                                        ? lot.otherTransportationMethod ??
-                                            'Khác'
-                                        : lot.transportationMethod ??
-                                            _transport(lot.notes)!
-                                  ),
-                                if (_userNotes(lot.notes) != null)
-                                  ('Ghi chú', _userNotes(lot.notes)!),
-                              ]),
-                              _infoGroup(
-                                  width, 'Số lượng', Icons.numbers_outlined, [
-                                (
-                                  'Số lượng khai báo',
-                                  '${lot.initialQuantity} con'
-                                ),
-                                ('Đã phân hộp', '$placed con'),
-                                (
-                                  'Cua chết khi nhập',
-                                  '${lot.deadOnArrival} con'
-                                ),
-                              ]),
-                              _infoGroup(
-                                  width, 'Trọng lượng', Icons.scale_outlined, [
-                                (
-                                  'Tổng trọng lượng',
-                                  lot.totalWeightKg == null
-                                      ? '—'
-                                      : '${VietnameseWeightInputFormatter.fromNumber(lot.totalWeightKg, decimals: 3)} kg'
-                                ),
-                                (
-                                  'Trung bình / con',
-                                  lot.averageWeightGram == null
-                                      ? '—'
-                                      : '${lot.averageWeightGram!.toStringAsFixed(0)} g'
-                                ),
-                                (
-                                  'Khoảng trọng lượng',
-                                  lot.weightMinGram == null &&
-                                          lot.weightMaxGram == null
-                                      ? '—'
-                                      : '${lot.weightMinGram?.toStringAsFixed(0) ?? '—'} – ${lot.weightMaxGram?.toStringAsFixed(0) ?? '—'} g'
-                                ),
-                              ]),
-                            ],
-                          );
-                        },
-                      ),
-                    ],
-                  ),
-                ),
-              ];
+              final details = <Widget>[_overviewSections(lot)];
               Widget tabPage(String id, List<Widget> children) => Padding(
                     key: ValueKey('${lot.id}-$id'),
-                    padding: const EdgeInsets.fromLTRB(24, 24, 24, 32),
+                    padding: const EdgeInsets.fromLTRB(LotDetailFixedHeaderDelegate.pageInset, LotDetailTokens.pagePadding, LotDetailFixedHeaderDelegate.pageInset, 32),
                     child: Column(
                       crossAxisAlignment: CrossAxisAlignment.stretch,
                       children: children,
@@ -445,18 +372,28 @@ class _CrabLotInboundDetailPageState extends State<CrabLotInboundDetailPage> {
                   lot: lot,
                   imageUrls: imageUrls,
                   token: widget.crabService.token,
-                  inspectionDetails:
-                      inspection.details ?? inspection.confirmedStaffAssignment,
                   onAddPhotos: widget.service.canUploadLotPhotos(lot)
                       ? () => _addPhotos(lot.id)
-                      : null,
-                  onOpenImage: (url) =>
-                      _showImage(lot.id, lot.imageUrls.indexOf(url), url));
+                      : null);
               final pages = <Widget>[
                 tabPage('overview', [
                   if (lot.isPartialScope || lot.farmingAreaIds.length > 1)
-                    const Text(
-                        'Lô nhiều khu: chỉ số lô không phải tồn riêng của khu đang chọn.'),
+                    Container(
+                      padding: const EdgeInsets.all(12),
+                      decoration: BoxDecoration(
+                        color: LotDetailTokens.activeTab,
+                        border: Border.all(color: LotDetailTokens.border),
+                        borderRadius: BorderRadius.circular(LotDetailTokens.inputRadius),
+                      ),
+                      child: const Row(children: [
+                        Icon(Icons.info_outline, size: 20, color: LotDetailTokens.primary),
+                        SizedBox(width: 8),
+                        Expanded(child: Text(
+                          'Các số liệu trên được tổng hợp từ toàn bộ khu vực thuộc lô cua.',
+                          style: TextStyle(color: LotDetailTokens.textPrimary, fontSize: 14),
+                        )),
+                      ]),
+                    ),
                   if (lot.isClosed)
                     GlassCard(
                         padding: const EdgeInsets.all(16),
@@ -488,6 +425,8 @@ class _CrabLotInboundDetailPageState extends State<CrabLotInboundDetailPage> {
                             (widget.service.inspectionScopeGeneration, lot.id)),
                         service: widget.service,
                         crabService: widget.crabService,
+                        compactTable: true,
+                        onReportsChanged: _loadAreaMetrics,
                         lotId: lot.id)
                   else
                     const Text(
@@ -501,10 +440,36 @@ class _CrabLotInboundDetailPageState extends State<CrabLotInboundDetailPage> {
                 ]),
                 tabPage('crabs', [
                   AssignedCrabsPanel(
-                      crabs: crabs, onOpenCrab: widget.onOpenCrab),
+                    crabs: crabs,
+                    onOpenCrab: widget.onOpenCrab,
+                    loading: widget.crabService.loading,
+                    error: widget.crabService.error,
+                    onRetry: () => widget.crabService.load(),
+                    onManageAssignment: widget.service.canManageLot(lot) &&
+                            !lot.isClosed &&
+                            lot.workflowStatus == CrabLotWorkflowStatus.allocating &&
+                            (target ?? 0) > 0
+                        ? () => _selectTab(2)
+                        : null,
+                  ),
                 ]),
-                tabPage('images', [history.gallery()]),
-                tabPage('timeline', [history.timeline()]),
+                tabPage('images', [
+                  GlassCard(padding: const EdgeInsets.all(LotDetailTokens.cardPadding), child: history.gallery()),
+                ]),
+                tabPage('timeline', [
+                  if (widget.service.canManageLot(lot) && !lot.isPartialScope)
+                    if (_selectedTab == 5)
+                      GlassCard(
+                        padding: const EdgeInsets.all(LotDetailTokens.cardPadding),
+                        child: CrabLotActivityHistory(
+                          key: ValueKey((lot.id, widget.service.inspectionScopeGeneration)),
+                          load: (offset) => widget.service.loadActivityHistory(lot.id, offset),
+                        ),
+                      )
+                    else const SizedBox.shrink()
+                  else
+                    const Text('Bạn cần quyền quản lý toàn bộ khu của lô để xem nhật ký.'),
+                ]),
               ];
               // Offstage children retain form state without contributing to page height.
               return Stack(children: [
@@ -539,16 +504,20 @@ class _CrabLotInboundDetailPageState extends State<CrabLotInboundDetailPage> {
     };
   }
 
-  Widget _compactSummary(int declared, int? received, int? eligible, int placed,
-      int? target, double? progress) {
+  Widget _compactSummary(int? declared, LotInspectionStatistics stats,
+      int placed, int? target, double? progress) {
+    String count(int? n) => n == null ? 'Chưa xác định' : '$n con';
+    final difference = declared != null && stats.received != null
+        ? stats.received! - declared
+        : null;
     return Padding(
-      padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 8),
-      child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+      padding: const EdgeInsets.fromLTRB(16, 8, 16, 12),
+      child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
         Row(children: [
           for (final (label, value) in [
             ('Khai báo', declared),
-            ('Thực nhận', received),
-            ('Đủ điều kiện nuôi', eligible),
+            ('Thực nhận', stats.received),
+            ('Đủ điều kiện nuôi', stats.eligible),
             ('Đã phân hộp', placed),
           ])
             Expanded(
@@ -559,29 +528,52 @@ class _CrabLotInboundDetailPageState extends State<CrabLotInboundDetailPage> {
                       maxLines: 1,
                       overflow: TextOverflow.ellipsis,
                       style: TextStyle(
-                          color: DashboardColors.textMuted, fontSize: 13)),
-                  Text(value == null ? 'Chưa xác định' : '$value con',
+                          color: LotDetailTokens.textSecondary, fontSize: 13)),
+                  Text(count(value),
                       maxLines: 1,
                       overflow: TextOverflow.ellipsis,
                       style: TextStyle(
-                          color: DashboardColors.textPrimary,
+                          color: LotDetailTokens.textPrimary,
                           fontSize: 17,
                           fontWeight: FontWeight.w700)),
                 ])),
         ]),
-        const SizedBox(height: 8),
+        const SizedBox(height: 6),
+        Row(children: [
+          Expanded(
+              child: Text.rich(
+                TextSpan(children: [
+                  TextSpan(
+                    text: 'Chết khi kiểm tra: ${count(stats.dead)}',
+                    style: TextStyle(
+                      color: (stats.dead ?? 0) > 0
+                          ? LotDetailTokens.danger
+                          : LotDetailTokens.textSecondary,
+                      fontWeight: (stats.dead ?? 0) > 0
+                          ? FontWeight.w700 : FontWeight.w400,
+                    ),
+                  ),
+                  TextSpan(text: '  ·  Cua sống không tiếp nhận: ${count(stats.liveNotAccepted)}'),
+                ]),
+                style: const TextStyle(fontSize: 13, color: LotDetailTokens.textSecondary),
+              )),
+          if (stats.liveNotAccepted != null && stats.liveNotAccepted! > 0)
+            TextButton(
+                onPressed: () => _selectTab(1),
+                child: const Text('Lý do theo khu')),
+        ]),
         Text(
-            target == null
-                ? 'Tiến độ phân hộp · Chưa chốt chỉ tiêu'
-                : 'Tiến độ phân hộp · $placed / $target con',
-            style: TextStyle(fontSize: 13, color: DashboardColors.textMuted)),
+            '${target == null ? "Tiến độ phân hộp · Chưa chốt chỉ tiêu" : "Tiến độ phân hộp · $placed / $target con"}${difference != null && difference != 0 ? " · Chênh lệch khai báo: ${difference > 0 ? '+' : ''}$difference con" : ""}',
+            maxLines: 1,
+            overflow: TextOverflow.ellipsis,
+            style: TextStyle(fontSize: 13, color: LotDetailTokens.textSecondary)),
         if (progress != null) ...[
           const SizedBox(height: 4),
           LinearProgressIndicator(
               value: progress,
               minHeight: 4,
-              backgroundColor: DashboardColors.cardBorder,
-              valueColor: AlwaysStoppedAnimation(DashboardColors.brand)),
+              backgroundColor: LotDetailTokens.border,
+              valueColor: AlwaysStoppedAnimation(LotDetailTokens.primary)),
         ],
       ]),
     );
@@ -602,46 +594,58 @@ class _CrabLotInboundDetailPageState extends State<CrabLotInboundDetailPage> {
             : 'Đã tải ảnh lên.')));
   }
 
-  Future<void> _showImage(String lotId, int index, String url) =>
-      showDialog<void>(
-        context: context,
-        builder: (_) => Dialog(
-            backgroundColor: Colors.black,
-            child: Stack(children: [
-              InteractiveViewer(
-                  child: Center(
-                      child: CrabAuthImage(
-                          crabId: '',
-                          index: index < 0 ? 0 : index,
-                          token: widget.crabService.token,
-                          fallbackUrl: url,
-                          proxyUrl: index < 0
-                              ? null
-                              : CrabAuthImage.lotProxyUrl(lotId, index),
-                          fit: BoxFit.contain,
-                          error: const Icon(Icons.broken_image_outlined,
-                              color: Colors.white)))),
-              Positioned(
-                  top: 8,
-                  right: 8,
-                  child: IconButton(
-                      onPressed: () => Navigator.of(context).pop(),
-                      icon: const Icon(Icons.close, color: Colors.white))),
-            ])),
-      );
-
-  Widget _section(String title) {
-    return Padding(
-      padding: const EdgeInsets.only(bottom: 12),
-      child: Text(
-        title,
-        style: GoogleFonts.notoSans(
-          color: DashboardColors.textPrimary,
-          fontSize: 16,
-          fontWeight: FontWeight.w700,
-        ),
+  Widget _overviewSections(FarmingBatchRecord lot) {
+    final transport = lot.transportationMethod == 'Khác'
+        ? lot.otherTransportationMethod ?? 'Khác'
+        : lot.transportationMethod ?? _transport(lot.notes);
+    final weight = lot.totalWeightKg == null
+        ? '—'
+        : '${VietnameseWeightInputFormatter.fromNumber(lot.totalWeightKg, decimals: 3)} kg';
+    final inbound =
+        _infoGroup('Thông tin nhập', Icons.local_shipping_outlined, [
+      ('Ngày nhập', _date(lot.startDate)),
+      (
+        'Nhà cung cấp',
+        lot.supplierName?.trim().isNotEmpty == true ? lot.supplierName! : '—'
       ),
-    );
+      (
+        'Phương thức vận chuyển',
+        transport?.trim().isNotEmpty == true ? transport! : 'Chưa ghi nhận'
+      ),
+      ('Ghi chú', _userNotes(lot.notes) ?? 'Không có ghi chú'),
+    ]);
+    final weights = _infoGroup('Trọng lượng khai báo', Icons.scale_outlined, [
+      ('Tổng trọng lượng khai báo', weight),
+      (
+        'Trung bình theo khai báo',
+        lot.averageWeightGram == null
+            ? '—'
+            : '${lot.averageWeightGram!.toStringAsFixed(0)} g/con'
+      ),
+      (
+        'Khoảng trọng lượng khai báo',
+        lot.weightMinGram == null && lot.weightMaxGram == null
+            ? '—'
+            : '${lot.weightMinGram?.toStringAsFixed(0) ?? "—"} – ${lot.weightMaxGram?.toStringAsFixed(0) ?? "—"} g'
+      ),
+    ]);
+    return LayoutBuilder(builder: (context, constraints) {
+      if (constraints.maxWidth < 640) {
+        return Column(
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              inbound,
+              const SizedBox(height: 16),
+              weights,
+            ]);
+      }
+      return IntrinsicHeight(
+          child: Row(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+        Expanded(child: inbound),
+        const SizedBox(width: 16),
+        Expanded(child: weights),
+      ]));
+    });
   }
 
   static final _transportLine = RegExp(
@@ -666,102 +670,85 @@ class _CrabLotInboundDetailPageState extends State<CrabLotInboundDetailPage> {
     return value.isEmpty ? null : value;
   }
 
-  Widget _infoGroup(double width, String title, IconData icon,
-      List<(String, String)> fields) {
-    return SizedBox(
-      width: width,
-      child: DecoratedBox(
-        decoration: BoxDecoration(
-          border: Border.all(color: DashboardColors.cardBorder),
-          borderRadius: BorderRadius.circular(14),
-        ),
-        child: Padding(
-          padding: const EdgeInsets.all(16),
-          child: Column(
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              Row(children: [
-                Icon(icon, color: DashboardColors.brand, size: 19),
-                const SizedBox(width: 8),
-                Text(title,
-                    style: GoogleFonts.notoSans(
-                      color: DashboardColors.textPrimary,
-                      fontWeight: FontWeight.w700,
-                      fontSize: 14,
-                    )),
-              ]),
-              const SizedBox(height: 12),
-              for (final (label, value) in fields)
-                Padding(
-                  padding: const EdgeInsets.only(bottom: 8),
-                  child: Column(
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    children: [
-                      Text(label,
-                          style: GoogleFonts.notoSans(
-                              color: DashboardColors.textMuted, fontSize: 12)),
-                      Text(value,
-                          style: GoogleFonts.notoSans(
-                              color: DashboardColors.textPrimary,
-                              fontSize: 14,
-                              fontWeight: FontWeight.w600)),
-                    ],
-                  ),
-                ),
-            ],
-          ),
-        ),
-      ),
+  Widget _infoGroup(
+      String title, IconData icon, List<(String, String)> fields) {
+    return Container(
+      padding: const EdgeInsets.all(20),
+      decoration: BoxDecoration(
+          color: LotDetailTokens.surface,
+          border: Border.all(color: LotDetailTokens.border),
+          borderRadius: BorderRadius.circular(10)),
+      child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+        Row(children: [
+          Icon(icon, size: 20, color: LotDetailTokens.primary),
+          const SizedBox(width: 8),
+          Expanded(
+              child: Text(title,
+                  style: GoogleFonts.beVietnamPro(
+                      color: LotDetailTokens.textPrimary,
+                      fontSize: 18,
+                      fontWeight: FontWeight.w700))),
+        ]),
+        const SizedBox(height: 16),
+        for (final (label, value) in fields)
+          Padding(
+              padding: const EdgeInsets.only(bottom: 12),
+              child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Text(label,
+                        style: GoogleFonts.beVietnamPro(
+                            color: LotDetailTokens.textSecondary, fontSize: 13)),
+                    const SizedBox(height: 3),
+                    Text(value,
+                        style: GoogleFonts.beVietnamPro(
+                            color: LotDetailTokens.textPrimary,
+                            fontSize: 14,
+                            fontWeight: FontWeight.w600)),
+                  ])),
+      ]),
     );
   }
 }
 
-/// The summary collapses as the page scrolls. Identity and tabs remain pinned.
-class LotDetailStickyHeaderDelegate extends SliverPersistentHeaderDelegate {
-  const LotDetailStickyHeaderDelegate(
-      {required this.identity, required this.summary, required this.tabs});
-  final Widget identity;
-  final Widget summary;
-  final Widget tabs;
+/// Pins the identity or tabs while the naturally sized summary scrolls away.
+class LotDetailFixedHeaderDelegate extends SliverPersistentHeaderDelegate {
+  const LotDetailFixedHeaderDelegate({
+    required this.child,
+    this.horizontalInset = 0,
+    this.topCorners = false,
+    this.bottomCorners = false,
+  });
+  static const double pageInset = 22;
+  final Widget child;
+  final double horizontalInset;
+  final bool topCorners;
+  final bool bottomCorners;
 
   @override
-  double get minExtent => 96;
-  @override
-  double get maxExtent => 208;
+  double get minExtent => 48;
 
   @override
-  Widget build(
-      BuildContext context, double shrinkOffset, bool overlapsContent) {
-    final summaryHeight = (112 - shrinkOffset).clamp(0.0, 112.0).toDouble();
-    return Material(
-      color: Colors.white,
-      elevation: overlapsContent ? 1 : 0,
-      child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
-        SizedBox(
-            height: 48,
-            child: Padding(
-                padding: const EdgeInsets.symmetric(horizontal: 16),
-                child: identity)),
-        ClipRect(
-            child: SizedBox(
-                height: summaryHeight,
-                child: OverflowBox(
-                    alignment: Alignment.topCenter,
-                    minHeight: 112,
-                    maxHeight: 112,
-                    child: summary))),
-        SizedBox(
-            height: 48,
-            child: Padding(
-                padding: const EdgeInsets.symmetric(horizontal: 16),
-                child: tabs)),
-      ]),
-    );
-  }
+  double get maxExtent => 48;
 
   @override
-  bool shouldRebuild(covariant LotDetailStickyHeaderDelegate oldDelegate) =>
-      identity != oldDelegate.identity ||
-      summary != oldDelegate.summary ||
-      tabs != oldDelegate.tabs;
+  Widget build(BuildContext context, double shrinkOffset, bool overlapsContent) =>
+      Padding(
+        padding: EdgeInsets.symmetric(horizontal: horizontalInset),
+        child: Material(
+          color: LotDetailTokens.surface,
+          borderRadius: BorderRadius.vertical(
+            top: Radius.circular(topCorners ? LotDetailTokens.radius : 0),
+            bottom: Radius.circular(bottomCorners ? LotDetailTokens.radius : 0),
+          ),
+          clipBehavior: Clip.antiAlias,
+          elevation: overlapsContent ? 1 : 0,
+          child: SizedBox.expand(child: child),
+        ),
+      );
+
+  @override
+  bool shouldRebuild(covariant LotDetailFixedHeaderDelegate oldDelegate) =>
+      child != oldDelegate.child || horizontalInset != oldDelegate.horizontalInset ||
+      topCorners != oldDelegate.topCorners || bottomCorners != oldDelegate.bottomCorners;
 }

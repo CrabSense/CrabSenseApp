@@ -21,13 +21,15 @@ void main() {
     healthScore: 100,
   );
 
-  testWidgets('Wide panel shows columns and opens selected crab', (tester) async {
+  testWidgets('Wide panel shows columns and opens selected crab',
+      (tester) async {
     String? selected;
     await tester.pumpWidget(MaterialApp(
       home: Scaffold(
         body: SizedBox(
           width: 1000,
-          child: AssignedCrabsPanel(crabs: [crab], onOpenCrab: (id) => selected = id),
+          child: AssignedCrabsPanel(
+              crabs: [crab], onOpenCrab: (id) => selected = id),
         ),
       ),
     ));
@@ -37,9 +39,12 @@ void main() {
     expect(selected, 'id-1');
   });
 
-  testWidgets('Narrow panel displays location and box without table', (tester) async {
+  testWidgets('Narrow panel displays location and box without table',
+      (tester) async {
     await tester.pumpWidget(MaterialApp(
-      home: Scaffold(body: Center(child: SizedBox(
+      home: Scaffold(
+          body: Center(
+              child: SizedBox(
         width: 360,
         child: AssignedCrabsPanel(crabs: [crab]),
       ))),
@@ -49,11 +54,15 @@ void main() {
     expect(tester.takeException(), isNull);
   });
 
-  testWidgets('Newest registration appears first without changing input', (tester) async {
-    final older = crab.copyWith(displayCode: 'CRAB-0001', registeredAt: DateTime(2026, 1, 1));
-    final newer = crab.copyWith(displayCode: 'CRAB-0002', registeredAt: DateTime(2026, 1, 2));
+  testWidgets('Newest registration appears first without changing input',
+      (tester) async {
+    final older = crab.copyWith(
+        displayCode: 'CRAB-0001', registeredAt: DateTime(2026, 1, 1));
+    final newer = crab.copyWith(
+        displayCode: 'CRAB-0002', registeredAt: DateTime(2026, 1, 2));
     final input = [older, newer];
-    await tester.pumpWidget(MaterialApp(home: Scaffold(body: AssignedCrabsPanel(crabs: input))));
+    await tester.pumpWidget(
+        MaterialApp(home: Scaffold(body: AssignedCrabsPanel(crabs: input))));
     expect(tester.getTopLeft(find.text('CRAB-0002')).dy,
         lessThan(tester.getTopLeft(find.text('CRAB-0001')).dy));
     expect(input.first, same(older));
@@ -68,7 +77,8 @@ void main() {
           registeredAt: DateTime(2026, 1, i),
         ),
     ];
-    await tester.pumpWidget(MaterialApp(home: Scaffold(
+    await tester.pumpWidget(MaterialApp(
+        home: Scaffold(
       body: SingleChildScrollView(child: AssignedCrabsPanel(crabs: crabs)),
     )));
     expect(find.text('Trang 1 / 2'), findsOneWidget);
@@ -80,5 +90,44 @@ void main() {
     expect(find.text('Trang 2 / 2'), findsOneWidget);
     expect(find.text('CRAB-0001'), findsOneWidget);
     expect(find.text('CRAB-0012'), findsNothing);
+  });
+  testWidgets('Empty state offers assignment only when provided',
+      (tester) async {
+    var opened = false;
+    await tester.pumpWidget(MaterialApp(
+        home: Scaffold(
+            body: AssignedCrabsPanel(
+      crabs: const [],
+      onManageAssignment: () => opened = true,
+    ))));
+    expect(find.text('Chưa có cua được phân vào hộp'), findsOneWidget);
+    await tester.tap(find.text('Đến phân công thả cua'));
+    expect(opened, isTrue);
+    await tester.pumpWidget(const MaterialApp(
+        home: Scaffold(
+      body: AssignedCrabsPanel(crabs: []),
+    )));
+    expect(find.text('Đến phân công thả cua'), findsNothing);
+  });
+
+  testWidgets('Search filters rows and can be cleared', (tester) async {
+    await tester.pumpWidget(MaterialApp(
+        home: Scaffold(
+            body: SingleChildScrollView(
+      child: AssignedCrabsPanel(crabs: [
+        crab,
+        crab.copyWith(id: 'id-2', displayCode: 'CRAB-0118'),
+      ]),
+    ))));
+    await tester.enterText(find.byType(TextField), '0118');
+    await tester.pump();
+    expect(find.text('CRAB-0117'), findsNothing);
+    expect(find.text('CRAB-0118'), findsOneWidget);
+    await tester.enterText(find.byType(TextField), 'missing');
+    await tester.pump();
+    expect(find.text('Không có cua phù hợp với bộ lọc.'), findsOneWidget);
+    await tester.tap(find.text('Xóa bộ lọc'));
+    await tester.pump();
+    expect(find.text('CRAB-0117'), findsOneWidget);
   });
 }

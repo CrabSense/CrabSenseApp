@@ -1,8 +1,8 @@
+import '../../theme/lot_detail_design.dart';
 import 'package:flutter/material.dart';
 import 'package:google_fonts/google_fonts.dart';
 
 import '../../models/crab_individual.dart';
-import '../../theme/dashboard_theme.dart';
 import '../dashboard/glass_card.dart';
 
 class AssignedCrabsPanel extends StatefulWidget {
@@ -10,10 +10,18 @@ class AssignedCrabsPanel extends StatefulWidget {
     super.key,
     required this.crabs,
     this.onOpenCrab,
+    this.onManageAssignment,
+    this.loading = false,
+    this.error,
+    this.onRetry,
   });
 
   final List<CrabIndividual> crabs;
   final void Function(String)? onOpenCrab;
+  final VoidCallback? onManageAssignment;
+  final bool loading;
+  final String? error;
+  final VoidCallback? onRetry;
 
   @override
   State<AssignedCrabsPanel> createState() => _AssignedCrabsPanelState();
@@ -22,6 +30,27 @@ class AssignedCrabsPanel extends StatefulWidget {
 class _AssignedCrabsPanelState extends State<AssignedCrabsPanel> {
   int _page = 1;
   int _pageSize = 10;
+  String _query = '';
+  String? _area;
+  final _search = TextEditingController();
+
+  @override
+  void dispose() {
+    _search.dispose();
+    super.dispose();
+  }
+
+  String _areaKey(CrabIndividual crab) =>
+      crab.areaId.isNotEmpty ? crab.areaId : crab.areaName;
+
+  void _clearFilters() {
+    setState(() {
+      _search.clear();
+      _query = '';
+      _area = null;
+      _page = 1;
+    });
+  }
 
   static int _compareNewest(CrabIndividual a, CrabIndividual b) {
     final at = a.registeredAt;
@@ -62,10 +91,10 @@ class _AssignedCrabsPanelState extends State<AssignedCrabsPanel> {
 
   TextStyle _text(
           {double size = 14, bool strong = false, bool muted = false}) =>
-      GoogleFonts.notoSans(
+      GoogleFonts.beVietnamPro(
         fontSize: size,
         fontWeight: strong ? FontWeight.w700 : FontWeight.w500,
-        color: muted ? DashboardColors.textMuted : DashboardColors.textPrimary,
+        color: muted ? LotDetailTokens.textSecondary : LotDetailTokens.textPrimary,
       );
 
   Widget _columns(List<Widget> cells) => Row(
@@ -102,9 +131,75 @@ class _AssignedCrabsPanelState extends State<AssignedCrabsPanel> {
         ],
       );
 
+  Widget _emptyState() {
+    if (widget.loading) {
+      return const Padding(
+        padding: EdgeInsets.all(20),
+        child: Center(child: CircularProgressIndicator()),
+      );
+    }
+    if (widget.error != null) {
+      return Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+        Text('Không tải được danh sách cua đã phân hộp.',
+            style: _text(muted: true)),
+        if (widget.onRetry != null)
+          TextButton(onPressed: widget.onRetry, child: const Text('Tải lại')),
+      ]);
+    }
+    return Container(
+      padding: const EdgeInsets.all(20),
+      decoration: BoxDecoration(
+        color: LotDetailTokens.primary.withValues(alpha: .05),
+        borderRadius: BorderRadius.circular(12),
+        border: Border.all(color: LotDetailTokens.border),
+      ),
+      child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+        const Icon(Icons.inventory_2_outlined, color: LotDetailTokens.primary),
+        const SizedBox(height: 8),
+        Text('Chưa có cua được phân vào hộp',
+            style: _text(size: 16, strong: true)),
+        const SizedBox(height: 6),
+        Text(
+          widget.onManageAssignment != null
+              ? 'Khi nhân viên đăng ký cua vào hộp, danh sách sẽ được cập nhật. '
+                  'Bạn có thể mở phân công để giao công việc cho khu còn lại.'
+              : 'Danh sách sẽ hiển thị khi cua được đăng ký vào hộp.',
+          style: _text(muted: true),
+        ),
+        if (widget.onManageAssignment != null) ...[
+          const SizedBox(height: 12),
+          FilledButton.icon(
+            onPressed: widget.onManageAssignment,
+            icon: const Icon(Icons.assignment_outlined),
+            label: const Text('Đến phân công thả cua'),
+          ),
+        ],
+      ]),
+    );
+  }
+
   @override
   Widget build(BuildContext context) {
-    final sorted = [...widget.crabs]..sort(_compareNewest);
+    final areas = <String, String>{
+      for (final crab in widget.crabs) _areaKey(crab): crab.areaName,
+    };
+    final selectedArea = areas.containsKey(_area) ? _area : null;
+    final query = _query.trim().toLowerCase();
+    final sorted = widget.crabs.where((crab) {
+      final matchesArea =
+          selectedArea == null || _areaKey(crab) == selectedArea;
+      final matchesQuery = query.isEmpty ||
+          [
+            crab.code,
+            crab.areaName,
+            crab.areaCode,
+            crab.rowName,
+            crab.boxName ?? '',
+            crab.boxId
+          ].any((value) => value.toLowerCase().contains(query));
+      return matchesArea && matchesQuery;
+    }).toList()
+      ..sort(_compareNewest);
     final pages =
         sorted.isEmpty ? 1 : (sorted.length + _pageSize - 1) ~/ _pageSize;
     final page = _page.clamp(1, pages);
@@ -120,11 +215,11 @@ class _AssignedCrabsPanelState extends State<AssignedCrabsPanel> {
               width: 44,
               height: 44,
               decoration: BoxDecoration(
-                color: DashboardColors.brand.withValues(alpha: .10),
+                color: LotDetailTokens.primary.withValues(alpha: .10),
                 borderRadius: BorderRadius.circular(13),
               ),
               child: const Icon(Icons.grid_view_rounded,
-                  color: DashboardColors.brand),
+                  color: LotDetailTokens.primary),
             ),
             const SizedBox(width: 12),
             Expanded(
@@ -138,7 +233,7 @@ class _AssignedCrabsPanelState extends State<AssignedCrabsPanel> {
             Container(
               padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 6),
               decoration: BoxDecoration(
-                color: DashboardColors.brand.withValues(alpha: .10),
+                color: LotDetailTokens.primary.withValues(alpha: .10),
                 borderRadius: BorderRadius.circular(20),
               ),
               child: Text('${widget.crabs.length} con',
@@ -147,66 +242,124 @@ class _AssignedCrabsPanelState extends State<AssignedCrabsPanel> {
           ]),
           const SizedBox(height: 16),
           if (widget.crabs.isEmpty)
-            Text('Chưa có cua được phân vào hộp.', style: _text(muted: true))
-          else
-            LayoutBuilder(builder: (context, constraints) {
-              final wide = constraints.maxWidth >= 680;
-              return Column(
-                children: [
-                  if (wide)
-                    Container(
-                      padding: const EdgeInsets.symmetric(vertical: 12),
-                      decoration: BoxDecoration(
-                        color:
-                            DashboardColors.cardBorder.withValues(alpha: .25),
-                        borderRadius: BorderRadius.circular(10),
-                      ),
-                      child: _columns([
-                        for (final label in [
-                          'Mã cua',
-                          'Khu vực',
-                          'Dãy',
-                          'Hộp',
-                          'Khối lượng'
-                        ])
-                          Text(label,
-                              style:
-                                  _text(size: 12, strong: true, muted: true)),
-                      ]),
-                    ),
-                  for (final crab in sorted.sublist(start, end))
-                    Padding(
-                      padding: const EdgeInsets.only(top: 6),
-                      child: Material(
-                        color: Colors.transparent,
-                        child: InkWell(
-                          borderRadius: BorderRadius.circular(10),
-                          onTap: widget.onOpenCrab == null
-                              ? null
-                              : () => widget.onOpenCrab!(crab.id),
-                          child: Container(
-                            width: double.infinity,
-                            padding: const EdgeInsets.symmetric(
-                                vertical: 12, horizontal: 4),
-                            decoration: BoxDecoration(
-                              border: Border(
-                                  bottom: BorderSide(
-                                      color: DashboardColors.cardBorder)),
+            _emptyState()
+          else ...[
+            Wrap(
+              spacing: 12,
+              runSpacing: 12,
+              crossAxisAlignment: WrapCrossAlignment.center,
+              children: [
+                SizedBox(
+                  width: 300,
+                  child: TextField(
+                    controller: _search,
+                    decoration: InputDecoration(
+                      labelText: 'Tìm mã cua, hộp hoặc dãy',
+                      prefixIcon: const Icon(Icons.search),
+                      suffixIcon: _query.isEmpty
+                          ? null
+                          : IconButton(
+                              tooltip: 'Xóa tìm kiếm',
+                              onPressed: () => setState(() {
+                                _search.clear();
+                                _query = '';
+                                _page = 1;
+                              }),
+                              icon: const Icon(Icons.clear),
                             ),
-                            child: wide ? _row(crab) : _mobileRow(crab),
+                      border: const OutlineInputBorder(),
+                    ),
+                    onChanged: (value) => setState(() {
+                      _query = value;
+                      _page = 1;
+                    }),
+                  ),
+                ),
+                DropdownButton<String>(
+                  value: selectedArea,
+                  hint: const Text('Tất cả khu vực'),
+                  items: [
+                    const DropdownMenuItem<String>(
+                        value: '', child: Text('Tất cả khu vực')),
+                    for (final entry in areas.entries)
+                      DropdownMenuItem(
+                          value: entry.key, child: Text(entry.value)),
+                  ],
+                  onChanged: (value) => setState(() {
+                    _area = value == null || value.isEmpty ? null : value;
+                    _page = 1;
+                  }),
+                ),
+              ],
+            ),
+            const SizedBox(height: 16),
+            if (sorted.isEmpty)
+              Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+                Text('Không có cua phù hợp với bộ lọc.',
+                    style: _text(muted: true)),
+                TextButton(
+                    onPressed: _clearFilters, child: const Text('Xóa bộ lọc')),
+              ])
+            else
+              LayoutBuilder(builder: (context, constraints) {
+                final wide = constraints.maxWidth >= 680;
+                return Column(
+                  children: [
+                    if (wide)
+                      Container(
+                        padding: const EdgeInsets.symmetric(vertical: 12),
+                        decoration: BoxDecoration(
+                          color:
+                              LotDetailTokens.border.withValues(alpha: .25),
+                          borderRadius: BorderRadius.circular(10),
+                        ),
+                        child: _columns([
+                          for (final label in [
+                            'Mã cua',
+                            'Khu vực',
+                            'Dãy',
+                            'Hộp',
+                            'Trọng lượng'
+                          ])
+                            Text(label,
+                                style:
+                                    _text(size: 12, strong: true, muted: true)),
+                        ]),
+                      ),
+                    for (final crab in sorted.sublist(start, end))
+                      Padding(
+                        padding: const EdgeInsets.only(top: 6),
+                        child: Material(
+                          color: Colors.transparent,
+                          child: InkWell(
+                            borderRadius: BorderRadius.circular(10),
+                            onTap: widget.onOpenCrab == null
+                                ? null
+                                : () => widget.onOpenCrab!(crab.id),
+                            child: Container(
+                              width: double.infinity,
+                              padding: const EdgeInsets.symmetric(
+                                  vertical: 12, horizontal: 4),
+                              decoration: BoxDecoration(
+                                border: Border(
+                                    bottom: BorderSide(
+                                        color: LotDetailTokens.border)),
+                              ),
+                              child: wide ? _row(crab) : _mobileRow(crab),
+                            ),
                           ),
                         ),
                       ),
-                    ),
-                ],
-              );
-            }),
+                  ],
+                );
+              }),
+          ],
           if (sorted.isNotEmpty) ...[
             const SizedBox(height: 16),
             Container(
               padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 6),
               decoration: BoxDecoration(
-                color: DashboardColors.cardBorder.withValues(alpha: .16),
+                color: LotDetailTokens.border.withValues(alpha: .16),
                 borderRadius: BorderRadius.circular(12),
               ),
               child: Wrap(
@@ -241,8 +394,7 @@ class _AssignedCrabsPanelState extends State<AssignedCrabsPanel> {
                       IconButton(
                         tooltip: 'Trang trước',
                         style: IconButton.styleFrom(
-                          side: BorderSide(
-                              color: DashboardColors.cardBorder),
+                          side: BorderSide(color: LotDetailTokens.border),
                           shape: RoundedRectangleBorder(
                               borderRadius: BorderRadius.circular(9)),
                         ),
@@ -255,8 +407,7 @@ class _AssignedCrabsPanelState extends State<AssignedCrabsPanel> {
                       IconButton(
                         tooltip: 'Trang sau',
                         style: IconButton.styleFrom(
-                          side: BorderSide(
-                              color: DashboardColors.cardBorder),
+                          side: BorderSide(color: LotDetailTokens.border),
                           shape: RoundedRectangleBorder(
                               borderRadius: BorderRadius.circular(9)),
                         ),

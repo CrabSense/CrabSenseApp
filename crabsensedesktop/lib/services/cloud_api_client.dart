@@ -476,6 +476,9 @@ class CloudApiClient {
     return uri.replace(queryParameters: {'farmingAreaId': farmingAreaId});
   }
 
+  Future<Map<String, dynamic>> fetchCrabLotActivityHistory(String token, String id, int offset) =>
+      _getDataMap(token, '/api/crab-lots/$id/activity-history?offset=$offset');
+
   Future<Map<String, dynamic>> _getDataMap(
     String token,
     String path, {

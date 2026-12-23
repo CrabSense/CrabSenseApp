@@ -87,7 +87,7 @@ class AppTopBar extends StatelessWidget {
     );
 
     return Padding(
-      padding: EdgeInsets.fromLTRB(12, compact ? 8 : 12, 12, 0),
+      padding: EdgeInsets.fromLTRB(horizontalInset, compact ? 8 : 12, horizontalInset, 0),
       child: Container(
         height: compact ? 60 : (subtitle != null ? 88 : 80),
         padding: const EdgeInsets.symmetric(horizontal: 24),
@@ -208,6 +208,8 @@ class AppTopBar extends StatelessWidget {
       ),
     );
   }
+
+  static const double horizontalInset = 12;
 
   static BoxDecoration _pillDecoration() => BoxDecoration(
         color: Colors.white,

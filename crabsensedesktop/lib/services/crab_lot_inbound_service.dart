@@ -307,6 +307,9 @@ class CrabLotInboundService extends ChangeNotifier {
   List<FarmingBatchRecord> get lots => List.unmodifiable(_lots);
 
   String get token => _session.token;
+  Future<Map<String, dynamic>> loadActivityHistory(String lotId, int offset) =>
+      _api.fetchCrabLotActivityHistory(token, lotId, offset);
+
   String inspectionAreaName(String id) =>
       _session.farms.where((f) => f.id == id).map((f) => f.name).firstOrNull ?? id;
   Future<List<HarvestAssignmentStaff>> fetchAreaInspectionStaff(String area) =>

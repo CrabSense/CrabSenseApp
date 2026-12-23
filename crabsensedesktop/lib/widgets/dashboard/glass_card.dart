@@ -1,3 +1,4 @@
+import '../../theme/lot_detail_design.dart';
 import 'package:flutter/material.dart';
 
 import '../../theme/dashboard_theme.dart';
@@ -29,6 +30,7 @@ class _GlassCardState extends State<GlassCard> {
 
   @override
   Widget build(BuildContext context) {
+    final detail = LotDetailDesignScope.contains(context);
     final elevated = _hovered && widget.onTap != null;
 
     return MouseRegion(
@@ -38,15 +40,15 @@ class _GlassCardState extends State<GlassCard> {
         duration: const Duration(milliseconds: 200),
         transform: Matrix4.translationValues(0, elevated ? -2 : 0, 0),
         decoration: BoxDecoration(
-          color: widget.color ?? DashboardColors.card,
-          borderRadius: BorderRadius.circular(18),
+          color: widget.color ?? (detail ? LotDetailTokens.surface : DashboardColors.card),
+          borderRadius: BorderRadius.circular(detail ? LotDetailTokens.radius : 18),
           border: Border.all(
             color: widget.highlight
-                ? DashboardColors.monitoring.withValues(alpha: 0.55)
-                : (widget.borderColor ?? DashboardColors.cardBorder),
+                ? (detail ? LotDetailTokens.warning : DashboardColors.monitoring).withValues(alpha: 0.55)
+                : (widget.borderColor ?? (detail ? LotDetailTokens.border : DashboardColors.cardBorder)),
             width: widget.highlight ? 1.5 : 1,
           ),
-          boxShadow: [
+          boxShadow: detail ? const [] : [
             BoxShadow(
               color: DashboardColors.brand.withValues(alpha: 0.06),
               blurRadius: elevated ? 18 : 12,
@@ -56,13 +58,14 @@ class _GlassCardState extends State<GlassCard> {
         ),
         child: Material(
           color: Colors.transparent,
-          borderRadius: BorderRadius.circular(18),
+          borderRadius: BorderRadius.circular(detail ? LotDetailTokens.radius : 18),
           clipBehavior: Clip.antiAlias,
           child: InkWell(
             onTap: widget.onTap,
-            borderRadius: BorderRadius.circular(18),
+            borderRadius: BorderRadius.circular(detail ? LotDetailTokens.radius : 18),
             child: Padding(
-              padding: widget.padding,
+              padding: detail && widget.padding == const EdgeInsets.all(20)
+                ? const EdgeInsets.all(LotDetailTokens.cardPadding) : widget.padding,
               child: widget.child,
             ),
           ),

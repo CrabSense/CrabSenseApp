@@ -3,6 +3,7 @@ import 'area_inspection_disposition_form.dart';
 import 'inline_inspection_host.dart';
 import 'area_quality_form.dart';
 import 'package:flutter/material.dart';
+import '../../theme/lot_detail_design.dart';
 
 import '../../models/production_models.dart';
 import '../../services/crab_lot_inbound_service.dart';
@@ -14,11 +15,17 @@ class CrabLotAreaInspectionPanel extends StatefulWidget {
       required this.service,
       required this.lot,
       this.enabled = true,
-      this.hideWhenEmpty = false});
+      this.hideWhenEmpty = false,
+      this.compactTable = false,
+      this.emptyFallback,
+      this.onReportsChanged});
   final CrabLotInboundService service;
   final FarmingBatchRecord lot;
   final bool enabled;
   final bool hideWhenEmpty;
+  final bool compactTable;
+  final Widget? emptyFallback;
+  final VoidCallback? onReportsChanged;
 
   @override
   State<CrabLotAreaInspectionPanel> createState() => _AreaPanelState();
@@ -29,6 +36,7 @@ class _AreaPanelState extends State<CrabLotAreaInspectionPanel> {
   Map<String, String> _names = {};
   bool _busy = true;
   String? _error;
+  final Set<String> _expandedAreas = {};
 
   @override
   void initState() {
@@ -63,6 +71,7 @@ class _AreaPanelState extends State<CrabLotAreaInspectionPanel> {
           _tasks = tasks;
           _names = names;
         });
+      if (mounted) widget.onReportsChanged?.call();
     } catch (e) {
       if (mounted) setState(() => _error = e.toString());
     } finally {
@@ -174,7 +183,8 @@ class _AreaPanelState extends State<CrabLotAreaInspectionPanel> {
 
     final payload = await Navigator.of(context).push<Map<String, dynamic>>(
       MaterialPageRoute(
-          builder: (_) => AreaInspectionDetailScreen(task: formTask, managerConfirmation: true)),
+          builder: (_) => AreaInspectionDetailScreen(
+              task: formTask, managerConfirmation: true)),
     );
     if (!mounted || payload == null) return;
     setState(() {
@@ -276,10 +286,10 @@ class _AreaPanelState extends State<CrabLotAreaInspectionPanel> {
   }
 
   Color _statusColor(BuildContext context, String? status) => switch (status) {
-        'Accepted' => Colors.green.shade800,
-        'Submitted' => Colors.blue.shade800,
-        'ChangesRequested' => Colors.deepOrange.shade800,
-        'Assigned' => Colors.teal.shade800,
+        'Accepted' => LotDetailTokens.success,
+        'Submitted' => LotDetailTokens.information,
+        'ChangesRequested' => LotDetailTokens.danger,
+        'Assigned' => LotDetailTokens.primary,
         _ => Theme.of(context).colorScheme.onSurfaceVariant,
       };
 
@@ -341,7 +351,7 @@ class _AreaPanelState extends State<CrabLotAreaInspectionPanel> {
     ]);
   }
 
-  Widget _areaCard(BuildContext context, MapEntry<String, int> entry) {
+  Widget _areaCard(BuildContext context, MapEntry<String, int> entry, {bool compactDetail = false}) {
     final task = _task(entry.key);
     final status = task?['status'] as String?;
     final color = _statusColor(context, status);
@@ -349,14 +359,21 @@ class _AreaPanelState extends State<CrabLotAreaInspectionPanel> {
         task == null ? null : _names[task['staffUserId']] ?? 'Chưa xác định';
     final canAct = widget.enabled && !_busy && _error == null;
     return Container(
-      margin: const EdgeInsets.only(top: 12),
+      margin: EdgeInsets.only(top: compactDetail ? 0 : 12),
       padding: const EdgeInsets.all(14),
       decoration: BoxDecoration(
         color: Theme.of(context).colorScheme.surface,
         border: Border.all(color: Theme.of(context).colorScheme.outlineVariant),
-        borderRadius: BorderRadius.circular(14),
+        borderRadius: BorderRadius.circular(LotDetailTokens.radius),
       ),
       child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+        if (compactDetail)
+          Padding(
+            padding: const EdgeInsets.only(bottom: 12),
+            child: Text('Chi tiết kiểm tra ${widget.service.inspectionAreaName(entry.key)}',
+                style: Theme.of(context).textTheme.titleMedium?.copyWith(fontWeight: FontWeight.w700)),
+          )
+        else ...[
         Wrap(
             crossAxisAlignment: WrapCrossAlignment.center,
             spacing: 12,
@@ -373,7 +390,7 @@ class _AreaPanelState extends State<CrabLotAreaInspectionPanel> {
                 decoration: BoxDecoration(
                     color: color.withValues(alpha: 0.10),
                     borderRadius: BorderRadius.circular(20)),
-                child: Text(status == 'Accepted' && task?['result'] == 'Bad' && task?['disposition'] == null ? 'Chờ xử lý' : _status(status),
+                child: Text(_status(status),
                     style:
                         TextStyle(color: color, fontWeight: FontWeight.w600)),
               ),
@@ -384,6 +401,7 @@ class _AreaPanelState extends State<CrabLotAreaInspectionPanel> {
         if (person != null) ...[
           const SizedBox(height: 4),
           Text('Người kiểm tra: $person'),
+        ],
         ],
         if (status == 'Submitted' ||
             status == 'Accepted' ||
@@ -401,8 +419,7 @@ class _AreaPanelState extends State<CrabLotAreaInspectionPanel> {
                       ? Icons.check_circle_outline
                       : Icons.error_outline,
                   size: 18),
-              label: Text(
-                  'Kết quả: ${task?['result'] == 'Good' ? 'Đạt' : 'Không đạt'}'),
+              label: Text('Chất lượng: ${_qualityLabel(task?['result'])}'),
               backgroundColor:
                   (task?['result'] == 'Good' ? Colors.green : Colors.red)
                       .withValues(alpha: 0.10),
@@ -417,7 +434,7 @@ class _AreaPanelState extends State<CrabLotAreaInspectionPanel> {
         if (task?['disposition'] != null) ...[
           const SizedBox(height: 8),
           Text(
-              'Xử lý: ${_dispositionLabel(task!['disposition'] as String)} · ${task['acceptedLiveQuantity'] ?? 0} con'),
+              'Quyết định xử lý: ${_dispositionLabel(task!['disposition'] as String)} · ${task['acceptedLiveQuantity'] ?? 0} con'),
           if (task['dispositionNotes'] != null)
             Text('Lý do: ${task['dispositionNotes']}'),
         ],
@@ -488,6 +505,115 @@ class _AreaPanelState extends State<CrabLotAreaInspectionPanel> {
     );
   }
 
+  String _qualityLabel(dynamic result) => switch (result) {
+        'Good' => 'Đạt',
+        'Bad' => 'Không đạt',
+        _ => '—',
+      };
+
+  String _decisionLabel(Map<String, dynamic>? task) {
+    final decision = task?['disposition'];
+    if (decision is String && decision.isNotEmpty)
+      return _dispositionLabel(decision);
+    return task?['status'] == 'Accepted' ? 'Chưa quyết định' : '—';
+  }
+
+  Widget _inspectionTable(List<MapEntry<String, int>> areas) {
+    final reviewed = areas.where((a) => _task(a.key)?['status'] == 'Accepted').length;
+    final pending = areas.where((a) => _task(a.key)?['status'] == 'Submitted').length;
+    final good = areas.where((a) => _task(a.key)?['result'] == 'Good').length;
+    final bad = areas.where((a) => _task(a.key)?['result'] == 'Bad').length;
+    final theme = Theme.of(context);
+    return Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+      const SizedBox(height: 12),
+      LayoutBuilder(builder: (context, constraints) {
+        final columns = constraints.maxWidth >= 680 ? 4 : 2;
+        const gap = 12.0;
+        final width = (constraints.maxWidth - gap * (columns - 1)) / columns;
+        return Wrap(spacing: gap, runSpacing: gap, children: [
+          for (final (label, value) in [
+            ('Đã duyệt', '$reviewed/${areas.length} khu'),
+            ('Chờ duyệt', '$pending khu'),
+            ('Đạt', '$good khu'),
+            ('Không đạt', '$bad khu'),
+          ])
+            SizedBox(width: width, child: Container(
+              padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 12),
+              decoration: BoxDecoration(
+                border: Border.all(color: theme.colorScheme.outlineVariant),
+                borderRadius: BorderRadius.circular(LotDetailTokens.inputRadius),
+              ),
+              child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+                Text(label, style: theme.textTheme.bodyMedium),
+                const SizedBox(height: 4),
+                Text(value, style: theme.textTheme.titleLarge?.copyWith(fontWeight: FontWeight.w700)),
+              ]),
+            )),
+        ]);
+      }),
+      const SizedBox(height: 20),
+      LayoutBuilder(builder: (context, constraints) {
+        final width = constraints.maxWidth < 850 ? 850.0 : constraints.maxWidth;
+        Widget row(List<Widget> cells, {bool heading = false}) => Container(
+          constraints: const BoxConstraints(minHeight: 52),
+          padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 4),
+          decoration: BoxDecoration(
+            color: heading ? LotDetailTokens.tableHeader : null,
+            border: Border(bottom: BorderSide(color: theme.colorScheme.outlineVariant)),
+          ),
+          child: Row(children: cells),
+        );
+        Widget cell(String text, int flex, {bool heading = false}) => Expanded(
+          flex: flex,
+          child: Padding(
+            padding: const EdgeInsets.only(right: 8),
+            child: Text(text, style: TextStyle(fontSize: 14,
+              fontWeight: heading ? FontWeight.w700 : FontWeight.w500)),
+          ),
+        );
+        return SingleChildScrollView(
+          scrollDirection: Axis.horizontal,
+          child: SizedBox(width: width, child: Column(
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              row([
+                cell('Khu', 2, heading: true),
+                cell('Dự kiến / thực nhận', 3, heading: true),
+                cell('Người kiểm tra', 3, heading: true),
+                cell('Duyệt báo cáo', 3, heading: true),
+                cell('Chất lượng', 2, heading: true),
+                cell('Xử lý', 3, heading: true),
+                const SizedBox(width: 48),
+              ], heading: true),
+              for (final area in areas) ...[
+                row([
+                  cell(widget.service.inspectionAreaName(area.key), 2),
+                  cell('${area.value} / ${_task(area.key)?['actualQuantity'] ?? "—"} con', 3),
+                  cell(_names[_task(area.key)?['staffUserId']] ?? '—', 3),
+                  cell(_status(_task(area.key)?['status'] as String?), 3),
+                  cell(_qualityLabel(_task(area.key)?['result']), 2),
+                  cell(_decisionLabel(_task(area.key)), 3),
+                  SizedBox(width: 48, child: IconButton(
+                    tooltip: _expandedAreas.contains(area.key) ? 'Thu gọn' : 'Xem chi tiết',
+                    onPressed: () => setState(() {
+                      if (!_expandedAreas.remove(area.key)) _expandedAreas.add(area.key);
+                    }),
+                    icon: Icon(_expandedAreas.contains(area.key) ? Icons.expand_less : Icons.expand_more),
+                  )),
+                ]),
+                if (_expandedAreas.contains(area.key))
+                  Padding(
+                    padding: const EdgeInsets.fromLTRB(12, 8, 12, 12),
+                    child: _areaCard(context, area, compactDetail: true),
+                  ),
+              ],
+            ],
+          )),
+        );
+      }),
+    ]);
+  }
+
   @override
   Widget build(BuildContext context) {
     if (widget.hideWhenEmpty && !_busy && _error == null && _tasks.isEmpty) {
@@ -497,17 +623,27 @@ class _AreaPanelState extends State<CrabLotAreaInspectionPanel> {
       ..sort((a, b) => _compareAreaNames(
           widget.service.inspectionAreaName(a.key),
           widget.service.inspectionAreaName(b.key)));
+    if (widget.compactTable &&
+        !_busy &&
+        _error == null &&
+        _tasks.isEmpty &&
+        widget.emptyFallback != null) {
+      return widget.emptyFallback!;
+    }
     final assigned = areas.where((area) => _task(area.key) != null).length;
     final accepted =
         areas.where((area) => _task(area.key)?['status'] == 'Accepted').length;
     return Card(
       child: Padding(
-        padding: const EdgeInsets.all(16),
+        padding: EdgeInsets.all(widget.compactTable ? LotDetailTokens.cardPadding : 16),
         child:
             Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
           Row(children: [
             Expanded(
-                child: Text('Phân công kiểm tra theo khu',
+                child: Text(
+                    widget.compactTable
+                        ? 'Kiểm tra theo khu'
+                        : 'Phân công kiểm tra theo khu',
                     style: Theme.of(context)
                         .textTheme
                         .titleLarge
@@ -515,18 +651,23 @@ class _AreaPanelState extends State<CrabLotAreaInspectionPanel> {
             IconButton(
                 tooltip: 'Tải lại',
                 onPressed: _busy ? null : _load,
-                icon: const Icon(Icons.refresh)),
+                icon: const Icon(Icons.refresh, size: 20)),
           ]),
-          Text(
-              'Đã phân công $assigned/${areas.length} khu · Đã duyệt $accepted/${areas.length} khu'),
-          const SizedBox(height: 8),
-          LinearProgressIndicator(
-              value: areas.isEmpty ? 0 : assigned / areas.length),
+          if (!widget.compactTable) ...[
+            Text(
+                'Đã phân công $assigned/${areas.length} khu · Đã duyệt $accepted/${areas.length} khu'),
+            const SizedBox(height: 8),
+            LinearProgressIndicator(
+                value: areas.isEmpty ? 0 : assigned / areas.length),
+          ],
           if (_busy) const LinearProgressIndicator(),
           if (_error != null)
             Text(_error!,
                 style: TextStyle(color: Theme.of(context).colorScheme.error)),
-          for (final area in areas) _areaCard(context, area),
+          if (widget.compactTable)
+            _inspectionTable(areas)
+          else
+            for (final area in areas) _areaCard(context, area),
         ]),
       ),
     );
