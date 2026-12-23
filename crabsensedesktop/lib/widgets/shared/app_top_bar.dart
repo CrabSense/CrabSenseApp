@@ -16,6 +16,7 @@ class AppTopBar extends StatelessWidget {
     this.onSearchChanged,
     this.displayName = 'Admin',
     this.userRole,
+    this.compact = false,
     this.alertCount = 5,
     this.leading,
     this.centerTitle,
@@ -37,6 +38,7 @@ class AppTopBar extends StatelessWidget {
   final ValueChanged<String>? onSearchChanged;
   final String displayName;
   final String? userRole;
+  final bool compact;
   final int alertCount;
   final Widget? leading;
   final Widget? centerTitle;
@@ -85,9 +87,9 @@ class AppTopBar extends StatelessWidget {
     );
 
     return Padding(
-      padding: const EdgeInsets.fromLTRB(12, 12, 12, 0),
+      padding: EdgeInsets.fromLTRB(12, compact ? 8 : 12, 12, 0),
       child: Container(
-        height: subtitle != null ? 88 : 80,
+        height: compact ? 60 : (subtitle != null ? 88 : 80),
         padding: const EdgeInsets.symmetric(horizontal: 24),
         decoration: BoxDecoration(
           color: Colors.white,

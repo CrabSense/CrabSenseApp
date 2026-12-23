@@ -28,8 +28,8 @@ class AppSidebar extends StatefulWidget {
 }
 
 class _AppSidebarState extends State<AppSidebar> {
-  static const _expandedWidth = 286.0;
-  static const _collapsedWidth = 80.0;
+  static const _expandedWidth = 232.0;
+  static const _collapsedWidth = 68.0;
 
   /// Menu khớp mockup Dashboard Tổng Quan.
   static const _routes = [
