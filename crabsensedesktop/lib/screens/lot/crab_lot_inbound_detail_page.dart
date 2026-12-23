@@ -2,24 +2,29 @@ import '../../utils/vietnamese_weight_input_formatter.dart';
 import 'dart:async';
 
 import 'package:flutter/material.dart';
-import '../../widgets/lot/soft_delete_lot_dialog.dart';
+import 'package:file_picker/file_picker.dart';
 import 'package:google_fonts/google_fonts.dart';
 
 import '../../models/crab_lot_status.dart';
+import '../../models/crab_lot_inspection_models.dart';
+import '../../utils/stocking_area_decisions.dart';
 import '../../widgets/lot/assigned_crabs_panel.dart';
 import '../../navigation/app_route.dart';
 import '../../services/crab_lot_inbound_service.dart';
 import '../../services/crab_service.dart';
 import '../../theme/dashboard_theme.dart';
-import '../../widgets/crab/crab_bulk_add_dialog.dart';
 import '../../widgets/dashboard/glass_card.dart';
 import '../../widgets/lot/crab_lot_status_badge.dart';
 import '../../widgets/lot/crab_lot_stocking_section.dart';
+import '../../widgets/lot/crab_lot_inspection_section.dart';
+import '../../widgets/lot/crab_lot_detail_history.dart';
+import '../../widgets/crab/crab_auth_image.dart';
 
 class CrabLotInboundDetailPage extends StatefulWidget {
   const CrabLotInboundDetailPage({
     super.key,
     required this.lotId,
+    this.initialTab = 0,
     required this.service,
     required this.crabService,
     required this.onBack,
@@ -28,6 +33,7 @@ class CrabLotInboundDetailPage extends StatefulWidget {
   });
 
   final String lotId;
+  final int initialTab;
   final CrabLotInboundService service;
   final CrabService crabService;
   final VoidCallback onBack;
@@ -41,76 +47,30 @@ class CrabLotInboundDetailPage extends StatefulWidget {
 
 class _CrabLotInboundDetailPageState extends State<CrabLotInboundDetailPage> {
   var _loading = false;
-  int _selectedTab = 0;
+  late int _selectedTab = widget.initialTab.clamp(0, 5).toInt();
   bool _writing = false;
   Timer? _lotRefreshTimer;
   bool _refreshingInBackground = false;
-  Future<void> _finishLot({required bool deleting}) async {
-    final svc = widget.service;
-    final lot = svc.findById(widget.lotId);
-    if (_writing ||
-        lot == null ||
-        !(deleting ? svc.canDeleteLot(lot) : svc.canCloseLot(lot))) return;
-    final area = svc.areaId;
-    if (deleting) {
-      final reason = await showDialog<String>(
-        context: context,
-        builder: (_) => SoftDeleteLotDialog(lotCode: lot.batchCode),
-      );
-      if (!mounted || reason == null || svc.areaId != area || _writing) return;
-      setState(() => _writing = true);
-      try {
-        final ok = await svc.deleteUnused(lot.id, reason);
-        if (!mounted || svc.areaId != area) return;
-        ScaffoldMessenger.of(context).showSnackBar(SnackBar(
-          content: Text(ok ? 'Đã xóa mềm lô.' : svc.error ?? 'Thao tác thất bại.'),
-        ));
-        if (ok) widget.onBack();
-      } finally {
-        if (mounted) setState(() => _writing = false);
-      }
-      return;
-    }
-    final reason = TextEditingController();
+  List<Map<String, dynamic>>? _areaRows;
+  int _metricsRequest = 0;
+  int? _metricsScope;
+
+  Future<void> _loadAreaMetrics() async {
+    final request = ++_metricsRequest;
+    final scope = widget.service.inspectionScopeGeneration;
     try {
-      final accepted = await showDialog<bool>(
-          context: context,
-          builder: (ctx) => AlertDialog(
-                title: Text(deleting
-                    ? 'Xóa lô chưa sử dụng?'
-                    : 'Kết thúc vòng đời lô?'),
-                content: Column(mainAxisSize: MainAxisSize.min, children: [
-                  Text(deleting
-                      ? 'Backend chỉ xóa lô chưa đóng, không có cua tham chiếu.'
-                      : 'Backend chốt snapshot báo cáo, giữ toàn bộ lịch sử. Ghi phương án xử lý cua còn lại.'),
-                  if (!deleting)
-                    TextField(
-                        controller: reason,
-                        decoration:
-                            const InputDecoration(labelText: 'Phương án xử lý'),
-                        maxLines: 3),
-                ]),
-                actions: [
-                  TextButton(
-                      onPressed: () => Navigator.pop(ctx, false),
-                      child: const Text('Hủy')),
-                  FilledButton(
-                      onPressed: () => Navigator.pop(ctx, true),
-                      child: const Text('Xác nhận'))
-                ],
-              ));
-      if (!mounted || accepted != true || svc.areaId != area || _writing)
-        return;
-      setState(() => _writing = true);
-      final ok = await svc.close(lot.id, reason.text) != null;
-      if (!mounted || svc.areaId != area) return;
-      ScaffoldMessenger.of(context).showSnackBar(SnackBar(
-          content:
-              Text(ok ? 'Đã xử lý lô.' : svc.error ?? 'Thao tác thất bại.')));
-      if (ok && deleting) widget.onBack();
-    } finally {
-      reason.dispose();
-      if (mounted) setState(() => _writing = false);
+      final rows = await widget.service.fetchAreaInspections(widget.lotId);
+      if (!mounted ||
+          request != _metricsRequest ||
+          scope != widget.service.inspectionScopeGeneration) return;
+      setState(() {
+        _areaRows = rows;
+        _metricsScope = scope;
+      });
+    } catch (_) {
+      if (mounted && request == _metricsRequest) {
+        setState(() => _areaRows = null);
+      }
     }
   }
 
@@ -142,6 +102,7 @@ class _CrabLotInboundDetailPageState extends State<CrabLotInboundDetailPage> {
     final previousCount = widget.service.findById(widget.lotId)?.placedCount;
     try {
       final lot = await widget.service.refreshOne(widget.lotId);
+      if (mounted) await _loadAreaMetrics();
       if (mounted && lot != null && lot.placedCount != previousCount) {
         await widget.crabService.load();
       }
@@ -155,6 +116,8 @@ class _CrabLotInboundDetailPageState extends State<CrabLotInboundDetailPage> {
   Future<void> _refresh() async {
     setState(() => _loading = true);
     await widget.service.refreshOne(widget.lotId);
+    await widget.service.loadInspectionDetails(widget.lotId);
+    if (mounted) await _loadAreaMetrics();
     if (widget.crabService.crabs.isEmpty) {
       await widget.crabService.load();
     }
@@ -165,15 +128,6 @@ class _CrabLotInboundDetailPageState extends State<CrabLotInboundDetailPage> {
     final dd = d.day.toString().padLeft(2, '0');
     final mm = d.month.toString().padLeft(2, '0');
     return '$dd/$mm/${d.year}';
-  }
-
-  Future<void> _place() async {
-    await showCrabBulkAddDialog(
-      context,
-      widget.crabService,
-      initialLotId: widget.lotId,
-    );
-    await _refresh();
   }
 
   @override
@@ -189,8 +143,56 @@ class _CrabLotInboundDetailPageState extends State<CrabLotInboundDetailPage> {
     }
 
     final placed = lot.placedCount;
-    final qty = lot.initialQuantity <= 0 ? 1 : lot.initialQuantity;
-    final progress = (placed / qty).clamp(0.0, 1.0);
+    final inspection = widget.service.inspectionStateFor(lot.id);
+    final report = inspection.details?.latestReport ??
+        inspection.confirmedStaffAssignment?.latestReport;
+    int? received;
+    int? eligible;
+    final rows = _metricsScope == widget.service.inspectionScopeGeneration
+        ? _areaRows
+        : null;
+    if (rows != null && rows.isNotEmpty) {
+      final expected = lot.farmingAreaIds.map((id) => id.toLowerCase()).toSet();
+      final byArea = <String, Map<String, dynamic>>{};
+      var valid = expected.isNotEmpty;
+      for (final row in rows) {
+        final id = row['farmingAreaId'];
+        if (id is! String ||
+            !expected.contains(id.toLowerCase()) ||
+            byArea.containsKey(id.toLowerCase())) {
+          valid = false;
+          break;
+        }
+        byArea[id.toLowerCase()] = row;
+      }
+      if (valid && byArea.length == expected.length) {
+        final quantities = byArea.values.map((r) => r['actualQuantity']);
+        if (quantities.every((n) => n is int && n >= 0)) {
+          received = quantities.cast<int>().fold<int>(0, (a, b) => a + b);
+        }
+        try {
+          final decisions = StockingAreaDecisions.fromRows(rows,
+              expectedAreas: lot.farmingAreaIds);
+          if (decisions.allDecided) {
+            eligible = byArea.values.fold<int>(
+                0, (sum, row) => sum + (row['acceptedLiveQuantity'] as int));
+          }
+        } on FormatException {
+          // Keep the unverified total unavailable.
+        }
+      }
+    } else if (rows != null && report != null) {
+      received = report.actualQuantity;
+      if (report.isAccepted) {
+        eligible = report.result == CrabLotInspectionResult.good
+            ? report.actualLiveQuantity
+            : 0;
+      }
+    }
+    final target = lot.registrationTargetQuantity ?? eligible;
+    final progress = target != null && target > 0
+        ? (placed / target).clamp(0.0, 1.0).toDouble()
+        : null;
     final crabs =
         widget.crabService.crabsInLot(lotId: lot.id, lotCode: lot.batchCode);
     return Column(
@@ -267,23 +269,40 @@ class _CrabLotInboundDetailPageState extends State<CrabLotInboundDetailPage> {
                 ],
               ),
               const SizedBox(height: 12),
-              Wrap(
-                spacing: 8,
-                runSpacing: 8,
-                children: [
-                  for (final (index, label, icon) in const [
-                    (0, 'Tổng quan lô', Icons.inventory_2_outlined),
-                    (1, 'Phân công thả cua', Icons.assignment_outlined),
-                    (2, 'Cua đã phân hộp', Icons.grid_view_outlined),
-                  ])
-                    ChoiceChip(
-                      selected: _selectedTab == index,
-                      avatar: Icon(icon, size: 18),
-                      label: Text(label),
-                      onSelected: (_) => setState(() => _selectedTab = index),
-                    ),
-                ],
-              ),
+              _summaryHeader(
+                  lot.initialQuantity,
+                  received,
+                  eligible,
+                  placed,
+                  target,
+                  progress,
+                  _primaryAction(lot.displayWorkflowStatus,
+                      canManage: widget.service.canManageLot(lot),
+                      closed: lot.isClosed)),
+              const SizedBox(height: 12),
+              SingleChildScrollView(
+                  scrollDirection: Axis.horizontal,
+                  child: Row(
+                    children: [
+                      for (final (index, label, icon) in const [
+                        (0, 'Tổng quan', Icons.inventory_2_outlined),
+                        (1, 'Kiểm tra đầu vào', Icons.fact_check_outlined),
+                        (2, 'Phân công thả cua', Icons.assignment_outlined),
+                        (3, 'Cua đã phân hộp', Icons.grid_view_outlined),
+                        (4, 'Hình ảnh', Icons.photo_library_outlined),
+                        (5, 'Lịch sử', Icons.timeline_rounded),
+                      ])
+                        Padding(
+                            padding: const EdgeInsets.only(right: 8),
+                            child: ChoiceChip(
+                              selected: _selectedTab == index,
+                              avatar: Icon(icon, size: 18),
+                              label: Text(label),
+                              onSelected: (_) =>
+                                  setState(() => _selectedTab = index),
+                            )),
+                    ],
+                  )),
             ],
           ),
         ),
@@ -291,52 +310,23 @@ class _CrabLotInboundDetailPageState extends State<CrabLotInboundDetailPage> {
           child: LayoutBuilder(
             builder: (context, constraints) {
               final workflow = <Widget>[
-                if (widget.service.canManageLot(lot)) ...[
-                  if (lot.workflowStatus == CrabLotWorkflowStatus.allocating ||
-                      lot.stockedAt != null) ...[
-                    CrabLotStockingSection(
-                      key: ValueKey((
-                        widget.service,
-                        widget.crabService,
-                        widget.service.inspectionScopeGeneration,
-                        widget.crabService.scopeGeneration,
-                        lot.id
-                      )),
-                      inbound: widget.service,
-                      crabs: widget.crabService,
-                      lot: lot,
-                      enabled: !_writing,
-                    ),
-                    const SizedBox(height: 16),
-                  ],
-                ],
-                GlassCard(
-                  padding: const EdgeInsets.all(20),
-                  child: Column(
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    children: [
-                      Text(
-                        'Tiến độ phân hộp  $placed / ${lot.initialQuantity} con',
-                        style: GoogleFonts.notoSans(
-                          color: DashboardColors.textPrimary,
-                          fontWeight: FontWeight.w700,
-                        ),
-                      ),
-                      const SizedBox(height: 10),
-                      ClipRRect(
-                        borderRadius: BorderRadius.circular(6),
-                        child: LinearProgressIndicator(
-                          value: progress,
-                          minHeight: 8,
-                          backgroundColor: DashboardColors.cardBorder,
-                          valueColor: AlwaysStoppedAnimation(lot.isClosed
-                              ? kLotSlate
-                              : lot.displayWorkflowStatus.color),
-                        ),
-                      ),
-                    ],
+                if (widget.service.canManageLot(lot) &&
+                    (lot.workflowStatus == CrabLotWorkflowStatus.allocating ||
+                        lot.stockedAt != null ||
+                        lot.registrationTargetQuantity != null))
+                  CrabLotStockingSection(
+                    key: ValueKey((
+                      widget.service,
+                      widget.crabService,
+                      widget.service.inspectionScopeGeneration,
+                      widget.crabService.scopeGeneration,
+                      lot.id
+                    )),
+                    inbound: widget.service,
+                    crabs: widget.crabService,
+                    lot: lot,
+                    enabled: !_writing,
                   ),
-                ),
               ];
               final details = <Widget>[
                 GlassCard(
@@ -376,19 +366,25 @@ class _CrabLotInboundDetailPageState extends State<CrabLotInboundDetailPage> {
                                       ? lot.supplierName!
                                       : '—'
                                 ),
-                                if (lot.transportationMethod != null || _transport(lot.notes) != null)
+                                if (lot.transportationMethod != null ||
+                                    _transport(lot.notes) != null)
                                   (
                                     'Phương thức vận chuyển',
                                     lot.transportationMethod == 'Khác'
-                                        ? lot.otherTransportationMethod ?? 'Khác'
-                                        : lot.transportationMethod ?? _transport(lot.notes)!
+                                        ? lot.otherTransportationMethod ??
+                                            'Khác'
+                                        : lot.transportationMethod ??
+                                            _transport(lot.notes)!
                                   ),
                                 if (_userNotes(lot.notes) != null)
                                   ('Ghi chú', _userNotes(lot.notes)!),
                               ]),
                               _infoGroup(
                                   width, 'Số lượng', Icons.numbers_outlined, [
-                                ('Số lượng nhập', '${lot.initialQuantity} con'),
+                                (
+                                  'Số lượng khai báo',
+                                  '${lot.initialQuantity} con'
+                                ),
                                 ('Đã phân hộp', '$placed con'),
                                 (
                                   'Cua chết khi nhập',
@@ -396,7 +392,7 @@ class _CrabLotInboundDetailPageState extends State<CrabLotInboundDetailPage> {
                                 ),
                               ]),
                               _infoGroup(
-                                  width, 'Khối lượng', Icons.scale_outlined, [
+                                  width, 'Trọng lượng', Icons.scale_outlined, [
                                 (
                                   'Tổng trọng lượng',
                                   lot.totalWeightKg == null
@@ -424,8 +420,6 @@ class _CrabLotInboundDetailPageState extends State<CrabLotInboundDetailPage> {
                     ],
                   ),
                 ),
-                const SizedBox(height: 16),
-                AssignedCrabsPanel(crabs: crabs, onOpenCrab: widget.onOpenCrab),
               ];
               Widget tabPage(String id, List<Widget> children) =>
                   SingleChildScrollView(
@@ -437,6 +431,27 @@ class _CrabLotInboundDetailPageState extends State<CrabLotInboundDetailPage> {
                       children: children,
                     ),
                   );
+              final imageUrls = lot.imageUrls.isNotEmpty
+                  ? lot.imageUrls
+                  : <String>{
+                      for (final crab in crabs)
+                        if (widget.crabService.profileOf(crab.id)
+                            case final profile?) ...[
+                          ...profile.imageUrls,
+                          if (profile.avatarUrl != null) profile.avatarUrl!
+                        ]
+                    }.where((url) => url.trim().isNotEmpty).toList();
+              final history = CrabLotDetailHistory(
+                  lot: lot,
+                  imageUrls: imageUrls,
+                  token: widget.crabService.token,
+                  inspectionDetails:
+                      inspection.details ?? inspection.confirmedStaffAssignment,
+                  onAddPhotos: widget.service.canUploadLotPhotos(lot)
+                      ? () => _addPhotos(lot.id)
+                      : null,
+                  onOpenImage: (url) =>
+                      _showImage(lot.id, lot.imageUrls.indexOf(url), url));
               return IndexedStack(
                 index: _selectedTab,
                 children: [
@@ -467,17 +482,34 @@ class _CrabLotInboundDetailPageState extends State<CrabLotInboundDetailPage> {
                                       '${e.value}: ${lot.closeCounts[e.key] ?? "—"}'),
                               ])),
                     const SizedBox(height: 16),
-                    details.first,
-                    const SizedBox(height: 16),
-                    workflow.last,
+                    ...details,
+                  ]),
+                  tabPage('inspection', [
+                    if (widget.service.canManageLot(lot))
+                      CrabLotInspectionSection(
+                          key: ValueKey((
+                            widget.service.inspectionScopeGeneration,
+                            lot.id
+                          )),
+                          service: widget.service,
+                          crabService: widget.crabService,
+                          lotId: lot.id)
+                    else
+                      const Text(
+                          'Không có quyền quản lý kiểm tra trong phạm vi này.'),
                   ]),
                   tabPage('assignment', [
-                    if (workflow.length > 1)
-                      ...workflow.take(workflow.length - 1)
+                    if (workflow.isNotEmpty)
+                      ...workflow
                     else
-                      const Text('Chưa có phân công thả cua.'),
+                      const Text('Chưa có công việc thả cua khả dụng.'),
                   ]),
-                  tabPage('crabs', [details.last]),
+                  tabPage('crabs', [
+                    AssignedCrabsPanel(
+                        crabs: crabs, onOpenCrab: widget.onOpenCrab),
+                  ]),
+                  tabPage('images', [history.gallery()]),
+                  tabPage('timeline', [history.timeline()]),
                 ],
               );
             },
@@ -486,6 +518,122 @@ class _CrabLotInboundDetailPageState extends State<CrabLotInboundDetailPage> {
       ],
     );
   }
+
+  (String, int)? _primaryAction(CrabLotWorkflowStatus status,
+      {required bool canManage, required bool closed}) {
+    if (closed || status == CrabLotWorkflowStatus.cancelled) {
+      return ('Xem lịch sử', 5);
+    }
+    return switch (status) {
+      CrabLotWorkflowStatus.pending || CrabLotWorkflowStatus.inspecting => (
+          'Xem kiểm tra đầu vào',
+          1
+        ),
+      CrabLotWorkflowStatus.allocating ||
+      CrabLotWorkflowStatus.pendingApproval =>
+        (canManage ? 'Quản lý phân công' : 'Xem phân công', 2),
+      CrabLotWorkflowStatus.completed => ('Xem cua đã phân hộp', 3),
+      _ => null,
+    };
+  }
+
+  Widget _summaryHeader(int declared, int? received, int? eligible, int placed,
+      int? target, double? progress, (String, int)? action) {
+    return Container(
+      padding: const EdgeInsets.all(16),
+      decoration: BoxDecoration(
+          color: Colors.white,
+          border: Border.all(color: DashboardColors.cardBorder),
+          borderRadius: BorderRadius.circular(10)),
+      child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+        Wrap(spacing: 24, runSpacing: 12, children: [
+          for (final (label, value) in [
+            ('Khai báo', declared),
+            ('Thực nhận', received),
+            ('Đủ điều kiện nuôi', eligible),
+            ('Đã phân hộp', placed),
+          ])
+            Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+              Text(label,
+                  style: TextStyle(
+                      color: DashboardColors.textMuted, fontSize: 13)),
+              const SizedBox(height: 4),
+              Text(value == null ? 'Chưa xác định' : '$value con',
+                  style: TextStyle(
+                      color: DashboardColors.textPrimary,
+                      fontWeight: FontWeight.w700,
+                      fontSize: 17)),
+            ]),
+        ]),
+        const SizedBox(height: 12),
+        Text(
+            target == null
+                ? 'Tiến độ phân hộp · Chưa chốt chỉ tiêu'
+                : 'Tiến độ phân hộp · $placed / $target con',
+            style: TextStyle(
+                fontSize: 13, color: DashboardColors.textMuted)),
+        if (action != null) ...[
+          const SizedBox(height: 8),
+          OutlinedButton(
+              onPressed: () => setState(() => _selectedTab = action.$2),
+              child: Text(action.$1)),
+        ],
+        if (progress != null) ...[
+          const SizedBox(height: 8),
+          ClipRRect(
+              borderRadius: BorderRadius.circular(4),
+              child: LinearProgressIndicator(
+                  value: progress,
+                  minHeight: 6,
+                  backgroundColor: DashboardColors.cardBorder,
+                  valueColor: AlwaysStoppedAnimation(DashboardColors.brand))),
+        ],
+      ]),
+    );
+  }
+
+  Future<void> _addPhotos(String lotId) async {
+    final area = widget.service.areaId;
+    final picked = await FilePicker.platform
+        .pickFiles(type: FileType.image, allowMultiple: true);
+    if (!mounted || picked == null || widget.service.areaId != area) return;
+    final paths = picked.paths.whereType<String>().toList();
+    if (paths.isEmpty) return;
+    final updated = await widget.service.uploadPhotos(lotId, paths);
+    if (!mounted || widget.service.areaId != area) return;
+    ScaffoldMessenger.of(context).showSnackBar(SnackBar(
+        content: Text(updated == null
+            ? widget.service.error ?? 'Không tải được ảnh.'
+            : 'Đã tải ảnh lên.')));
+  }
+
+  Future<void> _showImage(String lotId, int index, String url) =>
+      showDialog<void>(
+        context: context,
+        builder: (_) => Dialog(
+            backgroundColor: Colors.black,
+            child: Stack(children: [
+              InteractiveViewer(
+                  child: Center(
+                      child: CrabAuthImage(
+                          crabId: '',
+                          index: index < 0 ? 0 : index,
+                          token: widget.crabService.token,
+                          fallbackUrl: url,
+                          proxyUrl: index < 0
+                              ? null
+                              : CrabAuthImage.lotProxyUrl(lotId, index),
+                          fit: BoxFit.contain,
+                          error: const Icon(Icons.broken_image_outlined,
+                              color: Colors.white)))),
+              Positioned(
+                  top: 8,
+                  right: 8,
+                  child: IconButton(
+                      onPressed: () => Navigator.of(context).pop(),
+                      icon: const Icon(Icons.close, color: Colors.white))),
+            ])),
+      );
 
   Widget _section(String title) {
     return Padding(

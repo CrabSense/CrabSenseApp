@@ -141,6 +141,7 @@ class _MainShellScreenState extends State<MainShellScreen>
   CrabDetailTab _crabDetailInitialTab = CrabDetailTab.overview;
   bool _crabDetailFromBox = false;
   String? _selectedLotId;
+  int _inboundDetailInitialTab = 0;
   String? _pendingInspectionReviewLotId;
   int _inspectionReviewRequestId = 0;
   String? _selectedAreaId;
@@ -329,7 +330,8 @@ class _MainShellScreenState extends State<MainShellScreen>
       _reloadSelectedFarmData();
     } else if (_route == AppRoute.rowManagement) {
       _rowManagementService.load();
-    } else if (_route == AppRoute.boxManagement || _route == AppRoute.boxDetail) {
+    } else if (_route == AppRoute.boxManagement ||
+        _route == AppRoute.boxDetail) {
       _boxManagementService.load();
     } else if (_route == AppRoute.areaManagement ||
         _route == AppRoute.farmManagement ||
@@ -431,6 +433,7 @@ class _MainShellScreenState extends State<MainShellScreen>
       searchHint: searchHint,
       onSearchChanged: onSearchChanged,
       displayName: _session.user.displayName,
+      userRole: _session.user.role,
       alertCount: _notificationCenter.unreadCount,
       onNotificationsTap: () => showNotificationCenter(
         context,
@@ -622,8 +625,9 @@ class _MainShellScreenState extends State<MainShellScreen>
     }
   }
 
-  void _openInboundLotDetail(FarmingBatchRecord lot) {
+  void _openInboundLotDetail(FarmingBatchRecord lot, {int initialTab = 0}) {
     setState(() {
+      _inboundDetailInitialTab = initialTab;
       _selectedLotId = lot.id;
       _route = AppRoute.inboundLotDetail;
     });
@@ -1140,7 +1144,8 @@ class _MainShellScreenState extends State<MainShellScreen>
         );
       case AppRoute.farmAreas:
         return FarmLayoutPage(
-          key: ValueKey("farm-map:${_session.allAreasSelected}:${_session.selectedFarm.id}"),
+          key: ValueKey(
+              "farm-map:${_session.allAreasSelected}:${_session.selectedFarm.id}"),
           farmLayoutService: _farmLayoutService,
           rasFlowService: _rasFlowService,
           areaService: _areaManagementService,
@@ -1301,6 +1306,7 @@ class _MainShellScreenState extends State<MainShellScreen>
           crabService: _crabService,
           onNavigate: _navigate,
           onOpenDetail: _openInboundLotDetail,
+          onOpenInspection: (lot) => _openInboundLotDetail(lot, initialTab: 1),
           inspectionReviewLotId: _pendingInspectionReviewLotId,
           inspectionReviewRequestId: _inspectionReviewRequestId,
           onInspectionReviewOpened: _clearPendingInspectionReview,
@@ -1319,6 +1325,8 @@ class _MainShellScreenState extends State<MainShellScreen>
           );
         }
         return CrabLotInboundDetailPage(
+          key: ValueKey(lotId),
+          initialTab: _inboundDetailInitialTab,
           lotId: lotId,
           service: _inboundLotService,
           crabService: _crabService,
@@ -1451,7 +1459,8 @@ class _MainShellScreenState extends State<MainShellScreen>
           session: _session,
           onScopeChanged: _onFarmChanged,
           singleArea: WaterBenchMonitorPage(
-            key: ValueKey('water-bench:${_session.user.id}:${_session.selectedFarm.id}'),
+            key: ValueKey(
+                'water-bench:${_session.user.id}:${_session.selectedFarm.id}'),
             session: _session,
           ),
         );
