@@ -43,12 +43,14 @@ enum CrabLotStockingAssignmentStatus {
 class AssignCrabLotStockingRequest {
   const AssignCrabLotStockingRequest({
     required this.staffUserId,
+    this.staffUserIds,
     required this.farmingAreaId,
     required this.expectedLotVersion,
     this.notes,
   });
 
   final String staffUserId;
+  final List<String>? staffUserIds;
   final String farmingAreaId;
   final int expectedLotVersion;
   final String? notes;
@@ -58,6 +60,7 @@ class AssignCrabLotStockingRequest {
 
     return {
       'staffUserId': staffUserId,
+      if (staffUserIds != null) 'staffUserIds': staffUserIds,
       'farmingAreaId': farmingAreaId,
       'expectedLotVersion': expectedLotVersion,
       if (normalizedNotes != null && normalizedNotes.isNotEmpty)
@@ -75,6 +78,7 @@ class CrabLotStockingAssignment {
     required this.farmingAreaId,
     required this.assignedByUserId,
     required this.assignedStaffUserId,
+    this.activeStaffUserIds = const [],
     required this.targetQuantity,
     required this.status,
     required this.assignedAt,
@@ -91,6 +95,7 @@ class CrabLotStockingAssignment {
   final String farmingAreaId;
   final String assignedByUserId;
   final String assignedStaffUserId;
+  final List<String> activeStaffUserIds;
   final int targetQuantity;
   final CrabLotStockingAssignmentStatus status;
   final DateTime assignedAt;
@@ -114,6 +119,7 @@ class CrabLotStockingAssignment {
       farmingAreaId: _requiredGuid(json, 'farmingAreaId'),
       assignedByUserId: _requiredGuid(json, 'assignedByUserId'),
       assignedStaffUserId: _requiredGuid(json, 'assignedStaffUserId'),
+      activeStaffUserIds: _staffIds(json),
       targetQuantity: _positiveQuantity(
         json,
         'targetQuantity',
@@ -424,6 +430,7 @@ class CrabLotStockingTask {
     required this.farmingAreaId,
     required this.responsibleManagerId,
     required this.assignedStaffUserId,
+    this.activeStaffUserIds = const [],
     required this.targetQuantity,
     required this.registeredQuantity,
     required this.remainingQuantity,
@@ -447,6 +454,7 @@ class CrabLotStockingTask {
   final String farmingAreaId;
   final String responsibleManagerId;
   final String assignedStaffUserId;
+  final List<String> activeStaffUserIds;
   final int targetQuantity;
   final int registeredQuantity;
   final int remainingQuantity;
@@ -478,10 +486,8 @@ class CrabLotStockingTask {
         json,
         'responsibleManagerId',
       ),
-      assignedStaffUserId: _requiredGuid(
-        json,
-        'assignedStaffUserId',
-      ),
+      assignedStaffUserId: _requiredGuid(json, 'assignedStaffUserId'),
+      activeStaffUserIds: _staffIds(json),
       targetQuantity: _positiveQuantity(
         json,
         'targetQuantity',
@@ -844,4 +850,13 @@ void _validateLotLifecycle({
       'Unfinished stocking cannot belong to a closed lot.',
     );
   }
+}
+
+List<String> _staffIds(Map<String, dynamic> json) {
+  final ids = json['activeStaffUserIds'];
+  if (ids == null) return [_requiredGuid(json, 'assignedStaffUserId')];
+  if (ids is! List || ids.any((e) => e is! String)) {
+    throw const FormatException('Invalid stocking staff list.');
+  }
+  return ids.cast<String>().toList(growable: false);
 }

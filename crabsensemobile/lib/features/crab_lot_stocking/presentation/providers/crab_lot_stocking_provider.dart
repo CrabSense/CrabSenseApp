@@ -253,6 +253,7 @@ class CrabLotStockingProvider extends ChangeNotifier {
       farmingAreaId: oldAssignment.farmingAreaId,
       assignedByUserId: oldAssignment.assignedByUserId,
       assignedStaffUserId: oldAssignment.assignedStaffUserId,
+      activeStaffUserIds: oldAssignment.activeStaffUserIds,
       targetQuantity: result.targetQuantity,
       status: status,
       assignedAt: oldAssignment.assignedAt,
@@ -290,6 +291,7 @@ class CrabLotStockingProvider extends ChangeNotifier {
           farmingAreaId: currentTask.farmingAreaId,
           responsibleManagerId: currentTask.responsibleManagerId,
           assignedStaffUserId: currentTask.assignedStaffUserId,
+          activeStaffUserIds: currentTask.activeStaffUserIds,
           targetQuantity: result.targetQuantity,
           registeredQuantity: result.registeredQuantity,
           remainingQuantity: result.remainingQuantity,
@@ -317,7 +319,7 @@ class CrabLotStockingProvider extends ChangeNotifier {
   bool summaryUncertain(CrabLotStockingTask task) => _uncertainSummaries.contains(_startKey(task));
 
   bool canOpenSummary(CrabLotStockingTask task) =>
-      canOpenTask(task) && !_loadingDetails && !_loadingTasks &&
+      _staffUserId != null && _sameId(task.assignedStaffUserId, _staffUserId!) && canOpenTask(task) && !_loadingDetails && !_loadingTasks &&
       _startLocks.isEmpty && _registrationLocks.isEmpty &&
       !registrationUncertain(task) && details != null &&
       _matchesTask(details!, _currentTask(task)!) &&
@@ -796,7 +798,7 @@ class CrabLotStockingProvider extends ChangeNotifier {
       !_loadingTasks &&
       task.isAssignedStaff &&
       !task.isResponsibleManager &&
-      _sameId(task.assignedStaffUserId, _staffUserId!) &&
+      task.hasStaff(_staffUserId!) &&
       _currentTask(task) != null;
 
   CrabLotStockingTask? _currentTask(CrabLotStockingTask task) {
