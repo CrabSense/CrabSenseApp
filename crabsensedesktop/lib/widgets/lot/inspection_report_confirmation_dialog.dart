@@ -1,4 +1,45 @@
+import 'dart:async';
+
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
+
+/// Displays above the lot drawer and the inline inspection form.
+Future<bool?> showInspectionReportConfirmation(
+  BuildContext context, {
+  required int total,
+  required List<int> counts,
+  required bool isGood,
+  String? notes,
+  bool managerConfirmation = false,
+}) {
+  final overlay = Overlay.of(context, rootOverlay: true);
+  final result = Completer<bool?>();
+  final themes = InheritedTheme.capture(from: context, to: overlay.context);
+  late final OverlayEntry entry;
+  void close(bool? value) {
+    if (result.isCompleted) return;
+    entry.remove();
+    entry.dispose();
+    result.complete(value);
+  }
+  entry = OverlayEntry(builder: (_) => Positioned.fill(
+    child: Stack(children: [
+      Positioned.fill(child: ModalBarrier(color: Colors.black54, dismissible: true,
+          onDismiss: () => close(null))),
+      Positioned.fill(child: CallbackShortcuts(
+        bindings: {const SingleActivator(LogicalKeyboardKey.escape): () => close(null)},
+        child: FocusScope(autofocus: true, child: themes.wrap(
+          InspectionReportConfirmationDialog(
+            total: total, counts: counts, isGood: isGood, notes: notes,
+            managerConfirmation: managerConfirmation, onDecision: close,
+          ),
+        )),
+      )),
+    ]),
+  ));
+  overlay.insert(entry);
+  return result.future;
+}
 
 /// Review the quantities and conclusion before sending an inspection report.
 class InspectionReportConfirmationDialog extends StatelessWidget {
@@ -8,8 +49,12 @@ class InspectionReportConfirmationDialog extends StatelessWidget {
     required this.counts,
     required this.isGood,
     this.notes,
+    this.managerConfirmation = false,
+    this.onDecision,
   });
 
+  final ValueChanged<bool?>? onDecision;
+  final bool managerConfirmation;
   final int total;
   final List<int> counts;
   final bool isGood;
@@ -17,7 +62,6 @@ class InspectionReportConfirmationDialog extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final colors = Theme.of(context).colorScheme;
     final resultColor =
         isGood ? const Color(0xFF18765C) : const Color(0xFFB43B45);
     const labels = ['Cua khỏe', 'Cua yếu', 'Cua bị thương', 'Cua chết'];
@@ -52,7 +96,7 @@ class InspectionReportConfirmationDialog extends StatelessWidget {
                   ),
                   const SizedBox(width: 12),
                   Expanded(
-                    child: Text('Xác nhận gửi báo cáo',
+                    child: Text(managerConfirmation ? 'Xác nhận kết quả kiểm tra' : 'Xác nhận gửi báo cáo',
                         style: Theme.of(context)
                             .textTheme
                             .titleLarge
@@ -155,15 +199,15 @@ class InspectionReportConfirmationDialog extends StatelessWidget {
                 children: [
                   Expanded(
                       child: OutlinedButton(
-                    onPressed: () => Navigator.pop(context, false),
+                    onPressed: () => onDecision != null ? onDecision!(false) : Navigator.pop(context, false),
                     child: const Text('Quay lại'),
                   )),
                   const SizedBox(width: 10),
                   Expanded(
                       child: FilledButton.icon(
-                    onPressed: () => Navigator.pop(context, true),
-                    icon: const Icon(Icons.send_outlined, size: 18),
-                    label: const Text('Xác nhận gửi'),
+                    onPressed: () => onDecision != null ? onDecision!(true) : Navigator.pop(context, true),
+                    icon: Icon(managerConfirmation ? Icons.check_circle_outline : Icons.send_outlined, size: 18),
+                    label: Text(managerConfirmation ? 'Xác nhận kết quả' : 'Xác nhận gửi'),
                   )),
                 ],
               ),

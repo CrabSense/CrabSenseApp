@@ -94,7 +94,7 @@ class _RecheckFormState extends State<_RecheckForm> {
                   Icon(Icons.assignment_return_outlined, color: colors.primary),
                   const SizedBox(width: 10),
                   Expanded(
-                    child: Text('Từ chối kiểm tra',
+                    child: Text('Từ chối duyệt',
                         style: Theme.of(context)
                             .textTheme
                             .titleLarge
@@ -140,6 +140,10 @@ class _RecheckFormState extends State<_RecheckForm> {
                       child: const Text('Hủy'),
                     ),
                     FilledButton(
+                      style: FilledButton.styleFrom(
+                        backgroundColor: colors.error,
+                        foregroundColor: colors.onError,
+                      ),
                       onPressed: _reason.text.trim().isEmpty
                           ? null
                           : () => widget.onClose(_reason.text.trim()),

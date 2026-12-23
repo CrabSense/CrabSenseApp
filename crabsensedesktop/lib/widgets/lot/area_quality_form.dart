@@ -9,8 +9,10 @@ class AreaInspectionDetailScreen extends StatefulWidget {
     required this.task,
     this.onCancel,
     this.onSubmit,
+    this.managerConfirmation = false,
   });
   final Map<String, dynamic> task;
+  final bool managerConfirmation;
   final VoidCallback? onCancel;
   final Future<void> Function(Map<String, dynamic>)? onSubmit;
 
@@ -402,14 +404,13 @@ class _AreaQualityFormState extends State<AreaInspectionDetailScreen> {
     final total = _number(_received)!;
     final counts = _counts.map((c) => _countNumber(c)!).toList();
     setState(() => _confirming = true);
-    final approved = await showDialog<bool>(
-      context: context,
-      builder: (context) => InspectionReportConfirmationDialog(
-        total: total,
-        counts: counts,
-        isGood: _result == 'Good',
-        notes: _notes.text,
-      ),
+    final approved = await showInspectionReportConfirmation(
+      context,
+      total: total,
+      counts: counts,
+      isGood: _result == 'Good',
+      notes: _notes.text,
+      managerConfirmation: widget.managerConfirmation,
     );
     if (!mounted) return;
     if (approved != true) {
@@ -644,8 +645,8 @@ class _AreaQualityFormState extends State<AreaInspectionDetailScreen> {
                           child: const Text('Hủy')),
                     FilledButton.icon(
                       onPressed: _ready && !_confirming ? _confirm : null,
-                      icon: const Icon(Icons.send_outlined),
-                      label: const Text('Gửi báo cáo'),
+                      icon: Icon(widget.managerConfirmation ? Icons.check_circle_outline : Icons.send_outlined),
+                      label: Text(widget.managerConfirmation ? 'Xác nhận kết quả' : 'Gửi báo cáo'),
                     ),
                   ],
                 ),
