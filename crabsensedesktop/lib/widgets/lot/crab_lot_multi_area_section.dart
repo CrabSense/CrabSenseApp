@@ -6,6 +6,7 @@ import '../../models/crab_lot_stocking_models.dart';
 import '../../models/production_models.dart';
 import '../../models/crab_lot_status.dart';
 import '../../services/crab_lot_stocking_service.dart';
+import '../../services/cloud_api_client.dart';
 import '../../utils/stocking_area_decisions.dart';
 import '../dashboard/glass_card.dart';
 import 'crab_lot_stocking_summary_monitor.dart';
@@ -32,6 +33,7 @@ class _MultiAreaState extends State<CrabLotMultiAreaSection> {
   String? _error;
   Map<String, String> _staffNames = {};
   bool _busy = false;
+  bool _assigning = false;
   int _revision = 0;
   final Set<String> _expanded = {};
   bool get _current => mounted && widget.scopeCurrent();
@@ -42,11 +44,22 @@ class _MultiAreaState extends State<CrabLotMultiAreaSection> {
     WidgetsBinding.instance.addPostFrameCallback((_) => _load());
   }
 
+  String _errorDetail(Object error) => switch (error) {
+    CloudApiException(:final statusCode, :final message)
+        when statusCode == null || (statusCode >= 400 && statusCode < 500) =>
+      statusCode == null ? message : 'HTTP $statusCode · $message',
+    CloudApiException(:final statusCode) => 'HTTP $statusCode',
+    StateError(:final message) => message,
+    _ => 'Vui lòng thử lại.',
+  };
+
   Future<void> _load() async {
     if (!_current || _busy) return;
     setState(() { _busy = true; _error = null; _decisions = null; });
+    var source = 'danh sách phân công theo khu';
     try {
       final tasks = await widget.service.loadAreaTasks(widget.lot);
+      source = 'kết quả kiểm tra theo khu';
       final decisions = StockingAreaDecisions.fromRows(await widget.loadInspections(widget.lot.id), expectedAreas: widget.lot.farmingAreaIds);
       final names = <String, String>{};
       for (final task in tasks) {
@@ -62,8 +75,10 @@ class _MultiAreaState extends State<CrabLotMultiAreaSection> {
         if (!_current) return;
       }
       if (_current) setState(() { _tasks = tasks; _decisions = decisions; _staffNames = names; _revision++; });
-    } catch (_) {
-      if (_current) setState(() => _error = 'Không tải được phân công theo khu.');
+    } catch (error) {
+      if (_current) {
+        setState(() => _error = 'Không tải được $source. ${_errorDetail(error)}');
+      }
     } finally {
       if (_current) setState(() => _busy = false);
     }
@@ -99,8 +114,15 @@ class _MultiAreaState extends State<CrabLotMultiAreaSection> {
     final planned = widget.lot.plannedAreaQuantities[area.toLowerCase()] ??
         widget.lot.registrationTargetQuantity ?? widget.lot.initialQuantity;
     if (_decisions!.target(area, planned) <= 0) return;
-    setState(() { _busy = true; _error = null; });
+    setState(() {
+      _busy = true;
+      _assigning = true;
+      _error = null;
+    });
     final generation = widget.service.scopeGeneration;
+    var refresh = false;
+    var saved = false;
+    String? assignmentError;
     try {
       final staff = await widget.service.loadTeamCandidates(widget.lot, area, generation);
       if (!mounted || !_current) return;
@@ -119,16 +141,39 @@ class _MultiAreaState extends State<CrabLotMultiAreaSection> {
         if (!_current || confirmed != true) return;
       }
       setState(() { _busy = true; _error = null; });
+      refresh = true;
       if (task == null) {
         await widget.service.assignAreaTask(widget.lot, area, choice);
       } else {
         await widget.service.updateAreaTeam(task, choice);
       }
+      saved = true;
       await widget.onWorkflowRefresh();
-    } catch (_) {
-      if (_current) setState(() => _error = 'Chưa xác định kết quả. Hãy tải lại và kiểm tra phân công.');
+    } catch (error) {
+      final action = saved
+          ? 'Đã lưu phân công nhưng chưa cập nhật được chi tiết lô.'
+          : refresh
+              ? 'Chưa xác nhận được kết quả phân công.'
+              : 'Không tải được danh sách nhân viên.';
+      assignmentError = '$action ${_errorDetail(error)}';
     } finally {
-      if (_current) { setState(() => _busy = false); await _load(); }
+      if (_current) {
+        setState(() => _busy = false);
+        try {
+          if (refresh) await _load();
+        } finally {
+          if (_current) {
+            setState(() {
+              _assigning = false;
+              final message = assignmentError;
+              final reloadError = _error;
+              if (message != null) {
+                _error = reloadError == null ? message : '$message\n$reloadError';
+              }
+            });
+          }
+        }
+      }
     }
   }
 
@@ -151,7 +196,7 @@ class _MultiAreaState extends State<CrabLotMultiAreaSection> {
           Align(alignment: Alignment.centerLeft, child: TextButton.icon(
             onPressed: _busy ? null : _adjust, icon: const Icon(Icons.tune),
             label: const Text('Điều chỉnh phân bổ'))),
-        if (_busy) const LinearProgressIndicator(),
+        if (_busy && !_assigning) const LinearProgressIndicator(),
         if (_error != null) Text(_error!, style: TextStyle(color: Theme.of(context).colorScheme.error)),
         if (tasks != null) ...[
           _workSummary(plan, tasks),
