@@ -49,6 +49,17 @@ class _CrabLotInboundDetailPageState extends State<CrabLotInboundDetailPage> {
   var _loading = false;
   late int _selectedTab = widget.initialTab.clamp(0, 5).toInt();
   bool _writing = false;
+  final ScrollController _scrollController = ScrollController();
+
+  void _selectTab(int index) {
+    if (_selectedTab == index) return;
+    // Keep the compact header visible when switching from a long tab.
+    if (_scrollController.hasClients && _scrollController.offset > 144) {
+      _scrollController.jumpTo(144);
+    }
+    setState(() => _selectedTab = index);
+  }
+
   Timer? _lotRefreshTimer;
   bool _refreshingInBackground = false;
   List<Map<String, dynamic>>? _areaRows;
@@ -88,6 +99,7 @@ class _CrabLotInboundDetailPageState extends State<CrabLotInboundDetailPage> {
 
   @override
   void dispose() {
+    _scrollController.dispose();
     _lotRefreshTimer?.cancel();
     widget.service.removeListener(_rebuild);
     widget.crabService.removeListener(_rebuild);
@@ -195,118 +207,108 @@ class _CrabLotInboundDetailPageState extends State<CrabLotInboundDetailPage> {
         : null;
     final crabs =
         widget.crabService.crabsInLot(lotId: lot.id, lotCode: lot.batchCode);
-    return Column(
-      crossAxisAlignment: CrossAxisAlignment.stretch,
-      children: [
-        Padding(
-          padding: const EdgeInsets.fromLTRB(24, 8, 24, 0),
-          child: Column(
-            crossAxisAlignment: CrossAxisAlignment.stretch,
-            children: [
-              Wrap(
-                children: [
-                  InkWell(
-                    onTap: () => widget.onNavigate?.call(AppRoute.dashboard),
-                    child: Text('Dashboard',
-                        style: GoogleFonts.notoSans(
-                            color: DashboardColors.oceanBlue, fontSize: 13)),
-                  ),
-                  Text('  >  ',
-                      style: GoogleFonts.notoSans(
-                          color: DashboardColors.textMuted, fontSize: 13)),
-                  InkWell(
-                    onTap: widget.onBack,
-                    child: Text('Quản lý nhập hàng',
-                        style: GoogleFonts.notoSans(
-                            color: DashboardColors.oceanBlue, fontSize: 13)),
-                  ),
-                  Text('  >  ',
-                      style: GoogleFonts.notoSans(
-                          color: DashboardColors.textMuted, fontSize: 13)),
-                  Text(lot.batchCode,
-                      style: GoogleFonts.notoSans(
-                          color: DashboardColors.textPrimary, fontSize: 13)),
-                ],
-              ),
-              const SizedBox(height: 16),
-              Row(
-                children: [
-                  IconButton(
+    final action = _primaryAction(lot.displayWorkflowStatus,
+        canManage: widget.service.canManageLot(lot), closed: lot.isClosed);
+    return CustomScrollView(
+      controller: _scrollController,
+      slivers: [
+        SliverToBoxAdapter(
+          child: Padding(
+            padding: const EdgeInsets.symmetric(horizontal: 24),
+            child: SizedBox(
+                height: 32,
+                child: Row(children: [
+                  TextButton(
+                      onPressed: () =>
+                          widget.onNavigate?.call(AppRoute.dashboard),
+                      child: const Text('Dashboard')),
+                  const Text(' / '),
+                  TextButton(
                       onPressed: widget.onBack,
-                      icon: const Icon(Icons.arrow_back)),
+                      child: const Text('Quản lý nhập hàng')),
+                  const Text(' / '),
                   Expanded(
-                    child: Column(
-                      crossAxisAlignment: CrossAxisAlignment.start,
-                      children: [
-                        Text(
-                          lot.name?.trim().isNotEmpty == true
-                              ? lot.name!
-                              : lot.batchCode,
-                          style: GoogleFonts.notoSans(
-                            fontSize: 26,
-                            fontWeight: FontWeight.bold,
-                            color: DashboardColors.textPrimary,
-                          ),
-                        ),
-                        const SizedBox(height: 4),
-                        Text(lot.batchCode,
-                            style: GoogleFonts.notoSans(
-                                color: DashboardColors.textMuted,
-                                fontSize: 14)),
-                      ],
-                    ),
-                  ),
-                  CrabLotStatusBadge(
-                      status: lot.displayWorkflowStatus,
-                      isClosed: lot.isClosed),
-                  if (_loading) ...[
-                    const SizedBox(width: 12),
-                    const SizedBox(
-                        width: 22,
-                        height: 22,
-                        child: CircularProgressIndicator(strokeWidth: 2)),
-                  ],
-                ],
-              ),
-              const SizedBox(height: 12),
-              _summaryHeader(
-                  lot.initialQuantity,
-                  received,
-                  eligible,
-                  placed,
-                  target,
-                  progress,
-                  _primaryAction(lot.displayWorkflowStatus,
-                      canManage: widget.service.canManageLot(lot),
-                      closed: lot.isClosed)),
-              const SizedBox(height: 12),
-              SingleChildScrollView(
-                  scrollDirection: Axis.horizontal,
-                  child: Row(
-                    children: [
-                      for (final (index, label, icon) in const [
-                        (0, 'Tổng quan', Icons.inventory_2_outlined),
-                        (1, 'Kiểm tra đầu vào', Icons.fact_check_outlined),
-                        (2, 'Phân công thả cua', Icons.assignment_outlined),
-                        (3, 'Cua đã phân hộp', Icons.grid_view_outlined),
-                        (4, 'Hình ảnh', Icons.photo_library_outlined),
-                        (5, 'Lịch sử', Icons.timeline_rounded),
-                      ])
-                        Padding(
-                            padding: const EdgeInsets.only(right: 8),
-                            child: ChoiceChip(
-                              selected: _selectedTab == index,
-                              avatar: Icon(icon, size: 18),
-                              label: Text(label),
-                              onSelected: (_) =>
-                                  setState(() => _selectedTab = index),
-                            )),
-                    ],
-                  )),
-            ],
+                      child: Text(lot.batchCode,
+                          maxLines: 1, overflow: TextOverflow.ellipsis)),
+                ])),
           ),
         ),
-        Expanded(
+        SliverPersistentHeader(
+          pinned: true,
+          delegate: LotDetailStickyHeaderDelegate(
+            identity: LayoutBuilder(builder: (context, constraints) {
+              final compact = constraints.maxWidth < 720;
+              final name = lot.lotName == lot.batchCode
+                  ? lot.batchCode
+                  : '${lot.lotName} · ${lot.batchCode}';
+              return Row(children: [
+                IconButton(
+                    tooltip: 'Về danh sách lô',
+                    onPressed: widget.onBack,
+                    icon: const Icon(Icons.arrow_back)),
+                Expanded(
+                    child: Text(name,
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
+                        style: GoogleFonts.notoSans(
+                            fontSize: 24,
+                            fontWeight: FontWeight.w700,
+                            color: DashboardColors.textPrimary))),
+                const SizedBox(width: 8),
+                CrabLotStatusBadge(
+                    status: lot.displayWorkflowStatus, isClosed: lot.isClosed),
+                if (_loading && !compact) ...[
+                  const SizedBox(width: 8),
+                  const SizedBox(
+                      width: 18,
+                      height: 18,
+                      child: CircularProgressIndicator(strokeWidth: 2))
+                ],
+                if (action != null)
+                  if (compact)
+                    IconButton(
+                        tooltip: action.$1,
+                        onPressed: () => _selectTab(action.$2),
+                        icon: const Icon(Icons.arrow_forward_rounded))
+                  else ...[
+                    const SizedBox(width: 8),
+                    TextButton(
+                        onPressed: () => _selectTab(action.$2),
+                        child: Text(action.$1))
+                  ],
+              ]);
+            }),
+            summary: _compactSummary(lot.initialQuantity, received, eligible,
+                placed, target, progress),
+            tabs: SingleChildScrollView(
+              scrollDirection: Axis.horizontal,
+              child: Row(children: [
+                for (final (index, label, icon) in const [
+                  (0, 'Tổng quan', Icons.inventory_2_outlined),
+                  (1, 'Kiểm tra đầu vào', Icons.fact_check_outlined),
+                  (2, 'Phân công thả cua', Icons.assignment_outlined),
+                  (3, 'Cua đã phân hộp', Icons.grid_view_outlined),
+                  (4, 'Hình ảnh', Icons.photo_library_outlined),
+                  (5, 'Lịch sử', Icons.timeline_rounded),
+                ])
+                  TextButton.icon(
+                      onPressed: () => _selectTab(index),
+                      style: TextButton.styleFrom(
+                          foregroundColor: _selectedTab == index
+                              ? DashboardColors.brand
+                              : DashboardColors.textMuted,
+                          shape: RoundedRectangleBorder(
+                              borderRadius: BorderRadius.circular(8)),
+                          backgroundColor: _selectedTab == index
+                              ? DashboardColors.lightMint
+                              : Colors.transparent),
+                      icon: Icon(icon, size: 18),
+                      label: Text(label)),
+              ]),
+            ),
+          ),
+        ),
+        SliverToBoxAdapter(
           child: LayoutBuilder(
             builder: (context, constraints) {
               final workflow = <Widget>[
@@ -421,11 +423,9 @@ class _CrabLotInboundDetailPageState extends State<CrabLotInboundDetailPage> {
                   ),
                 ),
               ];
-              Widget tabPage(String id, List<Widget> children) =>
-                  SingleChildScrollView(
-                    key: PageStorageKey('${lot.id}-$id'),
-                    primary: false,
-                    padding: const EdgeInsets.fromLTRB(24, 16, 24, 32),
+              Widget tabPage(String id, List<Widget> children) => Padding(
+                    key: ValueKey('${lot.id}-$id'),
+                    padding: const EdgeInsets.fromLTRB(24, 24, 24, 32),
                     child: Column(
                       crossAxisAlignment: CrossAxisAlignment.stretch,
                       children: children,
@@ -452,66 +452,68 @@ class _CrabLotInboundDetailPageState extends State<CrabLotInboundDetailPage> {
                       : null,
                   onOpenImage: (url) =>
                       _showImage(lot.id, lot.imageUrls.indexOf(url), url));
-              return IndexedStack(
-                index: _selectedTab,
-                children: [
-                  tabPage('overview', [
-                    if (lot.isPartialScope || lot.farmingAreaIds.length > 1)
-                      const Text(
-                          'Lô nhiều khu: chỉ số lô không phải tồn riêng của khu đang chọn.'),
-                    if (lot.isClosed)
-                      GlassCard(
-                          padding: const EdgeInsets.all(16),
-                          child: Column(
-                              crossAxisAlignment: CrossAxisAlignment.start,
-                              children: [
-                                Text('Đã kết thúc: ${_date(lot.closedAt!)}'),
+              final pages = <Widget>[
+                tabPage('overview', [
+                  if (lot.isPartialScope || lot.farmingAreaIds.length > 1)
+                    const Text(
+                        'Lô nhiều khu: chỉ số lô không phải tồn riêng của khu đang chọn.'),
+                  if (lot.isClosed)
+                    GlassCard(
+                        padding: const EdgeInsets.all(16),
+                        child: Column(
+                            crossAxisAlignment: CrossAxisAlignment.start,
+                            children: [
+                              Text('Đã kết thúc: ${_date(lot.closedAt!)}'),
+                              Text('Phương án: ${lot.closeDisposition ?? "—"}'),
+                              for (final e in const {
+                                'registeredCountAtClose': 'Đã đăng ký',
+                                'aliveCountAtClose': 'Còn sống',
+                                'unmoltedCountAtClose': 'Chưa lột',
+                                'moltedCountAtClose': 'Đã lột',
+                                'harvestedCountAtClose': 'Thu hoạch',
+                                'deadCountAtClose': 'Chết',
+                                'missingCountAtClose': 'Thất lạc',
+                                'unstockedCountAtClose': 'Chưa thả'
+                              }.entries)
                                 Text(
-                                    'Phương án: ${lot.closeDisposition ?? "—"}'),
-                                for (final e in const {
-                                  'registeredCountAtClose': 'Đã đăng ký',
-                                  'aliveCountAtClose': 'Còn sống',
-                                  'unmoltedCountAtClose': 'Chưa lột',
-                                  'moltedCountAtClose': 'Đã lột',
-                                  'harvestedCountAtClose': 'Thu hoạch',
-                                  'deadCountAtClose': 'Chết',
-                                  'missingCountAtClose': 'Thất lạc',
-                                  'unstockedCountAtClose': 'Chưa thả'
-                                }.entries)
-                                  Text(
-                                      '${e.value}: ${lot.closeCounts[e.key] ?? "—"}'),
-                              ])),
-                    const SizedBox(height: 16),
-                    ...details,
-                  ]),
-                  tabPage('inspection', [
-                    if (widget.service.canManageLot(lot))
-                      CrabLotInspectionSection(
-                          key: ValueKey((
-                            widget.service.inspectionScopeGeneration,
-                            lot.id
-                          )),
-                          service: widget.service,
-                          crabService: widget.crabService,
-                          lotId: lot.id)
-                    else
-                      const Text(
-                          'Không có quyền quản lý kiểm tra trong phạm vi này.'),
-                  ]),
-                  tabPage('assignment', [
-                    if (workflow.isNotEmpty)
-                      ...workflow
-                    else
-                      const Text('Chưa có công việc thả cua khả dụng.'),
-                  ]),
-                  tabPage('crabs', [
-                    AssignedCrabsPanel(
-                        crabs: crabs, onOpenCrab: widget.onOpenCrab),
-                  ]),
-                  tabPage('images', [history.gallery()]),
-                  tabPage('timeline', [history.timeline()]),
-                ],
-              );
+                                    '${e.value}: ${lot.closeCounts[e.key] ?? "—"}'),
+                            ])),
+                  const SizedBox(height: 16),
+                  ...details,
+                ]),
+                tabPage('inspection', [
+                  if (widget.service.canManageLot(lot))
+                    CrabLotInspectionSection(
+                        key: ValueKey(
+                            (widget.service.inspectionScopeGeneration, lot.id)),
+                        service: widget.service,
+                        crabService: widget.crabService,
+                        lotId: lot.id)
+                  else
+                    const Text(
+                        'Không có quyền quản lý kiểm tra trong phạm vi này.'),
+                ]),
+                tabPage('assignment', [
+                  if (workflow.isNotEmpty)
+                    ...workflow
+                  else
+                    const Text('Chưa có công việc thả cua khả dụng.'),
+                ]),
+                tabPage('crabs', [
+                  AssignedCrabsPanel(
+                      crabs: crabs, onOpenCrab: widget.onOpenCrab),
+                ]),
+                tabPage('images', [history.gallery()]),
+                tabPage('timeline', [history.timeline()]),
+              ];
+              // Offstage children retain form state without contributing to page height.
+              return Stack(children: [
+                for (var i = 0; i < pages.length; i++)
+                  Offstage(
+                      offstage: i != _selectedTab,
+                      child: TickerMode(
+                          enabled: i == _selectedTab, child: pages[i])),
+              ]);
             },
           ),
         ),
@@ -537,56 +539,49 @@ class _CrabLotInboundDetailPageState extends State<CrabLotInboundDetailPage> {
     };
   }
 
-  Widget _summaryHeader(int declared, int? received, int? eligible, int placed,
-      int? target, double? progress, (String, int)? action) {
-    return Container(
-      padding: const EdgeInsets.all(16),
-      decoration: BoxDecoration(
-          color: Colors.white,
-          border: Border.all(color: DashboardColors.cardBorder),
-          borderRadius: BorderRadius.circular(10)),
+  Widget _compactSummary(int declared, int? received, int? eligible, int placed,
+      int? target, double? progress) {
+    return Padding(
+      padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 8),
       child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-        Wrap(spacing: 24, runSpacing: 12, children: [
+        Row(children: [
           for (final (label, value) in [
             ('Khai báo', declared),
             ('Thực nhận', received),
             ('Đủ điều kiện nuôi', eligible),
             ('Đã phân hộp', placed),
           ])
-            Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-              Text(label,
-                  style: TextStyle(
-                      color: DashboardColors.textMuted, fontSize: 13)),
-              const SizedBox(height: 4),
-              Text(value == null ? 'Chưa xác định' : '$value con',
-                  style: TextStyle(
-                      color: DashboardColors.textPrimary,
-                      fontWeight: FontWeight.w700,
-                      fontSize: 17)),
-            ]),
+            Expanded(
+                child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                  Text(label,
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                      style: TextStyle(
+                          color: DashboardColors.textMuted, fontSize: 13)),
+                  Text(value == null ? 'Chưa xác định' : '$value con',
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                      style: TextStyle(
+                          color: DashboardColors.textPrimary,
+                          fontSize: 17,
+                          fontWeight: FontWeight.w700)),
+                ])),
         ]),
-        const SizedBox(height: 12),
+        const SizedBox(height: 8),
         Text(
             target == null
                 ? 'Tiến độ phân hộp · Chưa chốt chỉ tiêu'
                 : 'Tiến độ phân hộp · $placed / $target con',
-            style: TextStyle(
-                fontSize: 13, color: DashboardColors.textMuted)),
-        if (action != null) ...[
-          const SizedBox(height: 8),
-          OutlinedButton(
-              onPressed: () => setState(() => _selectedTab = action.$2),
-              child: Text(action.$1)),
-        ],
+            style: TextStyle(fontSize: 13, color: DashboardColors.textMuted)),
         if (progress != null) ...[
-          const SizedBox(height: 8),
-          ClipRRect(
-              borderRadius: BorderRadius.circular(4),
-              child: LinearProgressIndicator(
-                  value: progress,
-                  minHeight: 6,
-                  backgroundColor: DashboardColors.cardBorder,
-                  valueColor: AlwaysStoppedAnimation(DashboardColors.brand))),
+          const SizedBox(height: 4),
+          LinearProgressIndicator(
+              value: progress,
+              minHeight: 4,
+              backgroundColor: DashboardColors.cardBorder,
+              valueColor: AlwaysStoppedAnimation(DashboardColors.brand)),
         ],
       ]),
     );
@@ -719,4 +714,54 @@ class _CrabLotInboundDetailPageState extends State<CrabLotInboundDetailPage> {
       ),
     );
   }
+}
+
+/// The summary collapses as the page scrolls. Identity and tabs remain pinned.
+class LotDetailStickyHeaderDelegate extends SliverPersistentHeaderDelegate {
+  const LotDetailStickyHeaderDelegate(
+      {required this.identity, required this.summary, required this.tabs});
+  final Widget identity;
+  final Widget summary;
+  final Widget tabs;
+
+  @override
+  double get minExtent => 96;
+  @override
+  double get maxExtent => 208;
+
+  @override
+  Widget build(
+      BuildContext context, double shrinkOffset, bool overlapsContent) {
+    final summaryHeight = (112 - shrinkOffset).clamp(0.0, 112.0).toDouble();
+    return Material(
+      color: Colors.white,
+      elevation: overlapsContent ? 1 : 0,
+      child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+        SizedBox(
+            height: 48,
+            child: Padding(
+                padding: const EdgeInsets.symmetric(horizontal: 16),
+                child: identity)),
+        ClipRect(
+            child: SizedBox(
+                height: summaryHeight,
+                child: OverflowBox(
+                    alignment: Alignment.topCenter,
+                    minHeight: 112,
+                    maxHeight: 112,
+                    child: summary))),
+        SizedBox(
+            height: 48,
+            child: Padding(
+                padding: const EdgeInsets.symmetric(horizontal: 16),
+                child: tabs)),
+      ]),
+    );
+  }
+
+  @override
+  bool shouldRebuild(covariant LotDetailStickyHeaderDelegate oldDelegate) =>
+      identity != oldDelegate.identity ||
+      summary != oldDelegate.summary ||
+      tabs != oldDelegate.tabs;
 }

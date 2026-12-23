@@ -434,6 +434,7 @@ class _MainShellScreenState extends State<MainShellScreen>
       onSearchChanged: onSearchChanged,
       displayName: _session.user.displayName,
       userRole: _session.user.role,
+      compact: _route == AppRoute.inboundLotDetail,
       alertCount: _notificationCenter.unreadCount,
       onNotificationsTap: () => showNotificationCenter(
         context,
