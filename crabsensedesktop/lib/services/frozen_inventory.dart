@@ -149,7 +149,7 @@ extension FrozenInventory on HarvestSalesService {
         reason.trim().length > 1000 ||
         available.toSet().length != available.length) {
       throw CloudApiException(
-          'Nhập lý do đối soát và danh sách barcode không trùng.');
+          'Nhập lý do kiểm tra và danh sách barcode không trùng.');
     }
     final items = await loadFrozenItems(lot);
     final picked =

@@ -478,7 +478,7 @@ class _FrozenManagerTabState extends State<FrozenManagerTab> {
             final feedback =
                 submitError ??
                 (stockMismatch
-                    ? 'Tồn hiện tại không khớp phiếu. Hãy đối soát trước khi duyệt.'
+                    ? 'Tồn hiện tại không khớp phiếu. Hãy kiểm tra trước khi duyệt.'
                     : null);
             return PopScope(
               canPop: !working,
