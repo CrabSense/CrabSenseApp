@@ -1,3 +1,4 @@
+import '../../widgets/lot/inbound_lot_breadcrumb.dart';
 import 'dart:async';
 import 'dart:io';
 
@@ -856,9 +857,14 @@ class _CrabLotInboundPageState extends State<CrabLotInboundPage> {
       );
 
   Widget _header() {
-    return Align(
-      alignment: Alignment.centerRight,
-      child: MgmtPrimaryButton(
+    return Row(
+      children: [
+        Expanded(child: InboundLotBreadcrumb(
+          onDashboard: widget.onNavigate == null
+              ? null : () => widget.onNavigate!(AppRoute.dashboard),
+        )),
+        const SizedBox(width: 12),
+        MgmtPrimaryButton(
         icon: Icons.add_rounded,
         label: 'Nhập lô mới',
         height: 44,
@@ -868,7 +874,8 @@ class _CrabLotInboundPageState extends State<CrabLotInboundPage> {
         radius: 12,
         iconGap: 8,
         onTap: _svc.loading ? null : _import,
-      ),
+        ),
+      ],
     );
   }
 

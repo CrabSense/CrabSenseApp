@@ -101,7 +101,7 @@ class CrabLotStockingProvider extends ChangeNotifier {
         d.lotStatus == 'Allocating' &&
         d.closedAt == null &&
         d.assignment.startedAt != null &&
-        d.stockedAt == d.assignment.startedAt &&
+        d.stockedAt != null && !d.assignment.startedAt!.isBefore(d.stockedAt!) &&
         d.remainingQuantity > 0;
   }
 
@@ -167,7 +167,6 @@ class CrabLotStockingProvider extends ChangeNotifier {
     var invoked = false;
     try {
       _emit();
-      request.validate(reviewed);
       final identity = await _readBoundIdentity(generation, revision);
       if (!current()) return null;
       final fresh = await _repository.fetchDetails(
@@ -179,11 +178,21 @@ class CrabLotStockingProvider extends ChangeNotifier {
       if (!current()) return null;
       if (!_matchesTask(fresh, _currentTask(task)!) ||
           !_aboveRegistrationFloor(task, fresh) ||
-          fresh.registeredQuantity != reviewed.registeredQuantity ||
-          fresh.remainingQuantity != reviewed.remainingQuantity ||
           fresh.stockedAt != reviewed.stockedAt)
         return null;
-      request.validate(fresh);
+      if (request.items.length > fresh.remainingQuantity) {
+        _registrationErrors[key] =
+            'Khu chỉ còn ${fresh.remainingQuantity} con có thể đăng ký. Hãy giảm số cua trong form.';
+        return null;
+      }
+      final updatedRequest = RegistrationRequest(
+        expectedLotVersion: fresh.lotConcurrencyVersion,
+        expectedAssignmentVersion: fresh.assignment.concurrencyVersion,
+        mode: request.mode,
+        farmingRowId: request.farmingRowId,
+        items: request.items,
+      );
+      updatedRequest.validate(fresh);
       if (request.mode == RegistrationAllocationMode.manual) {
         final boxes = await _repository.fetchRegistrationBoxes(
           identity: identity,
@@ -192,8 +201,10 @@ class CrabLotStockingProvider extends ChangeNotifier {
           farmingRowId: request.farmingRowId,
         );
         final ids = boxes.map((b) => b.id.toLowerCase()).toSet();
-        if (request.items.any((i) => !ids.contains(i.boxId!.toLowerCase())))
+        if (request.items.any((i) => !ids.contains(i.boxId!.toLowerCase()))) {
+          _registrationErrors[key] = 'Một hoặc nhiều hộp đã được sử dụng. Hãy chọn hộp khác.';
           return null;
+        }
       }
       final verified = await _readBoundIdentity(generation, revision);
       if (!current() || !identity.matches(verified)) return null;
@@ -203,7 +214,7 @@ class CrabLotStockingProvider extends ChangeNotifier {
         identity: identity,
         staffUserId: identity.userId,
         currentDetails: fresh,
-        request: request,
+        request: updatedRequest,
       );
       _registrationFloors[key] = result;
       _uncertainRegistrations.remove(key);
@@ -221,7 +232,7 @@ class CrabLotStockingProvider extends ChangeNotifier {
       if (isScopeCurrent(generation)) {
         if (result == null) {
           _details = null;
-          _detailError = invoked
+          _detailError = invoked && _uncertainRegistrations.contains(key)
               ? 'Chưa xác định kết quả đăng ký. Không gửi lại.'
               : null;
         } else {
@@ -325,6 +336,44 @@ class CrabLotStockingProvider extends ChangeNotifier {
       _matchesTask(details!, _currentTask(task)!) &&
       _aboveRegistrationFloor(task, details!) &&
       !details!.assignment.isAssigned;
+
+  bool canCompleteArea(CrabLotStockingTask task) {
+    final current = details;
+    final listed = _currentTask(task);
+    return current != null && listed != null && canOpenTask(task) &&
+        current.isAssignedStaff && !current.isResponsibleManager &&
+        !_loadingDetails && !_loadingTasks && _summaryLocks.isEmpty &&
+        _startLocks.isEmpty && _registrationLocks.isEmpty &&
+        !registrationUncertain(task) && _matchesTask(current, listed) &&
+        _aboveRegistrationFloor(task, current) &&
+        current.assignment.isInProgress && current.remainingQuantity == 0;
+  }
+
+  Future<bool> completeArea(CrabLotStockingTask task) async {
+    if (!canCompleteArea(task)) return false;
+    final currentDetails = details!;
+    final key = _startKey(task);
+    final generation = scopeGeneration;
+    final revision = _session.revision;
+    _summaryLocks.add(key);
+    _emit();
+    try {
+      final identity = await _readBoundIdentity(generation, revision);
+      if (!isScopeCurrent(generation) || _session.revision != revision ||
+          !identical(details, currentDetails)) return false;
+      await _repository.completeArea(identity, currentDetails);
+      return isScopeCurrent(generation);
+    } catch (_) {
+      return false;
+    } finally {
+      _summaryLocks.remove(key);
+      if (isScopeCurrent(generation)) {
+        await loadTasks();
+        if (isScopeCurrent(generation)) await loadDetails(task);
+      }
+      _emit();
+    }
+  }
 
   final Map<String, StockingSubmissionResult> _submissionFloors = {};
 

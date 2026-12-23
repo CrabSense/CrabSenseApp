@@ -36,7 +36,6 @@ abstract final class CrabLotStockingValidator {
       details.assignment.isAssigned &&
       details.lotStatus == 'Allocating' &&
       details.closedAt == null &&
-      details.stockedAt == null &&
       details.assignment.startedAt == null &&
       details.registeredQuantity == 0 &&
       details.assignment.targetQuantity > 0 &&

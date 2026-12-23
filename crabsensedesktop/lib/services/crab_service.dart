@@ -721,6 +721,21 @@ class CrabService extends ChangeNotifier {
 
   CrabIndividual? getById(String id) => findCrabById(_crabs, id);
 
+  Future<List<CrabIndividual>> loadPlacedCrabsForLot(String lotId) async {
+    final allowedAreas = allAreasSelected
+        ? _session.farms.map((farm) => farm.id).toSet()
+        : {farmId};
+    final results = await _api.fetchPlacedCrabsForLot(
+      token, lotId, areaId: allAreasSelected ? null : farmId,
+    ).timeout(const Duration(seconds: 15));
+    return results
+        .where((crab) => allowedAreas.contains(crab.areaId) &&
+            crab.batchId.toLowerCase() == lotId.toLowerCase() &&
+            crab.boxId.trim().isNotEmpty)
+        .map(crabFromListItem)
+        .toList();
+  }
+
   List<CrabIndividual> crabsInLot({required String lotId, String? lotCode}) {
     final ids = _lastListItems
         .where((i) => i.batchId == lotId)

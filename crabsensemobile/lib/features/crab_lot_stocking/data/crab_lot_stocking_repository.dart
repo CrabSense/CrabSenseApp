@@ -208,7 +208,7 @@ class CrabLotStockingRepository {
         result.lotStatus != 'Allocating' ||
         result.closedAt != null ||
         startedAt == null ||
-        result.stockedAt?.isAtSameMomentAs(startedAt) != true ||
+        result.stockedAt == null || startedAt.isBefore(result.stockedAt!) ||
         assignment.updatedAt?.isAtSameMomentAs(startedAt) != true ||
         result.lotConcurrencyVersion != request.expectedLotVersion + 1 ||
         assignment.concurrencyVersion !=
@@ -247,6 +247,20 @@ class CrabLotStockingRepository {
   }
 
   /// Caller must enforce a fresh reviewed snapshot and uncertain-outcome lock.
+  Future<void> completeArea(HistoryIdentity identity, CrabLotStockingDetails details) async {
+    final lotId = details.crabLotId;
+    _requireIdentity(identity, identity.userId);
+    _verifyDetails(details, identity.userId, lotId, details.assignment.id);
+    await _apiClient.post<dynamic>(
+      '${ApiConstants.crabLotStockingDetails(lotId)}/complete-area',
+      data: {
+        'expectedLotVersion': details.lotConcurrencyVersion,
+        'expectedAssignmentVersion': details.assignment.concurrencyVersion,
+      },
+      options: _options(identity),
+    );
+  }
+
   Future<RegistrationResult> registerCrabs({
     required HistoryIdentity identity,
     required String staffUserId,

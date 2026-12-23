@@ -1,3 +1,5 @@
+import '../../widgets/lot/inbound_lot_breadcrumb.dart';
+import '../../models/crab_individual.dart';
 import '../../theme/lot_detail_design.dart';
 import '../../utils/vietnamese_weight_input_formatter.dart';
 import 'dart:async';
@@ -62,6 +64,36 @@ class _CrabLotInboundDetailPageState extends State<CrabLotInboundDetailPage>
     }
     setState(() => _selectedTab = index);
     if (_tabController.index != index) _tabController.animateTo(index);
+    if (index == 3) unawaited(_loadPlacedCrabs());
+  }
+
+  Timer? _placedRefreshTimer;
+  List<CrabIndividual> _placedCrabs = [];
+  String? _placedError;
+  int? _placedScope;
+  int _placedRequest = 0;
+  bool _placedLoading = false;
+
+  Future<void> _loadPlacedCrabs() async {
+    final scope = widget.crabService.scopeGeneration;
+    if (_placedLoading && _placedScope == scope) return;
+    final request = ++_placedRequest;
+    bool current() => mounted && request == _placedRequest &&
+        scope == widget.crabService.scopeGeneration;
+    setState(() {
+      if (_placedScope != scope) _placedCrabs = [];
+      _placedScope = scope;
+      _placedLoading = true;
+      _placedError = null;
+    });
+    try {
+      final rows = await widget.crabService.loadPlacedCrabsForLot(widget.lotId);
+      if (current()) setState(() => _placedCrabs = rows);
+    } catch (_) {
+      if (current()) setState(() => _placedError = 'Không tải được cua đã phân hộp.');
+    } finally {
+      if (current()) setState(() => _placedLoading = false);
+    }
   }
 
   Timer? _lotRefreshTimer;
@@ -97,6 +129,10 @@ class _CrabLotInboundDetailPageState extends State<CrabLotInboundDetailPage>
     widget.service.addListener(_rebuild);
     widget.crabService.addListener(_rebuild);
     _refresh();
+    if (_selectedTab == 3) unawaited(_loadPlacedCrabs());
+    _placedRefreshTimer = Timer.periodic(const Duration(seconds: 5), (_) {
+      if (_selectedTab == 3) unawaited(_loadPlacedCrabs());
+    });
     _lotRefreshTimer = Timer.periodic(
       const Duration(seconds: 30),
       (_) => _refreshLotInBackground(),
@@ -108,6 +144,7 @@ class _CrabLotInboundDetailPageState extends State<CrabLotInboundDetailPage>
     _tabController.dispose();
     _scrollController.dispose();
     _lotRefreshTimer?.cancel();
+    _placedRefreshTimer?.cancel();
     widget.service.removeListener(_rebuild);
     widget.crabService.removeListener(_rebuild);
     super.dispose();
@@ -188,23 +225,15 @@ class _CrabLotInboundDetailPageState extends State<CrabLotInboundDetailPage>
       slivers: [
         SliverToBoxAdapter(
           child: Padding(
-            padding: const EdgeInsets.symmetric(horizontal: LotDetailFixedHeaderDelegate.pageInset),
-            child: SizedBox(
-                height: 32,
-                child: Row(children: [
-                  TextButton(
-                      onPressed: () =>
-                          widget.onNavigate?.call(AppRoute.dashboard),
-                      child: const Text('Dashboard')),
-                  const Text(' / '),
-                  TextButton(
-                      onPressed: widget.onBack,
-                      child: const Text('Quản lý nhập hàng')),
-                  const Text(' / '),
-                  Expanded(
-                      child: Text(lot.batchCode,
-                          maxLines: 1, overflow: TextOverflow.ellipsis)),
-                ])),
+            padding: const EdgeInsets.symmetric(
+              horizontal: LotDetailFixedHeaderDelegate.pageInset, vertical: 12,
+            ),
+            child: InboundLotBreadcrumb(
+              lotCode: lot.batchCode,
+              onDashboard: widget.onNavigate == null
+                  ? null : () => widget.onNavigate!(AppRoute.dashboard),
+              onInboundList: widget.onBack,
+            ),
           ),
         ),
         SliverPersistentHeader(
@@ -440,11 +469,12 @@ class _CrabLotInboundDetailPageState extends State<CrabLotInboundDetailPage>
                 ]),
                 tabPage('crabs', [
                   AssignedCrabsPanel(
-                    crabs: crabs,
+                    crabs: _placedScope == widget.crabService.scopeGeneration
+                        ? _placedCrabs : const [],
                     onOpenCrab: widget.onOpenCrab,
-                    loading: widget.crabService.loading,
-                    error: widget.crabService.error,
-                    onRetry: () => widget.crabService.load(),
+                    loading: _placedLoading && _placedCrabs.isEmpty,
+                    error: _placedScope == widget.crabService.scopeGeneration ? _placedError : null,
+                    onRetry: _loadPlacedCrabs,
                     onManageAssignment: widget.service.canManageLot(lot) &&
                             !lot.isClosed &&
                             lot.workflowStatus == CrabLotWorkflowStatus.allocating &&

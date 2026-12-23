@@ -41,6 +41,7 @@ class _CrabLotActivityHistoryState extends State<CrabLotActivityHistory> {
     'ReassignCrabLotStocking': 'Đổi phân công thả cua',
     'UpdateCrabLotStockingTeam': 'Cập nhật nhân viên thả cua',
     'StartCrabLotStocking': 'Bắt đầu thả cua',
+    'ConfirmStockingAreaCompletion': 'Xác nhận hoàn thành thả cua theo khu',
   };
 
   void reload() {

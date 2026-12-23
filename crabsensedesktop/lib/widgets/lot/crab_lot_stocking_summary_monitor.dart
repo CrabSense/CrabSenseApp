@@ -318,6 +318,9 @@ class _MonitorState extends State<CrabLotStockingSummaryMonitor> {
   Widget build(BuildContext context) {
     if (!_current) return const SizedBox.shrink();
     final r = _review;
+    if (r?.hasSummary != true && (_history?.historyCount ?? 0) == 0) {
+      return const SizedBox.shrink();
+    }
     final h = _history;
     return Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
       const Divider(height: 24),

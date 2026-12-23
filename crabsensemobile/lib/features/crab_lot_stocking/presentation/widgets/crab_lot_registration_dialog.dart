@@ -12,12 +12,20 @@ class CrabLotRegistrationDialog extends StatefulWidget {
     required this.details,
     required this.loadBoxes,
     required this.areaName,
+    required this.submit,
+    required this.currentDetails,
+    required this.submitError,
+    required this.isUncertain,
     this.uploadPhotos,
     this.initialBoxId,
   });
   final CrabLotStockingDetails details;
   final Future<List<RegistrationBoxCandidate>> Function() loadBoxes;
   final String areaName;
+  final Future<RegistrationResult?> Function(RegistrationRequest) submit;
+  final CrabLotStockingDetails? Function() currentDetails;
+  final String Function() submitError;
+  final bool Function() isUncertain;
   final Future<List<String>> Function(List<XFile>)? uploadPhotos;
   final String? initialBoxId;
   @override
@@ -90,9 +98,9 @@ class _CrabLotRegistrationDialogState extends State<CrabLotRegistrationDialog> {
   bool uploading = false;
   String? error;
   RegistrationRequest? preview;
-  int get limit => widget.details.remainingQuantity < 80
-      ? widget.details.remainingQuantity
-      : 80;
+  late CrabLotStockingDetails snapshot = widget.details;
+  bool submissionLocked = false;
+  int get limit => snapshot.remainingQuantity < 80 ? snapshot.remainingQuantity : 80;
 
   @override
   void initState() {
@@ -153,6 +161,23 @@ class _CrabLotRegistrationDialogState extends State<CrabLotRegistrationDialog> {
   }
 
   void review() {
+    if (submissionLocked) return;
+    if (entries.length > limit) {
+      setState(() => error = 'Khu chỉ còn $limit con có thể đăng ký. Hãy giảm số cua trong form.');
+      return;
+    }
+    if (entries.any((entry) => entry.condition.text.isEmpty)) {
+      setState(() => error = 'Chọn tình trạng lúc thả cho từng con cua.');
+      return;
+    }
+    if (entries.any(
+      (entry) =>
+          entry.condition.text == 'Bị thương' &&
+          entry.notes.text.trim().isEmpty,
+    )) {
+      setState(() => error = 'Ghi rõ thương tích của cua trong ô Ghi chú.');
+      return;
+    }
     if (entries.any((e) => e.photos.isEmpty || e.photos.length > 5)) {
       setState(() => error = 'Mỗi cua cần từ 1 đến 5 ảnh.');
       return;
@@ -167,7 +192,7 @@ class _CrabLotRegistrationDialogState extends State<CrabLotRegistrationDialog> {
       return;
     }
     try {
-      final d = widget.details;
+      final d = snapshot;
       final r = RegistrationRequest(
         expectedLotVersion: d.lotConcurrencyVersion,
         expectedAssignmentVersion: d.assignment.concurrencyVersion,
@@ -328,8 +353,7 @@ class _CrabLotRegistrationDialogState extends State<CrabLotRegistrationDialog> {
     final entry = entries[index];
     final takenBoxIds = <String>{
       for (var i = 0; i < entries.length; i++)
-        if (i != index && entries[i].box != null)
-          entries[i].box!.toLowerCase(),
+        if (i != index && entries[i].box != null) entries[i].box!.toLowerCase(),
     };
     final availableBoxes = boxes
         .where((box) => !takenBoxIds.contains(box.id.toLowerCase()))
@@ -381,11 +405,21 @@ class _CrabLotRegistrationDialogState extends State<CrabLotRegistrationDialog> {
             const SizedBox(height: 2),
             _sectionLabel(Icons.description_outlined, 'Thông tin bổ sung'),
             field(entry.crabType, 'Loại cua', numeric: false, textLimit: 100),
-            field(
-              entry.condition,
-              'Tình trạng ban đầu',
-              numeric: false,
-              textLimit: 100,
+            DropdownButtonFormField<String>(
+              initialValue: entry.condition.text.isEmpty
+                  ? null
+                  : entry.condition.text,
+              decoration: const InputDecoration(
+                labelText: 'Tình trạng lúc thả *',
+              ),
+              items: [
+                for (final condition in ['Khỏe', 'Yếu', 'Bị thương'])
+                  DropdownMenuItem(value: condition, child: Text(condition)),
+              ],
+              onChanged: (value) => setState(() {
+                entry.condition.text = value ?? '';
+                preview = null;
+              }),
             ),
             field(entry.notes, 'Ghi chú', numeric: false),
             const Divider(height: 18),
@@ -479,9 +513,11 @@ class _CrabLotRegistrationDialogState extends State<CrabLotRegistrationDialog> {
                   color: CrabSenseColors.textPrimary,
                   fontWeight: FontWeight.w600,
                 ),
-                hint: Text(availableBoxes.isEmpty
-                    ? 'Không còn hộp để chọn'
-                    : 'Chọn hộp trống'),
+                hint: Text(
+                  availableBoxes.isEmpty
+                      ? 'Không còn hộp để chọn'
+                      : 'Chọn hộp trống',
+                ),
                 items: availableBoxes
                     .map(
                       (box) => DropdownMenuItem(
@@ -493,10 +529,10 @@ class _CrabLotRegistrationDialogState extends State<CrabLotRegistrationDialog> {
                 onChanged: loading || availableBoxes.isEmpty
                     ? null
                     : (value) => setState(() {
-                          entry.box = value;
-                          preview = null;
-                          error = null;
-                        }),
+                        entry.box = value;
+                        preview = null;
+                        error = null;
+                      }),
               ),
           ],
         ),
@@ -505,7 +541,7 @@ class _CrabLotRegistrationDialogState extends State<CrabLotRegistrationDialog> {
   }
 
   Future<void> confirm() async {
-    if (uploading || preview == null) return;
+    if (uploading || preview == null || submissionLocked) return;
     setState(() {
       uploading = true;
       error = null;
@@ -537,7 +573,42 @@ class _CrabLotRegistrationDialogState extends State<CrabLotRegistrationDialog> {
         mode: mode,
         items: items,
       );
-      Navigator.of(context).pop(request);
+      final result = await widget.submit(request);
+      if (!mounted) return;
+      if (result != null || widget.isUncertain()) {
+        Navigator.of(context).pop(result);
+        return;
+      }
+
+      final message = widget.submitError();
+      final latest = widget.currentDetails();
+      setState(() {
+        if (latest != null) snapshot = latest;
+        submissionLocked = latest == null || snapshot.remainingQuantity == 0 ||
+            !snapshot.assignment.isInProgress;
+        preview = null;
+        error = latest != null && latest.remainingQuantity < entries.length
+            ? 'Khu chỉ còn ${latest.remainingQuantity} con có thể đăng ký. Hãy giảm số cua trong form.'
+            : message;
+      });
+
+      if (mode == RegistrationAllocationMode.manual && !submissionLocked) {
+        try {
+          final available = await widget.loadBoxes();
+          if (!mounted) return;
+          final ids = available.map((box) => box.id.toLowerCase()).toSet();
+          setState(() {
+            boxes = available;
+            for (final entry in entries) {
+              if (entry.box != null && !ids.contains(entry.box!.toLowerCase())) {
+                entry.box = null;
+              }
+            }
+          });
+        } catch (_) {
+          if (mounted) setState(() => error = '$message Chưa tải được danh sách hộp.');
+        }
+      }
     } on RegistrationPhotoUploadException catch (e) {
       if (mounted) setState(() => error = e.message);
     } catch (_) {
@@ -731,7 +802,7 @@ class _CrabLotRegistrationDialogState extends State<CrabLotRegistrationDialog> {
                   const SizedBox(height: 5),
                   Text('Khu vực: ${widget.areaName}'),
                   Text(
-                    'Còn ${widget.details.remainingQuantity} cua · Tối đa $limit cua mỗi lần',
+                    'Còn ${snapshot.remainingQuantity} cua · Tối đa $limit cua mỗi lần',
                   ),
                 ],
               ),
@@ -947,7 +1018,7 @@ class _CrabLotRegistrationDialogState extends State<CrabLotRegistrationDialog> {
       TextButton(
         onPressed: uploading
             ? null
-            : () => Navigator.of(context).pop<RegistrationRequest>(),
+            : () => Navigator.of(context).pop<RegistrationResult>(),
         child: const Text('Hủy'),
       ),
       if (preview != null)
@@ -957,7 +1028,7 @@ class _CrabLotRegistrationDialogState extends State<CrabLotRegistrationDialog> {
           label: const Text('Sửa'),
         ),
       FilledButton.icon(
-        onPressed: loading || uploading
+        onPressed: loading || uploading || submissionLocked
             ? null
             : preview == null
             ? review
