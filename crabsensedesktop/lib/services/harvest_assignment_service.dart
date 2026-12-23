@@ -511,11 +511,20 @@ class HarvestAssignmentService {
   }
 
   /// Tạo task. Điều kiện nghiệp vụ cuối cùng vẫn do BE xác thực.
+  Future<List<Map<String, dynamic>>> loadDueCrabs(String areaId) async {
+    _requireArea(areaId);
+    final generation = _generation;
+    final rows = await _api.fetchHarvestDueCrabs(_session.token, farmingAreaId: areaId);
+    _checkScope(areaId, generation);
+    return rows;
+  }
+
   Future<Map<String, dynamic>> createAssignment({
     required String farmingAreaId,
     required String assignedToUserId,
     required List<String> crabIds,
     List<String> moltCrabIds = const [],
+    bool rearingLimit = false,
     bool confirmUrgent = false,
     String? notes,
     bool selfPerform = false,
@@ -536,6 +545,7 @@ class HarvestAssignmentService {
       assignedToUserId: assignedToUserId,
       crabIds: crabIds,
       moltCrabIds: moltCrabIds,
+      rearingLimit: rearingLimit,
       confirmUrgent: confirmUrgent,
       notes: notes,
       selfPerform: selfPerform,

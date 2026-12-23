@@ -37,6 +37,70 @@ void main() {
   http.Response ok(Object data) =>
       http.Response(jsonEncode({'success': true, 'data': data}), 200, headers: {'content-type': 'application/json; charset=utf-8'});
 
+  testWidgets('Giao cua đến hạn không cần AI và bỏ cua khỏi danh sách', (tester) async {
+    await tester.binding.setSurfaceSize(const Size(1120, 780));
+    addTearDown(() => tester.binding.setSurfaceSize(null));
+    var assigned = false;
+    final api = CloudApiClient(client: MockClient((request) async {
+      final path = request.url.path;
+      if (path.endsWith('/staff')) {
+        return ok([{'id': 'staff', 'fullName': 'Staff kiểm thử'}]);
+      }
+      if (path.endsWith('/rearing-limit')) {
+        return ok([
+          if (!assigned)
+            {
+              'crabId': 'due-crab',
+              'crabCode': 'CRAB-TEST-45',
+              'boxCode': 'BOX-TEST-01',
+              'stockedAt': '2026-11-07T00:00:00Z',
+              'dueAt': '2026-12-22T00:00:00Z',
+            },
+        ]);
+      }
+      if (path.endsWith('/ai-candidates')) return http.Response('{}', 503);
+      if (path.endsWith('/harvest-assignments') && request.method == 'POST') {
+        final body = jsonDecode(request.body) as Map<String, dynamic>;
+        expect(body['rearingLimit'], true);
+        expect(body['crabIds'], ['due-crab']);
+        expect(body['assignedToUserId'], 'staff');
+        expect(body.containsKey('moltCrabIds'), false);
+        assigned = true;
+        return ok({'assignmentCode': 'HA-TEST-45'});
+      }
+      return ok([]);
+    }));
+    final service = HarvestAssignmentService(session: session, api: api);
+    await tester.pumpWidget(MaterialApp(
+      home: Scaffold(
+        body: HarvestAssignmentPage(
+          service: service,
+          areaId: farm.id,
+          areaLabel: 'Khu kiểm thử',
+          isManager: true,
+          openDueTab: true,
+        ),
+      ),
+    ));
+    await tester.pumpAndSettle();
+
+    expect(find.text('Đến hạn 45 ngày (1)'), findsOneWidget);
+    await tester.tap(find.byType(DropdownButtonFormField<String>));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Staff kiểm thử').last);
+    await tester.pumpAndSettle();
+    await tester.tap(find.textContaining('CRAB-TEST-45'));
+    await tester.pumpAndSettle();
+    // CAPTURE_BEFORE
+    await tester.tap(find.text('Giao nhiệm vụ'));
+    await tester.pumpAndSettle();
+
+    expect(assigned, true);
+    expect(find.text('Đến hạn 45 ngày (0)'), findsOneWidget);
+    expect(find.textContaining('CRAB-TEST-45'), findsNothing);
+    // CAPTURE_AFTER
+  });
+
   testWidgets('Bấm từng thông báo chuyển đúng loại, ID và khu', (tester) async {
     final types = ['harvest_assignment', 'frozen_inbound', 'frozen_outbound'];
     final notified = <AppNotification>[];

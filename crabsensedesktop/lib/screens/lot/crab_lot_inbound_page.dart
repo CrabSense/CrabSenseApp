@@ -1134,7 +1134,7 @@ class _CrabLotInboundPageState extends State<CrabLotInboundPage> {
       builder: (context, constraints) {
         final compact = constraints.maxHeight < 820;
         final sectionGap = compact ? 7.0 : 12.0;
-        return Padding(
+        final content = Padding(
           key: _pageContentKey,
           padding:
               EdgeInsets.fromLTRB(22, compact ? 2 : 6, 22, compact ? 6 : 12),
@@ -1158,6 +1158,7 @@ class _CrabLotInboundPageState extends State<CrabLotInboundPage> {
             ],
           ),
         );
+        return MgmtScrollablePage(minimumHeight: 680, child: content);
       },
     );
   }

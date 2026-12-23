@@ -14,10 +14,10 @@ const _kAmber = Color(0xFFF5B700);
 const _kRed = Color(0xFFEF4444);
 
 String harvestStatusFilterLabel(HarvestUiStatus? s) =>
-    s == null ? 'Tất cả' : harvestUiStatusLabel(s);
+    s == null ? 'Tất cả trạng thái' : harvestUiStatusLabel(s);
 
 String harvestProductFilterLabel(HarvestProductType t) => switch (t) {
-      HarvestProductType.all => 'Tất cả',
+      HarvestProductType.all => 'Tất cả loại sản phẩm',
       HarvestProductType.meat => 'Cua thịt',
       HarvestProductType.softshell => 'Cua lột',
       HarvestProductType.other => 'Khác',
@@ -27,7 +27,7 @@ String harvestTimeLabel(HarvestTimeRange t) => switch (t) {
       HarvestTimeRange.today => 'Hôm nay',
       HarvestTimeRange.d7 => '7 ngày qua',
       HarvestTimeRange.d30 => '30 ngày qua',
-      HarvestTimeRange.all => 'Tất cả',
+      HarvestTimeRange.all => 'Mọi thời điểm',
     };
 
 String harvestSortLabel(HarvestSlipSort s) => switch (s) {
@@ -191,8 +191,9 @@ class HarvestFilterToolbar extends StatelessWidget {
           ),
           MgmtDropdown<String?>(
             width: 200,
+            leading: Icons.location_on_outlined,
             valueLabel: service.areaFilterId == null
-                ? service.areaName
+                ? 'Khu: ${service.areaName}'
                 : (service.areaOptions
                         .where((a) => a.id == service.areaFilterId)
                         .map((a) => a.label)
@@ -208,22 +209,21 @@ class HarvestFilterToolbar extends StatelessWidget {
             width: 180,
             valueLabel: harvestStatusFilterLabel(service.statusFilter),
             items: [
-              (null, 'Tất cả'),
+              (null, harvestStatusFilterLabel(null)),
               (HarvestUiStatus.draft, 'Nháp'),
               (HarvestUiStatus.pending, 'Chờ thực hiện'),
               (HarvestUiStatus.inProgress, 'Đang thực hiện'),
               (HarvestUiStatus.completed, 'Hoàn thành'),
               (HarvestUiStatus.waitingInbound, 'Chờ nhập kho'),
-              (HarvestUiStatus.transferred, 'Đã chuyển bán hàng'),
               (HarvestUiStatus.cancelled, 'Đã hủy'),
             ],
             onSelected: service.setStatusFilter,
           ),
           MgmtDropdown<HarvestProductType>(
-            width: 160,
+            width: 190,
             valueLabel: harvestProductFilterLabel(service.productFilter),
             items: [
-              (HarvestProductType.all, 'Tất cả'),
+              (HarvestProductType.all, harvestProductFilterLabel(HarvestProductType.all)),
               (HarvestProductType.meat, 'Cua thịt'),
               (HarvestProductType.softshell, 'Cua lột'),
               (HarvestProductType.other, 'Khác'),
@@ -238,7 +238,7 @@ class HarvestFilterToolbar extends StatelessWidget {
               (HarvestTimeRange.today, 'Hôm nay'),
               (HarvestTimeRange.d7, '7 ngày qua'),
               (HarvestTimeRange.d30, '30 ngày qua'),
-              (HarvestTimeRange.all, 'Tất cả'),
+              (HarvestTimeRange.all, harvestTimeLabel(HarvestTimeRange.all)),
             ],
             onSelected: service.setTimeRange,
           ),
@@ -656,6 +656,13 @@ class _HarvestSlipTableState extends State<HarvestSlipTable> {
   @override
   Widget build(BuildContext context) {
     final rows = service.pagedHarvests;
+    return MgmtScrollablePage(
+      minimumHeight: 220,
+      child: _buildCard(rows),
+    );
+  }
+
+  Widget _buildCard(List<HarvestSlipDetail> rows) {
     return Container(
       decoration: mgmtCardDeco(radius: 16),
       clipBehavior: Clip.antiAlias,
@@ -666,15 +673,15 @@ class _HarvestSlipTableState extends State<HarvestSlipTable> {
             padding: const EdgeInsets.fromLTRB(16, 14, 16, 8),
             child: Row(
               children: [
-                Text(
+                Expanded(child: Text(
                   'Danh sách phiếu thu hoạch (${service.filteredHarvestCount})',
                   style: bvText(
                     fontSize: 15,
                     fontWeight: FontWeight.w800,
                     color: DashboardColors.textPrimary,
                   ),
-                ),
-                const Spacer(),
+                )),
+                const SizedBox(width: 8),
                 MgmtInlineSort<HarvestSlipSort>(
                   value: service.sort,
                   items: [

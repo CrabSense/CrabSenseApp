@@ -57,6 +57,13 @@ class _HarvestSalesPageState extends State<HarvestSalesPage>
 
   @override
   Widget build(BuildContext context) {
+    return MgmtScrollablePage(
+      minimumHeight: 620,
+      child: _content(context),
+    );
+  }
+
+  Widget _content(BuildContext context) {
     final service = widget.service;
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
