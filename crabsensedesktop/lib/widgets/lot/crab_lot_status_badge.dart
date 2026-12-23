@@ -1,3 +1,4 @@
+import '../../theme/lot_detail_design.dart';
 import 'package:flutter/material.dart';
 
 import '../../models/crab_lot_status.dart';
@@ -13,7 +14,17 @@ class CrabLotStatusBadge extends StatelessWidget {
   Widget build(BuildContext context) {
     return MgmtStatusBadge(
       label: isClosed ? 'Đã kết thúc' : status.label,
-      color: isClosed ? kLotSlate : status.color,
+      color: LotDetailDesignScope.contains(context)
+          ? (isClosed ? LotDetailTokens.textSecondary : switch (status) {
+              CrabLotWorkflowStatus.pending => LotDetailTokens.warning,
+              CrabLotWorkflowStatus.inspecting => LotDetailTokens.information,
+              CrabLotWorkflowStatus.allocating => LotDetailTokens.information,
+              CrabLotWorkflowStatus.pendingApproval => LotDetailTokens.warning,
+              CrabLotWorkflowStatus.completed => LotDetailTokens.success,
+              CrabLotWorkflowStatus.cancelled => LotDetailTokens.danger,
+              CrabLotWorkflowStatus.unknown => LotDetailTokens.textSecondary,
+            })
+          : isClosed ? kLotSlate : status.color,
     );
   }
 }

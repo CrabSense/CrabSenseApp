@@ -1,3 +1,4 @@
+import '../../theme/lot_detail_design.dart';
 import 'dart:async';
 
 import 'package:flutter/material.dart';
@@ -25,6 +26,8 @@ class CrabLotInspectionSection extends StatefulWidget {
     required this.lotId,
     this.enabled = true,
     this.onInspectionDialogVisibilityChanged,
+    this.onReportsChanged,
+    this.compactTable = false,
   });
 
   final CrabLotInboundService service;
@@ -32,6 +35,8 @@ class CrabLotInspectionSection extends StatefulWidget {
   final String lotId;
   final bool enabled;
   final ValueChanged<bool>? onInspectionDialogVisibilityChanged;
+  final VoidCallback? onReportsChanged;
+  final bool compactTable;
 
   @override
   State<CrabLotInspectionSection> createState() =>
@@ -202,7 +207,8 @@ class _CrabLotInspectionSectionState extends State<CrabLotInspectionSection> {
       identical(widget.crabService, crabs) &&
       crabs.scopeGeneration == crabGeneration &&
       (crabs.canManageCurrentArea ||
-          (crabs.allAreasSelected && inbound.allAreasSelected &&
+          (crabs.allAreasSelected &&
+              inbound.allAreasSelected &&
               inbound.findById(lotId) != null &&
               inbound.canManageLot(inbound.findById(lotId)!))) &&
       inbound.allAreasSelected == crabs.allAreasSelected &&
@@ -521,7 +527,8 @@ class _CrabLotInspectionSectionState extends State<CrabLotInspectionSection> {
         lot == null ||
         !service.canAssignStaffInspection(lot)) {
       if (mounted && !_dialogOpen && !_executing && !_synchronizing) {
-        _message('Chưa thể phân công. Vui lòng tải lại thông tin lô và kiểm tra phạm vi khu.');
+        _message(
+            'Chưa thể phân công. Vui lòng tải lại thông tin lô và kiểm tra phạm vi khu.');
       }
       return;
     }
@@ -874,28 +881,28 @@ class _CrabLotInspectionSectionState extends State<CrabLotInspectionSection> {
 
     final passed = report.result == CrabLotInspectionResult.good;
     final resultColor =
-        passed ? DashboardColors.healthy : DashboardColors.danger;
+        passed ? LotDetailTokens.success : LotDetailTokens.danger;
 
     return Container(
       margin: const EdgeInsets.only(top: 12),
       padding: const EdgeInsets.all(14),
       decoration: BoxDecoration(
-        color: DashboardColors.lightMint,
+        color: LotDetailTokens.surface,
         borderRadius: BorderRadius.circular(14),
-        border: Border.all(color: DashboardColors.cardBorder),
+        border: Border.all(color: LotDetailTokens.border),
       ),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
           Row(
             children: [
-              Icon(Icons.fact_check_outlined, color: DashboardColors.brand),
+              Icon(Icons.fact_check_outlined, color: LotDetailTokens.primary),
               const SizedBox(width: 8),
               Expanded(
                 child: Text(
                   'Kết quả kiểm tra thực tế',
                   style: TextStyle(
-                    color: DashboardColors.textPrimary,
+                    color: LotDetailTokens.textPrimary,
                     fontWeight: FontWeight.w700,
                   ),
                 ),
@@ -923,9 +930,11 @@ class _CrabLotInspectionSectionState extends State<CrabLotInspectionSection> {
             children: [
               _inspectionMetric('Số cua thực nhận', report.actualQuantity),
               const SizedBox(width: 8),
-              _inspectionMetric('Số cua chết thực tế', report.actualDeadOnArrival),
+              _inspectionMetric(
+                  'Số cua chết thực tế', report.actualDeadOnArrival),
               const SizedBox(width: 8),
-              _inspectionMetric('Số cua sống thực tế', report.actualLiveQuantity),
+              _inspectionMetric(
+                  'Số cua sống thực tế', report.actualLiveQuantity),
             ],
           ),
           const SizedBox(height: 12),
@@ -955,7 +964,7 @@ class _CrabLotInspectionSectionState extends State<CrabLotInspectionSection> {
           decoration: BoxDecoration(
             color: Colors.white,
             borderRadius: BorderRadius.circular(11),
-            border: Border.all(color: DashboardColors.cardBorder),
+            border: Border.all(color: LotDetailTokens.border),
           ),
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.start,
@@ -964,7 +973,7 @@ class _CrabLotInspectionSectionState extends State<CrabLotInspectionSection> {
               Text(
                 label,
                 style: TextStyle(
-                  color: DashboardColors.textMuted,
+                  color: LotDetailTokens.textSecondary,
                   fontSize: 11,
                 ),
               ),
@@ -972,7 +981,7 @@ class _CrabLotInspectionSectionState extends State<CrabLotInspectionSection> {
               Text(
                 '$value con',
                 style: TextStyle(
-                  color: DashboardColors.textPrimary,
+                  color: LotDetailTokens.textPrimary,
                   fontSize: 15,
                   fontWeight: FontWeight.w800,
                 ),
@@ -1014,9 +1023,9 @@ class _CrabLotInspectionSectionState extends State<CrabLotInspectionSection> {
       margin: const EdgeInsets.only(top: 10),
       padding: const EdgeInsets.all(14),
       decoration: BoxDecoration(
-        color: DashboardColors.lightMint,
+        color: LotDetailTokens.surface,
         borderRadius: BorderRadius.circular(14),
-        border: Border.all(color: DashboardColors.cardBorder),
+        border: Border.all(color: LotDetailTokens.border),
       ),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
@@ -1033,7 +1042,7 @@ class _CrabLotInspectionSectionState extends State<CrabLotInspectionSection> {
                 ),
                 child: const Icon(
                   Icons.assignment_ind_outlined,
-                  color: DashboardColors.brand,
+                  color: LotDetailTokens.primary,
                   size: 19,
                 ),
               ),
@@ -1047,7 +1056,7 @@ class _CrabLotInspectionSectionState extends State<CrabLotInspectionSection> {
                       style: TextStyle(
                         fontWeight: FontWeight.w700,
                         fontSize: 13,
-                        color: DashboardColors.textPrimary,
+                        color: LotDetailTokens.textPrimary,
                       ),
                     ),
                     const SizedBox(height: 3),
@@ -1060,7 +1069,7 @@ class _CrabLotInspectionSectionState extends State<CrabLotInspectionSection> {
                       ),
                       style: TextStyle(
                         fontSize: 12,
-                        color: DashboardColors.textMuted,
+                        color: LotDetailTokens.textSecondary,
                         fontWeight: FontWeight.w600,
                       ),
                     ),
@@ -1082,7 +1091,7 @@ class _CrabLotInspectionSectionState extends State<CrabLotInspectionSection> {
               'Chưa tải được thông tin kiểm tra mới nhất.',
               style: TextStyle(
                 fontSize: 12,
-                color: DashboardColors.danger,
+                color: LotDetailTokens.danger,
               ),
             ),
           ],
@@ -1177,7 +1186,7 @@ class _CrabLotInspectionSectionState extends State<CrabLotInspectionSection> {
             width: 4,
             height: 16,
             decoration: BoxDecoration(
-              color: DashboardColors.brandGreen,
+              color: LotDetailTokens.success,
               borderRadius: BorderRadius.circular(4),
             ),
           ),
@@ -1185,7 +1194,7 @@ class _CrabLotInspectionSectionState extends State<CrabLotInspectionSection> {
           Text(
             label,
             style: TextStyle(
-              color: DashboardColors.textPrimary,
+              color: LotDetailTokens.textPrimary,
               fontSize: 12,
               fontWeight: FontWeight.w800,
             ),
@@ -1206,7 +1215,7 @@ class _CrabLotInspectionSectionState extends State<CrabLotInspectionSection> {
           Text(
             label,
             style: TextStyle(
-              color: DashboardColors.textMuted,
+              color: LotDetailTokens.textSecondary,
               fontSize: 11,
             ),
           ),
@@ -1214,7 +1223,7 @@ class _CrabLotInspectionSectionState extends State<CrabLotInspectionSection> {
           SelectableText(
             display == null || display.isEmpty ? '—' : display,
             style: TextStyle(
-              color: DashboardColors.textPrimary,
+              color: LotDetailTokens.textPrimary,
               fontSize: 12,
               fontWeight: FontWeight.w500,
             ),
@@ -1238,7 +1247,7 @@ class _CrabLotInspectionSectionState extends State<CrabLotInspectionSection> {
             child: Text(
               label,
               style: TextStyle(
-                color: DashboardColors.textMuted,
+                color: LotDetailTokens.textSecondary,
                 fontSize: 11,
               ),
             ),
@@ -1249,7 +1258,7 @@ class _CrabLotInspectionSectionState extends State<CrabLotInspectionSection> {
               '$declared',
               textAlign: TextAlign.right,
               style: TextStyle(
-                color: DashboardColors.textPrimary,
+                color: LotDetailTokens.textPrimary,
                 fontSize: 12,
               ),
             ),
@@ -1260,7 +1269,7 @@ class _CrabLotInspectionSectionState extends State<CrabLotInspectionSection> {
               '$actual',
               textAlign: TextAlign.right,
               style: TextStyle(
-                color: DashboardColors.textPrimary,
+                color: LotDetailTokens.textPrimary,
                 fontSize: 12,
                 fontWeight: FontWeight.w700,
               ),
@@ -1281,9 +1290,9 @@ class _CrabLotInspectionSectionState extends State<CrabLotInspectionSection> {
     return Container(
       padding: const EdgeInsets.all(8),
       decoration: BoxDecoration(
-        color: DashboardColors.lightMint,
+        color: LotDetailTokens.surface,
         border: Border.all(
-          color: DashboardColors.cardBorder,
+          color: LotDetailTokens.border,
         ),
         borderRadius: BorderRadius.circular(12),
       ),
@@ -1292,7 +1301,7 @@ class _CrabLotInspectionSectionState extends State<CrabLotInspectionSection> {
           Container(
             padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 9),
             decoration: BoxDecoration(
-              color: DashboardColors.card,
+              color: LotDetailTokens.surface,
               borderRadius: BorderRadius.circular(8),
             ),
             child: const Row(
@@ -1352,7 +1361,7 @@ class _CrabLotInspectionSectionState extends State<CrabLotInspectionSection> {
       return Text(
         'Không có ảnh minh chứng.',
         style: TextStyle(
-          color: DashboardColors.textMuted,
+          color: LotDetailTokens.textSecondary,
           fontSize: 12,
         ),
       );
@@ -1413,7 +1422,7 @@ class _CrabLotInspectionSectionState extends State<CrabLotInspectionSection> {
               Text(
                 'Minh chứng ${i + 1}',
                 style: TextStyle(
-                  color: DashboardColors.textMuted,
+                  color: LotDetailTokens.textSecondary,
                   fontSize: 11,
                 ),
               ),
@@ -1434,7 +1443,7 @@ class _CrabLotInspectionSectionState extends State<CrabLotInspectionSection> {
         Text(
           '${evidenceUrls.length} ảnh đã ghi nhận',
           style: TextStyle(
-            color: DashboardColors.textMuted,
+            color: LotDetailTokens.textSecondary,
             fontSize: 11,
           ),
         ),
@@ -1577,7 +1586,7 @@ class _CrabLotInspectionSectionState extends State<CrabLotInspectionSection> {
                     Text(
                       _reportStatusLabel(reportStatus, assignment?.status),
                       style: TextStyle(
-                        color: DashboardColors.textMuted,
+                        color: LotDetailTokens.textSecondary,
                         fontSize: 11,
                       ),
                     ),
@@ -1639,14 +1648,14 @@ class _CrabLotInspectionSectionState extends State<CrabLotInspectionSection> {
             Icon(
               Icons.lock_outline,
               size: 16,
-              color: DashboardColors.textMuted,
+              color: LotDetailTokens.textSecondary,
             ),
             const SizedBox(width: 6),
             Expanded(
               child: Text(
                 'Báo cáo đã được phê duyệt và không thể chỉnh sửa.',
                 style: TextStyle(
-                  color: DashboardColors.textMuted,
+                  color: LotDetailTokens.textSecondary,
                   fontSize: 11,
                 ),
               ),
@@ -1661,7 +1670,24 @@ class _CrabLotInspectionSectionState extends State<CrabLotInspectionSection> {
   Widget build(BuildContext context) {
     final lot = _service.findById(widget.lotId);
     final content = _buildContent(context);
-    if (lot == null || !_service.canManageLot(lot) ||
+    if (widget.compactTable &&
+        lot != null &&
+        _service.canManageLot(lot) &&
+        lot.plannedAreaQuantities.length > 1) {
+      final pending = lot.workflowStatus == CrabLotWorkflowStatus.pending;
+      final empty = _service.inspectionStateFor(lot.id).isVerifiedEmpty;
+      return CrabLotAreaInspectionPanel(
+        key: ValueKey('${_service.inspectionScopeGeneration}:${lot.id}:table'),
+        service: _service,
+        lot: lot,
+        enabled: widget.enabled && pending,
+        compactTable: true,
+        emptyFallback: pending && empty ? null : content,
+        onReportsChanged: widget.onReportsChanged,
+      );
+    }
+    if (lot == null ||
+        !_service.canManageLot(lot) ||
         lot.workflowStatus == CrabLotWorkflowStatus.pending ||
         lot.plannedAreaQuantities.length < 2) {
       return content;
@@ -1669,8 +1695,12 @@ class _CrabLotInspectionSectionState extends State<CrabLotInspectionSection> {
     return Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
       content,
       CrabLotAreaInspectionPanel(
-        key: ValueKey('${_service.inspectionScopeGeneration}:${lot.id}:history'),
-        service: _service, lot: lot, enabled: false, hideWhenEmpty: true,
+        key:
+            ValueKey('${_service.inspectionScopeGeneration}:${lot.id}:history'),
+        service: _service,
+        lot: lot,
+        enabled: false,
+        hideWhenEmpty: true,
       ),
     ]);
   }
@@ -1685,10 +1715,14 @@ class _CrabLotInspectionSectionState extends State<CrabLotInspectionSection> {
     final state = _service.inspectionStateFor(lot.id);
 
     if (lot.workflowStatus == CrabLotWorkflowStatus.pending &&
-        lot.plannedAreaQuantities.length > 1 && state.isVerifiedEmpty) {
+        lot.plannedAreaQuantities.length > 1 &&
+        state.isVerifiedEmpty) {
       return CrabLotAreaInspectionPanel(
         key: ValueKey('${_service.inspectionScopeGeneration}:${lot.id}'),
-        service: _service, lot: lot, enabled: widget.enabled,
+        service: _service,
+        lot: lot,
+        enabled: widget.enabled,
+        onReportsChanged: widget.onReportsChanged,
       );
     }
 
@@ -1722,12 +1756,12 @@ class _CrabLotInspectionSectionState extends State<CrabLotInspectionSection> {
       width: double.infinity,
       padding: const EdgeInsets.all(16),
       decoration: BoxDecoration(
-        color: DashboardColors.card,
+        color: LotDetailTokens.surface,
         borderRadius: BorderRadius.circular(18),
-        border: Border.all(color: DashboardColors.cardBorder),
+        border: Border.all(color: LotDetailTokens.border),
         boxShadow: [
           BoxShadow(
-            color: DashboardColors.brand.withValues(alpha: 0.05),
+            color: LotDetailTokens.primary.withValues(alpha: 0.05),
             blurRadius: 14,
             offset: const Offset(0, 5),
           ),
@@ -1743,14 +1777,14 @@ class _CrabLotInspectionSectionState extends State<CrabLotInspectionSection> {
                 width: 38,
                 height: 38,
                 decoration: BoxDecoration(
-                  color: DashboardColors.mint,
+                  color: LotDetailTokens.activeTab,
                   borderRadius: BorderRadius.circular(12),
                 ),
                 child: Icon(
                   Icons.fact_check_outlined,
                   color: accepted
                       ? DashboardColors.healthy
-                      : DashboardColors.brand,
+                      : LotDetailTokens.primary,
                   size: 21,
                 ),
               ),
@@ -1759,7 +1793,7 @@ class _CrabLotInspectionSectionState extends State<CrabLotInspectionSection> {
                 child: Text(
                   'Kiểm tra lô cua',
                   style: TextStyle(
-                    color: DashboardColors.textPrimary,
+                    color: LotDetailTokens.textPrimary,
                     fontSize: 15,
                     fontWeight: FontWeight.w700,
                   ),
@@ -1780,9 +1814,9 @@ class _CrabLotInspectionSectionState extends State<CrabLotInspectionSection> {
             Container(
               padding: const EdgeInsets.symmetric(horizontal: 11, vertical: 10),
               decoration: BoxDecoration(
-                color: DashboardColors.lightMint,
+                color: LotDetailTokens.surface,
                 borderRadius: BorderRadius.circular(11),
-                border: Border.all(color: DashboardColors.cardBorder),
+                border: Border.all(color: LotDetailTokens.border),
               ),
               child: Row(
                 crossAxisAlignment: CrossAxisAlignment.start,
@@ -1790,14 +1824,14 @@ class _CrabLotInspectionSectionState extends State<CrabLotInspectionSection> {
                   const Icon(
                     Icons.info_outline_rounded,
                     size: 17,
-                    color: DashboardColors.brand,
+                    color: LotDetailTokens.primary,
                   ),
                   const SizedBox(width: 8),
                   Expanded(
                     child: Text(
                       statusMessage,
                       style: TextStyle(
-                        color: DashboardColors.textMuted,
+                        color: LotDetailTokens.textSecondary,
                         fontSize: 12,
                         height: 1.35,
                       ),

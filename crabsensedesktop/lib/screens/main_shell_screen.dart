@@ -434,7 +434,7 @@ class _MainShellScreenState extends State<MainShellScreen>
       onSearchChanged: onSearchChanged,
       displayName: _session.user.displayName,
       userRole: _session.user.role,
-      compact: _route == AppRoute.inboundLotDetail,
+      compact: false,
       alertCount: _notificationCenter.unreadCount,
       onNotificationsTap: () => showNotificationCenter(
         context,
@@ -852,6 +852,7 @@ class _MainShellScreenState extends State<MainShellScreen>
               ),
               Expanded(
                 child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.stretch,
                   children: [
                     _buildTopBar(),
                     Expanded(child: _buildBody()),
@@ -956,7 +957,6 @@ class _MainShellScreenState extends State<MainShellScreen>
     if (_route == AppRoute.inboundLotDetail) {
       return _shellTopBar(
         title: 'Quản lý nhập hàng',
-        subtitle: 'Quản lý lô cua và kết quả kiểm tra nhập kho',
         titleIcon: Icons.local_shipping_outlined,
         hideSearch: true,
       );
