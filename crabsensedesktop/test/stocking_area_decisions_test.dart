@@ -20,7 +20,7 @@ void main() {
     ]);
     expect(d.target('a', 5), 5);
     expect(d.target('b', 5), 0);
-    expect(d.label('b'), 'Từ chối khu');
+    expect(d.label('b'), 'Không tiếp nhận cua ở khu này');
     expect(d.target('c', 5), 3);
   });
   test('incomplete decisions prevent assignment', () {

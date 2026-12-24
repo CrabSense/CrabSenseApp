@@ -42,7 +42,7 @@ class StockingAreaDecisions {
     final row = forArea(area);
     if (row == null) return null;
     return switch (row['disposition']) {
-      'RejectArea' => 'Từ chối khu',
+      'RejectArea' => 'Không tiếp nhận cua ở khu này',
       'RejectLot' => 'Từ chối toàn lô',
       'Partial' => 'Tiếp nhận một phần',
       'Accepted' || 'Accept' => 'Tiếp nhận',

@@ -235,59 +235,76 @@ class _InboundTasksScreenState extends State<InboundTasksScreen> {
           physics: const AlwaysScrollableScrollPhysics(),
           padding: const EdgeInsets.fromLTRB(12, 14, 12, 28),
           children: [
-            Material(
-              color: CrabSenseColors.surface,
-              borderRadius: BorderRadius.circular(16),
-              child: InkWell(
-                onTap: _selectDate,
-                borderRadius: BorderRadius.circular(16),
-                child: Container(
-                  padding: const EdgeInsets.symmetric(
-                    horizontal: 16,
-                    vertical: 14,
-                  ),
-                  decoration: BoxDecoration(
+            Row(
+              children: [
+                Expanded(
+                  child: Material(
+                    color: CrabSenseColors.surface,
                     borderRadius: BorderRadius.circular(16),
-                    border: Border.all(color: CrabSenseColors.border),
-                  ),
-                  child: Row(
-                    children: [
-                      const Icon(
-                        Icons.calendar_month_rounded,
-                        color: CrabSenseColors.primary,
-                      ),
-                      const SizedBox(width: 12),
-                      Expanded(
-                        child: Column(
-                          crossAxisAlignment: CrossAxisAlignment.start,
+                    child: InkWell(
+                      onTap: _selectDate,
+                      borderRadius: BorderRadius.circular(16),
+                      child: Container(
+                        padding: const EdgeInsets.symmetric(
+                          horizontal: 16,
+                          vertical: 10,
+                        ),
+                        decoration: BoxDecoration(
+                          borderRadius: BorderRadius.circular(16),
+                          border: Border.all(color: CrabSenseColors.border),
+                        ),
+                        child: Row(
                           children: [
-                            Text(
-                              'Ngày xem nhiệm vụ',
-                              style: Theme.of(context).textTheme.bodySmall
-                                  ?.copyWith(
-                                    color: CrabSenseColors.textSecondary,
-                                  ),
+                            const Icon(
+                              Icons.calendar_month_rounded,
+                              color: CrabSenseColors.primary,
                             ),
-                            const SizedBox(height: 2),
-                            Text(
-                              _formatDate(_selectedDate),
-                              style: Theme.of(context).textTheme.titleSmall
-                                  ?.copyWith(
-                                    color: CrabSenseColors.textPrimary,
-                                    fontWeight: FontWeight.w700,
+                            const SizedBox(width: 12),
+                            Expanded(
+                              child: Column(
+                                crossAxisAlignment: CrossAxisAlignment.start,
+                                children: [
+                                  Text(
+                                    'Ngày xem nhiệm vụ',
+                                    style: Theme.of(context).textTheme.bodySmall
+                                        ?.copyWith(
+                                          color: CrabSenseColors.textSecondary,
+                                        ),
                                   ),
+                                  const SizedBox(height: 2),
+                                  Text(
+                                    _formatDate(_selectedDate),
+                                    style: Theme.of(context)
+                                        .textTheme
+                                        .titleSmall
+                                        ?.copyWith(
+                                          color: CrabSenseColors.textPrimary,
+                                          fontWeight: FontWeight.w700,
+                                        ),
+                                  ),
+                                ],
+                              ),
+                            ),
+                            const Icon(
+                              Icons.keyboard_arrow_down_rounded,
+                              color: CrabSenseColors.textSecondary,
                             ),
                           ],
                         ),
                       ),
-                      const Icon(
-                        Icons.keyboard_arrow_down_rounded,
-                        color: CrabSenseColors.textSecondary,
-                      ),
-                    ],
+                    ),
                   ),
                 ),
-              ),
+                const SizedBox(width: 8),
+                IconButton(
+                  tooltip: 'Tải lại nhiệm vụ',
+                  onPressed: _refresh,
+                  icon: const Icon(
+                    Icons.refresh_rounded,
+                    color: CrabSenseColors.primary,
+                  ),
+                ),
+              ],
             ),
             const SizedBox(height: 12),
             Container(
@@ -296,25 +313,28 @@ class _InboundTasksScreenState extends State<InboundTasksScreen> {
                 color: const Color(0xFFE8F5EF),
                 borderRadius: BorderRadius.circular(16),
               ),
-              child: Row(
-                children: [
-                  Expanded(
-                    child: _TaskTabButton(
-                      label: 'Kiểm tra lô cua',
-                      icon: Icons.fact_check_outlined,
-                      selected: _selectedTab == 0,
-                      onTap: () => setState(() => _selectedTab = 0),
+              child: IntrinsicHeight(
+                child: Row(
+                  crossAxisAlignment: CrossAxisAlignment.stretch,
+                  children: [
+                    Expanded(
+                      child: _TaskTabButton(
+                        label: 'Kiểm tra lô cua',
+                        icon: Icons.fact_check_outlined,
+                        selected: _selectedTab == 0,
+                        onTap: () => setState(() => _selectedTab = 0),
+                      ),
                     ),
-                  ),
-                  Expanded(
-                    child: _TaskTabButton(
-                      label: 'Nhiệm vụ thả cua',
-                      icon: Icons.sailing_rounded,
-                      selected: _selectedTab == 1,
-                      onTap: () => setState(() => _selectedTab = 1),
+                    Expanded(
+                      child: _TaskTabButton(
+                        label: 'Nhiệm vụ thả cua',
+                        icon: Icons.sailing_rounded,
+                        selected: _selectedTab == 1,
+                        onTap: () => setState(() => _selectedTab = 1),
+                      ),
                     ),
-                  ),
-                ],
+                  ],
+                ),
               ),
             ),
             const SizedBox(height: 10),
@@ -346,7 +366,6 @@ class _InboundTasksScreenState extends State<InboundTasksScreen> {
                 ),
                 areaLoading: _areaTasksKey.currentState?.isLoading ?? true,
                 areaHasError: _areaTasksKey.currentState?.hasError ?? false,
-                onRefresh: _refresh,
                 hasAreaTasks:
                     _areaTasksKey.currentState?.hasTasksForDate(
                       _selectedDate,
@@ -412,8 +431,7 @@ class _TaskTabButton extends StatelessWidget {
             Flexible(
               child: Text(
                 label,
-                maxLines: 1,
-                overflow: TextOverflow.ellipsis,
+                textAlign: TextAlign.center,
                 style: Theme.of(context).textTheme.labelLarge?.copyWith(
                   color: selected
                       ? CrabSenseColors.primary

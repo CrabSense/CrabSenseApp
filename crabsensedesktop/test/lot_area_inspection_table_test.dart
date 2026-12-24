@@ -6,6 +6,8 @@ import 'package:crab_farm_monitor_desktop/services/crab_lot_inbound_service.dart
 import 'package:crab_farm_monitor_desktop/widgets/lot/crab_lot_area_inspection_panel.dart';
 
 class _Service implements CrabLotInboundService {
+  String secondStatus = 'Accepted';
+
   @override
   String get currentUserId => 'manager';
   @override
@@ -30,7 +32,7 @@ class _Service implements CrabLotInboundService {
         },
         {
           'farmingAreaId': '2',
-          'status': 'Accepted',
+          'status': secondStatus,
           'result': 'Good',
           'actualQuantity': 5,
           'deadQuantity': 0,
@@ -65,17 +67,49 @@ void main() {
                     compactTable: true,
                     enabled: false)))));
     await tester.pumpAndSettle();
-    expect(find.text('Duyệt báo cáo'), findsOneWidget);
+    expect(find.text('Báo cáo'), findsOneWidget);
     expect(find.text('Chất lượng'), findsOneWidget);
-    expect(find.text('Xử lý'), findsOneWidget);
+    expect(find.text('Tiếp nhận cua'), findsOneWidget);
     expect(find.text('Đã duyệt'), findsNWidgets(3));
     expect(find.text('Không đạt'), findsNWidgets(2));
-    expect(find.text('Từ chối khu'), findsOneWidget);
+    expect(find.text('Không tiếp nhận cua ở khu này'), findsOneWidget);
     expect(find.text('Cua chết hết'), findsNothing);
     await tester.tap(find.byTooltip('Xem chi tiết').first);
     await tester.pumpAndSettle();
-    expect(find.text('Kết quả tiếp nhận'), findsOneWidget);
-    expect(find.text('Không nhận cua ở khu này · 0 con'), findsOneWidget);
+    expect(find.text('Tiếp nhận cua'), findsNWidgets(2));
+    expect(find.text('Không tiếp nhận cua ở khu này · 0 con'), findsOneWidget);
     expect(find.text('Lý do: Cua chết hết'), findsOneWidget);
+  });
+
+  testWidgets('new report appears without a manual refresh', (tester) async {
+    await tester.binding.setSurfaceSize(const Size(1200, 800));
+    addTearDown(() => tester.binding.setSurfaceSize(null));
+    final service = _Service()..secondStatus = 'Assigned';
+    final lot = FarmingBatchRecord(
+      id: 'lot',
+      boxId: '',
+      batchCode: 'LOT',
+      startDate: DateTime(2026),
+      initialQuantity: 10,
+      currentQuantity: 0,
+      status: 'Pending',
+      plannedAreaQuantities: const {'1': 5, '2': 5},
+    );
+    await tester.pumpWidget(MaterialApp(
+      home: Scaffold(
+        body: CrabLotAreaInspectionPanel(
+          service: service,
+          lot: lot,
+          compactTable: true,
+        ),
+      ),
+    ));
+    await tester.pumpAndSettle();
+    expect(find.text('Chờ duyệt'), findsOneWidget);
+
+    service.secondStatus = 'Submitted';
+    await tester.pump(const Duration(seconds: 5));
+    await tester.pumpAndSettle();
+    expect(find.text('Chờ duyệt'), findsNWidgets(2));
   });
 }

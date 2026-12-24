@@ -1114,7 +1114,7 @@ class _InspectionSubmissionFormState extends State<_InspectionSubmissionForm> {
                           child: CircularProgressIndicator(strokeWidth: 2),
                         )
                       : const Icon(Icons.send_outlined),
-                  label: Text(_busy ? 'Đang xử lý...' : 'Gửi báo cáo kiểm tra'),
+                  label: Text(_busy ? 'Đang xử lý...' : 'Gửi kết quả kiểm tra'),
                 ),
               ],
             ),
