@@ -93,6 +93,7 @@ class CrabIndividual {
     this.carapaceLengthMm = 0,
     required this.releaseDate,
     this.registeredAt,
+    this.initialCondition,
     required this.moltCount,
     required this.healthStatus,
     required this.lifeStatus,
@@ -144,6 +145,7 @@ class CrabIndividual {
   final double carapaceLengthMm;
   final DateTime releaseDate;
   final DateTime? registeredAt;
+  final String? initialCondition;
   final int moltCount;
   final DateTime? lastMoltDate;
   final CrabHealthStatus healthStatus;
@@ -367,6 +369,7 @@ class CrabIndividual {
       carapaceLengthMm: carapaceLengthMm ?? this.carapaceLengthMm,
       releaseDate: releaseDate ?? this.releaseDate,
       registeredAt: registeredAt ?? this.registeredAt,
+      initialCondition: initialCondition,
       moltCount: moltCount ?? this.moltCount,
       lastMoltDate: lastMoltDate ?? this.lastMoltDate,
       healthStatus: healthStatus ?? this.healthStatus,

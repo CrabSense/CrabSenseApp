@@ -189,6 +189,7 @@ CrabIndividual crabFromListItem(CrabManagementListItem item) {
     carapaceLengthMm: item.shellLength ?? 0,
     releaseDate: release,
     registeredAt: parseApiDate(item.stockedAt),
+    initialCondition: item.initialCondition,
     moltCount: item.moltCount,
     lastMoltDate: parseApiDate(item.lastMoltDate),
     healthStatus: mapHealthStatus(item.healthStatus),

@@ -101,7 +101,7 @@ class _AssignedCrabsPanelState extends State<AssignedCrabsPanel> {
         children: [
           for (var i = 0; i < cells.length; i++)
             Expanded(
-              flex: const [3, 3, 2, 3, 2][i],
+              flex: const [3, 3, 2, 3, 2, 3][i],
               child: Padding(
                 padding: const EdgeInsets.symmetric(horizontal: 8),
                 child: cells[i],
@@ -110,6 +110,31 @@ class _AssignedCrabsPanelState extends State<AssignedCrabsPanel> {
         ],
       );
 
+  Widget _initialConditionBadge(CrabIndividual crab) {
+    final value = crab.initialCondition?.trim() ?? '';
+    final (label, foreground, background) = switch (value.toLowerCase()) {
+      'khỏe' => ('Khỏe', const Color(0xFF166534), const Color(0xFFDCFCE7)),
+      'yếu' => ('Yếu', const Color(0xFF854D0E), const Color(0xFFFEF3C7)),
+      'bị thương' => ('Bị thương', const Color(0xFF991B1B), const Color(0xFFFEE2E2)),
+      _ => (value.isEmpty ? 'Chưa ghi nhận' : value,
+          const Color(0xFF475569), const Color(0xFFF1F5F9)),
+    };
+    return Align(
+      alignment: Alignment.centerLeft,
+      child: Container(
+        padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
+        decoration: BoxDecoration(
+          color: background,
+          borderRadius: BorderRadius.circular(12),
+        ),
+        child: Text(
+          label,
+          style: _text(size: 12, strong: true).copyWith(color: foreground),
+        ),
+      ),
+    );
+  }
+
   Widget _row(CrabIndividual crab) => _columns([
         _code(crab),
         Text(crab.areaName, style: _text()),
@@ -117,6 +142,7 @@ class _AssignedCrabsPanelState extends State<AssignedCrabsPanel> {
         Text(crab.boxName ?? '—', style: _text(strong: true)),
         Text('${crab.weightGram.toStringAsFixed(0)} g',
             style: _text(strong: true)),
+        _initialConditionBadge(crab),
       ]);
 
   Widget _mobileRow(CrabIndividual crab) => Column(
@@ -128,6 +154,9 @@ class _AssignedCrabsPanelState extends State<AssignedCrabsPanel> {
           Text(
               'Hộp: ${crab.boxName ?? '—'} · ${crab.weightGram.toStringAsFixed(0)} g',
               style: _text()),
+          const SizedBox(height: 4),
+          Text('Tình trạng lúc thả', style: _text(muted: true)),
+          _initialConditionBadge(crab),
         ],
       );
 
@@ -319,7 +348,8 @@ class _AssignedCrabsPanelState extends State<AssignedCrabsPanel> {
                             'Khu vực',
                             'Dãy',
                             'Hộp',
-                            'Trọng lượng'
+                            'Trọng lượng',
+                            'Tình trạng lúc thả',
                           ])
                             Text(label,
                                 style:
