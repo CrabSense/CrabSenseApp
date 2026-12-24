@@ -994,6 +994,7 @@ class CrabManagementListItem {
     required this.moltCount,
     this.lastMoltDate,
     this.healthStatus,
+    this.initialCondition,
     this.growthStage,
     this.profileNote,
     this.moltingStartedAt,
@@ -1023,6 +1024,7 @@ class CrabManagementListItem {
   final int moltCount;
   final String? lastMoltDate;
   final String? healthStatus;
+  final String? initialCondition;
   final String? growthStage;
   final String? profileNote;
   final String? moltingStartedAt;
@@ -1093,6 +1095,7 @@ class CrabManagementListItem {
               json['Condition'] ??
               molting)
           ?.toString(),
+      initialCondition: (json['initialCondition'] ?? json['InitialCondition'])?.toString(),
       growthStage: (json['growthStage'] ?? json['GrowthStage'])?.toString(),
       profileNote: (json['profileNote'] ?? json['ProfileNote'])?.toString(),
       moltingStartedAt:
