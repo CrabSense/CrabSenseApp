@@ -1094,8 +1094,6 @@ class _CrabLotImportDialogState extends State<_CrabLotImportDialog> {
       quantity: qty,
       supplierName: _supplier.text.trim(),
       totalWeightKg: _kg,
-      weightMinGram: CrabLotCreationValidator.parseWeightDecimal(_minG.text),
-      weightMaxGram: CrabLotCreationValidator.parseWeightDecimal(_maxG.text),
       unitPriceVndPerKg: _unitPrice,
       shippingCostVnd: _parseNum(_shipping.text),
       otherCostVnd: _parseNum(_other.text),
@@ -1493,45 +1491,47 @@ class _CrabLotImportDialogState extends State<_CrabLotImportDialog> {
                                   ],
                                 ),
                               ],
-                              const SizedBox(height: 16),
-                              _label('Khoảng trọng lượng mỗi con'),
-                              LayoutBuilder(
-                                builder: (context, constraints) {
-                                  final min = _weightBoundInput(_minG, 'Tối thiểu');
-                                  final max = _weightBoundInput(_maxG, 'Tối đa');
-                                  if (constraints.maxWidth < 360) {
-                                    return Column(
-                                      crossAxisAlignment:
-                                          CrossAxisAlignment.stretch,
+                              if (widget.editingLot != null) ...[
+                                const SizedBox(height: 16),
+                                _label('Khoảng trọng lượng mỗi con'),
+                                LayoutBuilder(
+                                  builder: (context, constraints) {
+                                    final min = _weightBoundInput(_minG, 'Tối thiểu');
+                                    final max = _weightBoundInput(_maxG, 'Tối đa');
+                                    if (constraints.maxWidth < 360) {
+                                      return Column(
+                                        crossAxisAlignment:
+                                            CrossAxisAlignment.stretch,
+                                        children: [
+                                          min,
+                                          const SizedBox(height: 12),
+                                          max
+                                        ],
+                                      );
+                                    }
+                                    return Row(
+                                      crossAxisAlignment: CrossAxisAlignment.start,
                                       children: [
-                                        min,
-                                        const SizedBox(height: 12),
-                                        max
+                                        Expanded(child: min),
+                                        const SizedBox(width: 12),
+                                        Expanded(child: max),
                                       ],
                                     );
-                                  }
-                                  return Row(
-                                    crossAxisAlignment: CrossAxisAlignment.start,
-                                    children: [
-                                      Expanded(child: min),
-                                      const SizedBox(width: 12),
-                                      Expanded(child: max),
-                                    ],
-                                  );
-                                },
-                              ),
-                              if (_declaredRangeWarning != null) ...[
-                                const SizedBox(height: 8),
-                                Text(_declaredRangeWarning!,
-                                    style: TextStyle(
-                                        color: Colors.orange.shade800,
-                                        fontSize: 12)),
-                              ],
-                              if (_weightRelationError != null) ...[
-                                const SizedBox(height: 8),
-                                Text(_weightRelationError!,
-                                    style: const TextStyle(
-                                        color: DashboardColors.risk, fontSize: 12)),
+                                  },
+                                ),
+                                if (_declaredRangeWarning != null) ...[
+                                  const SizedBox(height: 8),
+                                  Text(_declaredRangeWarning!,
+                                      style: TextStyle(
+                                          color: Colors.orange.shade800,
+                                          fontSize: 12)),
+                                ],
+                                if (_weightRelationError != null) ...[
+                                  const SizedBox(height: 8),
+                                  Text(_weightRelationError!,
+                                      style: const TextStyle(
+                                          color: DashboardColors.risk, fontSize: 12)),
+                                ],
                               ],
                             ],
                           ),

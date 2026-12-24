@@ -25,4 +25,35 @@ void main() {
     expect(opened, isTrue);
     expect(closed, isTrue);
   });
+
+  testWidgets('quick view uses the approved target for completed lots',
+      (tester) async {
+    final lot = FarmingBatchRecord(
+      id: 'lot',
+      boxId: '',
+      batchCode: 'LOT-001',
+      startDate: DateTime(2026),
+      initialQuantity: 15,
+      currentQuantity: 10,
+      status: 'Completed',
+      registrationTargetQuantity: 10,
+      registeredQuantity: 10,
+      remainingQuantity: 0,
+    );
+    await tester.pumpWidget(MaterialApp(
+      home: Scaffold(
+        body: CrabLotInboundDetailPanel(
+          lot: lot,
+          onClose: () {},
+          onOpenFull: null,
+        ),
+      ),
+    ));
+    expect(find.text('15 con'), findsOneWidget);
+    expect(find.text('10 / 10 con · 100%'), findsOneWidget);
+    expect(find.text('Còn chờ: 0 con'), findsOneWidget);
+    expect(tester.widget<LinearProgressIndicator>(
+      find.byType(LinearProgressIndicator),
+    ).value, 1);
+  });
 }
