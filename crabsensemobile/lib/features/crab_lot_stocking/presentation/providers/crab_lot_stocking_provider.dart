@@ -337,6 +337,29 @@ class CrabLotStockingProvider extends ChangeNotifier {
       _aboveRegistrationFloor(task, details!) &&
       !details!.assignment.isAssigned;
 
+  Future<bool> reportShortfall(CrabLotStockingTask task, int missing, String reason) async {
+    final current = details;
+    if (current == null || !canRegister(task) ||
+        missing <= 0 || missing > current.remainingQuantity) return false;
+    final generation = scopeGeneration;
+    final revision = _session.revision;
+    final key = _startKey(task);
+    if (!_summaryLocks.add(key)) return false;
+    _emit();
+    try {
+      final identity = await _readBoundIdentity(generation, revision);
+      if (!isScopeCurrent(generation) || _session.revision != revision ||
+          !identical(current, details)) return false;
+      await _repository.reportShortfall(identity, current, missing, reason);
+      return isScopeCurrent(generation);
+    } catch (_) {
+      return false;
+    } finally {
+      _summaryLocks.remove(key);
+      _emit();
+    }
+  }
+
   bool canCompleteArea(CrabLotStockingTask task) {
     final current = details;
     final listed = _currentTask(task);

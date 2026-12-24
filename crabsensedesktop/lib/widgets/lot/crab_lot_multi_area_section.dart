@@ -199,8 +199,7 @@ class _MultiAreaState extends State<CrabLotMultiAreaSection> {
         if (_busy && !_assigning) const LinearProgressIndicator(),
         if (_error != null) Text(_error!, style: TextStyle(color: Theme.of(context).colorScheme.error)),
         if (tasks != null) ...[
-          _workSummary(plan, tasks),
-          const SizedBox(height: 16),
+          const SizedBox(height: 12),
           _workTable(plan, tasks),
           const SizedBox(height: 8),
           const Divider(),
@@ -216,39 +215,6 @@ class _MultiAreaState extends State<CrabLotMultiAreaSection> {
               onWorkflowRefresh: () async { await widget.onWorkflowRefresh(); await _load(); }),
         ],
       ]));
-  }
-
-  Widget _workSummary(Map<String, int> plan, List<CrabLotStockingTask> tasks) {
-    final decisions = _decisions;
-    final ready = decisions != null && decisions.allDecided && decisions.hasInspections;
-    final target = ready ? plan.entries.fold<int>(0, (n, e) => n + decisions.target(e.key, e.value)) : null;
-    final registered = tasks.fold<int>(0, (n, t) => n + t.registeredQuantity);
-    final unassigned = ready ? plan.entries.where((e) => decisions.target(e.key, e.value) > 0 &&
-        !tasks.any((t) => t.farmingAreaId.toLowerCase() == e.key.toLowerCase())).length : null;
-    return LayoutBuilder(builder: (context, constraints) {
-      final columns = constraints.maxWidth >= 560 ? 3 : 1;
-      const gap = 12.0;
-      final width = (constraints.maxWidth - gap * (columns - 1)) / columns;
-      return Wrap(spacing: gap, runSpacing: gap, children: [
-        for (final (label, value) in [
-          ('Khu cần phân công', unassigned == null ? '—' : '$unassigned khu'),
-          ('Đã phân hộp', target == null ? '$registered con' : '$registered / $target con'),
-          ('Còn lại', target == null ? '—' : '${(target - registered).clamp(0, target)} con'),
-        ])
-          SizedBox(width: width, child: Container(
-            padding: const EdgeInsets.all(12),
-            decoration: BoxDecoration(
-              border: Border.all(color: Theme.of(context).colorScheme.outlineVariant),
-              borderRadius: BorderRadius.circular(LotDetailTokens.inputRadius),
-            ),
-            child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-              Text(label, style: Theme.of(context).textTheme.bodyMedium),
-              const SizedBox(height: 4),
-              Text(value, style: Theme.of(context).textTheme.titleLarge?.copyWith(fontWeight: FontWeight.w700)),
-            ]),
-          )),
-      ]);
-    });
   }
 
   Widget _workTable(Map<String, int> plan, List<CrabLotStockingTask> tasks) {
@@ -307,7 +273,8 @@ class _MultiAreaState extends State<CrabLotMultiAreaSection> {
         !ready && !canAssign ? 'Chờ chốt kiểm tra' : task == null ? 'Chưa phân công' :
         switch (task.assignmentStatus) {
           CrabLotStockingAssignmentStatus.assigned => 'Chờ bắt đầu',
-          CrabLotStockingAssignmentStatus.inProgress => 'Đang thả cua',
+          CrabLotStockingAssignmentStatus.inProgress => remaining == 0
+              ? 'Đủ chỉ tiêu · Chờ xác nhận' : 'Đang thả cua',
           CrabLotStockingAssignmentStatus.summarySubmitted => 'Đã gửi tổng kết',
           CrabLotStockingAssignmentStatus.completed => 'Đã hoàn thành',
         };
@@ -349,38 +316,157 @@ class _MultiAreaState extends State<CrabLotMultiAreaSection> {
     ]);
   }
 
+  Future<void> _reviewShortfall(CrabLotStockingTask task) async {
+    if (!_current || _busy) return;
+    setState(() => _busy = true);
+    try {
+      final reports = await widget.service.loadShortfalls(task);
+      if (!_current) return;
+      final selected = await showDialog<String>(
+        context: context,
+        builder: (dialogContext) => AlertDialog(
+          title: const Text('Duyệt báo thiếu cua'),
+          content: SizedBox(width: 460, child: SingleChildScrollView(
+            child: Column(mainAxisSize: MainAxisSize.min, children: [
+              if (reports.isEmpty) const Text('Khu này không có báo thiếu chờ duyệt.'),
+              for (final report in reports)
+                ListTile(
+                  title: Text('Thiếu ${report.missing} con'),
+                  subtitle: Text(report.reason),
+                  trailing: FilledButton(
+                    onPressed: report.missing > 0 && report.missing <= task.remainingQuantity
+                        ? () => Navigator.pop(dialogContext, report.id) : null,
+                    child: Text('Duyệt còn ${task.targetQuantity - report.missing} con'),
+                  ),
+                ),
+            ]),
+          )),
+          actions: [
+            TextButton(onPressed: () => Navigator.pop(dialogContext), child: const Text('Đóng')),
+          ],
+        ),
+      );
+      if (!_current || selected == null) return;
+      await widget.service.approveShortfall(task, selected);
+      if (!_current) return;
+      await widget.onWorkflowRefresh();
+    } catch (error) {
+      if (_current) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(content: Text('Không duyệt được báo thiếu. $error')),
+        );
+      }
+    } finally {
+      if (_current) {
+        setState(() => _busy = false);
+        await _load();
+      }
+    }
+  }
+
+  Future<void> _showShortfallHistory(CrabLotStockingTask task) async {
+    final history = widget.service.loadShortfallHistory(task);
+    await showDialog<void>(
+      context: context,
+      builder: (dialogContext) => AlertDialog(
+        title: Text('Lịch sử duyệt báo thiếu · ${widget.areaNames[task.farmingAreaId.toLowerCase()] ?? 'Khu nuôi'}'),
+        content: SizedBox(
+          width: 520,
+          child: FutureBuilder(
+            future: history,
+            builder: (context, snapshot) {
+              if (!_current) return const Text('Phạm vi quản lý đã thay đổi.');
+              if (snapshot.connectionState == ConnectionState.waiting) {
+                return const LinearProgressIndicator();
+              }
+              if (snapshot.hasError) return const Text('Không tải được lịch sử duyệt báo thiếu.');
+              final entries = snapshot.data ?? [];
+              if (entries.isEmpty) return const Text('Khu này chưa có lần duyệt báo thiếu.');
+              final localizations = MaterialLocalizations.of(context);
+              return SingleChildScrollView(child: Column(
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  for (final entry in entries)
+                    ListTile(
+                      title: Text('${entry.before} con → ${entry.after} con'),
+                      subtitle: Column(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [
+                          Text(entry.reason ?? 'Chưa ghi nhận lý do'),
+                          Text(entry.approver?.trim().isNotEmpty == true
+                              ? entry.approver! : 'Không rõ người duyệt'),
+                          Text(
+                            '${localizations.formatCompactDate(entry.approvedAt.toLocal())} · ${localizations.formatTimeOfDay(TimeOfDay.fromDateTime(entry.approvedAt.toLocal()))}',
+                          ),
+                        ],
+                      ),
+                    ),
+                ],
+              ));
+            },
+          ),
+        ),
+        actions: [
+          TextButton(onPressed: () => Navigator.pop(dialogContext), child: const Text('Đóng')),
+        ],
+      ),
+    );
+  }
+
   Widget _areaCard(String area, int target, CrabLotStockingTask? task) {
     final decisions = _decisions;
     final effective = decisions?.target(area, target) ?? 0;
-    final label = decisions?.label(area);
-    return Card(child: Padding(padding: const EdgeInsets.all(12), child: Column(
-      crossAxisAlignment: CrossAxisAlignment.start, children: [
-        Text(widget.areaNames[area] ?? area, style: const TextStyle(fontWeight: FontWeight.bold)),
-        Text('Kế hoạch ban đầu: $target con'),
-        if (label != null) Text('Xử lý: $label'),
-        if (decisions?.hasInspections == true && decisions!.allDecided)
-          Text('Tiếp nhận: $effective con'),
-        if (decisions == null) const Text('Chưa tải được kết quả kiểm tra.'),
-        if (task != null) ...[
-          Text('Nhân viên được phân công: ${task.activeStaffUserIds.length}'),
-          for (final id in task.activeStaffUserIds)
-            Text('• ${_staffNames[id.toLowerCase()] ?? id}${id.toLowerCase() == task.assignedStaffUserId.toLowerCase() ? " · Phụ trách tổng kết" : ""}'),
-          if (effective > 0 && task.isResponsibleManager && (task.assignmentStatus == CrabLotStockingAssignmentStatus.assigned ||
-              task.assignmentStatus == CrabLotStockingAssignmentStatus.inProgress))
-            TextButton.icon(onPressed: widget.enabled && !_busy ? () => _assign(area, task) : null,
-              icon: const Icon(Icons.manage_accounts_outlined), label: const Text('Thay đổi phân công')),
-          Text('Đã đăng ký: ${task.registeredQuantity} / ${task.targetQuantity} con'),
-          Text('Trạng thái: ${switch (task.assignmentStatus) {
-                  CrabLotStockingAssignmentStatus.assigned => 'Chờ bắt đầu',
-                  CrabLotStockingAssignmentStatus.inProgress => 'Đang thả cua',
-                  CrabLotStockingAssignmentStatus.summarySubmitted => 'Đã gửi tổng kết',
-                  CrabLotStockingAssignmentStatus.completed => 'Đã hoàn thành',
-                }}'),
-          LinearProgressIndicator(value: task.targetQuantity == 0 ? 0 : task.registeredQuantity / task.targetQuantity),
-        ] else if (effective > 0)
-          FilledButton(onPressed: widget.enabled && !_busy ? () => _assign(area) : null,
-            child: const Text('Phân công khu')),
-      ])));
+    final theme = Theme.of(context);
+    final actions = <Widget>[
+      if (task != null) ...[
+        if (task.isResponsibleManager)
+          TextButton.icon(
+            onPressed: () => _showShortfallHistory(task),
+            icon: const Icon(Icons.history),
+            label: const Text('Lịch sử duyệt báo thiếu'),
+          ),
+        if (task.isResponsibleManager &&
+            task.assignmentStatus == CrabLotStockingAssignmentStatus.inProgress &&
+            task.remainingQuantity > 0)
+          TextButton(
+            onPressed: widget.enabled && !_busy ? () => _reviewShortfall(task) : null,
+            child: const Text('Duyệt báo thiếu cua'),
+          ),
+        if (effective > 0 && task.isResponsibleManager &&
+            (task.assignmentStatus == CrabLotStockingAssignmentStatus.assigned ||
+                task.assignmentStatus == CrabLotStockingAssignmentStatus.inProgress))
+          TextButton.icon(
+            onPressed: widget.enabled && !_busy ? () => _assign(area, task) : null,
+            icon: const Icon(Icons.manage_accounts_outlined),
+            label: const Text('Thay đổi phân công'),
+          ),
+      ] else if (effective > 0)
+        FilledButton(
+          onPressed: widget.enabled && !_busy ? () => _assign(area) : null,
+          child: const Text('Phân công khu'),
+        ),
+    ];
+    final hasAdjustedTarget = task != null && task.targetQuantity < effective;
+    final showPlanned = decisions?.allDecided == true && target != effective;
+    final notes = <String>[
+      if (showPlanned) 'Dự kiến ban đầu: $target con',
+      if (hasAdjustedTarget) 'Chỉ tiêu sau duyệt báo thiếu: ${task.targetQuantity} con',
+      if (decisions == null) 'Chưa tải được kết quả kiểm tra.',
+    ];
+    if (notes.isEmpty && actions.isEmpty) return const SizedBox.shrink();
+
+    return Padding(
+      padding: const EdgeInsets.fromLTRB(12, 4, 12, 8),
+      child: Wrap(
+        spacing: 16,
+        runSpacing: 4,
+        crossAxisAlignment: WrapCrossAlignment.center,
+        children: [
+          for (final note in notes) Text(note, style: theme.textTheme.bodySmall),
+          ...actions,
+        ],
+      ),
+    );
   }
 }
 

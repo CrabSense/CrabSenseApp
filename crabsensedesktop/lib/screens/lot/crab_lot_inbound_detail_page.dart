@@ -540,72 +540,93 @@ class _CrabLotInboundDetailPageState extends State<CrabLotInboundDetailPage>
     final difference = declared != null && stats.received != null
         ? stats.received! - declared
         : null;
+    final eligible = stats.eligible;
+    final isAdjusted = eligible != null && target != null && target < eligible;
+    final dead = stats.dead ?? 0;
+    final notAccepted = stats.liveNotAccepted ?? 0;
+    const labelStyle =
+        TextStyle(color: LotDetailTokens.textSecondary, fontSize: 13);
+    const valueStyle = TextStyle(
+      color: LotDetailTokens.textPrimary,
+      fontSize: 17,
+      fontWeight: FontWeight.w700,
+    );
+
     return Padding(
       padding: const EdgeInsets.fromLTRB(16, 8, 16, 12),
-      child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
-        Row(children: [
-          for (final (label, value) in [
-            ('Khai báo', declared),
-            ('Thực nhận', stats.received),
-            ('Đủ điều kiện nuôi', stats.eligible),
-            ('Đã phân hộp', placed),
-          ])
-            Expanded(
-                child: Column(
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    children: [
-                  Text(label,
-                      maxLines: 1,
-                      overflow: TextOverflow.ellipsis,
-                      style: TextStyle(
-                          color: LotDetailTokens.textSecondary, fontSize: 13)),
-                  Text(count(value),
-                      maxLines: 1,
-                      overflow: TextOverflow.ellipsis,
-                      style: TextStyle(
-                          color: LotDetailTokens.textPrimary,
-                          fontSize: 17,
-                          fontWeight: FontWeight.w700)),
-                ])),
-        ]),
-        const SizedBox(height: 6),
-        Row(children: [
-          Expanded(
-              child: Text.rich(
-                TextSpan(children: [
-                  TextSpan(
-                    text: 'Chết khi kiểm tra: ${count(stats.dead)}',
-                    style: TextStyle(
-                      color: (stats.dead ?? 0) > 0
-                          ? LotDetailTokens.danger
-                          : LotDetailTokens.textSecondary,
-                      fontWeight: (stats.dead ?? 0) > 0
-                          ? FontWeight.w700 : FontWeight.w400,
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          Row(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              for (final (label, value, showsProgress) in [
+                ('Khai báo', count(declared), false),
+                ('Thực nhận', count(stats.received), false),
+                ('Đủ điều kiện nuôi', count(eligible), false),
+                ('Phân hộp', target == null ? count(placed) : '$placed / $target con', true),
+              ])
+                Expanded(
+                  child: Padding(
+                    padding: const EdgeInsets.only(right: 12),
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        Text(label, style: labelStyle),
+                        const SizedBox(height: 2),
+                        Text(value, style: valueStyle),
+                        if (showsProgress) ...[
+                          if (isAdjusted || target == null)
+                            Text(
+                              isAdjusted ? 'Chỉ tiêu đã điều chỉnh' : 'Chưa chốt chỉ tiêu',
+                              style: labelStyle,
+                            ),
+                          if (progress != null) ...[
+                            const SizedBox(height: 4),
+                            LinearProgressIndicator(
+                              value: progress,
+                              minHeight: 4,
+                              backgroundColor: LotDetailTokens.border,
+                              valueColor: AlwaysStoppedAnimation(LotDetailTokens.primary),
+                            ),
+                          ],
+                        ],
+                      ],
                     ),
                   ),
-                  TextSpan(text: '  ·  Cua sống không tiếp nhận: ${count(stats.liveNotAccepted)}'),
-                ]),
-                style: const TextStyle(fontSize: 13, color: LotDetailTokens.textSecondary),
-              )),
-          if (stats.liveNotAccepted != null && stats.liveNotAccepted! > 0)
-            TextButton(
-                onPressed: () => _selectTab(1),
-                child: const Text('Lý do theo khu')),
-        ]),
-        Text(
-            '${target == null ? "Tiến độ phân hộp · Chưa chốt chỉ tiêu" : "Tiến độ phân hộp · $placed / $target con"}${difference != null && difference != 0 ? " · Chênh lệch khai báo: ${difference > 0 ? '+' : ''}$difference con" : ""}',
-            maxLines: 1,
-            overflow: TextOverflow.ellipsis,
-            style: TextStyle(fontSize: 13, color: LotDetailTokens.textSecondary)),
-        if (progress != null) ...[
-          const SizedBox(height: 4),
-          LinearProgressIndicator(
-              value: progress,
-              minHeight: 4,
-              backgroundColor: LotDetailTokens.border,
-              valueColor: AlwaysStoppedAnimation(LotDetailTokens.primary)),
+                ),
+            ],
+          ),
+          if (dead > 0 || notAccepted > 0 || (difference ?? 0) != 0) ...[
+            const SizedBox(height: 8),
+            Wrap(
+              spacing: 16,
+              runSpacing: 4,
+              crossAxisAlignment: WrapCrossAlignment.center,
+              children: [
+                if (dead > 0)
+                  Text(
+                    'Chết khi kiểm tra: $dead con',
+                    style: labelStyle.copyWith(
+                      color: LotDetailTokens.danger,
+                      fontWeight: FontWeight.w600,
+                    ),
+                  ),
+                if (notAccepted > 0)
+                  TextButton(
+                    onPressed: () => _selectTab(1),
+                    child: Text('Cua sống không tiếp nhận: $notAccepted con'),
+                  ),
+                if (difference != null && difference != 0)
+                  Text(
+                    'So với khai báo: ${difference > 0 ? '+' : ''}$difference con',
+                    style: labelStyle,
+                  ),
+              ],
+            ),
+          ],
         ],
-      ]),
+      ),
     );
   }
 

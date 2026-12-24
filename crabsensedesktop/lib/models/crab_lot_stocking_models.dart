@@ -120,7 +120,7 @@ class CrabLotStockingAssignment {
       assignedByUserId: _requiredGuid(json, 'assignedByUserId'),
       assignedStaffUserId: _requiredGuid(json, 'assignedStaffUserId'),
       activeStaffUserIds: _staffIds(json),
-      targetQuantity: _positiveQuantity(
+      targetQuantity: _quantity(
         json,
         'targetQuantity',
       ),
@@ -488,7 +488,7 @@ class CrabLotStockingTask {
       ),
       assignedStaffUserId: _requiredGuid(json, 'assignedStaffUserId'),
       activeStaffUserIds: _staffIds(json),
-      targetQuantity: _positiveQuantity(
+      targetQuantity: _quantity(
         json,
         'targetQuantity',
       ),

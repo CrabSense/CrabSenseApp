@@ -74,6 +74,8 @@ void main() {
     expect(find.text('Cua chết hết'), findsNothing);
     await tester.tap(find.byTooltip('Xem chi tiết').first);
     await tester.pumpAndSettle();
+    expect(find.text('Kết quả tiếp nhận'), findsOneWidget);
+    expect(find.text('Không nhận cua ở khu này · 0 con'), findsOneWidget);
     expect(find.text('Lý do: Cua chết hết'), findsOneWidget);
   });
 }

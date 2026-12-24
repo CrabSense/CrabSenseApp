@@ -819,6 +819,15 @@ class CrabLotStockingService extends ChangeNotifier {
     }
   }
 
+  Future<List<({String id, int missing, String reason})>> loadShortfalls(CrabLotStockingTask task) =>
+      _api.fetchStockingShortfalls(token, task);
+
+  Future<List<({String? reason, int before, int after, String? approver, DateTime approvedAt})>>
+      loadShortfallHistory(CrabLotStockingTask task) => _api.fetchStockingShortfallHistory(token, task);
+
+  Future<void> approveShortfall(CrabLotStockingTask task, String reportId) =>
+      _api.approveStockingShortfall(token, task, reportId);
+
   Future<void> updateAreaTeam(CrabLotStockingTask task, List<String> staffIds, {String? reason}) async {
     final generation = _scopeGeneration;
     if (!_isManager || !isScopeCurrent(generation)) throw StateError('Không có quyền quản lý.');

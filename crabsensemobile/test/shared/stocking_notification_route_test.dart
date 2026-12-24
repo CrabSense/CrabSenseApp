@@ -15,6 +15,17 @@ void main() {
     expect(uri.queryParameters['lotId'], lotId);
   });
 
+  test('Shortfall approval opens the exact assignment from persisted notification data', () {
+    const assignmentId = 'bf2c810a-ace0-467c-8b0d-2ac1a2867803';
+    final location = workflowNotificationLocation({
+      'targetType': 'crab_lot_stocking_assignment',
+      'targetId': assignmentId,
+    });
+    final uri = Uri.parse(location!);
+    expect(uri.path, '/work/crab-lot-stocking');
+    expect(uri.queryParameters, {'assignmentId': assignmentId});
+  });
+
   test('Older stocking history does not open inspection', () {
     final location = workflowNotificationLocation({
       'typeCode': 'assignment_assigned',
