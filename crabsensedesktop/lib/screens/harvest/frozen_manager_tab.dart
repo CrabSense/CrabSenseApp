@@ -6,6 +6,7 @@ import '../../services/cloud_api_client.dart';
 import '../../services/harvest_sales_service.dart';
 import '../../utils/harvest_time.dart';
 import 'frozen_lot_tools.dart';
+import 'frozen_stock_summary.dart';
 import 'manager_harvest_feedback.dart';
 
 class FrozenManagerTab extends StatefulWidget {
@@ -21,6 +22,7 @@ class _FrozenManagerTabState extends State<FrozenManagerTab> {
   bool _busy = false;
   // Mở danh sách phiếu chờ duyệt trước để Manager thấy ngay việc cần xử lý.
   bool _showLots = false;
+  bool _stockOnly = false;
   bool _pendingOnly = true;
   String? _focusedId;
 
@@ -623,8 +625,6 @@ class _FrozenManagerTabState extends State<FrozenManagerTab> {
                   icon: const Icon(Icons.refresh),
                   tooltip: 'Tải lại'),
             ]),
-            const Text(
-                'Manager duyệt phiếu nhập/xuất. Phiếu nhập gắn Voucher thu hoạch sẽ cập nhật tồn kho ngay khi duyệt.'),
             const SizedBox(height: 12),
             Expanded(
                 child: FutureBuilder<List<List<Map<String, dynamic>>>>(
@@ -643,6 +643,20 @@ class _FrozenManagerTabState extends State<FrozenManagerTab> {
                                   child: const Text('Thử lại')),
                             ]));
                       final lots = snap.data?[0] ?? [];
+                      final shownLots = lots
+                          .where((lot) => !_stockOnly || frozenLotHasStock(lot))
+                          .toList()
+                        ..sort((a, b) => _value(a, 'expiryDate')
+                            .compareTo(_value(b, 'expiryDate')));
+                      final nowVn = DateTime.now().toUtc().add(const Duration(hours: 7));
+                      final monthStart = DateTime.utc(nowVn.year, nowVn.month);
+                      final needsMonthClose = lots.any((lot) {
+                        final frozen = DateTime.tryParse(_value(lot, 'frozenDate'));
+                        return _value(lot, 'lotCode').startsWith('FZM-') &&
+                            _value(lot, 'isOpenForInbound') == 'true' &&
+                            frozen != null &&
+                            frozen.isBefore(monthStart);
+                      });
                       final transactions = snap.data?[1] ?? [];
                       final balances = snap.data?[2] ?? [];
                       final lotCodes = {
@@ -661,6 +675,14 @@ class _FrozenManagerTabState extends State<FrozenManagerTab> {
                           ? (_pendingOnly ? pending : transactions)
                           : transactions.where((row) => _value(row, 'id') == selectedId).toList();
                       return ListView(children: [
+                        FrozenStockSummary(
+                          lots: lots,
+                          onShowStock: () => setState(() {
+                            _showLots = true;
+                            _stockOnly = true;
+                          }),
+                        ),
+                        const SizedBox(height: 12),
                         if (selectedId != null)
                           Align(
                             alignment: Alignment.centerLeft,
@@ -681,18 +703,40 @@ class _FrozenManagerTabState extends State<FrozenManagerTab> {
                           ChoiceChip(
                             label: Text('Lô cấp đông (${lots.length})'),
                             selected: _showLots,
-                            onSelected: (_) => setState(() => _showLots = true),
+                            onSelected: (_) => setState(() {
+                              _showLots = true;
+                              _stockOnly = false;
+                            }),
                           ),
                         ]),
                         const SizedBox(height: 12),
+                        if (needsMonthClose) ...[
+                          const Text(
+                            'Chờ chốt lô tháng trước. Hãy xử lý các phiếu đã gửi, '
+                            'rồi chọn Sửa và bỏ chọn Mở lô nhận cua.',
+                          ),
+                          const SizedBox(height: 8),
+                        ],
                         if (_showLots) ...[
-                        Text('Lô cấp đông (${lots.length})',
+                        if (_stockOnly)
+                          Align(
+                            alignment: Alignment.centerLeft,
+                            child: FilterChip(
+                              label: const Text('Chỉ lô còn tồn'),
+                              selected: true,
+                              onSelected: (_) => setState(() => _stockOnly = false),
+                            ),
+                          ),
+                        Text('Lô cấp đông (${shownLots.length})',
                             style: Theme.of(context).textTheme.titleMedium),
-                        if (lots.isEmpty)
-                          const Padding(
-                              padding: EdgeInsets.all(12),
-                              child: Text('Chưa có lô cấp đông.')),
-                        for (final lot in lots)
+                        if (shownLots.isEmpty)
+                          Padding(
+                            padding: const EdgeInsets.all(12),
+                            child: Text(_stockOnly
+                                ? 'Trại này không còn lô tồn kho.'
+                                : 'Chưa có lô cấp đông.'),
+                          ),
+                        for (final lot in shownLots)
                           FrozenLotCard(
                             key: ValueKey(_value(lot, 'id')),
                             service: widget.service,
@@ -764,6 +808,8 @@ class _FrozenManagerTabState extends State<FrozenManagerTab> {
                                         title: const Text('Chi tiết phiếu'),
                                         children: [_transactionCrabDetails(row, lots)],
                                       ),
+                                      if (_value(row, 'storageLocation').isNotEmpty)
+                                        Text('Vị trí lưu kho: ${_value(row, 'storageLocation')}'),
                                       if (_value(row, 'rejectionReason').isNotEmpty)
                                         Text(
                                             'Lý do từ chối: ${_value(row, 'rejectionReason')}'),

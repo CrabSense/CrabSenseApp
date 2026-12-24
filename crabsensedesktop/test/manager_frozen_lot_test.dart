@@ -34,6 +34,73 @@ void main() {
   setUp(
       () => dotenv.testLoad(fileInput: 'CLOUD_API_URL=http://localhost:5080'));
 
+  testWidgets('Tổng tồn theo trại và lọc lô còn tồn', (tester) async {
+    await tester.binding.setSurfaceSize(const Size(920, 860));
+    addTearDown(() => tester.binding.setSurfaceSize(null));
+    final service = HarvestSalesService(
+      session: session,
+      api: CloudApiClient(client: MockClient((request) async {
+        final rows = request.url.path.endsWith('/frozen-lots')
+            ? [
+                {...lot, 'lotCode': 'Lô đang giữ', 'status': 'Reserved',
+                  'expiryDate': '2027-06-01'},
+                {...lot, 'id': 'expired', 'lotCode': 'Lô hết hạn',
+                  'quantity': 3, 'weightKg': 0.173, 'status': 'Expired',
+                  'expiryDate': '2026-06-01'},
+                {...lot, 'id': 'empty', 'lotCode': 'Lô đã xuất',
+                  'quantity': 0, 'weightKg': 0, 'status': 'Shipped'},
+                {...lot, 'id': 'foreign', 'farmingAreaId': 'area-b',
+                  'quantity': 10, 'weightKg': 9},
+              ]
+            : <Object>[];
+        return http.Response(jsonEncode({'success': true, 'data': rows}), 200,
+            headers: {'content-type': 'application/json; charset=utf-8'});
+      })),
+    );
+    addTearDown(service.dispose);
+
+    await tester.pumpWidget(MaterialApp(
+      home: Scaffold(body: FrozenManagerTab(service: service)),
+    ));
+    await tester.pumpAndSettle();
+
+    expect(find.text('2 lô'), findsOneWidget);
+    expect(find.text('5 con'), findsOneWidget);
+    expect(find.text('0.423 kg'), findsOneWidget);
+    await tester.tap(find.text('Lô còn tồn'));
+    await tester.pumpAndSettle();
+    expect(find.byKey(const ValueKey('expired')), findsOneWidget);
+    expect(find.byKey(const ValueKey('lot-a')), findsOneWidget);
+    expect(find.byKey(const ValueKey('empty')), findsNothing);
+    expect(find.byKey(const ValueKey('foreign')), findsNothing);
+    expect(
+      tester.getTopLeft(find.byKey(const ValueKey('expired'))).dy,
+      lessThan(tester.getTopLeft(find.byKey(const ValueKey('lot-a'))).dy),
+    );
+
+    await tester.tap(find.text('Chỉ lô còn tồn'));
+    await tester.pumpAndSettle();
+    expect(find.byKey(const ValueKey('empty')), findsOneWidget);
+  });
+
+  test('Tải đủ các trang lô của trại', () async {
+    final pages = <String>[];
+    final api = CloudApiClient(client: MockClient((request) async {
+      final query = request.url.queryParameters;
+      expect(query['farmingAreaId'], farm.id);
+      expect(query['pageSize'], '100');
+      pages.add(query['page']!);
+      final length = pages.length == 1 ? 100 : 1;
+      return http.Response(jsonEncode({
+        'success': true,
+        'data': List.generate(length, (index) => {'id': '${pages.length}-$index'}),
+      }), 200);
+    }));
+    final lots = await api.fetchFrozenLots(session.token, farmingAreaId: farm.id);
+    expect(pages, ['1', '2']);
+    expect(lots, hasLength(101));
+  });
+
   for (final type in ['Inbound', 'Outbound']) {
     testWidgets('Thông báo mở phiếu $type đúng ID dù đã hoàn tất', (tester) async {
       final paths = <String>[];
@@ -130,9 +197,8 @@ void main() {
         if (request.method == 'POST') {
           expect(jsonDecode(request.body), {
             'farmingAreaId': 'area-a',
-            'storageLocation': 'Tủ thử',
-            'isOpenForInbound': false,
-            'capacityKg': 12.345,
+            'storageLocation': null,
+            'isOpenForInbound': true,
           });
           return http.Response(
             '{"success":true,"data":{"id":"lot-new","lotCode":"FZ-SERVER"}}',
@@ -161,12 +227,9 @@ void main() {
     ));
     await tester.tap(find.text('Mở hộp thoại'));
     await tester.pumpAndSettle();
-    expect(find.byType(TextField), findsNWidgets(2));
-    expect(find.text('Vị trí lưu kho (tùy chọn)'), findsOneWidget);
-    final open = tester.widget<CheckboxListTile>(find.byType(CheckboxListTile));
-    expect(open.value, isFalse);
-    expect(open.onChanged, isNull);
-    expect(find.text('Không thể tạo lô mới vì có lô đang mở'), findsOneWidget);
+    expect(find.byType(TextField), findsNothing);
+    expect(find.byType(CheckboxListTile), findsNothing);
+    expect(find.text('Cần chốt lô đang mở trước khi tạo lô mới.'), findsOneWidget);
     expect(find.text('Phiếu thu hoạch'), findsNothing);
     expect(find.text('Phân loại'), findsNothing);
     expect(find.text('Mã lô'), findsNothing);
@@ -186,21 +249,8 @@ void main() {
     hasOpenLot = false;
     await tester.tap(find.text('Mở hộp thoại'));
     await tester.pumpAndSettle();
-    expect(find.text('Không thể tạo lô mới vì có lô đang mở'), findsNothing);
+    expect(find.text('Cần chốt lô đang mở trước khi tạo lô mới.'), findsNothing);
     expect(tester.widget<FilledButton>(create).onPressed, isNotNull);
-    await tester.tap(find.byType(CheckboxListTile));
-    await tester.pumpAndSettle();
-    await tester.enterText(
-      find.widgetWithText(TextField, 'Vị trí lưu kho (tùy chọn)'), 'Tủ thử');
-    final capacity = find.widgetWithText(TextFormField, 'Sức chứa tối đa (kg)');
-    for (final invalid in ['', 'abc', '0', '-1', '0,0001', '1000000000']) {
-      await tester.enterText(capacity, invalid);
-      await tester.tap(create);
-      await tester.pumpAndSettle();
-      expect(find.text('Nhập sức chứa lớn hơn 0, tối đa 3 chữ số thập phân.'), findsOneWidget);
-      expect(requests, isEmpty);
-    }
-    await tester.enterText(capacity, '12,345');
     await tester.tap(create);
     await tester.pumpAndSettle();
     expect(refreshed, isTrue);

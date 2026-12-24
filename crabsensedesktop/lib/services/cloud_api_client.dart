@@ -985,8 +985,18 @@ class CloudApiClient {
   }
 
   Future<List<Map<String, dynamic>>> fetchFrozenLots(String token,
-          {required String farmingAreaId}) =>
-      _getDataList(token, '/api/frozen-lots', farmingAreaId: farmingAreaId);
+      {required String farmingAreaId}) async {
+    const pageSize = 100;
+    final lots = <Map<String, dynamic>>[];
+    for (var page = 1; ; page++) {
+      final rows = await _getDataList(token, '/api/frozen-lots',
+          farmingAreaId: farmingAreaId,
+          extraQuery: {'page': '$page', 'pageSize': '$pageSize'});
+      lots.addAll(rows);
+      if (rows.length < pageSize) return lots;
+    }
+  }
+
   Future<Map<String, dynamic>> fetchFrozenTransaction(
     String token, String id, {required String farmingAreaId}
   ) => _getDataMap(token, '/api/frozen-storage-transactions/$id',
