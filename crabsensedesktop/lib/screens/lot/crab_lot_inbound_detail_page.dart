@@ -346,7 +346,7 @@ class _CrabLotInboundDetailPageState extends State<CrabLotInboundDetailPage>
               onTap: _selectTab,
               tabs: const [
                 Tab(text: 'Tổng quan'),
-                Tab(text: 'Kiểm tra đầu vào'),
+                Tab(text: 'Kiểm tra lô cua'),
                 Tab(text: 'Phân công thả cua'),
                 Tab(text: 'Cua đã phân hộp'),
                 Tab(text: 'Hình ảnh'),
@@ -523,7 +523,7 @@ class _CrabLotInboundDetailPageState extends State<CrabLotInboundDetailPage>
     }
     return switch (status) {
       CrabLotWorkflowStatus.pending || CrabLotWorkflowStatus.inspecting => (
-          'Xem kiểm tra đầu vào',
+          'Xem kiểm tra lô cua',
           1
         ),
       CrabLotWorkflowStatus.allocating ||

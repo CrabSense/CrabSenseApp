@@ -460,7 +460,7 @@ class _AreaQualityFormState extends State<AreaInspectionDetailScreen> {
                   onPressed: _confirming ? null : widget.onCancel,
                   icon: const Icon(Icons.close),
                 ),
-          title: const Text('Đánh giá chất lượng cua'),
+          title: const Text('Kiểm tra lô cua'),
         ),
         body: SafeArea(
           child: Center(
@@ -646,7 +646,7 @@ class _AreaQualityFormState extends State<AreaInspectionDetailScreen> {
                     FilledButton.icon(
                       onPressed: _ready && !_confirming ? _confirm : null,
                       icon: Icon(widget.managerConfirmation ? Icons.check_circle_outline : Icons.send_outlined),
-                      label: Text(widget.managerConfirmation ? 'Xác nhận kết quả' : 'Gửi báo cáo'),
+                      label: Text(widget.managerConfirmation ? 'Xác nhận kết quả' : 'Gửi báo cáo kiểm tra'),
                     ),
                   ],
                 ),

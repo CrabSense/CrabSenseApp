@@ -26,10 +26,10 @@ void main() {
     await tester.tap(find.text('Tự kiểm tra'));
     await tester.pumpAndSettle();
     expect(find.text('Tự kiểm tra'), findsNothing);
-    expect(find.text('Đánh giá chất lượng cua'), findsOneWidget);
+    expect(find.text('Kiểm tra lô cua'), findsOneWidget);
     await tester.tap(find.byIcon(Icons.close));
     await tester.pumpAndSettle();
-    expect(find.text('Đánh giá chất lượng cua'), findsNothing);
+    expect(find.text('Kiểm tra lô cua'), findsNothing);
     expect(find.text('Tự kiểm tra'), findsOneWidget);
 
     await tester.tap(find.text('Tự kiểm tra'));
@@ -42,7 +42,7 @@ void main() {
         scrollable: find.byType(Scrollable).first);
     await tester.tap(find.text('Đạt'));
     await tester.pumpAndSettle();
-    await tester.tap(find.text('Gửi báo cáo'));
+    await tester.tap(find.text('Gửi báo cáo kiểm tra'));
     await tester.pumpAndSettle();
     await tester.tap(find.text('Xác nhận gửi'));
     await tester.pumpAndSettle();

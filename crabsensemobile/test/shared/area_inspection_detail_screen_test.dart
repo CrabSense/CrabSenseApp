@@ -40,7 +40,7 @@ void main() {
     expect(
       tester
           .widget<FilledButton>(
-            find.widgetWithText(FilledButton, 'Gửi báo cáo'),
+            find.widgetWithText(FilledButton, 'Gửi kết quả kiểm tra'),
           )
           .onPressed,
       isNull,
@@ -85,7 +85,7 @@ void main() {
     );
     await tester.tap(find.text('Đạt'));
     await tester.pumpAndSettle();
-    await tester.tap(find.text('Gửi báo cáo'));
+    await tester.tap(find.text('Gửi kết quả kiểm tra'));
     await tester.pumpAndSettle();
     await tester.tap(find.text('Xác nhận gửi'));
     await tester.pumpAndSettle();

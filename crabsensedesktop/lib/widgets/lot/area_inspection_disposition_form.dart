@@ -107,7 +107,7 @@ class _DecisionFormState extends State<_DecisionForm> {
                     if (widget.live > 0)
                       ('Accept', 'Tiếp nhận toàn bộ cua sống'),
                     if (widget.live > 1) ('Partial', 'Tiếp nhận một phần'),
-                    ('RejectArea', 'Từ chối khu này'),
+                    ('RejectArea', 'Không tiếp nhận cua ở khu này'),
                     ('RejectLot', 'Từ chối toàn lô'),
                   ])
                     ListTile(

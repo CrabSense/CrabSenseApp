@@ -25,7 +25,7 @@ class _CrabLotActivityHistoryState extends State<CrabLotActivityHistory> {
     'Area:Disposition:Accepted': 'Tiếp nhận cua khu',
     'Area:Disposition:Accept': 'Tiếp nhận cua khu',
     'Area:Disposition:Partial': 'Tiếp nhận một phần khu',
-    'Area:Disposition:RejectArea': 'Từ chối khu',
+    'Area:Disposition:RejectArea': 'Không tiếp nhận cua ở khu này',
     'Area:Disposition:RejectLot': 'Từ chối toàn lô',
     'CreateCrabLot': 'Tạo lô cua',
     'UpdateCrabLot': 'Cập nhật lô cua',

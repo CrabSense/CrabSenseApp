@@ -19,7 +19,6 @@ class CrabLotInspectionTasksSection extends StatelessWidget {
     this.hasAreaTasks = false,
     this.areaLoading = false,
     this.areaHasError = false,
-    this.onRefresh,
     this.visibleLimit,
     this.onLoadMore,
   });
@@ -32,7 +31,6 @@ class CrabLotInspectionTasksSection extends StatelessWidget {
   final bool hasAreaTasks;
   final bool areaLoading;
   final bool areaHasError;
-  final Future<void> Function()? onRefresh;
   final int? visibleLimit;
   final VoidCallback? onLoadMore;
 
@@ -75,8 +73,6 @@ class CrabLotInspectionTasksSection extends StatelessWidget {
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.stretch,
             children: [
-              _buildHeader(context, loading),
-              const SizedBox(height: 16),
               if (areaTasks != null) areaTasks!,
               if (loading)
                 const _InspectionLoading()
@@ -129,57 +125,6 @@ class CrabLotInspectionTasksSection extends StatelessWidget {
       },
     );
   }
-
-  Widget _buildHeader(BuildContext context, bool loading) {
-    final textTheme = Theme.of(context).textTheme;
-
-    return Row(
-      children: [
-        Container(
-          width: 42,
-          height: 42,
-          decoration: BoxDecoration(
-            color: CrabSenseColors.primaryLight,
-            borderRadius: BorderRadius.circular(12),
-          ),
-          child: const Icon(
-            Icons.fact_check_outlined,
-            color: CrabSenseColors.primary,
-          ),
-        ),
-        const SizedBox(width: 12),
-        Expanded(
-          child: Column(
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              Text(
-                'Kiểm tra lô cua',
-                style: textTheme.titleMedium?.copyWith(
-                  fontWeight: FontWeight.w800,
-                  color: CrabSenseColors.textPrimary,
-                ),
-              ),
-              const SizedBox(height: 3),
-              Text(
-                'Nhiệm vụ được quản lý phân công',
-                style: textTheme.bodySmall?.copyWith(
-                  color: CrabSenseColors.textSecondary,
-                ),
-              ),
-            ],
-          ),
-        ),
-        IconButton(
-          tooltip: 'Tải lại nhiệm vụ kiểm tra',
-          onPressed: loading ? null : (onRefresh ?? provider.loadTasks),
-          icon: const Icon(
-            Icons.refresh_rounded,
-            color: CrabSenseColors.primary,
-          ),
-        ),
-      ],
-    );
-  }
 }
 
 class _InspectionTaskCard extends StatelessWidget {
@@ -191,7 +136,7 @@ class _InspectionTaskCard extends StatelessWidget {
   String get _statusLabel => switch (task.latestReportStatus) {
     'Submitted' => 'Chờ duyệt',
     'Accepted' => 'Đã duyệt',
-    'ChangesRequested' => 'Đã từ chối',
+    'ChangesRequested' => 'Đã từ chối duyệt',
     _ => task.canSubmitReport ? 'Chờ kiểm tra' : 'Xem trạng thái',
   };
 

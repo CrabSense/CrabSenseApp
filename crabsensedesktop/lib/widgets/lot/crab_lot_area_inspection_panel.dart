@@ -1,3 +1,6 @@
+import 'dart:async';
+
+import 'package:flutter/foundation.dart';
 import 'area_inspection_recheck_form.dart';
 import 'area_inspection_disposition_form.dart';
 import 'inline_inspection_host.dart';
@@ -35,6 +38,10 @@ class _AreaPanelState extends State<CrabLotAreaInspectionPanel> {
   List<Map<String, dynamic>> _tasks = [];
   Map<String, String> _names = {};
   bool _busy = true;
+  Timer? _refreshTimer;
+  bool _tabVisible = true;
+  bool _refreshingReports = false;
+  int _loadGeneration = 0;
   String? _error;
   final Set<String> _expandedAreas = {};
 
@@ -42,9 +49,50 @@ class _AreaPanelState extends State<CrabLotAreaInspectionPanel> {
   void initState() {
     super.initState();
     _load();
+    _refreshTimer = Timer.periodic(const Duration(seconds: 5), (_) {
+      if (_tabVisible && widget.enabled && !_busy && !_refreshingReports) {
+        unawaited(_refreshReports());
+      }
+    });
+  }
+
+  @override
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+    _tabVisible = TickerMode.of(context);
+  }
+
+  @override
+  void dispose() {
+    _refreshTimer?.cancel();
+    super.dispose();
+  }
+
+  Future<void> _refreshReports() async {
+    _refreshingReports = true;
+    final generation = _loadGeneration;
+    try {
+      final tasks = await widget.service.fetchAreaInspections(widget.lot.id);
+      if (!mounted || _busy || generation != _loadGeneration) return;
+      if (tasks.length == _tasks.length &&
+          Iterable<int>.generate(tasks.length)
+              .every((i) => mapEquals(tasks[i], _tasks[i]))) {
+        return;
+      }
+      setState(() {
+        _tasks = tasks;
+        _error = null;
+      });
+      widget.onReportsChanged?.call();
+    } catch (error) {
+      debugPrint('Không thể tự cập nhật báo cáo kiểm tra: $error');
+    } finally {
+      _refreshingReports = false;
+    }
   }
 
   Future<void> _load() async {
+    ++_loadGeneration;
     if (mounted)
       setState(() {
         _busy = true;
@@ -296,7 +344,7 @@ class _AreaPanelState extends State<CrabLotAreaInspectionPanel> {
   String _dispositionLabel(String value) => switch (value) {
         'Accepted' || 'Accept' => 'Tiếp nhận',
         'Partial' => 'Tiếp nhận một phần',
-        'RejectArea' => 'Từ chối khu',
+        'RejectArea' => 'Không tiếp nhận cua ở khu này',
         'RejectLot' => 'Từ chối toàn lô',
         _ => value,
       };
@@ -310,7 +358,7 @@ class _AreaPanelState extends State<CrabLotAreaInspectionPanel> {
     final decision = switch (disposition) {
       'Accepted' || 'Accept' => 'Nhận cua vào nuôi',
       'Partial' => 'Nhận một phần vào nuôi',
-      'RejectArea' => 'Không nhận cua ở khu này',
+      'RejectArea' => 'Không tiếp nhận cua ở khu này',
       'RejectLot' => 'Không nhận cua của cả lô',
       _ => 'Xem kết quả tiếp nhận',
     };
@@ -329,7 +377,7 @@ class _AreaPanelState extends State<CrabLotAreaInspectionPanel> {
 
     final sections = [
       if (disposition != null)
-        section('Kết quả tiếp nhận', [
+        section('Tiếp nhận cua', [
           Text(
             accepted == null ? decision : '$decision · $accepted con',
             style: theme.textTheme.bodyMedium?.copyWith(
@@ -514,11 +562,11 @@ class _AreaPanelState extends State<CrabLotAreaInspectionPanel> {
             task?['result'] == 'Bad' &&
             task?['disposition'] == null) ...[
           const SizedBox(height: 8),
-          const Text('Báo cáo không đạt · Chờ quyết định xử lý'),
+          const Text('Chất lượng không đạt · Chờ quyết định tiếp nhận'),
           Wrap(spacing: 8, runSpacing: 8, children: [
             FilledButton(
                 onPressed: canAct ? () => _decide(entry.key, task!) : null,
-                child: const Text('Xử lý kết quả')),
+                child: const Text('Quyết định tiếp nhận')),
             OutlinedButton(
                 onPressed: canAct ? () => _assign(entry.key, task) : null,
                 child: const Text('Đổi nhân viên')),
@@ -540,7 +588,7 @@ class _AreaPanelState extends State<CrabLotAreaInspectionPanel> {
                       onPressed: canAct ? () => _assign(entry.key, null) : null,
                       icon:
                           const Icon(Icons.person_add_alt_1_outlined, size: 18),
-                      label: const Text('Phân công')),
+                      label: const Text('Phân công kiểm tra')),
                 if (task != null &&
                     (status == 'Assigned' || status == 'ChangesRequested'))
                   OutlinedButton.icon(
@@ -651,9 +699,9 @@ class _AreaPanelState extends State<CrabLotAreaInspectionPanel> {
                 cell('Khu', 2, heading: true),
                 cell('Dự kiến / thực nhận', 3, heading: true),
                 cell('Người kiểm tra', 3, heading: true),
-                cell('Duyệt báo cáo', 3, heading: true),
+                cell('Báo cáo', 3, heading: true),
                 cell('Chất lượng', 2, heading: true),
-                cell('Xử lý', 3, heading: true),
+                cell('Tiếp nhận cua', 3, heading: true),
                 const SizedBox(width: 48),
               ], heading: true),
               for (final area in areas) ...[

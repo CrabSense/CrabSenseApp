@@ -407,7 +407,7 @@ class _AreaQualityFormState extends State<AreaInspectionDetailScreen> {
     final counts = _counts.map(_countNumber).toList();
     final planned = widget.task['plannedQuantity'];
     return Scaffold(
-      appBar: AppBar(title: const Text('Đánh giá chất lượng cua')),
+      appBar: AppBar(title: const Text('Kiểm tra lô cua')),
       body: SafeArea(
         child: Center(
           child: ConstrainedBox(
@@ -583,7 +583,7 @@ class _AreaQualityFormState extends State<AreaInspectionDetailScreen> {
                   FilledButton.icon(
                     onPressed: _ready && !_confirming ? _confirm : null,
                     icon: const Icon(Icons.send_outlined),
-                    label: const Text('Gửi báo cáo'),
+                    label: const Text('Gửi kết quả kiểm tra'),
                   ),
                 ],
               ),

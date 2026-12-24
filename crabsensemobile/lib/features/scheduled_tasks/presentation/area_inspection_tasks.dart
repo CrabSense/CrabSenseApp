@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'area_inspection_detail_screen.dart';
 import 'package:dio/dio.dart';
 import 'package:flutter/material.dart';
@@ -30,8 +32,9 @@ class AreaInspectionTasksState extends State<AreaInspectionTasks> {
   String? _error;
   HistoryIdentity? _identity;
   int _generation = 0;
-  String? _openedRecheck;
   bool _focusUnavailable = false;
+  Timer? _reviewRefreshTimer;
+  bool _refreshingReview = false;
 
   bool get isLoading => _busy;
   bool get hasError => _error != null;
@@ -47,6 +50,19 @@ class AreaInspectionTasksState extends State<AreaInspectionTasks> {
   void initState() {
     super.initState();
     refresh();
+    _reviewRefreshTimer = Timer.periodic(const Duration(seconds: 5), (_) {
+      if (WidgetsBinding.instance.lifecycleState == AppLifecycleState.resumed &&
+          ModalRoute.isCurrentOf(context) != false &&
+          _tasks.any((task) => task['status'] == 'Submitted')) {
+        unawaited(refresh(inBackground: true));
+      }
+    });
+  }
+
+  @override
+  void dispose() {
+    _reviewRefreshTimer?.cancel();
+    super.dispose();
   }
 
   Future<HistoryIdentity> _readIdentity() =>
@@ -62,15 +78,19 @@ class AreaInspectionTasksState extends State<AreaInspectionTasks> {
     },
   );
 
-  Future<void> refresh() async {
-    if (!mounted) return;
+  Future<void> refresh({bool inBackground = false}) async {
+    if (!mounted || (inBackground && (_busy || _refreshingReview))) return;
     final generation = ++_generation;
-    setState(() {
-      _busy = true;
-      _error = null;
-      _tasks = [];
-      _identity = null;
-    });
+    if (inBackground) {
+      _refreshingReview = true;
+    } else {
+      setState(() {
+        _busy = true;
+        _error = null;
+        _tasks = [];
+        _identity = null;
+      });
+    }
     try {
       final identity = await _readIdentity();
       final response = await sl<ApiClient>().get<dynamic>(
@@ -81,7 +101,17 @@ class AreaInspectionTasksState extends State<AreaInspectionTasks> {
       if (body is! Map || body['success'] != true || body['data'] is! List) {
         throw const FormatException('Invalid task response');
       }
-      if (!identity.matches(await _readIdentity())) return;
+      final currentIdentity = await _readIdentity();
+      if (!mounted || generation != _generation) return;
+      if (!identity.matches(currentIdentity) ||
+          (inBackground && _identity?.matches(currentIdentity) != true)) {
+        setState(() {
+          _tasks = [];
+          _identity = null;
+        });
+        return;
+      }
+      if (inBackground && _busy) return;
       final tasks = (body['data'] as List)
           .whereType<Map>()
           .map((e) => Map<String, dynamic>.from(e))
@@ -106,27 +136,19 @@ class AreaInspectionTasksState extends State<AreaInspectionTasks> {
           if (task['id']?.toString() != widget.focusedTaskId) continue;
           final date = DateTime.tryParse(task['assignedAt']?.toString() ?? '');
           if (date != null) widget.onFocusDate?.call(date);
-          final id = task['id']?.toString();
-          if (task['status'] == 'Assigned' &&
-              id != null &&
-              _openedRecheck != id) {
-            _openedRecheck = id;
-            WidgetsBinding.instance.addPostFrameCallback((_) {
-              if (mounted && widget.focusedTaskId == id) _submit(task);
-            });
-          }
           break;
         }
       }
     } catch (e) {
-      if (mounted && generation == _generation) {
+      if (!inBackground && mounted && generation == _generation) {
         setState(() {
           _error = 'Không tải được nhiệm vụ theo khu.';
         });
       }
     } finally {
-      if (mounted && generation == _generation) {
-        setState(() => _busy = false);
+      if (inBackground) _refreshingReview = false;
+      if (mounted && generation == _generation && (!inBackground || !_busy)) {
+        if (!inBackground) setState(() => _busy = false);
         widget.onTasksChanged?.call();
       }
     }
@@ -186,41 +208,130 @@ class AreaInspectionTasksState extends State<AreaInspectionTasks> {
             (date != null &&
                 DateUtils.isSameDay(date.toLocal(), widget.selectedDate));
       }))
-        Card(
-          color: CrabSenseColors.surfaceAlt,
-          elevation: 0,
-          shape: RoundedRectangleBorder(
-            borderRadius: BorderRadius.circular(16),
-            side: const BorderSide(color: CrabSenseColors.border),
-          ),
-          child: ListTile(
-            title: Text(
-              '${task['lotCode'] ?? task['crabLotId']} · ${task['areaName'] ?? task['farmingAreaId']}',
-              style: const TextStyle(
-                color: Color(0xFF153B56),
+        _buildTaskCard(task),
+    ],
+  );
+
+  Widget _buildTaskCard(Map<String, dynamic> task) {
+    final status = task['status'];
+    final rejectedReport = status == 'ChangesRequested';
+    final rejectedIntake =
+        status == 'Accepted' && task['disposition'] == 'RejectArea';
+    final reason =
+        (rejectedReport
+                ? task['reviewNotes']
+                : rejectedIntake
+                ? task['dispositionNotes']
+                : null)
+            ?.toString()
+            .trim();
+    final reportLabel = switch (status) {
+      'Assigned' => 'Chờ kiểm tra',
+      'Submitted' => 'Báo cáo: Chờ duyệt',
+      'Accepted' => 'Báo cáo: Đã duyệt',
+      'ChangesRequested' => 'Báo cáo: Đã từ chối duyệt',
+      _ => 'Cần kiểm tra lại',
+    };
+    final quality = switch (task['result']) {
+      'Good' => 'Đạt',
+      'Bad' => 'Không đạt',
+      _ => null,
+    };
+    final theme = Theme.of(context).textTheme;
+
+    Widget badge(String text, {required Color background}) => Container(
+      padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 5),
+      decoration: BoxDecoration(
+        color: background,
+        borderRadius: BorderRadius.circular(8),
+      ),
+      child: Text(
+        text,
+        style: theme.labelMedium?.copyWith(
+          color: CrabSenseColors.textPrimary,
+          fontWeight: FontWeight.w700,
+        ),
+      ),
+    );
+
+    return Card(
+      margin: const EdgeInsets.only(bottom: 8),
+      color: CrabSenseColors.surfaceAlt,
+      elevation: 0,
+      shape: RoundedRectangleBorder(
+        borderRadius: BorderRadius.circular(12),
+        side: const BorderSide(color: CrabSenseColors.border),
+      ),
+      child: Padding(
+        padding: const EdgeInsets.all(12),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            Text(
+              "${task['lotCode'] ?? task['crabLotId']} · ${task['areaName'] ?? task['farmingAreaId']}",
+              style: theme.titleSmall?.copyWith(
+                color: CrabSenseColors.textPrimary,
                 fontWeight: FontWeight.w700,
               ),
             ),
-            subtitle: Text(
-              'Dự kiến: ${task['plannedQuantity']} con\n'
-              '${switch (task['status']) {
-                'Assigned' => 'Chờ kiểm tra',
-                'Submitted' => 'Chờ duyệt',
-                'Accepted' => 'Đã duyệt',
-                'ChangesRequested' => 'Đã từ chối',
-                _ => 'Cần kiểm tra lại',
-              }}'
-              '${task['status'] == 'ChangesRequested' && task['reviewNotes'] != null ? '\nLý do: ${task['reviewNotes']}' : ''}',
-              style: const TextStyle(color: Color(0xFF526F79)),
+            const SizedBox(height: 4),
+            Text(
+              "Dự kiến: ${task['plannedQuantity']} con",
+              style: theme.bodySmall?.copyWith(
+                color: CrabSenseColors.textSecondary,
+              ),
             ),
-            trailing: !_busy && task['status'] == 'Assigned'
-                ? TextButton(
-                    onPressed: () => _submit(task),
-                    child: const Text('Kiểm tra'),
-                  )
-                : null,
-          ),
+            const SizedBox(height: 10),
+            Wrap(
+              spacing: 6,
+              runSpacing: 6,
+              children: [
+                badge(
+                  reportLabel,
+                  background: rejectedReport
+                      ? CrabSenseColors.dangerLight
+                      : status == 'Submitted'
+                      ? CrabSenseColors.warningLight
+                      : CrabSenseColors.primaryLight,
+                ),
+                if (quality != null)
+                  badge(
+                    'Chất lượng: $quality',
+                    background: quality == 'Đạt'
+                        ? CrabSenseColors.successLight
+                        : CrabSenseColors.warningLight,
+                  ),
+              ],
+            ),
+            if (rejectedIntake || (reason?.isNotEmpty ?? false)) ...[
+              const SizedBox(height: 10),
+              const Divider(height: 1, color: CrabSenseColors.border),
+              const SizedBox(height: 10),
+              if (rejectedIntake)
+                Text('Không tiếp nhận cua ở khu này', style: theme.titleSmall),
+              if (reason != null && reason.isNotEmpty) ...[
+                if (rejectedIntake) const SizedBox(height: 6),
+                Text(
+                  rejectedReport
+                      ? 'Lý do từ chối duyệt'
+                      : 'Lý do không tiếp nhận',
+                  style: theme.labelMedium,
+                ),
+                const SizedBox(height: 4),
+                Text(reason, style: theme.bodyMedium),
+              ],
+            ],
+            if (!_busy && status == 'Assigned')
+              Align(
+                alignment: Alignment.centerRight,
+                child: TextButton(
+                  onPressed: () => _submit(task),
+                  child: const Text('Kiểm tra'),
+                ),
+              ),
+          ],
         ),
-    ],
-  );
+      ),
+    );
+  }
 }
