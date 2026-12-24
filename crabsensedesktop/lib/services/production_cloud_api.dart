@@ -2258,6 +2258,45 @@ extension Wf01StockingCloudApi on CloudApiClient {
     return result;
   }
 
+  Future<List<({String id, int missing, String reason})>> fetchStockingShortfalls(
+      String token, CrabLotStockingTask task) async {
+    final data = await _sendStockingRequest(token, 'GET',
+        '/api/crab-lots/${task.crabLotId}/stocking/shortfalls/${task.farmingAreaId}');
+    if (data is! List) throw const FormatException('Invalid stocking shortfalls.');
+    return [
+      for (final value in data)
+        (id: _stockingObject(value)['id'] as String,
+         missing: _stockingObject(value)['missingQuantity'] as int,
+         reason: _stockingObject(value)['reason'] as String),
+    ];
+  }
+
+  Future<List<({String? reason, int before, int after, String? approver, DateTime approvedAt})>>
+      fetchStockingShortfallHistory(String token, CrabLotStockingTask task) async {
+    final data = await _sendStockingRequest(token, 'GET',
+        '/api/crab-lots/${task.crabLotId}/stocking/shortfalls/${task.farmingAreaId}/history');
+    if (data is! List) throw const FormatException('Invalid shortfall history.');
+    return data.map((value) {
+      final row = _stockingObject(value);
+      return (
+        reason: row['reason'] as String?,
+        before: row['previousTargetQuantity'] as int,
+        after: row['targetQuantity'] as int,
+        approver: row['approvedByName'] as String?,
+        approvedAt: DateTime.parse(row['approvedAt'] as String),
+      );
+    }).toList();
+  }
+
+  Future<void> approveStockingShortfall(String token, CrabLotStockingTask task, String reportId) async {
+    await _sendStockingRequest(token, 'POST',
+        '/api/crab-lots/${task.crabLotId}/stocking/shortfalls/${task.farmingAreaId}/$reportId/approve',
+        payload: {
+          'expectedLotVersion': task.lotConcurrencyVersion,
+          'expectedAssignmentVersion': task.assignmentConcurrencyVersion,
+        });
+  }
+
   Future<void> updateCrabLotStockingTeam(String token, CrabLotStockingTask task,
       List<String> staffIds, {String? reason}) async {
     _requireStockingGuid(task.crabLotId);

@@ -205,6 +205,48 @@ class CrabLotStockingDetailScreen extends ConsumerWidget {
     );
   }
 
+  Future<void> _reportShortfall(BuildContext context, int remaining) async {
+    var quantity = '';
+    var reason = '';
+    final request = await showDialog<(int, String)>(
+      context: context,
+      builder: (dialogContext) => StatefulBuilder(
+        builder: (context, update) {
+          final count = int.tryParse(quantity);
+          return AlertDialog(
+            title: const Text('Báo thiếu cua sau duyệt'),
+            content: Column(mainAxisSize: MainAxisSize.min, children: [
+              TextField(
+                keyboardType: TextInputType.number,
+                decoration: InputDecoration(labelText: 'Số thiếu (tối đa $remaining)'),
+                onChanged: (value) => update(() => quantity = value.trim()),
+              ),
+              TextField(
+                maxLength: 1000,
+                decoration: const InputDecoration(labelText: 'Lý do thiếu cua'),
+                onChanged: (value) => update(() => reason = value.trim()),
+              ),
+            ]),
+            actions: [
+              TextButton(onPressed: () => Navigator.pop(dialogContext), child: const Text('Hủy')),
+              FilledButton(
+                onPressed: count != null && count > 0 && count <= remaining && reason.isNotEmpty
+                    ? () => Navigator.pop(dialogContext, (count, reason)) : null,
+                child: const Text('Gửi báo thiếu'),
+              ),
+            ],
+          );
+        },
+      ),
+    );
+    if (!context.mounted || request == null ||
+        !provider.isScopeCurrent(expectedScopeGeneration)) return;
+    final sent = await provider.reportShortfall(task, request.$1, request.$2);
+    if (!context.mounted || !provider.isScopeCurrent(expectedScopeGeneration)) return;
+    ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(sent
+        ? 'Đã ghi nhận báo thiếu cua.' : 'Chưa xác nhận được kết quả gửi báo thiếu.')));
+  }
+
   Future<void> _register(
     BuildContext context,
     WidgetRef ref,
@@ -731,6 +773,14 @@ class CrabLotStockingDetailScreen extends ConsumerWidget {
               );
             }
             if (details.assignment.isInProgress) {
+              if (details.remainingQuantity > 0)
+                actions.add(OutlinedButton(
+                  onPressed: provider.canRegister(task)
+                      ? () => _reportShortfall(context, details.remainingQuantity) : null,
+                  child: const Text('Báo thiếu cua'),
+                ));
+              if (details.remainingQuantity == 0)
+                actions.add(const Text('Đủ chỉ tiêu · Chờ xác nhận'));
               if (details.remainingQuantity == 0)
                 actions.add(FilledButton.icon(
                   onPressed: provider.canCompleteArea(task) ? () async {

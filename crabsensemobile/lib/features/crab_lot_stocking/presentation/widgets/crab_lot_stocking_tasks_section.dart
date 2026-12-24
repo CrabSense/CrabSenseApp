@@ -194,7 +194,8 @@ class _StockingTaskCard extends StatelessWidget {
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
     final progress =
-        (task.registeredQuantity / task.targetQuantity).clamp(0.0, 1.0);
+        task.targetQuantity == 0 ? 1.0 :
+            (task.registeredQuantity / task.targetQuantity).clamp(0.0, 1.0);
     final (foreground, background) = _statusColors;
 
     return Material(
@@ -236,7 +237,10 @@ class _StockingTaskCard extends StatelessWidget {
                       borderRadius: BorderRadius.circular(20),
                     ),
                     child: Text(
-                      stockingStatusLabel(task.assignmentStatus),
+                      task.assignmentStatus == CrabLotStockingAssignmentStatus.inProgress &&
+                              task.remainingQuantity == 0
+                          ? 'Đủ chỉ tiêu · Chờ xác nhận'
+                          : stockingStatusLabel(task.assignmentStatus),
                       style: theme.textTheme.labelMedium?.copyWith(
                         color: foreground,
                         fontWeight: FontWeight.w700,

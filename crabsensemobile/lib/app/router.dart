@@ -511,6 +511,7 @@ GoRouter createRouter(AuthBloc authBloc) {
       GoRoute(
         path: '/work/crab-lot-stocking',
         builder: (context, state) => AssignedCrabStockingNotificationScreen(
+          assignmentId: state.uri.queryParameters['assignmentId'],
           lotId: state.uri.queryParameters['lotId'],
           lotCode: state.uri.queryParameters['lotCode'],
         ),

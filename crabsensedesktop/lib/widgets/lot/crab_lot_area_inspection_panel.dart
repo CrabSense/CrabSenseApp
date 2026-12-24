@@ -301,6 +301,86 @@ class _AreaPanelState extends State<CrabLotAreaInspectionPanel> {
         _ => value,
       };
 
+  Widget _inspectionNotes(BuildContext context, Map<String, dynamic> task) {
+    final notes = task['notes']?.toString().trim() ?? '';
+    final reviewNotes = task['reviewNotes']?.toString().trim() ?? '';
+    final reason = task['dispositionNotes']?.toString().trim() ?? '';
+    final disposition = task['disposition'];
+    final accepted = task['acceptedLiveQuantity'];
+    final decision = switch (disposition) {
+      'Accepted' || 'Accept' => 'Nhận cua vào nuôi',
+      'Partial' => 'Nhận một phần vào nuôi',
+      'RejectArea' => 'Không nhận cua ở khu này',
+      'RejectLot' => 'Không nhận cua của cả lô',
+      _ => 'Xem kết quả tiếp nhận',
+    };
+    final theme = Theme.of(context);
+
+    Widget section(String title, List<Widget> children) => Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Text(title, style: theme.textTheme.titleSmall?.copyWith(
+              fontWeight: FontWeight.w700,
+            )),
+            const SizedBox(height: 6),
+            ...children,
+          ],
+        );
+
+    final sections = [
+      if (disposition != null)
+        section('Kết quả tiếp nhận', [
+          Text(
+            accepted == null ? decision : '$decision · $accepted con',
+            style: theme.textTheme.bodyMedium?.copyWith(
+              fontWeight: FontWeight.w600,
+            ),
+          ),
+          if (reason.isNotEmpty) ...[
+            const SizedBox(height: 4),
+            Text('Lý do: $reason'),
+          ],
+        ]),
+      if (notes.isNotEmpty || reviewNotes.isNotEmpty)
+        section('Ghi chú kiểm tra', [
+          if (notes.isNotEmpty) Text(notes),
+          if (reviewNotes.isNotEmpty) ...[
+            if (notes.isNotEmpty) const SizedBox(height: 4),
+            Text('Lý do không duyệt: $reviewNotes'),
+          ],
+        ]),
+    ];
+    if (sections.isEmpty) return const SizedBox.shrink();
+
+    return Padding(
+      padding: const EdgeInsets.only(top: 12),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          Divider(height: 1, color: theme.colorScheme.outlineVariant),
+          const SizedBox(height: 12),
+          LayoutBuilder(builder: (context, constraints) {
+            if (sections.length == 1) return sections.single;
+            if (constraints.maxWidth < 560) {
+              return Column(
+                crossAxisAlignment: CrossAxisAlignment.stretch,
+                children: [sections.first, const SizedBox(height: 12), sections.last],
+              );
+            }
+            return Row(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Expanded(child: sections.first),
+                const SizedBox(width: 24),
+                Expanded(child: sections.last),
+              ],
+            );
+          }),
+        ],
+      ),
+    );
+  }
+
   Widget _qualitySummary(BuildContext context, Map<String, dynamic> task) {
     final total = task['actualQuantity'];
     final groups = [
@@ -406,9 +486,11 @@ class _AreaPanelState extends State<CrabLotAreaInspectionPanel> {
         if (status == 'Submitted' ||
             status == 'Accepted' ||
             status == 'ChangesRequested') ...[
-          const SizedBox(height: 12),
-          Divider(color: Theme.of(context).colorScheme.outlineVariant),
-          const SizedBox(height: 8),
+          if (!compactDetail) ...[
+            const SizedBox(height: 12),
+            Divider(color: Theme.of(context).colorScheme.outlineVariant),
+            const SizedBox(height: 8),
+          ],
           if (task != null) _qualitySummary(context, task),
           const SizedBox(height: 12),
           Align(
@@ -426,18 +508,7 @@ class _AreaPanelState extends State<CrabLotAreaInspectionPanel> {
             ),
           ),
         ],
-        if (task?['notes'] != null && task!['notes'].toString().isNotEmpty)
-          Text('Ghi chú kiểm tra: ${task['notes']}'),
-        if (task?['reviewNotes'] != null &&
-            task!['reviewNotes'].toString().isNotEmpty)
-          Text('Lý do từ chối: ${task['reviewNotes']}'),
-        if (task?['disposition'] != null) ...[
-          const SizedBox(height: 8),
-          Text(
-              'Quyết định xử lý: ${_dispositionLabel(task!['disposition'] as String)} · ${task['acceptedLiveQuantity'] ?? 0} con'),
-          if (task['dispositionNotes'] != null)
-            Text('Lý do: ${task['dispositionNotes']}'),
-        ],
+        if (task != null) _inspectionNotes(context, task),
         if (widget.enabled &&
             status == 'Accepted' &&
             task?['result'] == 'Bad' &&

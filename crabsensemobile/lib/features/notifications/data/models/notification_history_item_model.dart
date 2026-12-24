@@ -61,7 +61,11 @@ class NotificationHistoryItemModel extends NotificationHistoryItem {
 
     return NotificationHistoryItemModel(
       id: str(json['id'] ?? json['Id']),
-      title: stockingLocation != null ? 'Phân công thả cua' : title,
+      title:
+          stockingLocation != null &&
+              !stockingLocation.contains('?assignmentId=')
+          ? 'Phân công thả cua'
+          : title,
       message: message,
       category: str(json['channel'] ?? json['Channel'] ?? 'in_app'),
       receivedAt: created ?? DateTime.now(),

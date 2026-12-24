@@ -9,6 +9,14 @@ String? assignedStockingLocation(Map<dynamic, dynamic> data) {
   final isLegacyAssignment =
       (type == 'assignment_assigned' || type == 'assignment_changed') &&
       body.toLowerCase().contains('phân công thả cua');
+  if (targetType == 'crab_lot_stocking_assignment') {
+    final assignmentId = (data['targetId'] ?? data['TargetId'] ??
+        data['assignmentId'] ?? '').toString();
+    if (!RegExp(r'^[0-9a-fA-F]{8}(?:-[0-9a-fA-F]{4}){3}-[0-9a-fA-F]{12}$')
+        .hasMatch(assignmentId)) return null;
+    return Uri(path: '/work/crab-lot-stocking',
+        queryParameters: {'assignmentId': assignmentId}).toString();
+  }
   if (targetType != 'crab_lot_stocking' && !isLegacyAssignment) return null;
 
   final id = (data['targetId'] ?? data['TargetId'] ?? '').toString();

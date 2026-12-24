@@ -247,6 +247,18 @@ class CrabLotStockingRepository {
   }
 
   /// Caller must enforce a fresh reviewed snapshot and uncertain-outcome lock.
+  Future<void> reportShortfall(HistoryIdentity identity, CrabLotStockingDetails details,
+      int missingQuantity, String reason) async {
+    _requireIdentity(identity, identity.userId);
+    final lotId = details.crabLotId;
+    _verifyDetails(details, identity.userId, lotId, details.assignment.id);
+    await _apiClient.post<dynamic>(
+      '${ApiConstants.crabLotStockingDetails(lotId)}/shortfall',
+      data: {'missingQuantity': missingQuantity, 'reason': reason},
+      options: _options(identity),
+    );
+  }
+
   Future<void> completeArea(HistoryIdentity identity, CrabLotStockingDetails details) async {
     final lotId = details.crabLotId;
     _requireIdentity(identity, identity.userId);

@@ -10,11 +10,13 @@ import 'crab_lot_stocking_detail_screen.dart';
 /// Resolves the notification against the current staff member's assignments.
 class AssignedCrabStockingNotificationScreen extends StatefulWidget {
   const AssignedCrabStockingNotificationScreen({
+    this.assignmentId,
     this.lotId,
     this.lotCode,
     super.key,
   });
 
+  final String? assignmentId;
   final String? lotId;
   final String? lotCode;
 
@@ -51,7 +53,10 @@ class _AssignedCrabStockingNotificationScreenState
       if (_provider.taskError != null) throw StateError(_provider.taskError!);
       CrabLotStockingTask? task;
       for (final item in _provider.tasks) {
-        final matches = widget.lotId?.isNotEmpty == true
+        final assignmentId = widget.assignmentId;
+        final matches = assignmentId?.isNotEmpty == true
+            ? item.assignmentId.toLowerCase() == assignmentId!.toLowerCase()
+            : widget.lotId?.isNotEmpty == true
             ? item.crabLotId.toLowerCase() == widget.lotId!.toLowerCase()
             : widget.lotCode?.isNotEmpty == true &&
                   item.lotCode.toLowerCase() == widget.lotCode!.toLowerCase();

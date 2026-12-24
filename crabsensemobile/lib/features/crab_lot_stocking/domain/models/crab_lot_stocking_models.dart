@@ -101,7 +101,7 @@ class CrabLotStockingAssignment {
       assignedByUserId: _requiredGuid(json, 'assignedByUserId'),
       assignedStaffUserId: _requiredGuid(json, 'assignedStaffUserId'),
       activeStaffUserIds: _teamIds(json),
-      targetQuantity: _positiveQuantity(json, 'targetQuantity'),
+      targetQuantity: _quantity(json, 'targetQuantity'),
       status: CrabLotStockingAssignmentStatus.fromWire(
         _requiredString(json, 'status'),
       ),
@@ -399,7 +399,7 @@ class CrabLotStockingTask {
       responsibleManagerId: _requiredGuid(json, 'responsibleManagerId'),
       assignedStaffUserId: _requiredGuid(json, 'assignedStaffUserId'),
       activeStaffUserIds: _teamIds(json),
-      targetQuantity: _positiveQuantity(json, 'targetQuantity'),
+      targetQuantity: _quantity(json, 'targetQuantity'),
       registeredQuantity: _quantity(json, 'registeredQuantity'),
       remainingQuantity: _quantity(json, 'remainingQuantity'),
       assignmentStatus: CrabLotStockingAssignmentStatus.fromWire(
