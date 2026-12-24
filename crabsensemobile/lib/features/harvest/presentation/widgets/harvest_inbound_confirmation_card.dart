@@ -117,6 +117,7 @@ class _HarvestInboundConfirmationCardState
         _lotPage = 1;
         _hasMoreVouchers = vouchers.hasMore;
         _hasMoreLots = lots.hasMore;
+        _storageLocation = '';
         _voucherId = null;
         _lotId = _openLots.length == 1 && !_hasMoreLots ? _text(_openLots.first, 'id') : null;
         _lotItems = [];
@@ -240,11 +241,15 @@ class _HarvestInboundConfirmationCardState
         _pendingWeightGrams(items).round() == (weightKg * 1000).round();
   }
 
+  String _storageLocation = '';
+
   bool get _canSend {
     final pendingItems = _pendingVoucherItems;
     final voucher = _selectedVoucher;
     return !_loading &&
         !_sending &&
+        _storageLocation.trim().isNotEmpty &&
+        _storageLocation.trim().length <= 200 &&
         _transaction == null &&
         _lotId != null &&
         _itemsLoaded &&
@@ -269,6 +274,7 @@ class _HarvestInboundConfirmationCardState
         data: {
           'harvestVoucherId': voucherId,
           'frozenLotId': _lotId,
+          'storageLocation': _storageLocation.trim(),
           'notes': 'Staff xác nhận đã đưa cua vào kho cấp đông.',
         },
       );
@@ -342,6 +348,8 @@ class _HarvestInboundConfirmationCardState
             const SizedBox(height: 8),
             SelectableText(_text(transaction, 'transactionCode')),
             Text('${_text(transaction, 'requestedQuantity')} cua · $grams g'),
+            if (_text(transaction, 'storageLocation').isNotEmpty)
+              Text('Vị trí lưu kho: ${_text(transaction, 'storageLocation')}'),
             if (createdAt != null)
               Text('Gửi lúc ${harvestTimeLabel(createdAt)}'),
             if (id.isNotEmpty)
@@ -404,6 +412,7 @@ class _HarvestInboundConfirmationCardState
                   ? null
                   : (value) {
                       setState(() {
+                        _storageLocation = '';
                         _voucherId = value;
                         _error = null;
                         _lotItems = [];
@@ -532,6 +541,17 @@ class _HarvestInboundConfirmationCardState
               if (_voucherId != null &&
                   _lotId != null &&
                   (_itemsLoaded || _sending)) ...[
+                const SizedBox(height: 8),
+                TextFormField(
+                  key: ValueKey(_voucherId),
+                  enabled: !_sending,
+                  maxLength: 200,
+                  decoration: const InputDecoration(
+                    labelText: 'Vị trí lưu kho (bắt buộc)',
+                    hintText: 'Ví dụ: Tủ A, ngăn 1',
+                  ),
+                  onChanged: (value) => setState(() => _storageLocation = value),
+                ),
                 const SizedBox(height: 8),
                 if (_canSend)
                   const Text(

@@ -158,6 +158,8 @@ class _InboundTransactionDetailState extends State<InboundTransactionDetail> {
                       _field('Phiếu thu hoạch', voucherCode),
                     if (requested.isNotEmpty) _field('Đề nghị nhập', requested),
                     if (actual.isNotEmpty) _field('Thực nhập', actual),
+                    if (_text(row, 'storageLocation').isNotEmpty)
+                      _field('Vị trí lưu kho', _text(row, 'storageLocation')),
                     if (createdAt.isNotEmpty) _field('Ngày gửi', createdAt),
                     if (_text(row, 'rejectionReason').isNotEmpty)
                       _field('Lý do từ chối', _text(row, 'rejectionReason')),

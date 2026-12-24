@@ -302,6 +302,7 @@ class _MainShellScreenState extends State<MainShellScreen>
         (all || farm.id == _session.selectedFarm.id)) return;
     setState(() {
       _workflowTargetId = null;
+      _openFrozenMonth = false;
       _session = _session.copyWith(
         selectedFarm: all ? _session.selectedFarm : farm,
         allAreasSelected: all,
@@ -470,6 +471,7 @@ class _MainShellScreenState extends State<MainShellScreen>
   }
 
   String? _workflowTargetId;
+  bool _openFrozenMonth = false;
   int _workflowOpenCount = 0;
   bool _openRearingLimit = false;
 
@@ -489,7 +491,9 @@ class _MainShellScreenState extends State<MainShellScreen>
         ? AppRoute.harvestAssignments
         : AppRoute.harvestSales);
     setState(() {
-      _workflowTargetId = candidate ? null : notification.targetId;
+      _openFrozenMonth = notification.targetType == 'frozen_month_close';
+      _workflowTargetId = candidate || _openFrozenMonth
+          ? null : notification.targetId;
       _openRearingLimit = due;
       _workflowOpenCount++;
     });
@@ -526,6 +530,7 @@ class _MainShellScreenState extends State<MainShellScreen>
   void _navigate(AppRoute route) {
     _notificationCenter.load(silent: true);
     _workflowTargetId = null;
+    _openFrozenMonth = false;
     _openRearingLimit = false;
     if (route == AppRoute.cameraAi) route = AppRoute.farmAreas;
     if (route == AppRoute.feed) route = AppRoute.productionCrabManagement;
@@ -1514,6 +1519,7 @@ class _MainShellScreenState extends State<MainShellScreen>
         );
       case AppRoute.harvestSales:
         return HarvestSalesPage(
+          initialFrozenTab: _openFrozenMonth,
           key: ValueKey(_workflowOpenCount),
           initialTargetId: _workflowTargetId,
           service: _harvestSalesService,

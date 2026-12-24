@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 
 import '../../models/auth_models.dart';
 import '../../services/harvest_sales_service.dart';
+import 'frozen_stock_summary.dart';
 
 class FrozenAllAreasView extends StatefulWidget {
   const FrozenAllAreasView({super.key, required this.service, this.onSelect});
@@ -56,7 +57,10 @@ class _FrozenAllAreasViewState extends State<FrozenAllAreasView> {
               Card(
                 child: ExpansionTile(
                   title: Text(entry.farm.name),
-                  subtitle: Text('${entry.lots.length} lô · ${entry.transactions.length} phiếu'),
+                  subtitle: Padding(
+                    padding: const EdgeInsets.symmetric(vertical: 8),
+                    child: FrozenStockSummary(lots: entry.lots),
+                  ),
                   children: [
                     if (widget.onSelect != null)
                       Align(alignment: Alignment.centerRight, child: TextButton.icon(

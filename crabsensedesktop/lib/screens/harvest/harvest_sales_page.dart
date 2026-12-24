@@ -24,11 +24,13 @@ class HarvestSalesPage extends StatefulWidget {
     this.onNavigate,
     this.onScopeChanged,
     this.initialTargetId,
+    this.initialFrozenTab = false,
   });
 
   final HarvestSalesService service;
   final ValueChanged<FarmSummary>? onScopeChanged;
   final String? initialTargetId;
+  final bool initialFrozenTab;
   final void Function(AppRoute route)? onNavigate;
 
   @override
@@ -42,7 +44,7 @@ class _HarvestSalesPageState extends State<HarvestSalesPage>
   @override
   void initState() {
     super.initState();
-    _tabs = TabController(length: 2, vsync: this, initialIndex: widget.initialTargetId == null ? 0 : 1);
+    _tabs = TabController(length: 2, vsync: this, initialIndex: widget.initialFrozenTab || widget.initialTargetId != null ? 1 : 0);
     widget.service.addListener(_onUpdate);
   }
 
