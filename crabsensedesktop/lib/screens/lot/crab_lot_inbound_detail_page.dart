@@ -673,12 +673,11 @@ class _CrabLotInboundDetailPageState extends State<CrabLotInboundDetailPage>
             ? '—'
             : '${lot.averageWeightGram!.toStringAsFixed(0)} g/con'
       ),
-      (
-        'Khoảng trọng lượng khai báo',
-        lot.weightMinGram == null && lot.weightMaxGram == null
-            ? '—'
-            : '${lot.weightMinGram?.toStringAsFixed(0) ?? "—"} – ${lot.weightMaxGram?.toStringAsFixed(0) ?? "—"} g'
-      ),
+      if (lot.weightMinGram != null || lot.weightMaxGram != null)
+        (
+          'Khoảng trọng lượng khai báo',
+          '${lot.weightMinGram?.toStringAsFixed(0) ?? "—"} – ${lot.weightMaxGram?.toStringAsFixed(0) ?? "—"} g'
+        ),
     ]);
     return LayoutBuilder(builder: (context, constraints) {
       if (constraints.maxWidth < 640) {

@@ -1,9 +1,9 @@
 import 'package:flutter/material.dart';
 import '../shared/mgmt_ui.dart';
+import '../../models/crab_lot_status.dart';
 import '../../models/production_models.dart';
 import '../../theme/dashboard_theme.dart';
 import '../../utils/app_formatters.dart';
-import 'crab_lot_inbound_table.dart';
 import 'crab_lot_status_badge.dart';
 
 String dash(String? value) => value == null || value.trim().isEmpty ? '—' : value.trim();
@@ -18,7 +18,16 @@ class CrabLotInboundDetailPanel extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final percent = lot.allocationPercent.clamp(0, 100);
+    final target = lot.registrationTargetQuantity;
+    final registered = lot.registeredQuantity ?? lot.placedCount;
+    final complete = lot.displayWorkflowStatus == CrabLotWorkflowStatus.completed;
+    final percent = target == null
+        ? null
+        : target == 0
+            ? (complete ? 100 : 0)
+            : (registered * 100 / target).round().clamp(0, 100);
+    final remaining = lot.remainingQuantity ??
+        (target == null ? null : (target - registered).clamp(0, target));
     return Material(
       color: DashboardColors.card,
       borderRadius: BorderRadius.circular(16),
@@ -56,15 +65,29 @@ class CrabLotInboundDetailPanel extends StatelessWidget {
             Text('Tiến độ phân hộp', style: bvText(fontSize: 15, fontWeight: FontWeight.w800,
               color: DashboardColors.textPrimary)),
             const SizedBox(height: 8),
-            Text('${formatInt(lot.placedCount)} / ${formatInt(lot.initialQuantity)} con · $percent%',
-              style: bvText(fontSize: 14, fontWeight: FontWeight.w700, color: DashboardColors.brand)),
-            const SizedBox(height: 8),
-            ClipRRect(borderRadius: BorderRadius.circular(8), child: LinearProgressIndicator(
-              value: percent / 100, minHeight: 8,
-              color: lotProgressColor(lot), backgroundColor: DashboardColors.mint)),
-            const SizedBox(height: 8),
-            Text('Còn chờ: ${formatInt(lot.remainingCount)} con',
-              style: bvText(fontSize: 13, color: DashboardColors.textMuted)),
+            Text(
+              target == null
+                  ? 'Đã phân hộp: ${formatInt(registered)} con'
+                  : '${formatInt(registered)} / ${formatInt(target)} con · $percent%',
+              style: bvText(fontSize: 14, fontWeight: FontWeight.w700, color: DashboardColors.brand),
+            ),
+            if (percent != null) ...[
+              const SizedBox(height: 8),
+              ClipRRect(
+                borderRadius: BorderRadius.circular(8),
+                child: LinearProgressIndicator(
+                  value: percent / 100,
+                  minHeight: 8,
+                  color: percent == 100 ? DashboardColors.brand : kLotBlue,
+                  backgroundColor: DashboardColors.mint,
+                ),
+              ),
+            ],
+            if (target != null && remaining != null) ...[
+              const SizedBox(height: 8),
+              Text('Còn chờ: ${formatInt(remaining)} con',
+                style: bvText(fontSize: 13, color: DashboardColors.textMuted)),
+            ],
           ]),
         )),
         const Divider(height: 1),
