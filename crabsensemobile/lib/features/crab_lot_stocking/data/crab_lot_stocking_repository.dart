@@ -6,7 +6,6 @@ import '../../../core/network/api_client.dart';
 import '../../water_quality/data/repositories/scoped_history_service.dart';
 import '../domain/models/crab_lot_stocking_models.dart';
 import '../domain/models/crab_lot_registration_models.dart';
-import '../domain/models/crab_lot_stocking_summary_models.dart';
 import '../domain/validators/crab_lot_stocking_validator.dart';
 
 /// Online-only Staff transport. The provider owns session generation,
@@ -219,6 +218,44 @@ class CrabLotStockingRepository {
     return result;
   }
 
+  Future<StockingBoxHold> holdRegistrationBoxes(
+    HistoryIdentity identity,
+    CrabLotStockingDetails details,
+    int quantity, {
+    List<String>? boxIds,
+    String? replaceHoldId,
+  }) async {
+    _verifyDetails(details, identity.userId, details.crabLotId, details.assignment.id);
+    Future<Response<dynamic>> reserve() => _apiClient.post<dynamic>(
+      '${ApiConstants.crabLotStockingDetails(details.crabLotId)}/box-hold',
+      data: {
+        'expectedLotVersion': details.lotConcurrencyVersion,
+        'expectedAssignmentVersion': details.assignment.concurrencyVersion,
+        'quantity': quantity,
+        if (boxIds != null) 'boxIds': boxIds,
+        if (replaceHoldId != null) 'replaceHoldId': replaceHoldId,
+      },
+      options: _options(identity),
+    );
+    final Response<dynamic> response;
+    try {
+      response = await reserve();
+    } on DioException catch (error) {
+      if (error.response?.statusCode != 409) rethrow;
+      final retried = await reserve();
+      return StockingBoxHold.fromJson(_object(_data(retried)));
+    }
+    return StockingBoxHold.fromJson(_object(_data(response)));
+  }
+
+  Future<void> releaseRegistrationBoxes(HistoryIdentity identity, String holdId) async {
+    _requireGuid(holdId);
+    await _apiClient.delete<dynamic>(
+      '${ApiConstants.crabLots}/stocking/box-hold/$holdId',
+      options: _options(identity),
+    );
+  }
+
   /// Candidate read only; the atomic registration endpoint revalidates eligibility.
   Future<List<RegistrationBoxCandidate>> fetchRegistrationBoxes({
     required HistoryIdentity identity,
@@ -295,196 +332,6 @@ class CrabLotStockingRepository {
       rethrow;
     }
     return RegistrationResult.fromJson(_object(_data(response)), currentDetails, request);
-  }
-
-  /// Read-only canonical summary. Session sequencing is owned by the provider.
-  Future<CrabLotStockingSummaryReviewDto> fetchSummary({
-    required HistoryIdentity identity,
-    required String staffUserId,
-    required CrabLotStockingDetails currentDetails,
-  }) async {
-    _requireIdentity(identity, staffUserId);
-    final a = currentDetails.assignment;
-    final lotId = currentDetails.crabLotId;
-    _verifyDetails(currentDetails, staffUserId, lotId, a.id);
-    final response = await _apiClient.get<dynamic>(
-      ApiConstants.crabLotStockingSummary(lotId), options: _options(identity));
-    final r = CrabLotStockingSummaryReviewDto.fromJson(_object(_data(response)));
-    if (!_same(r.crabLotId, lotId) || !_same(r.stockingAssignmentId, a.id) ||
-        !_same(r.inspectionReportId, a.inspectionReportId) ||
-        !_same(r.farmingAreaId, a.farmingAreaId) ||
-        !_same(r.responsibleManagerId, a.assignedByUserId) ||
-        !_same(r.assignedStaffUserId, staffUserId) ||
-        r.targetQuantity != a.targetQuantity) {
-      throw const FormatException('Summary review identity mismatch.');
-    }
-    final s = r.summary;
-    final m = r.currentSummaryMetadata;
-    if ((s != null && (!r.hasSummary || m == null || !_same(s.id, m.summaryId) ||
-        s.revision != m.revision || s.status != m.status ||
-        s.summaryConcurrencyVersion != m.concurrencyVersion ||
-        !_same(s.crabLotId, lotId) || !_same(s.stockingAssignmentId, a.id) ||
-        !_same(s.inspectionReportId, a.inspectionReportId) ||
-        !_same(s.farmingAreaId, a.farmingAreaId) ||
-        !_same(s.responsibleManagerId, a.assignedByUserId) ||
-        s.lotConcurrencyVersion != r.lotConcurrencyVersion ||
-        s.assignmentConcurrencyVersion != r.assignmentConcurrencyVersion ||
-        s.lotStatus != r.lotStatus || s.assignmentStatus != r.assignmentStatus)) ||
-        (r.validity.isValid && s == null) || (!r.hasSummary && m != null)) {
-      throw const FormatException('Inconsistent summary review.');
-    }
-    return r;
-  }
-
-  Future<CrabLotStockingSummaryHistoryDto> fetchSummaryHistory({
-    required HistoryIdentity identity,
-    required String staffUserId,
-    required CrabLotStockingDetails currentDetails,
-  }) async {
-    _requireIdentity(identity, staffUserId);
-    final a = currentDetails.assignment;
-    final lotId = currentDetails.crabLotId;
-    _verifyDetails(currentDetails, staffUserId, lotId, a.id);
-    final response = await _apiClient.get<dynamic>(
-      ApiConstants.crabLotStockingSummaryHistory(lotId), options: _options(identity));
-    final h = CrabLotStockingSummaryHistoryDto.fromJson(_object(_data(response)));
-    if (!_same(h.crabLotId, lotId) || !_same(h.stockingAssignmentId, a.id) ||
-        !_same(h.farmingAreaId, a.farmingAreaId) ||
-        !_same(h.responsibleManagerId, a.assignedByUserId) ||
-        !_same(h.assignedStaffUserId, staffUserId) || h.historyCount != h.revisions.length) {
-      throw const FormatException('Summary history identity mismatch.');
-    }
-    final ids = <String>{};
-    final revisions = <int>{};
-    for (final r in h.revisions) {
-      if (r.revision < 1 || !ids.add(r.summaryId.toLowerCase()) || !revisions.add(r.revision)) {
-        throw const FormatException('Duplicate or invalid revision.');
-      }
-    }
-    if (h.currentSummaryId != null && !ids.contains(h.currentSummaryId!.toLowerCase())) {
-      throw const FormatException('Current revision missing from history.');
-    }
-    return h;
-  }
-
-  /// Single invocation, no mutation retries. Provider must enforce fresh
-  /// session, duplicate guard, and authoritative refresh/uncertain outcome.
-  Future<CrabLotStockingSummaryDto> generateSummary({
-    required HistoryIdentity identity,
-    required String staffUserId,
-    required CrabLotStockingDetails currentDetails,
-    required CrabLotStockingSummaryReviewDto reviewed,
-    required GenerateCrabLotStockingSummaryRequest request,
-    required bool Function() isSessionCurrent,
-  }) async {
-    _requireIdentity(identity, staffUserId);
-    final a = currentDetails.assignment;
-    final lotId = currentDetails.crabLotId;
-    _verifyDetails(currentDetails, staffUserId, lotId, a.id);
-    if (!isSessionCurrent()) throw StateError('Stocking session changed.');
-    final fresh = await fetchSummary(identity: identity, staffUserId: staffUserId,
-        currentDetails: currentDetails);
-    final expected = GenerateCrabLotStockingSummaryRequest.fromReview(fresh, notes: request.notes);
-    final old = reviewed.currentSummaryMetadata;
-    final now = fresh.currentSummaryMetadata;
-    if (!_same(reviewed.crabLotId, lotId) || !_same(reviewed.stockingAssignmentId, a.id) ||
-        !_same(reviewed.farmingAreaId, a.farmingAreaId) ||
-        !_same(reviewed.assignedStaffUserId, staffUserId) ||
-        reviewed.lotConcurrencyVersion != fresh.lotConcurrencyVersion ||
-        reviewed.assignmentConcurrencyVersion != fresh.assignmentConcurrencyVersion ||
-        reviewed.historyCount != fresh.historyCount ||
-        old?.summaryId.toLowerCase() != now?.summaryId.toLowerCase() ||
-        old?.revision != now?.revision || old?.status != now?.status ||
-        old?.concurrencyVersion != now?.concurrencyVersion ||
-        request.expectedLotVersion != expected.expectedLotVersion ||
-        request.expectedAssignmentVersion != expected.expectedAssignmentVersion ||
-        request.expectedSummaryVersion != expected.expectedSummaryVersion) {
-      throw StateError('Summary changed. Reload and confirm again.');
-    }
-    if (now != null && now.concurrencyVersion >= 9007199254740991) {
-      throw StateError('Summary version cannot safely advance on Web.');
-    }
-    if (!isSessionCurrent()) throw StateError('Stocking session changed.');
-    final response = await _apiClient.post<dynamic>(
-      ApiConstants.crabLotStockingSummary(lotId), data: request.toJson(), options: _options(identity));
-    final s = CrabLotStockingSummaryDto.fromJson(_object(_data(response)));
-    if (!_same(s.crabLotId, lotId) || !_same(s.stockingAssignmentId, a.id) ||
-        !_same(s.inspectionReportId, a.inspectionReportId) ||
-        !_same(s.farmingAreaId, a.farmingAreaId) ||
-        !_same(s.responsibleManagerId, a.assignedByUserId) ||
-        !_same(s.generatedByUserId, staffUserId) ||
-        s.status != 'Draft' || s.lotStatus != 'Allocating' ||
-        s.assignmentStatus != 'InProgress' || s.closedAt != null ||
-        s.submittedAt != null || s.submittedByUserId != null || s.invalidatedAt != null || s.isStale ||
-        s.stockedAt?.isAtSameMomentAs(fresh.stockedAt!) != true ||
-        s.targetQuantity != fresh.targetQuantity || s.registeredCount != fresh.targetQuantity ||
-        s.remainingQuantity != 0 ||
-        s.lotConcurrencyVersion != fresh.lotConcurrencyVersion ||
-        s.assignmentConcurrencyVersion != fresh.assignmentConcurrencyVersion ||
-        s.summaryConcurrencyVersion != (now == null ? 0 : now.concurrencyVersion + 1) ||
-        (now != null && (!_same(s.id, now.summaryId) || s.revision != now.revision)) ||
-        (now == null && s.revision != (fresh.latestRejectedSummaryMetadata?.revision ?? 0) + 1)) {
-      throw const FormatException('Unverified summary mutation response.');
-    }
-    final source = s.snapshot['source'] as Map<String, dynamic>;
-    if (!_same(source['crabLotId'] as String, lotId) ||
-        !_same(source['stockingAssignmentId'] as String, a.id) ||
-        !_same(source['inspectionReportId'] as String, a.inspectionReportId) ||
-        !_same(source['farmingAreaId'] as String, a.farmingAreaId) ||
-        !_same(source['responsibleManagerId'] as String, a.assignedByUserId) ||
-        !_same(source['assignedStaffUserId'] as String, staffUserId) ||
-        source['targetQuantity'] != s.targetQuantity ||
-        source['registeredQuantity'] != s.registeredCount ||
-        source['remainingQuantity'] != 0 ||
-        s.snapshot['distinctInitialBoxCount'] != s.boxCount) {
-      throw const FormatException('Summary snapshot scope mismatch.');
-    }
-    if (!isSessionCurrent()) throw StateError('Stocking session changed after mutation.');
-    return s;
-  }
-
-  Future<StockingSubmissionResult> submitSummary({
-    required HistoryIdentity identity,
-    required String staffUserId,
-    required CrabLotStockingDetails currentDetails,
-    required CrabLotStockingSummaryReviewDto reviewed,
-    required bool Function() isSessionCurrent,
-    required void Function() onDispatch,
-  }) async {
-    _requireIdentity(identity, staffUserId);
-    final a = currentDetails.assignment;
-    final lotId = currentDetails.crabLotId;
-    _verifyDetails(currentDetails, staffUserId, lotId, a.id);
-    final request = SubmitStockingSummaryRequest.fromReview(reviewed);
-    if (!isSessionCurrent()) throw StateError('Session changed.');
-    final fresh = await fetchSummary(identity: identity, staffUserId: staffUserId,
-        currentDetails: currentDetails);
-    final expected = SubmitStockingSummaryRequest.fromReview(fresh);
-    final old = reviewed.currentSummaryMetadata!;
-    final now = fresh.currentSummaryMetadata!;
-    if (!isSessionCurrent() || !_same(reviewed.crabLotId, lotId) ||
-        !_same(reviewed.stockingAssignmentId, a.id) ||
-        !_same(reviewed.farmingAreaId, a.farmingAreaId) ||
-        !_same(reviewed.responsibleManagerId, a.assignedByUserId) ||
-        !_same(reviewed.assignedStaffUserId, staffUserId) ||
-        !_same(reviewed.inspectionReportId, a.inspectionReportId) ||
-        !_same(old.summaryId, now.summaryId) || old.revision != now.revision ||
-        reviewed.historyCount != fresh.historyCount ||
-        reviewed.summary!.notes != fresh.summary!.notes ||
-        reviewed.summary!.sourceFingerprint != fresh.summary!.sourceFingerprint ||
-        reviewed.stockedAt != fresh.stockedAt ||
-        request.lotVersion != expected.lotVersion ||
-        request.assignmentVersion != expected.assignmentVersion ||
-        request.summaryVersion != expected.summaryVersion ||
-        currentDetails.lotConcurrencyVersion != expected.lotVersion ||
-        a.concurrencyVersion != expected.assignmentVersion) {
-      throw StateError('Summary changed. Reload and confirm again.');
-    }
-    onDispatch();
-    final response = await _apiClient.post<dynamic>(
-      ApiConstants.crabLotStockingSummarySubmit(lotId, now.summaryId),
-      data: request.toJson(), options: _options(identity));
-    return StockingSubmissionResult.verify(_object(_data(response)), fresh);
   }
 
   static void _verifyDetails(

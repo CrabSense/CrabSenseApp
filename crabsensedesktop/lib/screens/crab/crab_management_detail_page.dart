@@ -607,7 +607,7 @@ class _CrabDetailHeader extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final intakePhotoIndex = profile?.intakePhotoIndex;
+    final avatar = profile?.managementPhotoUrl;
     final lot = crab.batchId.trim().isEmpty ? (profile?.lotCode ?? '') : crab.batchId;
     final alive = crab.lifecycleStatus != CrabLifecycleStatus.dead &&
         crab.lifecycleStatus != CrabLifecycleStatus.pendingDeath &&
@@ -628,12 +628,12 @@ class _CrabDetailHeader extends StatelessWidget {
               height: photoSize,
               color: DashboardColors.mint,
               alignment: Alignment.center,
-              child: intakePhotoIndex != null
+              child: avatar != null
                   ? CrabAuthImage(
                       crabId: crab.id,
-                      index: intakePhotoIndex,
+                      index: profile!.managementPhotoIndex!,
                       token: token,
-                      fallbackUrl: profile?.intakePhotoUrl,
+                      fallbackUrl: avatar,
                       width: photoSize,
                       height: photoSize,
                       fit: BoxFit.cover,

@@ -115,7 +115,7 @@ class _AssignedCrabStockingNotificationScreenState
         (task != null &&
             (_provider.starting(task) ||
                 _provider.registering(task) ||
-                _provider.summaryBusy(task)))) {
+                _provider.areaActionBusy(task)))) {
       return;
     }
     context.go(RoutePaths.inboundTasks);

@@ -32,6 +32,11 @@ class CrabProfile {
     required this.avatarUrl,
     this.intakePhotoIndex,
     this.intakePhotoUrl,
+    this.intakePhotoUrls,
+    this.managementPhotoIndex,
+    this.initialRegistrationNotes,
+    this.initialCrabType,
+    this.initialStockingStaffName,
     required this.timeline,
     required this.alerts,
     this.notes,
@@ -68,6 +73,21 @@ class CrabProfile {
   final String? avatarUrl;
   final int? intakePhotoIndex;
   final String? intakePhotoUrl;
+  final List<String>? intakePhotoUrls;
+  final int? managementPhotoIndex;
+
+  List<String> get stockingPhotos => intakePhotoUrls ??
+      (intakePhotoUrl == null ? const [] : [intakePhotoUrl!]);
+
+  String? get managementPhotoUrl {
+    final index = managementPhotoIndex;
+    if (index == null || index < 0 || index >= imageUrls.length) return null;
+    final url = imageUrls[index];
+    return stockingPhotos.contains(url) ? null : url;
+  }
+  final String? initialRegistrationNotes;
+  final String? initialCrabType;
+  final String? initialStockingStaffName;
   final List<CrabTimelineEvent> timeline;
   final List<CrabProfileAlert> alerts;
   final String? notes;
@@ -119,6 +139,13 @@ class CrabProfile {
       avatarUrl: _opt(crab['avatarUrl'] ?? crab['AvatarUrl']) ?? (images.isEmpty ? null : images.first),
       intakePhotoIndex: (json['intakePhotoIndex'] ?? json['IntakePhotoIndex']) as int?,
       intakePhotoUrl: _opt(json['intakePhotoUrl'] ?? json['IntakePhotoUrl']),
+      intakePhotoUrls: (json.containsKey('intakePhotoUrls') || json.containsKey('IntakePhotoUrls'))
+          ? parseCrabImageUrls(json['intakePhotoUrls'] ?? json['IntakePhotoUrls'])
+          : null,
+      managementPhotoIndex: (json['managementPhotoIndex'] ?? json['ManagementPhotoIndex']) as int?,
+      initialRegistrationNotes: _opt(json['initialRegistrationNotes'] ?? json['InitialRegistrationNotes']),
+      initialCrabType: _opt(json['initialCrabType'] ?? json['InitialCrabType']),
+      initialStockingStaffName: _opt(json['initialStockingStaffName'] ?? json['InitialStockingStaffName']),
       timeline: _list(json['timeline'] ?? json['Timeline'], CrabTimelineEvent.fromJson),
       alerts: _list(json['alerts'] ?? json['Alerts'], CrabProfileAlert.fromJson),
       notes: _opt(crab['notes'] ?? crab['Notes']),
@@ -164,6 +191,11 @@ class CrabProfile {
       avatarUrl: avatarUrl ?? merged.first,
       intakePhotoIndex: intakePhotoIndex,
       intakePhotoUrl: intakePhotoUrl,
+      intakePhotoUrls: intakePhotoUrls,
+      managementPhotoIndex: managementPhotoIndex,
+      initialRegistrationNotes: initialRegistrationNotes,
+      initialCrabType: initialCrabType,
+      initialStockingStaffName: initialStockingStaffName,
       timeline: timeline,
       alerts: alerts,
       notes: notes,

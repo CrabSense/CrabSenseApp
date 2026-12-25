@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
@@ -12,7 +14,7 @@ import '../providers/crab_lot_stocking_provider.dart';
 import '../widgets/crab_lot_stocking_tasks_section.dart';
 import '../widgets/crab_lot_registration_dialog.dart';
 
-class CrabLotStockingDetailScreen extends ConsumerWidget {
+class CrabLotStockingDetailScreen extends ConsumerStatefulWidget {
   const CrabLotStockingDetailScreen({
     super.key,
     required this.provider,
@@ -26,6 +28,37 @@ class CrabLotStockingDetailScreen extends ConsumerWidget {
   final CrabLotStockingProvider provider;
   final CrabLotStockingTask task;
   final int expectedScopeGeneration;
+
+  @override
+  ConsumerState<CrabLotStockingDetailScreen> createState() =>
+      _CrabLotStockingDetailScreenState();
+}
+
+class _CrabLotStockingDetailScreenState
+    extends ConsumerState<CrabLotStockingDetailScreen> {
+  CrabLotStockingProvider get provider => widget.provider;
+  CrabLotStockingTask get task => widget.task;
+  int get expectedScopeGeneration => widget.expectedScopeGeneration;
+  String? get registrationBoxId => widget.registrationBoxId;
+  VoidCallback? get onBack => widget.onBack;
+  late final Timer _progressTimer;
+
+  @override
+  void initState() {
+    super.initState();
+    _progressTimer = Timer.periodic(const Duration(seconds: 5), (_) {
+      if (WidgetsBinding.instance.lifecycleState == AppLifecycleState.resumed &&
+          provider.isScopeCurrent(expectedScopeGeneration)) {
+        unawaited(provider.refreshProgress(task));
+      }
+    });
+  }
+
+  @override
+  void dispose() {
+    _progressTimer.cancel();
+    super.dispose();
+  }
 
   String _time(DateTime? value) {
     if (value == null) return 'Chưa có';
@@ -156,34 +189,11 @@ class CrabLotStockingDetailScreen extends ConsumerWidget {
 
   Future<void> _start(
     BuildContext context,
+    WidgetRef ref,
     CrabLotStockingDetails snapshot,
   ) async {
     if (!provider.isScopeCurrent(expectedScopeGeneration) ||
         !provider.canStart(task))
-      return;
-    final accepted = await showDialog<bool>(
-      context: context,
-      barrierDismissible: false,
-      builder: (dialogContext) => AlertDialog(
-        title: const Text('Bắt đầu thả cua'),
-        content: Text(
-          'Xác nhận bắt đầu thả ${snapshot.assignment.targetQuantity} cua cho lô ${snapshot.lotCode}?',
-        ),
-        actions: [
-          TextButton(
-            onPressed: () => Navigator.pop(dialogContext, false),
-            child: const Text('Hủy'),
-          ),
-          FilledButton(
-            onPressed: () => Navigator.pop(dialogContext, true),
-            child: const Text('Xác nhận'),
-          ),
-        ],
-      ),
-    );
-    if (!context.mounted ||
-        accepted != true ||
-        !provider.isScopeCurrent(expectedScopeGeneration))
       return;
     final outcome = await provider.startStocking(
       task,
@@ -192,6 +202,12 @@ class CrabLotStockingDetailScreen extends ConsumerWidget {
     );
     if (!context.mounted || !provider.isScopeCurrent(expectedScopeGeneration))
       return;
+    final activeDetails = provider.details;
+    if (outcome == StockingStartOutcome.confirmed &&
+        activeDetails != null && provider.canRegister(task)) {
+      await _register(context, ref, activeDetails);
+      return;
+    }
     ScaffoldMessenger.maybeOf(context)?.showSnackBar(
       SnackBar(
         content: Text(switch (outcome) {
@@ -265,6 +281,7 @@ class CrabLotStockingDetailScreen extends ConsumerWidget {
         ),
         initialBoxId: registrationBoxId,
         uploadPhotos: (files) => provider.uploadRegistrationPhotos(files, expectedScopeGeneration),
+        detailsUpdates: provider,
         currentDetails: () => provider.isScopeCurrent(expectedScopeGeneration)
             ? provider.details : null,
         submitError: () => provider.registrationError(task) ??
@@ -275,6 +292,13 @@ class CrabLotStockingDetailScreen extends ConsumerWidget {
           if (current == null) return null;
           return provider.register(task, current, request, expectedScopeGeneration);
         },
+        holdBoxes: (quantity, {boxIds, replaceHoldId}) =>
+            provider.holdRegistrationBoxes(task, quantity, expectedScopeGeneration,
+              boxIds: boxIds, replaceHoldId: replaceHoldId,
+            ),
+        releaseBoxes: (id) => provider.releaseRegistrationBoxes(
+          id, expectedScopeGeneration,
+        ),
         loadBoxes: () {
           final current = provider.details;
           if (current == null) throw StateError('Registration details unavailable.');
@@ -396,7 +420,7 @@ class CrabLotStockingDetailScreen extends ConsumerWidget {
                                       ),
                                       const SizedBox(height: 3),
                                       Text('QR: ${crab.qrCode}'),
-                                      Text('Hộp dự kiến: ${crab.boxCode}'),
+                                      Text('Hộp đã phân: ${crab.boxCode}'),
                                     ],
                                   ),
                                 ),
@@ -428,15 +452,15 @@ class CrabLotStockingDetailScreen extends ConsumerWidget {
   }
 
   @override
-  Widget build(BuildContext context, WidgetRef ref) => ListenableBuilder(
+  Widget build(BuildContext context) => ListenableBuilder(
     listenable: provider,
     builder: (context, _) => PopScope(
-      canPop: !provider.starting(task) && !provider.registering(task),
+      canPop: !provider.starting(task) && !provider.registering(task) && !provider.areaActionBusy(task),
       child: Scaffold(
         backgroundColor: CrabSenseColors.background,
         appBar: AppBar(
           leading: onBack == null ? null : BackButton(onPressed: onBack),
-          title: const Text('Chi tiết nhiệm vụ thả cua'),
+          title: const Text('Chi tiết thả cua'),
         ),
         body: ListenableBuilder(
           listenable: provider,
@@ -446,9 +470,11 @@ class CrabLotStockingDetailScreen extends ConsumerWidget {
                 child: Text('Phiên làm việc đã thay đổi. Vui lòng quay lại.'),
               );
             }
-            final details = provider.details;
+            final starting = provider.starting(task);
+            final details = provider.startingDetails(task) ?? provider.details;
             return RefreshIndicator(
               onRefresh: () async {
+                if (provider.starting(task)) return;
                 await provider.loadTasks();
                 if (provider.isScopeCurrent(expectedScopeGeneration)) {
                   await provider.loadDetails(task);
@@ -458,9 +484,8 @@ class CrabLotStockingDetailScreen extends ConsumerWidget {
                 physics: const AlwaysScrollableScrollPhysics(),
                 padding: const EdgeInsets.all(16),
                 children: [
-                  if (provider.loadingDetails ||
-                      provider.starting(task) ||
-                      provider.registering(task))
+                  if (!starting &&
+                      (provider.loadingDetails || provider.registering(task)))
                     const Padding(
                       padding: EdgeInsets.only(bottom: 12),
                       child: LinearProgressIndicator(),
@@ -488,7 +513,7 @@ class CrabLotStockingDetailScreen extends ConsumerWidget {
                       color: CrabSenseColors.success,
                       background: CrabSenseColors.successLight,
                     ),
-                  if (provider.detailError != null)
+                  if (!starting && provider.detailError != null)
                     _StockingNotice(
                       icon: Icons.error_outline,
                       message: provider.detailError!,
@@ -625,14 +650,14 @@ class CrabLotStockingDetailScreen extends ConsumerWidget {
                       children: [
                         _metric(
                           icon: Icons.sailing_outlined,
-                          label: 'Cần thả',
+                          label: 'Chỉ tiêu thả',
                           value: details.assignment.targetQuantity,
                           color: CrabSenseColors.primary,
                         ),
                         const SizedBox(width: 8),
                         _metric(
                           icon: Icons.check_circle_outline,
-                          label: 'Đã đăng ký',
+                          label: 'Đã phân hộp',
                           value: details.registeredQuantity,
                           color: CrabSenseColors.success,
                         ),
@@ -716,7 +741,9 @@ class CrabLotStockingDetailScreen extends ConsumerWidget {
                             _infoRow(
                               icon: Icons.check_circle_outline,
                               label: 'Hoàn tất thả',
-                              value: _time(details.stockingApprovedAt),
+                              value: _time(details.stockingApprovedAt ??
+                                  (details.assignment.isCompleted
+                                      ? details.assignment.updatedAt : null)),
                             ),
                           ],
                         ),
@@ -754,7 +781,8 @@ class CrabLotStockingDetailScreen extends ConsumerWidget {
         bottomNavigationBar: ListenableBuilder(
           listenable: provider,
           builder: (context, _) {
-            final details = provider.details;
+            final starting = provider.starting(task);
+            final details = provider.startingDetails(task) ?? provider.details;
             if (details == null ||
                 details.assignment.id.toLowerCase() !=
                     task.assignmentId.toLowerCase()) {
@@ -765,38 +793,50 @@ class CrabLotStockingDetailScreen extends ConsumerWidget {
               actions.add(
                 FilledButton.icon(
                   onPressed: provider.canStart(task)
-                      ? () => _start(context, details)
+                      ? () => _start(context, ref, details)
                       : null,
-                  icon: const Icon(Icons.play_arrow),
-                  label: const Text('Bắt đầu thả cua'),
+                  icon: starting
+                      ? const SizedBox.square(
+                          dimension: 16,
+                          child: CircularProgressIndicator(strokeWidth: 2),
+                        )
+                      : const Icon(Icons.play_arrow),
+                  label: Text(starting ? 'Đang bắt đầu…' : 'Bắt đầu thả cua'),
                 ),
               );
             }
-            if (details.assignment.isInProgress) {
+            final completed = provider.areaCompletionConfirmed(task);
+            final completing = provider.areaActionBusy(task);
+            if (completed && details.assignment.isInProgress) {
+              actions.add(const Text('Đã hoàn thành khu'));
+            }
+            if (details.assignment.isInProgress && !completed) {
               if (details.remainingQuantity > 0)
                 actions.add(OutlinedButton(
                   onPressed: provider.canRegister(task)
                       ? () => _reportShortfall(context, details.remainingQuantity) : null,
                   child: const Text('Báo thiếu cua'),
                 ));
-              if (details.remainingQuantity == 0)
+              if (details.remainingQuantity == 0 && !completing)
                 actions.add(const Text('Đủ chỉ tiêu · Chờ xác nhận'));
               if (details.remainingQuantity == 0)
                 actions.add(FilledButton.icon(
                   onPressed: provider.canCompleteArea(task) ? () async {
                     final completed = await provider.completeArea(task);
                     if (!context.mounted || !provider.isScopeCurrent(expectedScopeGeneration)) return;
-                    final alreadyCompleted = provider.tasks.any((item) =>
-                        item.assignmentId == task.assignmentId &&
-                        item.assignmentStatus == CrabLotStockingAssignmentStatus.completed);
                     ScaffoldMessenger.of(context).showSnackBar(SnackBar(
-                      content: Text(completed ? 'Đã xác nhận hoàn thành khu.'
-                        : alreadyCompleted ? 'Khu đã được xác nhận hoàn thành.'
-                        : 'Chưa xác nhận được. Hãy kiểm tra lại trạng thái nhiệm vụ.'),
+                      content: Text(completed
+                          ? 'Khu đã hoàn thành.'
+                          : 'Chưa xác nhận được. Hãy kiểm tra lại trạng thái nhiệm vụ.'),
                     ));
                   } : null,
-                  icon: const Icon(Icons.check_circle_outline),
-                  label: const Text('Xác nhận hoàn thành khu'),
+                  icon: completing
+                      ? const SizedBox.square(
+                          dimension: 16,
+                          child: CircularProgressIndicator(strokeWidth: 2),
+                        )
+                      : const Icon(Icons.check_circle_outline),
+                  label: Text(completing ? 'Đang xác nhận…' : 'Xác nhận hoàn thành khu'),
                 ));
               actions.add(
                 FilledButton.icon(

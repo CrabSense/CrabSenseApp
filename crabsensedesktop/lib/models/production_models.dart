@@ -995,6 +995,7 @@ class CrabManagementListItem {
     this.lastMoltDate,
     this.healthStatus,
     this.initialCondition,
+    this.initialWeightGram,
     this.growthStage,
     this.profileNote,
     this.moltingStartedAt,
@@ -1025,6 +1026,7 @@ class CrabManagementListItem {
   final String? lastMoltDate;
   final String? healthStatus;
   final String? initialCondition;
+  final double? initialWeightGram;
   final String? growthStage;
   final String? profileNote;
   final String? moltingStartedAt;
@@ -1095,6 +1097,7 @@ class CrabManagementListItem {
               json['Condition'] ??
               molting)
           ?.toString(),
+      initialWeightGram: double.tryParse((json['initialWeightGram'] ?? json['InitialWeightGram'] ?? '').toString()),
       initialCondition: (json['initialCondition'] ?? json['InitialCondition'])?.toString(),
       growthStage: (json['growthStage'] ?? json['GrowthStage'])?.toString(),
       profileNote: (json['profileNote'] ?? json['ProfileNote'])?.toString(),

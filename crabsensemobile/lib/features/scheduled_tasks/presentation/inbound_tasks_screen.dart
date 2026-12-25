@@ -327,7 +327,7 @@ class _InboundTasksScreenState extends State<InboundTasksScreen> {
                     ),
                     Expanded(
                       child: _TaskTabButton(
-                        label: 'Nhiệm vụ thả cua',
+                        label: 'Thả cua theo khu',
                         icon: Icons.sailing_rounded,
                         selected: _selectedTab == 1,
                         onTap: () => setState(() => _selectedTab = 1),

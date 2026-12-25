@@ -84,7 +84,7 @@ class _IdentityHeader extends StatelessWidget {
     final cond = _conditionOf(crab, profile);
     final lot = profile?.lotCode.isNotEmpty == true ? profile!.lotCode : crab.batchId;
     final import = profile?.importDate ?? crab.releaseDate;
-    final avatar = profile?.avatarUrl;
+    final avatar = profile?.managementPhotoUrl;
     return GlassCard(
       padding: const EdgeInsets.all(20),
       child: Row(
@@ -94,7 +94,7 @@ class _IdentityHeader extends StatelessWidget {
             url: avatar,
             crabId: crab.id,
             token: token,
-            hasPhoto: (profile?.imageUrls.isNotEmpty ?? false) || (avatar?.isNotEmpty ?? false),
+            index: profile?.managementPhotoIndex,
           ),
           const SizedBox(width: 20),
           Expanded(
@@ -156,13 +156,13 @@ class _Avatar extends StatelessWidget {
     this.url,
     required this.crabId,
     required this.token,
-    required this.hasPhoto,
+    required this.index,
   });
 
   final String? url;
   final String crabId;
   final String token;
-  final bool hasPhoto;
+  final int? index;
 
   @override
   Widget build(BuildContext context) {
@@ -173,11 +173,11 @@ class _Avatar extends StatelessWidget {
         width: 112,
         height: 112,
         color: DashboardColors.oceanBlue.withValues(alpha: 0.12),
-        child: !hasPhoto
+        child: url == null || index == null
             ? placeholder
             : CrabAuthImage(
                 crabId: crabId,
-                index: 0,
+                index: index!,
                 token: token,
                 fallbackUrl: url,
                 fit: BoxFit.cover,

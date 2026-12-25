@@ -44,6 +44,8 @@ DateTime _date(Map<String, dynamic> j, String k) {
 }
 
 class RegistrationItem {
+  static const maxWeightGram = 1000.0;
+
   const RegistrationItem({
     this.boxId,
     required this.weightGram,
@@ -78,7 +80,7 @@ class RegistrationItem {
     if (imageUrls.isEmpty ||
         imageUrls.length > 5 ||
         imageUrls.toSet().length != imageUrls.length ||
-        !measurement(weightGram, 5000) ||
+        !measurement(weightGram, maxWeightGram) ||
         !measurement(carapaceWidthMm, 500) ||
         !measurement(carapaceLengthMm, 500) ||
         (crabType?.length ?? 0) > 100 ||
@@ -94,16 +96,18 @@ class RegistrationRequest {
     required this.expectedAssignmentVersion,
     required this.mode,
     this.farmingRowId,
+    this.stockingHoldId,
     required List<RegistrationItem> items,
   }) : items = List.unmodifiable(items);
   final int expectedLotVersion, expectedAssignmentVersion;
   final RegistrationAllocationMode mode;
-  final String? farmingRowId;
+  final String? farmingRowId, stockingHoldId;
   final List<RegistrationItem> items;
   Map<String, dynamic> toJson() => {
     'expectedLotVersion': expectedLotVersion,
     'expectedAssignmentVersion': expectedAssignmentVersion,
     'allocationMode': mode.wire,
+    if (stockingHoldId != null) 'stockingHoldId': stockingHoldId,
     if (farmingRowId != null) 'farmingRowId': farmingRowId,
     'items': items.map((i) => i.toJson()).toList(growable: false),
   };
@@ -115,7 +119,8 @@ class RegistrationRequest {
         d.lotStatus != 'Allocating' ||
         d.closedAt != null ||
         a.startedAt == null ||
-        d.stockedAt == null || a.startedAt!.isBefore(d.stockedAt!) ||
+        d.stockedAt == null ||
+        a.startedAt!.isBefore(d.stockedAt!) ||
         expectedLotVersion != d.lotConcurrencyVersion ||
         expectedAssignmentVersion != a.concurrencyVersion ||
         expectedLotVersion < 0 ||
@@ -161,6 +166,27 @@ class RegistrationBoxCandidate {
       farmingRowId: _id(j, 'farmingRowId'),
     );
   }
+}
+
+class StockingBoxHold {
+  const StockingBoxHold(this.id, this.expiresAt, this.boxes);
+
+  final String id;
+  final DateTime expiresAt;
+  final List<RegistrationBoxCandidate> boxes;
+
+  factory StockingBoxHold.fromJson(Map<String, dynamic> json) =>
+      StockingBoxHold(
+        _id(json, 'id'),
+        DateTime.parse(_string(json, 'expiresAt')),
+        List.unmodifiable(
+          (json['boxes'] as List).map(
+            (box) => RegistrationBoxCandidate.fromJson(
+              Map<String, dynamic>.from(box as Map),
+            ),
+          ),
+        ),
+      );
 }
 
 class RegisteredCrab {

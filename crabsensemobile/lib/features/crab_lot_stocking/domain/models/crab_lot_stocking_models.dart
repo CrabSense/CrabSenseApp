@@ -92,6 +92,8 @@ class CrabLotStockingAssignment {
 
   bool get isInProgress => status == CrabLotStockingAssignmentStatus.inProgress;
 
+  bool get isCompleted => status == CrabLotStockingAssignmentStatus.completed;
+
   factory CrabLotStockingAssignment.fromJson(Map<String, dynamic> json) {
     final assignment = CrabLotStockingAssignment(
       id: _requiredGuid(json, 'id'),
