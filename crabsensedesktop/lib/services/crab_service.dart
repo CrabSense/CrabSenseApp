@@ -736,6 +736,15 @@ class CrabService extends ChangeNotifier {
         .toList();
   }
 
+  Future<CrabProfile> loadStockingProfile(String crabId) async {
+    final generation = _scopeGeneration;
+    final profile = await _api.fetchCrabProfile(token, crabId);
+    if (!_current(generation) || profile.crabId.toLowerCase() != crabId.toLowerCase()) {
+      throw StateError('Hồ sơ cua không còn khả dụng.');
+    }
+    return profile;
+  }
+
   List<CrabIndividual> crabsInLot({required String lotId, String? lotCode}) {
     final ids = _lastListItems
         .where((i) => i.batchId == lotId)

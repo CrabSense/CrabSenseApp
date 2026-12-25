@@ -8,7 +8,6 @@ import '../../../services/cloud_api_client.dart';
 import '../../../services/crab_service.dart';
 import '../../../theme/dashboard_theme.dart';
 import '../../shared/mgmt_ui.dart';
-import '../crab_auth_image.dart';
 import '../crab_status_badge.dart';
 
 enum TransferReasonCode {
@@ -526,7 +525,6 @@ class _TransferCrabModalState extends State<TransferCrabModal> {
 
     final form = TransferCrabForm(
       crab: _crab,
-      token: _svc.token,
       currentBox: _currentBox,
       areas: _areas,
       rows: _rows,
@@ -661,7 +659,6 @@ class TransferCrabForm extends StatelessWidget {
   const TransferCrabForm({
     super.key,
     required this.crab,
-    required this.token,
     required this.currentBox,
     required this.areas,
     required this.rows,
@@ -690,7 +687,6 @@ class TransferCrabForm extends StatelessWidget {
   });
 
   final CrabIndividual crab;
-  final String token;
   final BoxRecord? currentBox;
   final List<AreaRecord> areas;
   final List<RowRecord> rows;
@@ -727,7 +723,7 @@ class TransferCrabForm extends StatelessWidget {
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
-        TransferCrabIdentityCard(crab: crab, token: token),
+        TransferCrabIdentityCard(crab: crab),
         const SizedBox(height: 16),
         CurrentBoxCard(crab: crab, box: currentBox),
         const Padding(
@@ -797,10 +793,9 @@ class TransferCrabForm extends StatelessWidget {
 }
 
 class TransferCrabIdentityCard extends StatelessWidget {
-  const TransferCrabIdentityCard({super.key, required this.crab, required this.token});
+  const TransferCrabIdentityCard({super.key, required this.crab});
 
   final CrabIndividual crab;
-  final String token;
 
   @override
   Widget build(BuildContext context) {
@@ -856,16 +851,9 @@ class TransferCrabIdentityCard extends StatelessWidget {
             child: SizedBox(
               width: 56,
               height: 56,
-              child: CrabAuthImage(
-                crabId: crab.id,
-                index: 0,
-                token: token,
-                width: 56,
-                height: 56,
-                error: Container(
-                  color: Colors.white,
-                  child: const Icon(Icons.set_meal_outlined, color: DashboardColors.brand),
-                ),
+              child: const ColoredBox(
+                color: Colors.white,
+                child: Icon(Icons.set_meal_outlined, color: DashboardColors.brand),
               ),
             ),
           ),

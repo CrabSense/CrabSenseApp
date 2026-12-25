@@ -31,7 +31,6 @@ class CrabLotInboundDetailPage extends StatefulWidget {
     required this.crabService,
     required this.onBack,
     this.onNavigate,
-    this.onOpenCrab,
   });
 
   final String lotId;
@@ -40,7 +39,6 @@ class CrabLotInboundDetailPage extends StatefulWidget {
   final CrabService crabService;
   final VoidCallback onBack;
   final void Function(AppRoute route)? onNavigate;
-  final void Function(String crabId)? onOpenCrab;
 
   @override
   State<CrabLotInboundDetailPage> createState() =>
@@ -186,8 +184,42 @@ class _CrabLotInboundDetailPageState extends State<CrabLotInboundDetailPage>
     return '$dd/$mm/${d.year}';
   }
 
+  CrabIndividual? _stockingCrab;
+  int? _stockingCrabScope;
+
   @override
-  Widget build(BuildContext context) => LotDetailDesign(child: _buildContent(context));
+  Widget build(BuildContext context) {
+    final lot = widget.service.findById(widget.lotId);
+    final crab = _stockingCrabScope == widget.crabService.scopeGeneration
+        ? _stockingCrab : null;
+    final showStockingDetails = lot != null && crab != null;
+    void backToLot() => setState(() => _stockingCrab = null);
+    return LotDetailDesign(
+      child: IndexedStack(
+        index: showStockingDetails ? 1 : 0,
+        sizing: StackFit.expand,
+        children: [
+          TickerMode(enabled: !showStockingDetails, child: _buildContent(context)),
+          if (showStockingDetails)
+            CrabStockingDetailsPage(
+              key: ValueKey(crab.id),
+              crab: crab,
+              loadProfile: widget.crabService.loadStockingProfile,
+              photoToken: widget.crabService.token,
+              onBack: backToLot,
+              breadcrumb: InboundLotBreadcrumb(
+                lotCode: lot.batchCode,
+                detailLabel: 'Thông tin lúc thả',
+                onLotDetail: backToLot,
+                onInboundList: widget.onBack,
+                onDashboard: widget.onNavigate == null
+                    ? null : () => widget.onNavigate!(AppRoute.dashboard),
+              ),
+            ),
+        ],
+      ),
+    );
+  }
 
   Widget _buildContent(BuildContext context) {
     final lot = widget.service.findById(widget.lotId);
@@ -347,7 +379,7 @@ class _CrabLotInboundDetailPageState extends State<CrabLotInboundDetailPage>
               tabs: const [
                 Tab(text: 'Tổng quan'),
                 Tab(text: 'Kiểm tra lô cua'),
-                Tab(text: 'Phân công thả cua'),
+                Tab(text: 'Thả cua theo khu'),
                 Tab(text: 'Cua đã phân hộp'),
                 Tab(text: 'Hình ảnh'),
                 Tab(text: 'Lịch sử'),
@@ -469,9 +501,12 @@ class _CrabLotInboundDetailPageState extends State<CrabLotInboundDetailPage>
                 ]),
                 tabPage('crabs', [
                   AssignedCrabsPanel(
+                    onOpenStockingDetails: (crab) => setState(() {
+                      _stockingCrab = crab;
+                      _stockingCrabScope = widget.crabService.scopeGeneration;
+                    }),
                     crabs: _placedScope == widget.crabService.scopeGeneration
                         ? _placedCrabs : const [],
-                    onOpenCrab: widget.onOpenCrab,
                     loading: _placedLoading && _placedCrabs.isEmpty,
                     error: _placedScope == widget.crabService.scopeGeneration ? _placedError : null,
                     onRetry: _loadPlacedCrabs,

@@ -9,11 +9,15 @@ class InboundLotBreadcrumb extends StatelessWidget {
     this.onDashboard,
     this.onInboundList,
     this.lotCode,
+    this.onLotDetail,
+    this.detailLabel,
   });
 
   final VoidCallback? onDashboard;
   final VoidCallback? onInboundList;
   final String? lotCode;
+  final VoidCallback? onLotDetail;
+  final String? detailLabel;
 
   @override
   Widget build(BuildContext context) {
@@ -43,7 +47,8 @@ class InboundLotBreadcrumb extends StatelessWidget {
           separator
         ],
         crumb('Quản lý nhập hàng', code == null ? null : onInboundList),
-        if (code != null) ...[separator, crumb(code, null)],
+        if (code != null) ...[separator, crumb(code, onLotDetail)],
+        if (detailLabel case final label?) ...[separator, crumb(label, null)],
       ],
     );
   }

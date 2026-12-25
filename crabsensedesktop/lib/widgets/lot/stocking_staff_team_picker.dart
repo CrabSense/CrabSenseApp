@@ -22,9 +22,6 @@ Future<List<String>?> showStockingStaffTeamPicker(
                         mainAxisSize: MainAxisSize.min,
                         crossAxisAlignment: CrossAxisAlignment.start,
                         children: [
-                          const Text(
-                              'Chọn một hoặc nhiều nhân viên. Mọi người dùng chung chỉ tiêu khu. Nhân viên đầu tiên phụ trách tổng kết.'),
-                          const SizedBox(height: 12),
                           ConstrainedBox(
                               constraints: const BoxConstraints(maxHeight: 300),
                               child: SingleChildScrollView(

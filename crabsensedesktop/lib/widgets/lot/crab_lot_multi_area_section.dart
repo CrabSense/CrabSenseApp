@@ -189,7 +189,7 @@ class _MultiAreaState extends State<CrabLotMultiAreaSection> {
     return GlassCard(padding: const EdgeInsets.all(LotDetailTokens.cardPadding), child: Column(
       crossAxisAlignment: CrossAxisAlignment.stretch, children: [
         Row(children: [
-          Expanded(child: Text('Phân công thả cua theo khu', style: Theme.of(context).textTheme.titleMedium)),
+          Expanded(child: Text('Thả cua theo khu', style: Theme.of(context).textTheme.titleMedium)),
           IconButton(onPressed: _busy ? null : _load, icon: const Icon(Icons.refresh, size: 20), tooltip: 'Tải lại'),
         ]),
         if (_canAdjustPlan)
@@ -201,13 +201,6 @@ class _MultiAreaState extends State<CrabLotMultiAreaSection> {
         if (tasks != null) ...[
           const SizedBox(height: 12),
           _workTable(plan, tasks),
-          const SizedBox(height: 8),
-          const Divider(),
-          Wrap(alignment: WrapAlignment.spaceBetween, spacing: 16, runSpacing: 8, children: [
-            Text('Tổng số cua được tiếp nhận: ${_decisions == null || !_decisions!.allDecided ? "—" : plan.entries.fold<int>(0, (sum, entry) => sum + _decisions!.target(entry.key, entry.value))} con'),
-            Text('Đã phân hộp: ${tasks.fold<int>(0, (n, t) => n + t.registeredQuantity)} con',
-                style: const TextStyle(fontWeight: FontWeight.w700)),
-          ]),
           if (tasks.isNotEmpty)
             CrabLotStockingSummaryMonitor(key: ValueKey(_revision), service: widget.service,
               lot: widget.lot, staffName: 'Theo từng khu', managerName: 'Quản lý phụ trách',
@@ -237,12 +230,18 @@ class _MultiAreaState extends State<CrabLotMultiAreaSection> {
       return (widget.areaNames[a.key.toLowerCase()] ?? a.key)
           .compareTo(widget.areaNames[b.key.toLowerCase()] ?? b.key);
     });
-    const fractions = <double>[.10, .12, .19, .11, .10, .12, .13, .13];
-    const headers = ['Khu vực', 'Tiếp nhận', 'Phụ trách', 'Đã phân hộp', 'Còn lại', 'Tiến độ', 'Trạng thái', 'Thao tác'];
+    const fractions = <int>[10, 12, 19, 11, 10, 12, 13];
+    const actionsColumn = 7;
+    const headers = ['Khu vực', 'Chỉ tiêu thả', 'Phụ trách', 'Đã phân hộp', 'Còn lại', 'Tiến độ', 'Trạng thái', 'Thao tác'];
     return LayoutBuilder(builder: (context, constraints) {
-      final width = constraints.maxWidth < 900 ? 900.0 : constraints.maxWidth;
+      final actionWidth = MediaQuery.textScalerOf(context).scale(150) + 40;
+      final minimumWidth = 730 + actionWidth;
+      final width = constraints.maxWidth < minimumWidth
+          ? minimumWidth : constraints.maxWidth;
       Widget cell(int index, Widget child) => SizedBox(
-        width: width * fractions[index],
+        width: index == actionsColumn
+            ? actionWidth
+            : (width - actionWidth) * fractions[index] / 87,
         child: Padding(padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 8), child: child),
       );
       return SingleChildScrollView(
@@ -269,7 +268,7 @@ class _MultiAreaState extends State<CrabLotMultiAreaSection> {
     final remaining = task?.remainingQuantity ?? target;
     final complete = task?.assignmentStatus == CrabLotStockingAssignmentStatus.completed;
     final canAssign = decisions != null && decisions.target(area, planned) > 0 && !rejected;
-    final status = rejected ? 'Từ chối' : complete ? 'Đã hoàn thành' :
+    final status = rejected ? 'Không tiếp nhận cua' : complete ? 'Đã hoàn thành' :
         !ready && !canAssign ? 'Chờ chốt kiểm tra' : task == null ? 'Chưa phân công' :
         switch (task.assignmentStatus) {
           CrabLotStockingAssignmentStatus.assigned => 'Chờ bắt đầu',
@@ -280,6 +279,7 @@ class _MultiAreaState extends State<CrabLotMultiAreaSection> {
         };
     final names = task?.activeStaffUserIds.map((id) => _staffNames[id.toLowerCase()] ?? id).join(', ');
     final expanded = _expanded.contains(area);
+    final assigning = task == null && canAssign;
     final progressTarget = task?.targetQuantity ?? target;
     final fraction = progressTarget != null && progressTarget > 0 && registered != null
         ? (registered / progressTarget).clamp(0.0, 1.0).toDouble() : null;
@@ -300,14 +300,24 @@ class _MultiAreaState extends State<CrabLotMultiAreaSection> {
         cell(6, Text(status, style: TextStyle(fontWeight: FontWeight.w600,
           color: rejected ? LotDetailTokens.danger : complete ? LotDetailTokens.success : null))),
         cell(7, TextButton.icon(
-          onPressed: task == null && canAssign
+          style: TextButton.styleFrom(
+            padding: const EdgeInsets.symmetric(horizontal: 8),
+          ),
+          onPressed: assigning
               ? (widget.enabled && !_busy ? () => _assign(area) : null)
               : () => setState(() {
             if (expanded) { _expanded.remove(area); } else { _expanded.add(area); }
           }),
-          icon: Icon(expanded ? Icons.expand_less : Icons.expand_more, size: 18),
-          label: Text(expanded ? 'Thu gọn' : task == null && canAssign
-              ? 'Phân công' : 'Chi tiết'),
+          icon: Icon(
+            assigning ? Icons.person_add_alt_1_outlined
+                : expanded ? Icons.expand_less : Icons.expand_more,
+            size: 18,
+          ),
+          label: Text(
+            assigning ? 'Phân công thả cua' : expanded ? 'Thu gọn' : 'Chi tiết',
+            maxLines: 1,
+            softWrap: false,
+          ),
         )),
       ]),
       if (expanded)
@@ -443,7 +453,7 @@ class _MultiAreaState extends State<CrabLotMultiAreaSection> {
       ] else if (effective > 0)
         FilledButton(
           onPressed: widget.enabled && !_busy ? () => _assign(area) : null,
-          child: const Text('Phân công khu'),
+          child: const Text('Phân công thả cua'),
         ),
     ];
     final hasAdjustedTarget = task != null && task.targetQuantity < effective;

@@ -1,6 +1,8 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:flutter_dotenv/flutter_dotenv.dart';
 import 'package:crab_farm_monitor_desktop/models/crab_individual.dart';
+import 'package:crab_farm_monitor_desktop/models/crab_profile.dart';
 import 'package:crab_farm_monitor_desktop/models/crab_status.dart';
 import 'package:crab_farm_monitor_desktop/widgets/lot/assigned_crabs_panel.dart';
 
@@ -13,6 +15,8 @@ void main() {
     batchId: 'lot',
     gender: CrabGender.unknown,
     weightGram: 100,
+    initialWeightGram: 85,
+    initialCondition: 'Bị thương',
     shellSizeCm: 50,
     releaseDate: DateTime(2026),
     moltCount: 0,
@@ -23,20 +27,79 @@ void main() {
 
   testWidgets('Wide panel shows columns and opens selected crab',
       (tester) async {
-    String? selected;
     await tester.pumpWidget(MaterialApp(
       home: Scaffold(
         body: SizedBox(
           width: 1000,
           child: AssignedCrabsPanel(
-              crabs: [crab], onOpenCrab: (id) => selected = id),
+            crabs: [crab],
+            loadStockingProfile: (id) async => CrabProfile.fromJson({
+              'crab': {'id': id, 'notes': 'Ghi chú hiện tại'},
+              'initialStockingStaffName': 'Nhân viên A',
+              'initialCrabType': 'Cua yếm vuông',
+              'initialRegistrationNotes': 'Gãy một chân phải',
+            }),
+          ),
         ),
       ),
     ));
     expect(find.text('Mã cua'), findsOneWidget);
     expect(find.text('1 con'), findsOneWidget);
     await tester.tap(find.text('CRAB-0117'));
-    expect(selected, 'id-1');
+    await tester.pumpAndSettle();
+    expect(find.text('Thông tin lúc thả'), findsOneWidget);
+    expect(find.text('85 g'), findsOneWidget);
+    expect(find.text('Nhân viên A'), findsOneWidget);
+    expect(find.text('Cua yếm vuông'), findsOneWidget);
+    expect(find.text('Gãy một chân phải'), findsOneWidget);
+    expect(find.text('Ghi chú hiện tại'), findsNothing);
+    expect(find.byType(Dialog), findsNothing);
+    expect(find.text('100 g'), findsNothing);
+    await tester.tap(find.byType(BackButton));
+    await tester.pumpAndSettle();
+    expect(find.text('CRAB-0117'), findsOneWidget);
+  });
+
+  testWidgets('Shows all five stocking photos and opens the selected photo',
+      (tester) async {
+    dotenv.testLoad(fileInput: 'CLOUD_API_URL=https://example.test');
+    final photos =
+        List.generate(5, (index) => 'https://example.test/intake-$index.jpg');
+    final profile = CrabProfile.fromJson({
+      'intakePhotoUrls': photos,
+      'imageUrls': [...photos, 'https://example.test/later.jpg'],
+      'managementPhotoIndex': 5,
+    });
+    await tester.pumpWidget(MaterialApp(
+      home: CrabStockingDetailsPage(
+        crab: crab,
+        loadProfile: (_) async => profile,
+        photoToken: '',
+      ),
+    ));
+    await tester.pumpAndSettle();
+    for (var number = 1; number <= 5; number++) {
+      expect(find.byTooltip('Xem ảnh lúc thả $number'), findsOneWidget);
+    }
+    expect(find.byTooltip('Xem ảnh lúc thả 6'), findsNothing);
+    expect(profile.managementPhotoUrl, 'https://example.test/later.jpg');
+    expect(
+        CrabProfile.fromJson({
+          'intakePhotoUrls': photos,
+          'imageUrls': photos,
+          'managementPhotoIndex': 0,
+        }).managementPhotoUrl,
+        isNull);
+
+    final last = find.byTooltip('Xem ảnh lúc thả 5');
+    await tester.ensureVisible(last);
+    await tester.tap(last);
+    await tester.pumpAndSettle();
+    expect(find.text('Ảnh 5 / 5'), findsOneWidget);
+    expect(find.byType(InteractiveViewer), findsOneWidget);
+    await tester.tap(find.byTooltip('Đóng ảnh'));
+    await tester.pumpAndSettle();
+    expect(find.byType(Dialog), findsNothing);
   });
 
   testWidgets('Narrow panel displays location and box without table',

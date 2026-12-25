@@ -8,8 +8,8 @@ String stockingStatusLabel(CrabLotStockingAssignmentStatus status) =>
     switch (status) {
       CrabLotStockingAssignmentStatus.assigned => 'Chờ bắt đầu',
       CrabLotStockingAssignmentStatus.inProgress => 'Đang thả cua',
-      CrabLotStockingAssignmentStatus.summarySubmitted => 'Đã gửi báo cáo',
-      CrabLotStockingAssignmentStatus.completed => 'Hoàn thành',
+      CrabLotStockingAssignmentStatus.summarySubmitted => 'Đã gửi tổng kết',
+      CrabLotStockingAssignmentStatus.completed => 'Đã hoàn thành',
     };
 
 class CrabLotStockingTasksSection extends StatelessWidget {

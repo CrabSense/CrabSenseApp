@@ -1343,7 +1343,6 @@ class _MainShellScreenState extends State<MainShellScreen>
           crabService: _crabService,
           onBack: _backToInboundLots,
           onNavigate: _navigate,
-          onOpenCrab: (id) => _openCrabManagementById(id),
         );
       case AppRoute.farmingBatchManagement:
       case AppRoute.farmingBatchDetail:

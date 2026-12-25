@@ -771,18 +771,26 @@ class CrabEditSummaryPanel extends StatelessWidget {
                 borderRadius: BorderRadius.circular(12),
                 child: SizedBox(
                   width: double.infinity,
-                  child: CrabAuthImage(
-                  crabId: crab.id,
-                  index: 0,
-                  token: token,
-                  fallbackUrl: profile?.avatarUrl ?? profile?.imageUrls.firstOrNull,
-                  height: 140,
-                  fit: BoxFit.cover,
-                  error: const ColoredBox(
-                    color: DashboardColors.lightMint,
-                    child: Icon(Icons.set_meal_rounded, size: 48, color: DashboardColors.brand),
-                  ),
-                  ),
+                  child: profile?.managementPhotoUrl == null
+                      ? const SizedBox(
+                          height: 140,
+                          child: ColoredBox(
+                            color: DashboardColors.lightMint,
+                            child: Icon(Icons.set_meal_rounded, size: 48, color: DashboardColors.brand),
+                          ),
+                        )
+                      : CrabAuthImage(
+                          crabId: crab.id,
+                          index: profile!.managementPhotoIndex!,
+                          token: token,
+                          fallbackUrl: profile?.managementPhotoUrl,
+                          height: 140,
+                          fit: BoxFit.cover,
+                          error: const ColoredBox(
+                            color: DashboardColors.lightMint,
+                            child: Icon(Icons.set_meal_rounded, size: 48, color: DashboardColors.brand),
+                          ),
+                        ),
                 ),
               ),
               const SizedBox(height: 10),
