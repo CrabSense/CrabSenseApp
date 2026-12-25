@@ -117,7 +117,7 @@ class _HarvestInboundConfirmationCardState
         _lotPage = 1;
         _hasMoreVouchers = vouchers.hasMore;
         _hasMoreLots = lots.hasMore;
-        _storageLocation = '';
+        _locations.clear();
         _voucherId = null;
         _lotId = _openLots.length == 1 && !_hasMoreLots ? _text(_openLots.first, 'id') : null;
         _lotItems = [];
@@ -241,15 +241,38 @@ class _HarvestInboundConfirmationCardState
         _pendingWeightGrams(items).round() == (weightKg * 1000).round();
   }
 
-  String _storageLocation = '';
+  final _locations = <bool, String>{};
+
+  bool? _crabType(Map<String, dynamic> item) =>
+      switch (_text(item, 'isSoftshell').toLowerCase()) {
+        'true' => true,
+        'false' => false,
+        _ => null,
+      };
+
+  String _typeLabel(bool softshell) => softshell ? 'Cua lột' : 'Cua thịt';
+
+  String _locationKey(String value) =>
+      value.trim().toLowerCase().replaceAll(RegExp(r'\s+'), ' ');
+
+  bool _validLocations(List<Map<String, dynamic>> items) {
+    final types = items.map(_crabType).toSet();
+    if (types.isEmpty || types.contains(null)) return false;
+    final positions = <String>{};
+    for (final type in types) {
+      final location = _locations[type]?.trim() ?? '';
+      if (location.isEmpty || location.length > 200 ||
+          !positions.add(_locationKey(location))) return false;
+    }
+    return true;
+  }
 
   bool get _canSend {
     final pendingItems = _pendingVoucherItems;
     final voucher = _selectedVoucher;
     return !_loading &&
         !_sending &&
-        _storageLocation.trim().isNotEmpty &&
-        _storageLocation.trim().length <= 200 &&
+        _validLocations(pendingItems) &&
         _transaction == null &&
         _lotId != null &&
         _itemsLoaded &&
@@ -274,7 +297,10 @@ class _HarvestInboundConfirmationCardState
         data: {
           'harvestVoucherId': voucherId,
           'frozenLotId': _lotId,
-          'storageLocation': _storageLocation.trim(),
+          if (_pendingVoucherItems.any((item) => _crabType(item) == true))
+            'softshellStorageLocation': _locations[true]!.trim(),
+          if (_pendingVoucherItems.any((item) => _crabType(item) == false))
+            'hardshellStorageLocation': _locations[false]!.trim(),
           'notes': 'Staff xác nhận đã đưa cua vào kho cấp đông.',
         },
       );
@@ -348,7 +374,13 @@ class _HarvestInboundConfirmationCardState
             const SizedBox(height: 8),
             SelectableText(_text(transaction, 'transactionCode')),
             Text('${_text(transaction, 'requestedQuantity')} cua · $grams g'),
-            if (_text(transaction, 'storageLocation').isNotEmpty)
+            if (_text(transaction, 'softshellStorageLocation').isNotEmpty)
+              Text('Cua lột: ${_text(transaction, 'softshellStorageLocation')}'),
+            if (_text(transaction, 'hardshellStorageLocation').isNotEmpty)
+              Text('Cua thịt: ${_text(transaction, 'hardshellStorageLocation')}'),
+            if (_text(transaction, 'softshellStorageLocation').isEmpty &&
+                _text(transaction, 'hardshellStorageLocation').isEmpty &&
+                _text(transaction, 'storageLocation').isNotEmpty)
               Text('Vị trí lưu kho: ${_text(transaction, 'storageLocation')}'),
             if (createdAt != null)
               Text('Gửi lúc ${harvestTimeLabel(createdAt)}'),
@@ -412,7 +444,7 @@ class _HarvestInboundConfirmationCardState
                   ? null
                   : (value) {
                       setState(() {
-                        _storageLocation = '';
+                        _locations.clear();
                         _voucherId = value;
                         _error = null;
                         _lotItems = [];
@@ -452,6 +484,7 @@ class _HarvestInboundConfirmationCardState
                     ? null
                     : (value) {
                         setState(() {
+                          _locations.clear();
                           _lotId = value;
                           _error = null;
                           _lotItems = [];
@@ -504,7 +537,10 @@ class _HarvestInboundConfirmationCardState
                           dense: true,
                           contentPadding: EdgeInsets.zero,
                           title: Text(_text(item, 'crabCode')),
-                          subtitle: Text('${_number(item, 'weightGram')} g'),
+                          subtitle: Text([
+                            '${_number(item, 'weightGram')} g',
+                            if (_crabType(item) case final bool type) _typeLabel(type),
+                          ].join(' · ')),
                         ),
                     ],
                   ),
@@ -542,16 +578,32 @@ class _HarvestInboundConfirmationCardState
                   _lotId != null &&
                   (_itemsLoaded || _sending)) ...[
                 const SizedBox(height: 8),
-                TextFormField(
-                  key: ValueKey(_voucherId),
-                  enabled: !_sending,
-                  maxLength: 200,
-                  decoration: const InputDecoration(
-                    labelText: 'Vị trí lưu kho (bắt buộc)',
-                    hintText: 'Ví dụ: Tủ A, ngăn 1',
-                  ),
-                  onChanged: (value) => setState(() => _storageLocation = value),
-                ),
+                for (final type in [true, false])
+                  if (pendingItems.any((item) => _crabType(item) == type)) ...[
+                    Text(
+                      '${_typeLabel(type)} · '
+                      '${pendingItems.where((item) => _crabType(item) == type).length} con',
+                      style: theme.textTheme.titleSmall,
+                    ),
+                    TextFormField(
+                      key: ValueKey((widget.areaId, _voucherId, _lotId, type)),
+                      initialValue: _locations[type],
+                      enabled: !_sending,
+                      maxLength: 200,
+                      decoration: InputDecoration(
+                        labelText: 'Vị trí lưu ${_typeLabel(type).toLowerCase()}',
+                        hintText: 'Ví dụ: Tủ A, ngăn 1',
+                      ),
+                      onChanged: (value) => setState(() => _locations[type] = value),
+                    ),
+                  ],
+                if (pendingItems.any((item) => _crabType(item) == null))
+                  const HarvestFeedback(title: 'Chưa xác định loại cua',
+                    message: 'Hãy kiểm tra lại phiếu thu hoạch trước khi nhập kho.'),
+                if (_locationKey(_locations[true] ?? '').isNotEmpty &&
+                    _locationKey(_locations[true] ?? '') == _locationKey(_locations[false] ?? ''))
+                  const HarvestFeedback(title: 'Cần vị trí riêng',
+                    message: 'Cua lột và cua thịt phải để tại hai vị trí khác nhau.'),
                 const SizedBox(height: 8),
                 if (_canSend)
                   const Text(

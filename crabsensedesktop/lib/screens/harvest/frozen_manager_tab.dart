@@ -6,12 +6,14 @@ import '../../services/cloud_api_client.dart';
 import '../../services/harvest_sales_service.dart';
 import '../../utils/harvest_time.dart';
 import 'frozen_lot_tools.dart';
+import 'frozen_dispatch_dialog.dart';
 import 'frozen_stock_summary.dart';
 import 'manager_harvest_feedback.dart';
 
 class FrozenManagerTab extends StatefulWidget {
-  const FrozenManagerTab({super.key, required this.service, this.initialTargetId});
+  const FrozenManagerTab({super.key, required this.service, this.initialTargetId, this.dispatchTargetId});
   final String? initialTargetId;
+  final String? dispatchTargetId;
   final HarvestSalesService service;
   @override
   State<FrozenManagerTab> createState() => _FrozenManagerTabState();
@@ -45,6 +47,11 @@ class _FrozenManagerTabState extends State<FrozenManagerTab> {
     _focusedId = widget.initialTargetId;
     _pendingOnly = _focusedId == null;
     _data = _fetch();
+    if (widget.dispatchTargetId != null) {
+      WidgetsBinding.instance.addPostFrameCallback((_) {
+        if (mounted) showFrozenDispatches(context, widget.service, selectedId: widget.dispatchTargetId);
+      });
+    }
   }
 
   void _reload() => setState(() {
@@ -511,6 +518,10 @@ class _FrozenManagerTabState extends State<FrozenManagerTab> {
                         const Text(
                           'Khi duyệt, cua được nhập kho và tồn kho cập nhật ngay.',
                         ),
+                      if (_value(current, 'softshellStorageLocation').isNotEmpty)
+                        Text('Vị trí cua lột: ${_value(current, 'softshellStorageLocation')}'),
+                      if (_value(current, 'hardshellStorageLocation').isNotEmpty)
+                        Text('Vị trí cua thịt: ${_value(current, 'hardshellStorageLocation')}'),
                       if (!approve)
                         TextField(
                           enabled: !working,
@@ -708,6 +719,11 @@ class _FrozenManagerTabState extends State<FrozenManagerTab> {
                               _stockOnly = false;
                             }),
                           ),
+                          OutlinedButton.icon(
+                            onPressed: () => showFrozenDispatches(context, widget.service),
+                            icon: const Icon(Icons.assignment_outlined),
+                            label: const Text('Yêu cầu xuất kho'),
+                          ),
                         ]),
                         const SizedBox(height: 12),
                         if (needsMonthClose) ...[
@@ -808,7 +824,13 @@ class _FrozenManagerTabState extends State<FrozenManagerTab> {
                                         title: const Text('Chi tiết phiếu'),
                                         children: [_transactionCrabDetails(row, lots)],
                                       ),
-                                      if (_value(row, 'storageLocation').isNotEmpty)
+                                      if (_value(row, 'softshellStorageLocation').isNotEmpty)
+                                        Text('Vị trí cua lột: ${_value(row, 'softshellStorageLocation')}'),
+                                      if (_value(row, 'hardshellStorageLocation').isNotEmpty)
+                                        Text('Vị trí cua thịt: ${_value(row, 'hardshellStorageLocation')}'),
+                                      if (_value(row, 'softshellStorageLocation').isEmpty &&
+                                          _value(row, 'hardshellStorageLocation').isEmpty &&
+                                          _value(row, 'storageLocation').isNotEmpty)
                                         Text('Vị trí lưu kho: ${_value(row, 'storageLocation')}'),
                                       if (_value(row, 'rejectionReason').isNotEmpty)
                                         Text(

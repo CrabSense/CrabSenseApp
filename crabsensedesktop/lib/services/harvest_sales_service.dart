@@ -1,6 +1,7 @@
 import 'package:flutter/foundation.dart';
 
 import '../models/auth_models.dart';
+import '../models/harvest_assignment.dart';
 import '../models/harvest_sales.dart';
 import '../models/production_models.dart';
 import 'cloud_api_client.dart';

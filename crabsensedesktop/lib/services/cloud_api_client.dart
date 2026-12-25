@@ -997,6 +997,14 @@ class CloudApiClient {
     }
   }
 
+  Future<List<Map<String, dynamic>>> fetchFrozenDispatches(
+      String token, String area) =>
+      _getDataList(token, '/api/frozen-dispatches', farmingAreaId: area);
+
+  Future<void> assignFrozenDispatch(
+      String token, String area, Map<String, dynamic> body) =>
+      _writeFrozen(token, 'POST', '/api/frozen-dispatches', area, body);
+
   Future<Map<String, dynamic>> fetchFrozenTransaction(
     String token, String id, {required String farmingAreaId}
   ) => _getDataMap(token, '/api/frozen-storage-transactions/$id',

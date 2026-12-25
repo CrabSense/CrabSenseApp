@@ -202,6 +202,7 @@ GoRouter createRouter(AuthBloc authBloc) {
       GoRoute(
         path: '/work/frozen-outbound',
         builder: (_, state) => FrozenOutboundScreen(
+          dispatchTarget: state.uri.queryParameters['dispatch'] == '1',
           initialTargetId: state.uri.queryParameters['id'],
           targetAreaId: state.uri.queryParameters['areaId'],
         ),
