@@ -188,7 +188,7 @@ class _BoxContent extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     return DefaultTabController(
-      length: 3,
+      length: 2,
       child: ListView(
         padding: const EdgeInsets.fromLTRB(16, 16, 16, 32),
         children: [
@@ -1040,7 +1040,6 @@ class _TabSection extends StatelessWidget {
               dividerColor: Colors.transparent,
               tabs: [
                 Tab(text: 'Theo dõi'),
-                Tab(text: 'Cho ăn'),
                 Tab(text: 'Lịch sử'),
               ],
             ),
@@ -1053,7 +1052,6 @@ class _TabSection extends StatelessWidget {
                 padding: const EdgeInsets.all(16),
                 child: switch (index) {
                   0 => _OverviewTab(box: box),
-                  1 => _FeedingTab(box: box),
                   _ => BoxHistorySections(
                     key: ValueKey('${box.id}-${box.averageWeight}'),
                     boxId: box.id,
@@ -1197,71 +1195,6 @@ class _OverviewTabState extends State<_OverviewTab> {
           ),
         ),
       ],
-    );
-  }
-}
-
-class _FeedingTab extends StatefulWidget {
-  const _FeedingTab({required this.box});
-  final Box box;
-
-  @override
-  State<_FeedingTab> createState() => _FeedingTabState();
-}
-
-class _FeedingTabState extends State<_FeedingTab> {
-  CrabModel? _crab;
-  bool _loading = true;
-
-  @override
-  void initState() {
-    super.initState();
-    _loadCrab();
-  }
-
-  Future<void> _loadCrab() async {
-    try {
-      final crabs = await sl<BoxRemoteDataSource>().getCrabsByBox(
-        widget.box.id,
-      );
-      if (mounted) setState(() => _crab = crabs.isEmpty ? null : crabs.first);
-    } catch (_) {
-    } finally {
-      if (mounted) setState(() => _loading = false);
-    }
-  }
-
-  @override
-  Widget build(BuildContext context) {
-    if (_loading) {
-      return const LinearProgressIndicator(
-        minHeight: 3,
-        color: kHomePrimary,
-        backgroundColor: kHomePrimaryBg,
-      );
-    }
-    if (_crab == null) {
-      return const Text(
-        'Hộp chưa có cua để ghi cho ăn.',
-        style: TextStyle(color: kHomeTextSub, fontSize: 13),
-      );
-    }
-    return DailyBoxCareSheet(
-      key: ValueKey('feed-${_crab!.id}'),
-      boxId: widget.box.id,
-      boxCode: widget.box.qrCode.isNotEmpty
-          ? widget.box.qrCode
-          : widget.box.id,
-      farmId: widget.box.farmId,
-      crab: _crab!,
-      embedded: true,
-      mode: 'feed',
-      onResult: (_) {
-        _loadCrab();
-        context.read<BoxBloc>().add(
-          BoxDetailsRefreshRequested(widget.box.id),
-        );
-      },
     );
   }
 }

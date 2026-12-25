@@ -42,21 +42,69 @@ class CrabSenseTheme {
       // ── Typography — Nunito: tròn, thân thiện, dễ đọc ───────────────
       textTheme: base.copyWith(
         // Tiêu đề lớn
-        headlineLarge: GoogleFonts.nunito(fontSize: 24, fontWeight: FontWeight.w800, color: CrabSenseColors.textPrimary),
-        headlineMedium: GoogleFonts.nunito(fontSize: 20, fontWeight: FontWeight.w700, color: CrabSenseColors.textPrimary),
-        headlineSmall: GoogleFonts.nunito(fontSize: 18, fontWeight: FontWeight.w700, color: CrabSenseColors.textPrimary),
+        headlineLarge: GoogleFonts.nunito(
+          fontSize: 24,
+          fontWeight: FontWeight.w800,
+          color: CrabSenseColors.textPrimary,
+        ),
+        headlineMedium: GoogleFonts.nunito(
+          fontSize: 20,
+          fontWeight: FontWeight.w700,
+          color: CrabSenseColors.textPrimary,
+        ),
+        headlineSmall: GoogleFonts.nunito(
+          fontSize: 18,
+          fontWeight: FontWeight.w700,
+          color: CrabSenseColors.textPrimary,
+        ),
         // Tiêu đề section
-        titleLarge: GoogleFonts.nunito(fontSize: 16, fontWeight: FontWeight.w700, color: CrabSenseColors.textPrimary),
-        titleMedium: GoogleFonts.nunito(fontSize: 15, fontWeight: FontWeight.w600, color: CrabSenseColors.textPrimary),
-        titleSmall: GoogleFonts.nunito(fontSize: 14, fontWeight: FontWeight.w600, color: CrabSenseColors.textSecondary),
+        titleLarge: GoogleFonts.nunito(
+          fontSize: 16,
+          fontWeight: FontWeight.w700,
+          color: CrabSenseColors.textPrimary,
+        ),
+        titleMedium: GoogleFonts.nunito(
+          fontSize: 15,
+          fontWeight: FontWeight.w600,
+          color: CrabSenseColors.textPrimary,
+        ),
+        titleSmall: GoogleFonts.nunito(
+          fontSize: 14,
+          fontWeight: FontWeight.w600,
+          color: CrabSenseColors.textSecondary,
+        ),
         // Nội dung
-        bodyLarge: GoogleFonts.nunito(fontSize: 15, fontWeight: FontWeight.w400, color: CrabSenseColors.textPrimary),
-        bodyMedium: GoogleFonts.nunito(fontSize: 14, fontWeight: FontWeight.w400, color: CrabSenseColors.textSecondary),
-        bodySmall: GoogleFonts.nunito(fontSize: 12, fontWeight: FontWeight.w400, color: CrabSenseColors.textHint),
+        bodyLarge: GoogleFonts.nunito(
+          fontSize: 15,
+          fontWeight: FontWeight.w400,
+          color: CrabSenseColors.textPrimary,
+        ),
+        bodyMedium: GoogleFonts.nunito(
+          fontSize: 14,
+          fontWeight: FontWeight.w400,
+          color: CrabSenseColors.textSecondary,
+        ),
+        bodySmall: GoogleFonts.nunito(
+          fontSize: 12,
+          fontWeight: FontWeight.w400,
+          color: CrabSenseColors.textHint,
+        ),
         // Label
-        labelLarge: GoogleFonts.nunito(fontSize: 14, fontWeight: FontWeight.w600, color: CrabSenseColors.textPrimary),
-        labelMedium: GoogleFonts.nunito(fontSize: 12, fontWeight: FontWeight.w600, color: CrabSenseColors.textSecondary),
-        labelSmall: GoogleFonts.nunito(fontSize: 11, fontWeight: FontWeight.w500, color: CrabSenseColors.textHint),
+        labelLarge: GoogleFonts.nunito(
+          fontSize: 14,
+          fontWeight: FontWeight.w600,
+          color: CrabSenseColors.textPrimary,
+        ),
+        labelMedium: GoogleFonts.nunito(
+          fontSize: 12,
+          fontWeight: FontWeight.w600,
+          color: CrabSenseColors.textSecondary,
+        ),
+        labelSmall: GoogleFonts.nunito(
+          fontSize: 11,
+          fontWeight: FontWeight.w500,
+          color: CrabSenseColors.textHint,
+        ),
       ),
 
       // ── AppBar ───────────────────────────────────────────────────────
@@ -73,9 +121,8 @@ class CrabSenseTheme {
         titleTextStyle: GoogleFonts.nunito(
           fontSize: 18,
           fontWeight: FontWeight.w700,
-          color: Colors.white,
         ),
-        iconTheme: const IconThemeData(color: Colors.white, size: 24),
+        iconTheme: const IconThemeData(size: 24),
       ),
 
       // ── Cards ────────────────────────────────────────────────────────
@@ -99,8 +146,13 @@ class CrabSenseTheme {
           foregroundColor: CrabSenseColors.textOnPrimary,
           elevation: 0,
           padding: const EdgeInsets.symmetric(horizontal: 24, vertical: 14),
-          shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(28)),
-          textStyle: GoogleFonts.nunito(fontSize: 15, fontWeight: FontWeight.w700),
+          shape: RoundedRectangleBorder(
+            borderRadius: BorderRadius.circular(28),
+          ),
+          textStyle: GoogleFonts.nunito(
+            fontSize: 15,
+            fontWeight: FontWeight.w700,
+          ),
           minimumSize: const Size(double.infinity, 50),
         ),
       ),
@@ -108,10 +160,18 @@ class CrabSenseTheme {
       outlinedButtonTheme: OutlinedButtonThemeData(
         style: OutlinedButton.styleFrom(
           foregroundColor: CrabSenseColors.primaryDark,
-          side: const BorderSide(color: CrabSenseColors.primaryDark, width: 1.5),
+          side: const BorderSide(
+            color: CrabSenseColors.primaryDark,
+            width: 1.5,
+          ),
           padding: const EdgeInsets.symmetric(horizontal: 24, vertical: 14),
-          shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(28)),
-          textStyle: GoogleFonts.nunito(fontSize: 15, fontWeight: FontWeight.w600),
+          shape: RoundedRectangleBorder(
+            borderRadius: BorderRadius.circular(28),
+          ),
+          textStyle: GoogleFonts.nunito(
+            fontSize: 15,
+            fontWeight: FontWeight.w600,
+          ),
           minimumSize: const Size(double.infinity, 50),
         ),
       ),
@@ -119,7 +179,10 @@ class CrabSenseTheme {
       textButtonTheme: TextButtonThemeData(
         style: TextButton.styleFrom(
           foregroundColor: CrabSenseColors.primaryDark,
-          textStyle: GoogleFonts.nunito(fontSize: 14, fontWeight: FontWeight.w600),
+          textStyle: GoogleFonts.nunito(
+            fontSize: 14,
+            fontWeight: FontWeight.w600,
+          ),
         ),
       ),
 
@@ -135,7 +198,10 @@ class CrabSenseTheme {
       inputDecorationTheme: InputDecorationTheme(
         filled: true,
         fillColor: CrabSenseColors.surface,
-        contentPadding: const EdgeInsets.symmetric(horizontal: 16, vertical: 14),
+        contentPadding: const EdgeInsets.symmetric(
+          horizontal: 16,
+          vertical: 14,
+        ),
         border: OutlineInputBorder(
           borderRadius: BorderRadius.circular(16),
           borderSide: const BorderSide(color: CrabSenseColors.border),
@@ -146,7 +212,10 @@ class CrabSenseTheme {
         ),
         focusedBorder: OutlineInputBorder(
           borderRadius: BorderRadius.circular(16),
-          borderSide: const BorderSide(color: CrabSenseColors.primary, width: 2),
+          borderSide: const BorderSide(
+            color: CrabSenseColors.primary,
+            width: 2,
+          ),
         ),
         errorBorder: OutlineInputBorder(
           borderRadius: BorderRadius.circular(16),
@@ -156,8 +225,14 @@ class CrabSenseTheme {
           borderRadius: BorderRadius.circular(16),
           borderSide: const BorderSide(color: CrabSenseColors.danger, width: 2),
         ),
-        hintStyle: GoogleFonts.nunito(fontSize: 14, color: CrabSenseColors.textHint),
-        labelStyle: GoogleFonts.nunito(fontSize: 14, color: CrabSenseColors.textSecondary),
+        hintStyle: GoogleFonts.nunito(
+          fontSize: 14,
+          color: CrabSenseColors.textHint,
+        ),
+        labelStyle: GoogleFonts.nunito(
+          fontSize: 14,
+          color: CrabSenseColors.textSecondary,
+        ),
         prefixIconColor: CrabSenseColors.textHint,
         suffixIconColor: CrabSenseColors.textHint,
       ),
@@ -171,8 +246,14 @@ class CrabSenseTheme {
         type: BottomNavigationBarType.fixed,
         showSelectedLabels: true,
         showUnselectedLabels: true,
-        selectedLabelStyle: GoogleFonts.nunito(fontSize: 11, fontWeight: FontWeight.w700),
-        unselectedLabelStyle: GoogleFonts.nunito(fontSize: 11, fontWeight: FontWeight.w500),
+        selectedLabelStyle: GoogleFonts.nunito(
+          fontSize: 11,
+          fontWeight: FontWeight.w700,
+        ),
+        unselectedLabelStyle: GoogleFonts.nunito(
+          fontSize: 11,
+          fontWeight: FontWeight.w500,
+        ),
         selectedIconTheme: const IconThemeData(size: 24),
         unselectedIconTheme: const IconThemeData(size: 22),
       ),
@@ -181,7 +262,10 @@ class CrabSenseTheme {
       chipTheme: ChipThemeData(
         backgroundColor: CrabSenseColors.surfaceAlt,
         selectedColor: CrabSenseColors.primaryLight,
-        labelStyle: GoogleFonts.nunito(fontSize: 13, fontWeight: FontWeight.w600),
+        labelStyle: GoogleFonts.nunito(
+          fontSize: 13,
+          fontWeight: FontWeight.w600,
+        ),
         padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 6),
         shape: RoundedRectangleBorder(
           borderRadius: BorderRadius.circular(8),
@@ -202,8 +286,15 @@ class CrabSenseTheme {
         backgroundColor: CrabSenseColors.surface,
         elevation: 8,
         shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(16)),
-        titleTextStyle: GoogleFonts.nunito(fontSize: 18, fontWeight: FontWeight.w700, color: CrabSenseColors.textPrimary),
-        contentTextStyle: GoogleFonts.nunito(fontSize: 14, color: CrabSenseColors.textSecondary),
+        titleTextStyle: GoogleFonts.nunito(
+          fontSize: 18,
+          fontWeight: FontWeight.w700,
+          color: CrabSenseColors.textPrimary,
+        ),
+        contentTextStyle: GoogleFonts.nunito(
+          fontSize: 14,
+          color: CrabSenseColors.textSecondary,
+        ),
       ),
 
       // ── Bottom Sheet ─────────────────────────────────────────────────
@@ -232,8 +323,15 @@ class CrabSenseTheme {
         selectedTileColor: CrabSenseColors.primaryLight,
         iconColor: CrabSenseColors.textSecondary,
         textColor: CrabSenseColors.textPrimary,
-        titleTextStyle: GoogleFonts.nunito(fontSize: 15, fontWeight: FontWeight.w600, color: CrabSenseColors.textPrimary),
-        subtitleTextStyle: GoogleFonts.nunito(fontSize: 13, color: CrabSenseColors.textSecondary),
+        titleTextStyle: GoogleFonts.nunito(
+          fontSize: 15,
+          fontWeight: FontWeight.w600,
+          color: CrabSenseColors.textPrimary,
+        ),
+        subtitleTextStyle: GoogleFonts.nunito(
+          fontSize: 13,
+          color: CrabSenseColors.textSecondary,
+        ),
         contentPadding: const EdgeInsets.symmetric(horizontal: 16, vertical: 4),
         shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(8)),
       ),
@@ -245,23 +343,36 @@ class CrabSenseTheme {
         indicatorColor: CrabSenseColors.primary,
         indicatorSize: TabBarIndicatorSize.tab,
         dividerColor: CrabSenseColors.divider,
-        labelStyle: GoogleFonts.nunito(fontSize: 13, fontWeight: FontWeight.w700),
-        unselectedLabelStyle: GoogleFonts.nunito(fontSize: 13, fontWeight: FontWeight.w500),
+        labelStyle: GoogleFonts.nunito(
+          fontSize: 13,
+          fontWeight: FontWeight.w700,
+        ),
+        unselectedLabelStyle: GoogleFonts.nunito(
+          fontSize: 13,
+          fontWeight: FontWeight.w500,
+        ),
       ),
 
       // ── Switch ───────────────────────────────────────────────────────
       switchTheme: SwitchThemeData(
-        thumbColor: WidgetStateProperty.resolveWith((s) =>
-            s.contains(WidgetState.selected) ? Colors.white : Colors.white),
-        trackColor: WidgetStateProperty.resolveWith((s) =>
-            s.contains(WidgetState.selected) ? CrabSenseColors.primary : CrabSenseColors.border),
+        thumbColor: WidgetStateProperty.resolveWith(
+          (s) => s.contains(WidgetState.selected) ? Colors.white : Colors.white,
+        ),
+        trackColor: WidgetStateProperty.resolveWith(
+          (s) => s.contains(WidgetState.selected)
+              ? CrabSenseColors.primary
+              : CrabSenseColors.border,
+        ),
         trackOutlineColor: const WidgetStatePropertyAll(Colors.transparent),
       ),
 
       // ── Checkbox ─────────────────────────────────────────────────────
       checkboxTheme: CheckboxThemeData(
-        fillColor: WidgetStateProperty.resolveWith((s) =>
-            s.contains(WidgetState.selected) ? CrabSenseColors.primary : Colors.transparent),
+        fillColor: WidgetStateProperty.resolveWith(
+          (s) => s.contains(WidgetState.selected)
+              ? CrabSenseColors.primary
+              : Colors.transparent,
+        ),
         checkColor: const WidgetStatePropertyAll(CrabSenseColors.primaryDark),
         side: const BorderSide(color: CrabSenseColors.border, width: 1.5),
         shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(4)),

@@ -1,3 +1,5 @@
+import 'package:flutter_riverpod/flutter_riverpod.dart';
+import '../../../home/presentation/providers/home_provider.dart';
 import 'package:dio/dio.dart';
 import 'package:flutter/foundation.dart' show kIsWeb;
 import 'package:flutter/material.dart';
@@ -20,7 +22,7 @@ import 'crab_avatar.dart';
 /// Phiếu hộp (1 hộp · 1 cua).
 /// [embedded] = true: hiện luôn trên màn hộp (không sheet).
 /// [mode]: `full` | `monitor` (tình trạng) | `feed` (ảnh thức ăn + loại + gam).
-class DailyBoxCareSheet extends StatefulWidget {
+class DailyBoxCareSheet extends ConsumerStatefulWidget {
   const DailyBoxCareSheet({
     super.key,
     required this.boxId,
@@ -41,14 +43,17 @@ class DailyBoxCareSheet extends StatefulWidget {
   final ValueChanged<String>? onResult;
 
   @override
-  State<DailyBoxCareSheet> createState() => _DailyBoxCareSheetState();
+  ConsumerState<DailyBoxCareSheet> createState() => _DailyBoxCareSheetState();
 }
 
-class _DailyBoxCareSheetState extends State<DailyBoxCareSheet> {
+class _DailyBoxCareSheetState extends ConsumerState<DailyBoxCareSheet> {
   final _api = sl<ApiClient>();
   final _feedTypeCtrl = TextEditingController();
   final _feedGramCtrl = TextEditingController();
   final _notesCtrl = TextEditingController();
+  final _lostReasonCtrl = TextEditingController();
+  final _lostReasonFocus = FocusNode();
+  String? _lostReasonError;
   final _deadWeightCtrl = TextEditingController();
   final _deadLengthCtrl = TextEditingController();
   final _deadWidthCtrl = TextEditingController();
@@ -56,8 +61,7 @@ class _DailyBoxCareSheetState extends State<DailyBoxCareSheet> {
   String? _endCase;
   String _eat = 'many';
   String _condition = 'normal';
-  String _activity = 'active';
-  String _deadCause = 'Unknown';
+  final _deadCauseCtrl = TextEditingController();
   XFile? _pelletPhoto;
   XFile? _boxPhoto;
   bool _saving = false;
@@ -84,6 +88,9 @@ class _DailyBoxCareSheetState extends State<DailyBoxCareSheet> {
     _feedTypeCtrl.dispose();
     _feedGramCtrl.dispose();
     _notesCtrl.dispose();
+    _lostReasonCtrl.dispose();
+    _lostReasonFocus.dispose();
+    _deadCauseCtrl.dispose();
     _deadWeightCtrl.dispose();
     _deadLengthCtrl.dispose();
     _deadWidthCtrl.dispose();
@@ -161,11 +168,14 @@ class _DailyBoxCareSheetState extends State<DailyBoxCareSheet> {
   Future<void> _save() async {
     if (_saving) return;
     if (_endCase == 'escaped') {
-      final reason = _notesCtrl.text.trim();
+      final reason = _lostReasonCtrl.text.trim();
       if (reason.isEmpty || reason.length > 1000) {
-        ScaffoldMessenger.of(context).showSnackBar(
-          const SnackBar(content: Text('Nhập lý do thất lạc (1–1000 ký tự).')),
+        setState(
+          () => _lostReasonError = reason.isEmpty
+              ? 'Vui lòng nhập lý do thất lạc.'
+              : 'Lý do tối đa 1000 ký tự.',
         );
+        _lostReasonFocus.requestFocus();
         return;
       }
       setState(() => _saving = true);
@@ -223,6 +233,7 @@ class _DailyBoxCareSheetState extends State<DailyBoxCareSheet> {
           behavior: SnackBarBehavior.floating,
         ),
       );
+      ref.invalidate(homeStateProvider);
       widget.onResult?.call(result);
       if (widget.embedded) {
         await Future<void>.delayed(const Duration(milliseconds: 250));
@@ -268,8 +279,12 @@ class _DailyBoxCareSheetState extends State<DailyBoxCareSheet> {
         '/mortality',
         data: {
           'crabId': crabId,
-          'cause': _deadCause,
-          'notes': notes,
+          'cause': _deadCauseCtrl.text.trim().isEmpty ? 'Unknown' : 'Other',
+          'notes': [
+            if (_deadCauseCtrl.text.trim().isNotEmpty)
+              'Nguyên nhân: ${_deadCauseCtrl.text.trim()}',
+            notes,
+          ].join('\n'),
           'weightGram': _toDouble(_deadWeightCtrl.text),
           'carapaceLengthMm': _toDouble(_deadLengthCtrl.text),
           'carapaceWidthMm': _toDouble(_deadWidthCtrl.text),
@@ -318,11 +333,10 @@ class _DailyBoxCareSheetState extends State<DailyBoxCareSheet> {
     final notes = [
       'Phiếu hộp ${widget.boxCode}',
       'Cua: $tag',
-      'Ăn: ${_eatLabel(_eat)}',
-      'Đánh dấu: ${_conditionLabel(_condition)}',
+      if (widget.mode == 'monitor') 'Ăn: ${_eatLabel(_eat)}',
+      if (widget.mode != 'feed') 'Đánh dấu: ${_conditionLabel(_condition)}',
       if (feedType.isNotEmpty) 'Thức ăn: $feedType',
       if (grams.isNotEmpty) 'Lượng: ${grams}g',
-      'Hoạt động: ${_activityLabel(_activity)}',
       if (pelletUrl != null && pelletUrl.isNotEmpty)
         'Ảnh viên thức ăn: $pelletUrl',
       if (boxUrl != null && boxUrl.isNotEmpty) 'Ảnh hộp cho ăn: $boxUrl',
@@ -473,7 +487,7 @@ class _DailyBoxCareSheetState extends State<DailyBoxCareSheet> {
           const SizedBox(height: 12),
         ],
         if (widget.mode != 'feed') ...[
-          _section('Kết thúc hộp'),
+          _section('Tình trạng nuôi'),
           _pills(
             value: _endCase ?? '',
             options: const {
@@ -495,7 +509,7 @@ class _DailyBoxCareSheetState extends State<DailyBoxCareSheet> {
           const SizedBox(height: 14),
           if (_endCase == 'dead') ...[
             const Text(
-              'Gửi báo cáo cho quản lý. Hộp chưa giải phóng cho đến khi quản lý xác nhận trên Desktop.',
+              'Ghi nhận cua chết, giải phóng hộp và gửi thông báo cho quản lý; không cần chờ xác nhận.',
               style: TextStyle(color: kHomeTextSub, fontSize: 13),
             ),
             const SizedBox(height: 12),
@@ -510,19 +524,13 @@ class _DailyBoxCareSheetState extends State<DailyBoxCareSheet> {
             ),
             const SizedBox(height: 14),
             _section('Nguyên nhân'),
-            _pillsGrid(
-              value: _deadCause,
-              options: const {
-                'Unknown': 'Không rõ',
-                'Disease': 'Bệnh',
-                'WaterQuality': 'Chất lượng nước',
-                'Cannibalism': 'Cắn nhau',
-                'Temperature': 'Nhiệt độ',
-                'Feeding': 'Cho ăn',
-                'Handling': 'Vận chuyển',
-                'Other': 'Khác',
-              },
-              onChanged: (v) => setState(() => _deadCause = v),
+            TextField(
+              controller: _deadCauseCtrl,
+              minLines: 1,
+              maxLines: 3,
+              decoration: const InputDecoration(
+                hintText: 'Nhập nguyên nhân nếu biết',
+              ),
             ),
           ] else ...[
             const Text(
@@ -531,17 +539,27 @@ class _DailyBoxCareSheetState extends State<DailyBoxCareSheet> {
             ),
           ],
           const SizedBox(height: 12),
-          _field(
-            _notesCtrl,
-            _endCase == 'escaped'
-                ? 'Lý do thất lạc (bắt buộc)'
-                : 'Ghi chú (không bắt buộc)',
-            lines: 2,
-          ),
+          if (_endCase == 'escaped')
+            TextField(
+              controller: _lostReasonCtrl,
+              focusNode: _lostReasonFocus,
+              maxLines: 2,
+              onChanged: (_) {
+                if (_lostReasonError != null) {
+                  setState(() => _lostReasonError = null);
+                }
+              },
+              decoration: InputDecoration(
+                labelText: 'Lý do thất lạc (bắt buộc)',
+                errorText: _lostReasonError,
+              ),
+            )
+          else
+            _field(_notesCtrl, 'Ghi chú (không bắt buộc)', lines: 2),
         ] else ...[
           if (widget.mode == 'monitor') ...[
             const SizedBox(height: 16),
-            _section('Đánh giá lượng ăn'),
+            _section('Tình trạng ăn'),
             _pills(
               value: _eat,
               options: const {
@@ -597,33 +615,12 @@ class _DailyBoxCareSheetState extends State<DailyBoxCareSheet> {
             _pillsGrid(
               value: _condition,
               options: {
-                for (final c in CrabCondition.selectable)
+                for (final c in CrabCondition.selectable.where(
+                  (c) => c.apiKey != 'molting',
+                ))
                   c.apiKey: c.displayStatus.label,
               },
               onChanged: (v) => setState(() => _condition = v),
-            ),
-            if (_condition == 'molting') ...[
-              const SizedBox(height: 10),
-              SizedBox(
-                width: double.infinity,
-                child: OutlinedButton.icon(
-                  onPressed: () => _openMoltForm(),
-                  icon: const Icon(Icons.inventory_2_outlined, size: 18),
-                  label: const Text('Mở phiếu lột / thu hoạch'),
-                ),
-              ),
-            ],
-            const SizedBox(height: 14),
-            _section('Hoạt động'),
-            _pillsGrid(
-              value: _activity,
-              options: const {
-                'active': 'Di chuyển nhiều',
-                'still': 'Không di chuyển',
-                'no_response': 'Không phản ứng khi tiếp xúc',
-                'corner': 'Chui sâu vào góc hộp',
-              },
-              onChanged: (v) => setState(() => _activity = v),
             ),
           ],
           const SizedBox(height: 14),
@@ -916,17 +913,10 @@ class _DailyBoxCareSheetState extends State<DailyBoxCareSheet> {
     if (crabId.isNotEmpty) body['crabIds'] = [crabId];
     if (photoUrls.isNotEmpty) body['photoUrls'] = photoUrls;
     if (includeCare) {
-      body['appetite'] = _eat;
-      body['condition'] = switch (_condition) {
-        'molting' => 'premolt',
-        'problem' => 'attention',
-        _ => _condition,
-      };
-      body['activityAfter'] = switch (_activity) {
-        'still' || 'no_response' => 0,
-        'corner' => 50,
-        _ => 100,
-      };
+      if (widget.mode == 'monitor') body['appetite'] = _eat;
+      if (widget.mode != 'feed') {
+        body['condition'] = _condition == 'problem' ? 'attention' : _condition;
+      }
       if (foodType.isNotEmpty) body['foodType'] = foodType;
       if (quantity != null) {
         body['quantity'] = quantity;
@@ -966,13 +956,6 @@ class _DailyBoxCareSheetState extends State<DailyBoxCareSheet> {
   String _conditionLabel(String v) =>
       CrabCondition.tryParse(v)?.displayStatus.label.toLowerCase() ??
       'bình thường';
-
-  String _activityLabel(String v) => switch (v) {
-    'still' => 'không di chuyển',
-    'no_response' => 'không phản ứng khi tiếp xúc',
-    'corner' => 'chui sâu vào góc hộp',
-    _ => 'di chuyển nhiều',
-  };
 
   static double? _toDouble(String raw) {
     final v = double.tryParse(raw.trim().replaceAll(',', '.'));

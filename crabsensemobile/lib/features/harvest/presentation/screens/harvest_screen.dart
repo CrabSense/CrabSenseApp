@@ -1,3 +1,5 @@
+import 'package:flutter_riverpod/flutter_riverpod.dart';
+import '../../../home/presentation/providers/home_provider.dart';
 import 'package:go_router/go_router.dart';
 import '../../../../app/routes.dart';
 
@@ -190,7 +192,7 @@ InputDecoration _fieldDecoration({
 // View
 // ─────────────────────────────────────────────────────────────────────────────
 
-class _HarvestView extends StatefulWidget {
+class _HarvestView extends ConsumerStatefulWidget {
   const _HarvestView({
     required this.operatorId,
     required this.operatorName,
@@ -202,10 +204,10 @@ class _HarvestView extends StatefulWidget {
   final UserRole? userRole;
 
   @override
-  State<_HarvestView> createState() => _HarvestViewState();
+  ConsumerState<_HarvestView> createState() => _HarvestViewState();
 }
 
-class _HarvestViewState extends State<_HarvestView> {
+class _HarvestViewState extends ConsumerState<_HarvestView> {
   final _weightInput = TextEditingController();
   final _notesInput = TextEditingController();
   String? _farmId;
@@ -224,7 +226,8 @@ class _HarvestViewState extends State<_HarvestView> {
   void _updateInput(TextEditingController controller, String text) {
     if (controller.text != text) {
       controller.value = TextEditingValue(
-        text: text, selection: TextSelection.collapsed(offset: text.length),
+        text: text,
+        selection: TextSelection.collapsed(offset: text.length),
       );
     }
   }
@@ -307,6 +310,7 @@ class _HarvestViewState extends State<_HarvestView> {
             _updateInput(_weightInput, state.totalWeightText);
             _updateInput(_notesInput, state.notes ?? '');
             if (state.isSubmitted) {
+              ref.invalidate(homeStateProvider);
               final pending =
                   !state.keepRaising && state.createdHarvest?.isSynced == false;
               final message = state.keepRaising
@@ -409,15 +413,17 @@ class _HarvestViewState extends State<_HarvestView> {
 
                         if (!state.keepRaising) ...[
                           InputDecorator(
-                            decoration: const InputDecoration(labelText: 'Cỡ'),
+                            decoration: const InputDecoration(
+                              labelText: 'Cỡ (tự tính theo cân nặng)',
+                            ),
                             child: Text(
                               config == null
-                                  ? ''
+                                  ? 'Chưa có bảng phân cỡ'
                                   : harvestSizeCode(
                                           state.parsedTotalWeight,
                                           config.limits,
                                         ) ??
-                                        '',
+                                        'Nhập cân nặng để tính cỡ',
                             ),
                           ),
                           const SizedBox(height: 20),
@@ -619,6 +625,11 @@ class _HarvestViewState extends State<_HarvestView> {
   }
 
   Widget _buildMetricsInputs(BuildContext context, HarvestFormState state) {
+    final dimensionFormatter = TextInputFormatter.withFunction(
+      (oldValue, newValue) => RegExp(r'^\d*(?:[.,]\d*)?$').hasMatch(newValue.text)
+          ? newValue
+          : oldValue,
+    );
     return Column(
       children: [
         TextFormField(
@@ -645,48 +656,40 @@ class _HarvestViewState extends State<_HarvestView> {
           },
         ),
         const SizedBox(height: 12),
-        Row(
-          children: [
-            Expanded(
-              child: TextFormField(
-                decoration: _fieldDecoration(
-                  label: 'Dài mai sau lột *',
-                  hint: 'mm',
-                  suffixText: 'mm',
-                  prefixIcon: const Icon(
-                    Icons.straighten_rounded,
-                    color: kHomeBlueLight,
-                  ),
-                ),
-                keyboardType: const TextInputType.numberWithOptions(
-                  decimal: true,
-                ),
-                onChanged: (val) => context.read<HarvestBloc>().add(
-                  HarvestLengthChanged(lengthText: val),
-                ),
-              ),
+        TextFormField(
+          style: const TextStyle(color: CrabSenseColors.textPrimary),
+          decoration: _fieldDecoration(
+            label: 'Chiều dài mai sau lột',
+            hint: 'Nhập chiều dài',
+            suffixText: 'mm',
+            prefixIcon: const Icon(
+              Icons.straighten_rounded,
+              color: kHomeBlueLight,
             ),
-            const SizedBox(width: 12),
-            Expanded(
-              child: TextFormField(
-                decoration: _fieldDecoration(
-                  label: 'Rộng mai sau lột *',
-                  hint: 'mm',
-                  suffixText: 'mm',
-                  prefixIcon: const Icon(
-                    Icons.swap_horiz_rounded,
-                    color: kHomeBlueLight,
-                  ),
-                ),
-                keyboardType: const TextInputType.numberWithOptions(
-                  decimal: true,
-                ),
-                onChanged: (val) => context.read<HarvestBloc>().add(
-                  HarvestWidthChanged(widthText: val),
-                ),
-              ),
+          ),
+          keyboardType: const TextInputType.numberWithOptions(decimal: true),
+          inputFormatters: [dimensionFormatter],
+          onChanged: (val) => context.read<HarvestBloc>().add(
+            HarvestLengthChanged(lengthText: val),
+          ),
+        ),
+        const SizedBox(height: 12),
+        TextFormField(
+          style: const TextStyle(color: CrabSenseColors.textPrimary),
+          decoration: _fieldDecoration(
+            label: 'Chiều rộng mai sau lột',
+            hint: 'Nhập chiều rộng',
+            suffixText: 'mm',
+            prefixIcon: const Icon(
+              Icons.swap_horiz_rounded,
+              color: kHomeBlueLight,
             ),
-          ],
+          ),
+          keyboardType: const TextInputType.numberWithOptions(decimal: true),
+          inputFormatters: [dimensionFormatter],
+          onChanged: (val) => context.read<HarvestBloc>().add(
+            HarvestWidthChanged(widthText: val),
+          ),
         ),
       ],
     );

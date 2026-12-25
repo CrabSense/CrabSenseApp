@@ -251,8 +251,8 @@ class HarvestBloc extends Bloc<HarvestEvent, HarvestState> {
       return;
     }
 
-    final lengthMm = double.tryParse(s.lengthText.trim());
-    final widthMm = double.tryParse(s.widthText.trim());
+    final lengthMm = double.tryParse(s.lengthText.trim().replaceAll(',', '.'));
+    final widthMm = double.tryParse(s.widthText.trim().replaceAll(',', '.'));
     if (lengthMm == null || lengthMm <= 0 || widthMm == null || widthMm <= 0) {
       emit(
         s.copyWith(
@@ -325,8 +325,8 @@ class HarvestBloc extends Bloc<HarvestEvent, HarvestState> {
     }
     emit(s.copyWith(isSubmitting: true, clearSubmissionError: true));
     final notes = s.notes?.trim();
-    final lengthMm = double.tryParse(s.lengthText.trim());
-    final widthMm = double.tryParse(s.widthText.trim());
+    final lengthMm = double.tryParse(s.lengthText.trim().replaceAll(',', '.'));
+    final widthMm = double.tryParse(s.widthText.trim().replaceAll(',', '.'));
     final result = await _api.safePost<dynamic>(
       ApiConstants.crabMoltings(crabId),
       data: {

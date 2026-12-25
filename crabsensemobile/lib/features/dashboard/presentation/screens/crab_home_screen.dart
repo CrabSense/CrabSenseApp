@@ -54,10 +54,13 @@ class _CrabHomeScreenState extends ConsumerState<CrabHomeScreen> {
 
   void _startPolling() {
     _activityPoll?.cancel();
-    _activityPoll = Timer.periodic(Duration(seconds: DevicePreferences.instance.refreshSeconds), (_) {
-      if (!mounted) return;
-      ref.read(homeStateProvider.notifier).refresh();
-    });
+    _activityPoll = Timer.periodic(
+      Duration(seconds: DevicePreferences.instance.refreshSeconds),
+      (_) {
+        if (!mounted) return;
+        ref.read(homeStateProvider.notifier).refresh();
+      },
+    );
   }
 
   @override
@@ -153,13 +156,13 @@ class _CrabHomeScreenState extends ConsumerState<CrabHomeScreen> {
                   const SizedBox(height: 14),
                   _tasksCard(data, isFarmStaff: isFarmStaff),
                   const SizedBox(height: 14),
-                  if (data.recentActivities.isNotEmpty) ...[
-                    _recentActivityCard(data),
-                    const SizedBox(height: 14),
-                  ],
                   _chartAndWater(data),
                   const SizedBox(height: 14),
                   _alerts(data),
+                  if (data.recentActivities.isNotEmpty) ...[
+                    const SizedBox(height: 14),
+                    _recentActivityCard(data),
+                  ],
                 ],
               ),
             ),
@@ -661,10 +664,15 @@ class _CrabHomeScreenState extends ConsumerState<CrabHomeScreen> {
           appBar: AppBar(
             backgroundColor: page,
             foregroundColor: navy,
+            iconTheme: const IconThemeData(color: navy),
             elevation: 0,
             title: const Text(
               'Nhật ký hoạt động',
-              style: TextStyle(fontSize: 16, fontWeight: FontWeight.w800),
+              style: TextStyle(
+                color: navy,
+                fontSize: 16,
+                fontWeight: FontWeight.w800,
+              ),
             ),
           ),
           body: items.isEmpty
@@ -694,6 +702,7 @@ class _CrabHomeScreenState extends ConsumerState<CrabHomeScreen> {
 
   Widget _activityRow(RecentActivityItem activity) {
     final sentence = _activitySentence(activity);
+    final detail = _activityDetail(activity, sentence);
     final text = sentence.toLowerCase();
     final icon = text.contains('tắt') || text.contains('bật')
         ? Icons.power_settings_new_rounded
@@ -727,37 +736,66 @@ class _CrabHomeScreenState extends ConsumerState<CrabHomeScreen> {
           ),
           const SizedBox(width: 8),
           Expanded(
-            child: Text(
-              sentence,
-              maxLines: 2,
-              overflow: TextOverflow.ellipsis,
-              style: const TextStyle(
-                color: navy,
-                fontSize: 12,
-                fontWeight: FontWeight.w700,
-              ),
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Text(
+                  sentence,
+                  style: const TextStyle(
+                    color: navy,
+                    fontSize: 13,
+                    fontWeight: FontWeight.w700,
+                  ),
+                ),
+                if (detail.isNotEmpty)
+                  Text(
+                    detail,
+                    style: const TextStyle(
+                      color: Color(0xFF496575),
+                      fontSize: 12,
+                    ),
+                  ),
+                Text(
+                  _activityDateTime(activity.timestamp),
+                  style: const TextStyle(
+                    color: Color(0xFF496575),
+                    fontSize: 11,
+                  ),
+                ),
+              ],
             ),
-          ),
-          const SizedBox(width: 8),
-          Text(
-            _activityTime(activity.timestamp),
-            style: const TextStyle(color: Color(0xFF90A4AE), fontSize: 9),
           ),
         ],
       ),
     );
   }
 
+  String _activityDetail(RecentActivityItem activity, String title) {
+    return activity.description
+        .split('|')
+        .map((part) => part.trim())
+        .where(
+          (part) =>
+              part.isNotEmpty &&
+              part.toLowerCase() != title.toLowerCase() &&
+              !RegExp(r'^[0-9a-fA-F-]{16,}$').hasMatch(part) &&
+              !RegExp(r'^ch\d+$', caseSensitive: false).hasMatch(part) &&
+              !part.toLowerCase().startsWith('crabsense-'),
+        )
+        .join(' · ');
+  }
+
   String _activitySentence(RecentActivityItem activity) {
-    for (final part in activity.description.split('|')) {
-      final text = part.trim();
-      if (text.isEmpty) continue;
-      if (RegExp(r'^[0-9a-fA-F]{16,}$').hasMatch(text)) continue;
-      if (RegExp(r'^ch\d+$', caseSensitive: false).hasMatch(text)) continue;
-      if (text.toLowerCase().startsWith('crabsense-')) continue;
-      return text;
-    }
-    switch (activity.title.toLowerCase()) {
+    switch (activity.title.trim().toLowerCase()) {
+      case 'createbox':
+      case 'create box':
+        return 'Tạo hộp nuôi';
+      case 'updatebox':
+      case 'update box':
+        return 'Cập nhật hộp nuôi';
+      case 'deletebox':
+      case 'delete box':
+        return 'Xóa hộp nuôi';
       case 'on':
       case 'start':
       case 'ras_on':
@@ -775,6 +813,12 @@ class _CrabHomeScreenState extends ConsumerState<CrabHomeScreen> {
       default:
         return activity.title;
     }
+  }
+
+  String _activityDateTime(DateTime? timestamp) {
+    if (timestamp == null) return _activityTime(null);
+    final local = timestamp.toLocal();
+    return '${_activityTime(timestamp)} · ${local.day}/${local.month}/${local.year}';
   }
 
   String _activityTime(DateTime? timestamp) {
