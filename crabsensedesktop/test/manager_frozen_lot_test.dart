@@ -71,8 +71,12 @@ void main() {
     await tester.pumpAndSettle();
     await tester.tap(find.text('Staff A').last);
     await tester.pumpAndSettle();
-    await tester.enterText(find.widgetWithText(TextFormField, 'FZM-10 · Số con cần xuất'), '70');
-    await tester.enterText(find.widgetWithText(TextFormField, 'FZM-11 · Số con cần xuất'), '30');
+    final quantityFields = find.widgetWithText(TextFormField, 'Số lượng cần xuất');
+    expect(quantityFields, findsNWidgets(2));
+    expect(find.textContaining('FZM-10'), findsNothing);
+    expect(find.textContaining('FZM-11'), findsNothing);
+    await tester.enterText(quantityFields.at(0), '70');
+    await tester.enterText(quantityFields.at(1), '30');
     await tester.tap(find.text('Giao yêu cầu xuất'));
     await tester.pumpAndSettle();
     expect(submitted, {

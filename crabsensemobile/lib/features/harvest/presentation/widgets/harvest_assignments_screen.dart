@@ -328,6 +328,7 @@ class _HarvestAssignmentsScreenState extends State<HarvestAssignmentsScreen> {
         'page': nextPage,
         'pageSize': _taskPageSize,
         'finished': _showFinished,
+        if (_taskSearch.isNotEmpty) 'search': _taskSearch,
       },
     );
     final rows = _rows(_data(res.data));
@@ -476,6 +477,18 @@ class _HarvestAssignmentsScreenState extends State<HarvestAssignmentsScreen> {
   }
 
   bool _showFinished = false;
+  String _taskSearch = '';
+
+  void _searchTasks(String value) {
+    if (_busy) return;
+    setState(() {
+      _taskSearch = value.trim();
+      _tasks = [];
+      _taskPage = 0;
+      _hasMoreTasks = false;
+    });
+    _run(_fetchList);
+  }
 
   // Chỉ nhiệm vụ đã hoàn tất hoặc đã hủy nằm trong nhóm đã kết thúc.
   bool _isFinished(Map<String, dynamic> task) =>
@@ -728,6 +741,18 @@ class _HarvestAssignmentsScreenState extends State<HarvestAssignmentsScreen> {
                 _areaNameError!,
                 style: TextStyle(color: Theme.of(context).colorScheme.error),
               ),
+            TextFormField(
+              initialValue: _taskSearch,
+              enabled: !_busy,
+              maxLength: 100,
+              textInputAction: TextInputAction.search,
+              onFieldSubmitted: _searchTasks,
+              decoration: const InputDecoration(
+                labelText: 'Tìm theo tên hoặc mã HA',
+                prefixIcon: Icon(Icons.search),
+                counterText: '',
+              ),
+            ),
             Wrap(spacing: 8, children: [
               ChoiceChip(
                 label: const Text('Cần xử lý'),
@@ -747,9 +772,9 @@ class _HarvestAssignmentsScreenState extends State<HarvestAssignmentsScreen> {
             for (final task in visible)
               Card(
                 child: ListTile(
-                  title: Text(_areaLabel(task['farmingAreaId']?.toString())),
+                  title: Text(task['displayName']?.toString() ?? 'Nhiệm vụ thu hoạch'),
                   subtitle: Text(
-                    '${_taskSubtitle(task)}\n${task['assignmentCode']}',
+                    '${_taskSubtitle(task)}\n${_areaLabel(task['farmingAreaId']?.toString())}',
                   ),
                   trailing: const Icon(Icons.chevron_right),
                   onTap: _busy
@@ -763,6 +788,8 @@ class _HarvestAssignmentsScreenState extends State<HarvestAssignmentsScreen> {
                 child: const Text('Tải thêm nhiệm vụ'),
               ),
           ] else if (_allowed(detail)) ...[
+            if (detail['displayName'] case final String name)
+              Text(name, style: Theme.of(context).textTheme.titleLarge),
             Text(
               _assignmentStatusLabel(detail),
               style: Theme.of(context).textTheme.titleLarge,

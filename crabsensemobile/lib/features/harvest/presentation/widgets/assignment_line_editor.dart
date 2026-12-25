@@ -189,7 +189,7 @@ class _LineEditorState extends State<_LineEditor> {
       setState(() {
         if (files.isNotEmpty) {
           _photoError = files.length > remaining
-              ? 'Mỗi con cua chỉ được lưu tối đa 3 ảnh thu hoạch.'
+              ? 'Mỗi con cua chỉ được lưu tối đa 3 ảnh minh chứng.'
               : null;
         }
         _photos.addAll(previews.keys);
@@ -248,12 +248,12 @@ class _LineEditorState extends State<_LineEditor> {
       );
       return;
     }
-    if (_harvest && (_photoCount < 1 || _photoCount > 3)) {
+    if (_photoCount == 0 || _photoCount > 3) {
       FocusScope.of(context).unfocus();
       setState(
         () => _photoError = _photoCount == 0
-            ? 'Vui lòng chụp hoặc chọn ít nhất 1 ảnh thu hoạch.'
-            : 'Mỗi con cua chỉ được lưu tối đa 3 ảnh thu hoạch.',
+            ? 'Vui lòng chụp hoặc chọn ít nhất 1 ảnh minh chứng.'
+            : 'Mỗi con cua chỉ được lưu tối đa 3 ảnh minh chứng.',
       );
       WidgetsBinding.instance.addPostFrameCallback((_) {
         final field = _photoField.currentContext;
@@ -309,8 +309,8 @@ class _LineEditorState extends State<_LineEditor> {
             'isSoftshell': _soft,
             'harvestedAt': _at.toUtc().toIso8601String(),
             'notes': _notes.text,
-            'photoUrls': _savedPhotos,
           },
+          'photoUrls': _savedPhotos,
           if (_continueRaising) 'reason': _reason.text.trim(),
           if (_continueRaising && _currentCondition != null)
             'currentCondition': _currentCondition,
@@ -322,7 +322,7 @@ class _LineEditorState extends State<_LineEditor> {
             'moltConfirmed': _diedMoltObserved,
           },
         },
-        _harvest ? List.of(_photos) : [],
+        List.of(_photos),
         _uploadedPhotos,
       ),
     );
@@ -534,71 +534,8 @@ class _LineEditorState extends State<_LineEditor> {
                   controller: _notes,
                   decoration: const InputDecoration(labelText: 'Ghi chú'),
                 ),
-                Text(
-                  'Ảnh thu hoạch (bắt buộc) · $_photoCount/3',
-                  key: _photoField,
-                ),
-                Wrap(
-                  children: [
-                    TextButton.icon(
-                      onPressed: _saving || _picking || _photoCount >= 3
-                          ? null
-                          : () => _pick(ImageSource.camera),
-                      icon: const Icon(Icons.photo_camera_outlined),
-                      label: const Text('Chụp ảnh'),
-                    ),
-                    TextButton.icon(
-                      onPressed: _saving || _picking || _photoCount >= 3
-                          ? null
-                          : () => _pick(ImageSource.gallery),
-                      icon: const Icon(Icons.photo_library_outlined),
-                      label: const Text('Chọn ảnh'),
-                    ),
-                  ],
-                ),
-                if (_savedPhotos.isNotEmpty)
-                  _HarvestPhotoStrip(
-                    references: _savedPhotos,
-                    onRemove: _saving || _picking
-                        ? null
-                        : (url) => setState(() {
-                            _savedPhotos.remove(url);
-                            _photoError = null;
-                          }),
-                  ),
-                if (_photos.isNotEmpty)
-                  Wrap(
-                    spacing: 8,
-                    runSpacing: 8,
-                    children: [
-                      for (final photo in _photos)
-                        _EditablePhoto(
-                          image: _HarvestPhotoImage(
-                            bytes: _localPhotoBytes[photo]!,
-                            label: 'Ảnh vừa chụp hoặc chọn',
-                          ),
-                          onRemove: _saving || _picking
-                              ? null
-                              : () => setState(() {
-                                  _photos.remove(photo);
-                                  _uploadedPhotos.remove(photo);
-                                  _localPhotoBytes.remove(photo);
-                                  _photoError = null;
-                                }),
-                        ),
-                    ],
-                  ),
-                if (_photoError != null)
-                  Semantics(
-                    liveRegion: true,
-                    child: Text(
-                      _photoError!,
-                      style: TextStyle(
-                        color: Theme.of(context).colorScheme.error,
-                      ),
-                    ),
-                  ),
-              ] else if (_continueRaising)
+              ],
+              if (_continueRaising)
                 TextFormField(
                   controller: _reason,
                   decoration: const InputDecoration(
@@ -629,6 +566,72 @@ class _LineEditorState extends State<_LineEditor> {
                       : null,
                 ),
               ],
+              Text(
+                _harvest
+                    ? 'Ảnh thu hoạch (bắt buộc) · $_photoCount/3'
+                    : 'Ảnh minh chứng (bắt buộc) · $_photoCount/3',
+                key: _photoField,
+              ),
+              Wrap(
+                children: [
+                  TextButton.icon(
+                    onPressed: _saving || _picking || _photoCount >= 3
+                        ? null
+                        : () => _pick(ImageSource.camera),
+                    icon: const Icon(Icons.photo_camera_outlined),
+                    label: const Text('Chụp ảnh'),
+                  ),
+                  TextButton.icon(
+                    onPressed: _saving || _picking || _photoCount >= 3
+                        ? null
+                        : () => _pick(ImageSource.gallery),
+                    icon: const Icon(Icons.photo_library_outlined),
+                    label: const Text('Chọn ảnh'),
+                  ),
+                ],
+              ),
+              if (_savedPhotos.isNotEmpty)
+                _HarvestPhotoStrip(
+                  references: _savedPhotos,
+                  onRemove: _saving || _picking
+                      ? null
+                      : (url) => setState(() {
+                          _savedPhotos.remove(url);
+                          _photoError = null;
+                        }),
+                ),
+              if (_photos.isNotEmpty)
+                Wrap(
+                  spacing: 8,
+                  runSpacing: 8,
+                  children: [
+                    for (final photo in _photos)
+                      _EditablePhoto(
+                        image: _HarvestPhotoImage(
+                          bytes: _localPhotoBytes[photo]!,
+                          label: 'Ảnh vừa chụp hoặc chọn',
+                        ),
+                        onRemove: _saving || _picking
+                            ? null
+                            : () => setState(() {
+                                _photos.remove(photo);
+                                _uploadedPhotos.remove(photo);
+                                _localPhotoBytes.remove(photo);
+                                _photoError = null;
+                              }),
+                      ),
+                  ],
+                ),
+              if (_photoError != null)
+                Semantics(
+                  liveRegion: true,
+                  child: Text(
+                    _photoError!,
+                    style: TextStyle(
+                      color: Theme.of(context).colorScheme.error,
+                    ),
+                  ),
+                ),
             ],
           ),
         ),

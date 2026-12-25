@@ -255,9 +255,9 @@ class _AssignmentOverviewState extends State<_AssignmentOverview>
                     ListTile(
                         dense: true,
                         leading: const Icon(Icons.assignment_outlined),
-                        title: Text(_field(row, 'assignmentCode').isEmpty
+                        title: Text(_field(row, 'displayName').isEmpty
                             ? _field(row, 'id')
-                            : _field(row, 'assignmentCode')),
+                            : _field(row, 'displayName')),
                         subtitle: Text(_label(_field(row, 'status')))),
               TextButton.icon(
                   onPressed: () => widget.onSelect(farm),
@@ -271,7 +271,7 @@ class _AssignmentOverviewState extends State<_AssignmentOverview>
   bool _matchesRow(Map row, FarmSummary farm) =>
       (_status == null || _field(row, 'status').toLowerCase() == _status) &&
       (_query.isEmpty ||
-          '${farm.name} ${farm.code} ${_field(row, 'assignmentCode')} ${_field(row, 'id')}'
+          '${farm.name} ${farm.code} ${_field(row, 'displayName')} ${_field(row, 'assignmentCode')} ${_field(row, 'id')}'
               .toLowerCase()
               .contains(_query));
   bool _matches(FarmSummary farm) =>

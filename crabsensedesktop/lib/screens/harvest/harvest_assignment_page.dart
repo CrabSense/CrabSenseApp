@@ -440,8 +440,8 @@ class _HarvestAssignmentPageState extends State<HarvestAssignmentPage> {
       );
 
       final code =
-          (result['assignmentCode'] ??
-                  result['AssignmentCode'] ??
+          (result['displayName'] ??
+                  result['DisplayName'] ??
                   'Nhiệm vụ mới')
               .toString();
 
