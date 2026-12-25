@@ -6,13 +6,15 @@ import '../../../authentication/presentation/bloc/auth_bloc.dart';
 import '../../../authentication/presentation/bloc/auth_state.dart';
 import '../widgets/frozen_area_dropdown.dart';
 import '../widgets/frozen_outbound_card.dart';
+import '../widgets/frozen_dispatch_card.dart';
 
 
 class FrozenOutboundScreen extends StatefulWidget {
-  const FrozenOutboundScreen({super.key, this.initialTargetId, this.targetAreaId});
+  const FrozenOutboundScreen({super.key, this.initialTargetId, this.targetAreaId, this.dispatchTarget = false});
 
   final String? initialTargetId;
   final String? targetAreaId;
+  final bool dispatchTarget;
 
   @override
   State<FrozenOutboundScreen> createState() => _FrozenOutboundScreenState();
@@ -61,8 +63,7 @@ class _FrozenOutboundScreenState extends State<FrozenOutboundScreen> {
         padding: const EdgeInsets.all(16),
         children: [
           Text(
-            'Lập phiếu xuất toàn bộ lô, theo dõi Manager duyệt và xác nhận giao. '
-            'Các bước này độc lập với Assignment thu hoạch.',
+            'Mở yêu cầu Manager giao và kiểm tra cua theo từng lô trước khi xác nhận giao.',
             style: Theme.of(context).textTheme.bodyMedium,
           ),
           const SizedBox(height: 12),
@@ -72,10 +73,14 @@ class _FrozenOutboundScreenState extends State<FrozenOutboundScreen> {
             onChanged: (areaId) => setState(() => _areaId = areaId),
           ),
           const SizedBox(height: 12),
-          FrozenOutboundCard(
+          if (targetId == null || widget.dispatchTarget)
+            FrozenDispatchCard(key: ValueKey('dispatch-$selectedAreaId'),
+                areaId: selectedAreaId, targetId: targetId),
+          if (!widget.dispatchTarget) FrozenOutboundCard(
             key: ValueKey('frozen-outbound-$selectedAreaId'),
             areaId: selectedAreaId,
             initialTargetId: targetId,
+            showLegacyCreation: false,
           ),
         ],
       ),

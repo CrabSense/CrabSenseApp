@@ -1,0 +1,141 @@
+import 'package:flutter/material.dart';
+
+import '../../models/harvest_assignment.dart';
+import '../../services/harvest_sales_service.dart';
+
+Future<void> showFrozenDispatches(
+    BuildContext context, HarvestSalesService service, {String? selectedId}) {
+  return showDialog<void>(
+    context: context,
+    builder: (_) => _DispatchDialog(service: service, selectedId: selectedId),
+  );
+}
+
+class _DispatchDialog extends StatefulWidget {
+  const _DispatchDialog({required this.service, this.selectedId});
+  final HarvestSalesService service;
+  final String? selectedId;
+
+  @override
+  State<_DispatchDialog> createState() => _DispatchDialogState();
+}
+
+class _DispatchDialogState extends State<_DispatchDialog> {
+  late final String area = widget.service.areaId;
+  late Future<List<Object>> data = _load();
+  final quantities = <String, int>{};
+  String? staff;
+  bool softshell = true;
+  bool saving = false;
+  String? error;
+
+  Future<List<Object>> _load() => Future.wait<Object>([
+        widget.service.loadDispatchStaff(),
+        widget.service.loadFrozenLots(),
+        widget.service.loadDispatches(),
+      ]);
+
+  Future<void> _submit() async {
+    final lines = [
+      for (final entry in quantities.entries)
+        if (entry.value > 0)
+          {'frozenLotId': entry.key, 'quantity': entry.value},
+    ];
+    if (staff == null || lines.isEmpty) return;
+    setState(() { saving = true; error = null; });
+    try {
+      await widget.service.assignDispatch(area, staff!, softshell, lines);
+      if (mounted) Navigator.pop(context);
+    } catch (e) {
+      if (mounted) setState(() { saving = false; error = '$e'; });
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) => AlertDialog(
+        title: const Text('Yêu cầu xuất kho'),
+        content: SizedBox(
+          width: 570,
+          child: FutureBuilder(
+            future: data,
+            builder: (context, snapshot) {
+              if (snapshot.connectionState != ConnectionState.done) {
+                return const LinearProgressIndicator();
+              }
+              if (snapshot.hasError) {
+                return TextButton(
+                  onPressed: () {
+                    final next = _load();
+                    setState(() { data = next; });
+                  },
+                  child: const Text('Không tải được yêu cầu. Thử lại'),
+                );
+              }
+              final staffList = (snapshot.data![0] as List<HarvestAssignmentStaff>)
+                  .where((person) => person.id.isNotEmpty);
+              final lots = (snapshot.data![1] as List<Map<String, dynamic>>)
+                  .where((lot) => (HarvestSalesService.frozenNumber(lot, 'quantity') ?? 0) > 0 &&
+                      HarvestSalesService.frozenText(lot, 'status').toLowerCase() == 'available');
+              final requests = snapshot.data![2] as List<Map<String, dynamic>>;
+              return SingleChildScrollView(
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.stretch,
+                  mainAxisSize: MainAxisSize.min,
+                  children: [
+                    DropdownButtonFormField<String>(
+                      decoration: const InputDecoration(labelText: 'Người xử lý'),
+                      items: [
+                        for (final person in staffList)
+                          DropdownMenuItem<String>(
+                              value: person.id, child: Text(person.fullName)),
+                      ],
+                      onChanged: saving ? null : (value) => setState(() => staff = value),
+                    ),
+                    DropdownButtonFormField<bool>(
+                      initialValue: softshell,
+                      decoration: const InputDecoration(labelText: 'Loại cua'),
+                      items: const [
+                        DropdownMenuItem(value: true, child: Text('Cua lột')),
+                        DropdownMenuItem(value: false, child: Text('Cua vỏ cứng')),
+                      ],
+                      onChanged: saving ? null : (value) => setState(() => softshell = value!),
+                    ),
+                    for (final lot in lots)
+                      TextFormField(
+                        key: ValueKey(lot['id']),
+                        enabled: !saving,
+                        keyboardType: TextInputType.number,
+                        decoration: InputDecoration(labelText: '${lot['lotCode']} · Số con cần xuất'),
+                        onChanged: (value) => setState(() {
+                          quantities[lot['id'] as String] = int.tryParse(value.trim()) ?? 0;
+                        }),
+                      ),
+                    if (error != null)
+                      Text(error!, style: TextStyle(color: Theme.of(context).colorScheme.error)),
+                    const Divider(),
+                    for (final row in requests)
+                      ExpansionTile(
+                        initiallyExpanded: row['id'] == widget.selectedId,
+                        title: Text(row['isSoftshell'] == true ? 'Cua lột' : 'Cua vỏ cứng'),
+                        subtitle: Text(row['status'] == 'Completed' ? 'Đã xuất kho' : 'Chờ giao'),
+                        children: [
+                          for (final line in row['lines'] as List)
+                            ListTile(title: Text('${line['lotCode']} · ${line['quantity']} con')),
+                        ],
+                      ),
+                  ],
+                ),
+              );
+            },
+          ),
+        ),
+        actions: [
+          TextButton(onPressed: saving ? null : () => Navigator.pop(context), child: const Text('Đóng')),
+          FilledButton(
+            onPressed: !saving && staff != null && quantities.values.any((value) => value > 0)
+                ? _submit : null,
+            child: const Text('Giao yêu cầu xuất'),
+          ),
+        ],
+      );
+}

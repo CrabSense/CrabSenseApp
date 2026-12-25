@@ -7,10 +7,12 @@ import '../../../../core/network/api_client.dart';
 import 'harvest_feedback.dart';
 
 class FrozenOutboundCard extends StatefulWidget {
-  const FrozenOutboundCard({super.key, required this.areaId, this.initialTargetId});
+  const FrozenOutboundCard({super.key, required this.areaId, this.initialTargetId,
+    this.showLegacyCreation = true});
 
   final String areaId;
   final String? initialTargetId;
+  final bool showLegacyCreation;
 
   @override
   State<FrozenOutboundCard> createState() => _FrozenOutboundCardState();
@@ -751,6 +753,7 @@ class _FrozenOutboundCardState extends State<FrozenOutboundCard> {
               HarvestFeedback(title: 'Không thể xử lý xuất kho', message: _error!),
             ],
             const SizedBox(height: 12),
+            if (widget.showLegacyCreation) ...[
             Row(
               children: [
                 Icon(Icons.inventory_2_outlined, size: 20, color: headingColor),
@@ -767,6 +770,7 @@ class _FrozenOutboundCardState extends State<FrozenOutboundCard> {
                 onPressed: _loading || _busy ? null : () => _loadMore(lots: true),
                 child: const Text('Tải thêm lô đông'),
               ),
+            ],
             const SizedBox(height: 12),
             Row(
               children: [

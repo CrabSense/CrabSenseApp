@@ -25,12 +25,14 @@ class HarvestSalesPage extends StatefulWidget {
     this.onScopeChanged,
     this.initialTargetId,
     this.initialFrozenTab = false,
+    this.dispatchTargetId,
   });
 
   final HarvestSalesService service;
   final ValueChanged<FarmSummary>? onScopeChanged;
   final String? initialTargetId;
   final bool initialFrozenTab;
+  final String? dispatchTargetId;
   final void Function(AppRoute route)? onNavigate;
 
   @override
@@ -127,7 +129,8 @@ class _HarvestSalesPageState extends State<HarvestSalesPage>
               if (service.allAreasSelected)
                 FrozenAllAreasView(service: service, onSelect: widget.onScopeChanged)
               else
-                FrozenManagerTab(key: ValueKey(service.areaId), service: service, initialTargetId: widget.initialTargetId),
+                FrozenManagerTab(key: ValueKey(service.areaId), service: service, initialTargetId: widget.initialTargetId,
+                  dispatchTargetId: widget.dispatchTargetId),
               // SalesTab(service: service),
             ],
           ),

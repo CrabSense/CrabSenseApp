@@ -5,6 +5,7 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:http/http.dart' as http;
 import 'package:http/testing.dart';
 import '../lib/models/auth_models.dart';
+import '../lib/screens/harvest/frozen_dispatch_dialog.dart';
 import '../lib/screens/harvest/frozen_lot_tools.dart';
 import '../lib/screens/harvest/frozen_manager_tab.dart';
 import '../lib/services/cloud_api_client.dart';
@@ -33,6 +34,57 @@ void main() {
   };
   setUp(
       () => dotenv.testLoad(fileInput: 'CLOUD_API_URL=http://localhost:5080'));
+
+  testWidgets('Manager giao 100 cua lột từ hai lô', (tester) async {
+    Map<String, dynamic>? submitted;
+    final service = HarvestSalesService(
+      session: session,
+      api: CloudApiClient(client: MockClient((request) async {
+        if (request.method == 'POST') {
+          expect(request.url.path, '/api/frozen-dispatches');
+          submitted = jsonDecode(request.body) as Map<String, dynamic>;
+          return http.Response('{"success":true}', 200);
+        }
+        final data = switch (request.url.path) {
+          '/api/harvest-assignments/staff' => [
+              {'id': 'staff-a', 'fullName': 'Staff A'},
+            ],
+          '/api/frozen-lots' => [
+              {...lot, 'lotCode': 'FZM-10', 'quantity': 70},
+              {...lot, 'id': 'lot-b', 'lotCode': 'FZM-11', 'quantity': 50},
+            ],
+          _ => <Object>[],
+        };
+        return http.Response(jsonEncode({'success': true, 'data': data}), 200);
+      })),
+    );
+    addTearDown(service.dispose);
+    await tester.pumpWidget(MaterialApp(home: Scaffold(
+      body: Builder(builder: (context) => TextButton(
+        onPressed: () => showFrozenDispatches(context, service),
+        child: const Text('Mở yêu cầu'),
+      )),
+    )));
+    await tester.tap(find.text('Mở yêu cầu'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.byType(DropdownButtonFormField<String>));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Staff A').last);
+    await tester.pumpAndSettle();
+    await tester.enterText(find.widgetWithText(TextFormField, 'FZM-10 · Số con cần xuất'), '70');
+    await tester.enterText(find.widgetWithText(TextFormField, 'FZM-11 · Số con cần xuất'), '30');
+    await tester.tap(find.text('Giao yêu cầu xuất'));
+    await tester.pumpAndSettle();
+    expect(submitted, {
+      'farmingAreaId': 'area-a',
+      'staffId': 'staff-a',
+      'isSoftshell': true,
+      'lines': [
+        {'frozenLotId': 'lot-a', 'quantity': 70},
+        {'frozenLotId': 'lot-b', 'quantity': 30},
+      ],
+    });
+  });
 
   testWidgets('Tổng tồn theo trại và lọc lô còn tồn', (tester) async {
     await tester.binding.setSurfaceSize(const Size(920, 860));

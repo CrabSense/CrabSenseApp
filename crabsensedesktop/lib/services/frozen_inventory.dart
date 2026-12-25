@@ -1,6 +1,22 @@
 part of 'harvest_sales_service.dart';
 
 extension FrozenInventory on HarvestSalesService {
+  Future<List<HarvestAssignmentStaff>> loadDispatchStaff() =>
+      _api.fetchHarvestAssignmentStaff(token, farmingAreaId: areaId);
+
+  Future<List<Map<String, dynamic>>> loadDispatches() =>
+      _api.fetchFrozenDispatches(token, areaId);
+
+  Future<void> assignDispatch(String area, String staffId, bool softshell,
+      List<Map<String, dynamic>> lines) {
+    _requireFrozenArea(area);
+    return _api.assignFrozenDispatch(token, area, {
+      'farmingAreaId': area,
+      'staffId': staffId,
+      'isSoftshell': softshell,
+      'lines': lines,
+    });
+  }
   Future<List<({FarmSummary farm, List<Map<String, dynamic>> lots,
       List<Map<String, dynamic>> transactions, List<Map<String, dynamic>> balances})>>
       loadAssignedFrozenOverview() async {
