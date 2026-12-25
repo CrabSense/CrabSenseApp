@@ -99,21 +99,6 @@ extension _AssignmentSubmission on _HarvestAssignmentsScreenState {
           await _fetchDetail(taskId);
           return;
         }
-        final mortalityDate = body.remove('mortalityDate')?.toString();
-        final mortalityNotes = body.remove('mortalityNotes')?.toString();
-        if (mortalityDate == null || mortalityNotes == null) {
-          throw StateError('Thiếu thông tin ghi nhận tử vong.');
-        }
-        await _recordMortality(
-          taskId: taskId,
-          lineId: lineId,
-          crabId: crabId,
-          mortalityDate: mortalityDate,
-          notes: mortalityNotes,
-        );
-        body['notes'] = body['moltConfirmed'] == true
-            ? 'Đã ghi nhận tử vong; có dấu hiệu cua đã lột trước khi chết'
-            : 'Đã ghi nhận tử vong';
       }
       final newPhotos = result.photos
           .where((photo) => !result.uploaded.containsKey(photo))
@@ -173,6 +158,23 @@ extension _AssignmentSubmission on _HarvestAssignmentsScreenState {
       }
       if (!mounted || !_allowed(_detail!))
         throw StateError('Phiên đã thay đổi.');
+      if (body['outcome'] == 'Died') {
+        final mortalityDate = body.remove('mortalityDate')?.toString();
+        final mortalityNotes = body.remove('mortalityNotes')?.toString();
+        if (mortalityDate == null || mortalityNotes == null) {
+          throw StateError('Thiếu thông tin ghi nhận tử vong.');
+        }
+        await _recordMortality(
+          taskId: taskId,
+          lineId: lineId,
+          crabId: crabId,
+          mortalityDate: mortalityDate,
+          notes: mortalityNotes,
+        );
+        body['notes'] = body['moltConfirmed'] == true
+            ? 'Đã ghi nhận tử vong; có dấu hiệu cua đã lột trước khi chết'
+            : 'Đã ghi nhận tử vong';
+      }
       // Endpoint results lưu kết quả tạm trên từng dòng. Các thay đổi cua và
       // phiếu thu hoạch chỉ được áp dụng khi Staff gọi complete bên dưới.
       while (mounted && _detail?['id'] == taskId && _allowed(_detail!)) {

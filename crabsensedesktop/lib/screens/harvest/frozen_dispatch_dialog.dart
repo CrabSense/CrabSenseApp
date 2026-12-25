@@ -51,6 +51,15 @@ class _DispatchDialogState extends State<_DispatchDialog> {
     }
   }
 
+  String _lotLabel(Map<String, dynamic> lot, int index) {
+    final date = DateTime.tryParse(
+      HarvestSalesService.frozenText(lot, 'frozenDate'),
+    );
+    return date == null
+        ? 'Lô ${index + 1}'
+        : 'Lô ${index + 1} · ${date.month}/${date.year}';
+  }
+
   @override
   Widget build(BuildContext context) => AlertDialog(
         title: const Text('Yêu cầu xuất kho'),
@@ -75,7 +84,8 @@ class _DispatchDialogState extends State<_DispatchDialog> {
                   .where((person) => person.id.isNotEmpty);
               final lots = (snapshot.data![1] as List<Map<String, dynamic>>)
                   .where((lot) => (HarvestSalesService.frozenNumber(lot, 'quantity') ?? 0) > 0 &&
-                      HarvestSalesService.frozenText(lot, 'status').toLowerCase() == 'available');
+                      HarvestSalesService.frozenText(lot, 'status').toLowerCase() == 'available')
+                  .toList();
               final requests = snapshot.data![2] as List<Map<String, dynamic>>;
               return SingleChildScrollView(
                 child: Column(
@@ -100,16 +110,25 @@ class _DispatchDialogState extends State<_DispatchDialog> {
                       ],
                       onChanged: saving ? null : (value) => setState(() => softshell = value!),
                     ),
-                    for (final lot in lots)
+                    for (final (index, lot) in lots.indexed) ...[
+                      if (lots.length > 1)
+                        Padding(
+                          padding: const EdgeInsets.only(top: 8),
+                          child: Text(
+                            _lotLabel(lot, index),
+                            style: Theme.of(context).textTheme.labelLarge,
+                          ),
+                        ),
                       TextFormField(
                         key: ValueKey(lot['id']),
                         enabled: !saving,
                         keyboardType: TextInputType.number,
-                        decoration: InputDecoration(labelText: '${lot['lotCode']} · Số con cần xuất'),
+                        decoration: const InputDecoration(labelText: 'Số lượng cần xuất'),
                         onChanged: (value) => setState(() {
                           quantities[lot['id'] as String] = int.tryParse(value.trim()) ?? 0;
                         }),
                       ),
+                    ],
                     if (error != null)
                       Text(error!, style: TextStyle(color: Theme.of(context).colorScheme.error)),
                     const Divider(),

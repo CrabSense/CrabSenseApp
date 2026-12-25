@@ -29,8 +29,9 @@ extension _AssignmentHistory on _HarvestAssignmentPageState {
           .toLowerCase();
       final id = (item['id'] ?? item['Id'] ?? '').toString().toLowerCase();
 
-      final matchesText =
-          query.isEmpty || code.contains(query) || id.contains(query);
+      final name = (_field(item, 'displayName') ?? '').toString().toLowerCase();
+      final matchesText = query.isEmpty || name.contains(query) ||
+          code.contains(query) || id.contains(query);
 
       final createdAt = parseHarvestInstant(_field(item, 'createdAt'));
 
@@ -62,12 +63,12 @@ extension _AssignmentHistory on _HarvestAssignmentPageState {
         ),
         const SizedBox(height: 12),
 
-        // Tìm theo mã nhiệm vụ hoặc ID.
+        // Tìm theo tên hoặc mã nhiệm vụ.
         TextField(
           onChanged: (value) {
             setDialogState(() => _assignmentSearch = value);
           },
-          decoration: _decoration('Tìm theo mã hoặc ID nhiệm vụ').copyWith(
+          decoration: _decoration('Tìm theo tên hoặc mã HA').copyWith(
             prefixIcon: const Icon(Icons.search_rounded),
           ),
         ),
@@ -138,7 +139,7 @@ extension _AssignmentHistory on _HarvestAssignmentPageState {
 
 
 
-                    final code = text('assignmentCode', 'AssignmentCode');
+                    final name = text('displayName', 'DisplayName');
                     final status = text('status', 'Status');
                     final total = number('lineCount', 'LineCount');
                     final harvested =
@@ -162,7 +163,7 @@ extension _AssignmentHistory on _HarvestAssignmentPageState {
                           children: [
                             Expanded(
                               child: Text(
-                                code.isEmpty ? 'Nhiệm vụ' : code,
+                                name.isEmpty ? 'Nhiệm vụ thu hoạch' : name,
                                 style: bvText(fontWeight: FontWeight.w700),
                               ),
                             ),
@@ -516,7 +517,7 @@ extension _AssignmentHistory on _HarvestAssignmentPageState {
             title: Column(
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
-                const Text('Chi tiết nhiệm vụ thu hoạch'),
+                Text(_field(detail, 'displayName')?.toString() ?? 'Chi tiết nhiệm vụ thu hoạch'),
                 if (_field(detail, 'assignmentCode') case final code?)
                   SelectableText(
                     code.toString(),
