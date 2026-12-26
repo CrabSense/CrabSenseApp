@@ -1005,6 +1005,21 @@ class CloudApiClient {
       String token, String area, Map<String, dynamic> body) =>
       _writeFrozen(token, 'POST', '/api/frozen-dispatches', area, body);
 
+  Future<void> cancelFrozenDispatch(String token, String area, String id,
+      String expectedStaffId, String reason, bool confirmedNotDispatched) =>
+      _writeFrozen(token, 'POST', '/api/frozen-dispatches/$id/cancel', area, {
+        'expectedStaffId': expectedStaffId,
+        'reason': reason,
+        'confirmedNotDispatched': confirmedNotDispatched,
+      });
+
+  Future<void> reassignFrozenDispatch(String token, String area, String id,
+      String expectedStaffId, String staffId) =>
+      _writeFrozen(token, 'POST', '/api/frozen-dispatches/$id/reassign', area, {
+        'expectedStaffId': expectedStaffId,
+        'staffId': staffId,
+      });
+
   Future<Map<String, dynamic>> fetchFrozenTransaction(
     String token, String id, {required String farmingAreaId}
   ) => _getDataMap(token, '/api/frozen-storage-transactions/$id',

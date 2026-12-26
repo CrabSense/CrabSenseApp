@@ -7,6 +7,19 @@ extension FrozenInventory on HarvestSalesService {
   Future<List<Map<String, dynamic>>> loadDispatches() =>
       _api.fetchFrozenDispatches(token, areaId);
 
+  Future<void> cancelDispatch(String area, String id, String expectedStaffId,
+      String reason, bool confirmedNotDispatched) {
+    _requireFrozenArea(area);
+    return _api.cancelFrozenDispatch(token, area, id, expectedStaffId,
+        reason, confirmedNotDispatched);
+  }
+
+  Future<void> reassignDispatch(String area, String id, String expectedStaffId,
+      String staffId) {
+    _requireFrozenArea(area);
+    return _api.reassignFrozenDispatch(token, area, id, expectedStaffId, staffId);
+  }
+
   Future<void> assignDispatch(String area, String staffId, bool softshell,
       List<Map<String, dynamic>> lines) {
     _requireFrozenArea(area);

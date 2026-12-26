@@ -51,7 +51,7 @@ class _FrozenDispatchCardState extends State<FrozenDispatchCard> {
               for (final row in requests)
                 Card(child: ListTile(
                   title: Text(row['isSoftshell'] == true ? 'Xuất cua lột' : 'Xuất cua vỏ cứng'),
-                  subtitle: Text(row['status'] == 'Completed' ? 'Đã xuất kho' : 'Chờ giao'),
+                  subtitle: Text(_dispatchStatusLabel(row['status'])),
                   onTap: () async {
                     final refresh = await Navigator.of(context).push<bool>(
                       MaterialPageRoute(builder: (_) => _DispatchDetail(request: row)),
@@ -64,6 +64,14 @@ class _FrozenDispatchCardState extends State<FrozenDispatchCard> {
         },
       );
 }
+
+String _dispatchStatusLabel(Object? status) => switch (status) {
+  'Completed' => 'Đã xuất kho',
+  'Cancelled' => 'Đã hủy',
+  'Rejected' => 'Đã từ chối',
+  'Approved' => 'Chờ giao',
+  _ => 'Chưa rõ trạng thái',
+};
 
 class _DispatchDetail extends StatefulWidget {
   const _DispatchDetail({required this.request});
@@ -136,7 +144,7 @@ class _DispatchDetailState extends State<_DispatchDetail> {
 
   @override
   Widget build(BuildContext context) {
-    final done = widget.request['status'] == 'Completed';
+    final done = widget.request['status'] != 'Approved';
     final ready = lines.isNotEmpty && lines.every((line) =>
         groups.contains(line['transactionId']) ||
         scans[line['transactionId']]?.length == line['quantity']);
@@ -145,6 +153,11 @@ class _DispatchDetailState extends State<_DispatchDetail> {
       body: ListView(
         padding: const EdgeInsets.all(16),
         children: [
+          if (widget.request['status'] == 'Cancelled') ...[
+            const Text('Yêu cầu xuất kho đã bị hủy.'),
+            if (widget.request['cancellationReason'] case final String reason)
+              Text(reason),
+          ],
           for (final line in lines) _line(line, done),
           if (error != null) HarvestFeedback(title: 'Không thể xác nhận', message: error!),
           if (!done)
