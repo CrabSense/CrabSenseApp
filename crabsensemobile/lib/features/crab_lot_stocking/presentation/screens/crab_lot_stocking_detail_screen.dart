@@ -35,7 +35,7 @@ class CrabLotStockingDetailScreen extends ConsumerStatefulWidget {
 }
 
 class _CrabLotStockingDetailScreenState
-    extends ConsumerState<CrabLotStockingDetailScreen> {
+    extends ConsumerState<CrabLotStockingDetailScreen> with WidgetsBindingObserver {
   CrabLotStockingProvider get provider => widget.provider;
   CrabLotStockingTask get task => widget.task;
   int get expectedScopeGeneration => widget.expectedScopeGeneration;
@@ -46,16 +46,25 @@ class _CrabLotStockingDetailScreenState
   @override
   void initState() {
     super.initState();
-    _progressTimer = Timer.periodic(const Duration(seconds: 5), (_) {
-      if (WidgetsBinding.instance.lifecycleState == AppLifecycleState.resumed &&
-          provider.isScopeCurrent(expectedScopeGeneration)) {
-        unawaited(provider.refreshProgress(task));
-      }
-    });
+    WidgetsBinding.instance.addObserver(this);
+    _progressTimer = Timer.periodic(const Duration(seconds: 5), (_) => _refreshProgress());
+  }
+
+  void _refreshProgress() {
+    if (WidgetsBinding.instance.lifecycleState == AppLifecycleState.resumed &&
+        provider.isScopeCurrent(expectedScopeGeneration)) {
+      unawaited(provider.refreshProgress(task));
+    }
+  }
+
+  @override
+  void didChangeAppLifecycleState(AppLifecycleState state) {
+    if (state == AppLifecycleState.resumed) _refreshProgress();
   }
 
   @override
   void dispose() {
+    WidgetsBinding.instance.removeObserver(this);
     _progressTimer.cancel();
     super.dispose();
   }
@@ -189,7 +198,6 @@ class _CrabLotStockingDetailScreenState
 
   Future<void> _start(
     BuildContext context,
-    WidgetRef ref,
     CrabLotStockingDetails snapshot,
   ) async {
     if (!provider.isScopeCurrent(expectedScopeGeneration) ||
@@ -202,12 +210,6 @@ class _CrabLotStockingDetailScreenState
     );
     if (!context.mounted || !provider.isScopeCurrent(expectedScopeGeneration))
       return;
-    final activeDetails = provider.details;
-    if (outcome == StockingStartOutcome.confirmed &&
-        activeDetails != null && provider.canRegister(task)) {
-      await _register(context, ref, activeDetails);
-      return;
-    }
     ScaffoldMessenger.maybeOf(context)?.showSnackBar(
       SnackBar(
         content: Text(switch (outcome) {
@@ -793,7 +795,7 @@ class _CrabLotStockingDetailScreenState
               actions.add(
                 FilledButton.icon(
                   onPressed: provider.canStart(task)
-                      ? () => _start(context, ref, details)
+                      ? () => _start(context, details)
                       : null,
                   icon: starting
                       ? const SizedBox.square(

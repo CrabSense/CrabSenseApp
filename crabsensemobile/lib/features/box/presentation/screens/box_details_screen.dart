@@ -270,13 +270,7 @@ class _CrabActionsCardState extends State<_CrabActionsCard> {
 
   @override
   Widget build(BuildContext context) {
-    final count = _count;
-    // Hộp có cua rồi thì mọi số đo đã nằm ở "Thông tin hộp" — thẻ này chỉ còn
-    // là lối vào thả cua cho hộp trống. Mất mạng thì hiện nút Xem (an toàn cho
-    // cả hai trường hợp) thay vì đoán "trống" rồi bị BE trả 409.
-    if (count != null && count > 0) return const SizedBox.shrink();
-    if (count == null && !_failed) return const SizedBox.shrink();
-    final empty = count == 0;
+    if (_count != null || !_failed) return const SizedBox.shrink();
     return Container(
       padding: const EdgeInsets.all(16),
       decoration: homeCardDecoration(),
@@ -286,24 +280,18 @@ class _CrabActionsCardState extends State<_CrabActionsCard> {
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
-                Text(
-                  empty
-                      ? 'Hộp đang trống'
-                      : (count == null
-                            ? 'Cua trong hộp'
-                            : 'Cua trong hộp ($count)'),
-                  style: const TextStyle(
+                const Text(
+                  'Cua trong hộp',
+                  style: TextStyle(
                     fontSize: 15,
                     fontWeight: FontWeight.w800,
                     color: kHomeTextMain,
                   ),
                 ),
                 const SizedBox(height: 2),
-                Text(
-                  empty
-                      ? 'Thả cua mới để bắt đầu theo dõi hộp này.'
-                      : 'Xem chi tiết, chăm sóc hoặc chuyển cua.',
-                  style: const TextStyle(fontSize: 12, color: kHomeTextSub),
+                const Text(
+                  'Xem chi tiết, chăm sóc hoặc chuyển cua.',
+                  style: TextStyle(fontSize: 12, color: kHomeTextSub),
                 ),
               ],
             ),
@@ -312,11 +300,8 @@ class _CrabActionsCardState extends State<_CrabActionsCard> {
           FilledButton.icon(
             onPressed: _open,
             style: FilledButton.styleFrom(backgroundColor: kHomePrimary),
-            icon: Icon(
-              empty ? Icons.add_rounded : Icons.chevron_right_rounded,
-              size: 18,
-            ),
-            label: Text(empty ? 'Thêm cua' : 'Xem'),
+            icon: const Icon(Icons.chevron_right_rounded, size: 18),
+            label: const Text('Xem'),
           ),
         ],
       ),

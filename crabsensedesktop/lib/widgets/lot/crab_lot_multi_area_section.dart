@@ -331,37 +331,100 @@ class _MultiAreaState extends State<CrabLotMultiAreaSection> {
     setState(() => _busy = true);
     try {
       final reports = await widget.service.loadShortfalls(task);
-      if (!_current) return;
+      if (!mounted || !_current) return;
       final selected = await showDialog<String>(
         context: context,
-        builder: (dialogContext) => AlertDialog(
-          title: const Text('Duyệt báo thiếu cua'),
-          content: SizedBox(width: 460, child: SingleChildScrollView(
-            child: Column(mainAxisSize: MainAxisSize.min, children: [
-              if (reports.isEmpty) const Text('Khu này không có báo thiếu chờ duyệt.'),
-              for (final report in reports)
-                ListTile(
-                  title: Text('Thiếu ${report.missing} con'),
-                  subtitle: Text(report.reason),
-                  trailing: FilledButton(
-                    onPressed: report.missing > 0 && report.missing <= task.remainingQuantity
-                        ? () => Navigator.pop(dialogContext, report.id) : null,
-                    child: Text('Duyệt còn ${task.targetQuantity - report.missing} con'),
-                  ),
+        builder: (dialogContext) {
+          final theme = Theme.of(dialogContext);
+          final localizations = MaterialLocalizations.of(dialogContext);
+          final area = widget.areaNames[task.farmingAreaId.toLowerCase()] ?? 'Khu nuôi';
+          return AlertDialog(
+            title: const Text('Duyệt báo thiếu cua'),
+            content: SizedBox(
+              width: 520,
+              child: SingleChildScrollView(
+                child: Column(
+                  mainAxisSize: MainAxisSize.min,
+                  crossAxisAlignment: CrossAxisAlignment.stretch,
+                  children: [
+                    Text('${task.lotCode} · $area', style: theme.textTheme.titleSmall),
+                    const SizedBox(height: 8),
+                    Wrap(
+                      spacing: 16,
+                      runSpacing: 4,
+                      children: [
+                        Text('Chỉ tiêu ${task.targetQuantity} con'),
+                        Text('Còn phải thả ${task.remainingQuantity} con'),
+                      ],
+                    ),
+                    const SizedBox(height: 16),
+                    if (reports.isEmpty)
+                      const Text('Khu này không có báo thiếu chờ duyệt.'),
+                    for (final report in reports) ...[
+                      const Divider(height: 24),
+                      Row(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [
+                          const Icon(Icons.person_outline, size: 20),
+                          const SizedBox(width: 8),
+                          Expanded(
+                            child: Text(
+                              report.reporter?.trim().isNotEmpty == true
+                                  ? report.reporter!
+                                  : 'Chưa xác định người gửi',
+                              style: theme.textTheme.titleSmall,
+                            ),
+                          ),
+                        ],
+                      ),
+                      if (report.reportedAt?.toLocal() case final sentAt?)
+                        Text(
+                          '${localizations.formatCompactDate(sentAt)} · '
+                          '${localizations.formatTimeOfDay(TimeOfDay.fromDateTime(sentAt))}',
+                          style: theme.textTheme.bodySmall,
+                        ),
+                      const SizedBox(height: 12),
+                      Text('Báo thiếu ${report.missing} con', style: theme.textTheme.titleSmall),
+                      const SizedBox(height: 4),
+                      Text(report.reason),
+                      const SizedBox(height: 12),
+                      if (report.missing > 0 && report.missing <= task.remainingQuantity)
+                        Text(
+                          'Chỉ tiêu sau duyệt ${task.targetQuantity - report.missing} con'
+                          ' · Còn phải thả ${task.remainingQuantity - report.missing} con',
+                        )
+                      else
+                        const Text('Số báo thiếu vượt số cua còn phải thả.'),
+                      const SizedBox(height: 8),
+                      Align(
+                        alignment: Alignment.centerRight,
+                        child: FilledButton(
+                          onPressed: report.missing > 0 && report.missing <= task.remainingQuantity
+                              ? () => Navigator.pop(dialogContext, report.id)
+                              : null,
+                          child: const Text('Duyệt báo thiếu'),
+                        ),
+                      ),
+                    ],
+                  ],
                 ),
-            ]),
-          )),
-          actions: [
-            TextButton(onPressed: () => Navigator.pop(dialogContext), child: const Text('Đóng')),
-          ],
-        ),
+              ),
+            ),
+            actions: [
+              TextButton(
+                onPressed: () => Navigator.pop(dialogContext),
+                child: const Text('Đóng'),
+              ),
+            ],
+          );
+        },
       );
       if (!_current || selected == null) return;
       await widget.service.approveShortfall(task, selected);
       if (!_current) return;
       await widget.onWorkflowRefresh();
     } catch (error) {
-      if (_current) {
+      if (mounted && _current) {
         ScaffoldMessenger.of(context).showSnackBar(
           SnackBar(content: Text('Không duyệt được báo thiếu. $error')),
         );

@@ -662,7 +662,26 @@ class _CrabLotRegistrationDialogState extends State<CrabLotRegistrationDialog> {
               initialValue: entry.condition.text.isEmpty
                   ? null
                   : entry.condition.text,
+              isExpanded: true,
+              dropdownColor: Theme.of(context).colorScheme.surface,
+              borderRadius: BorderRadius.circular(14),
+              icon: const Icon(
+                Icons.keyboard_arrow_down_rounded,
+                color: CrabSenseColors.primary,
+              ),
+              style: Theme.of(context).textTheme.bodyLarge?.copyWith(
+                color: CrabSenseColors.textPrimary,
+                fontWeight: FontWeight.w600,
+              ),
               decoration: InputDecoration(
+                prefixIcon: const Icon(
+                  Icons.monitor_heart_outlined,
+                  color: CrabSenseColors.primary,
+                ),
+                contentPadding: const EdgeInsets.symmetric(
+                  horizontal: 12,
+                  vertical: 16,
+                ),
                 label: const Text.rich(
                   TextSpan(
                     text: 'Chọn tình trạng ',
@@ -679,8 +698,21 @@ class _CrabLotRegistrationDialogState extends State<CrabLotRegistrationDialog> {
                     : null,
               ),
               items: [
-                for (final condition in ['Khỏe', 'Yếu', 'Bị thương'])
-                  DropdownMenuItem(value: condition, child: Text(condition)),
+                for (final (condition, color) in const [
+                  ('Khỏe', CrabSenseColors.success),
+                  ('Yếu', CrabSenseColors.warning),
+                  ('Bị thương', CrabSenseColors.danger),
+                ])
+                  DropdownMenuItem(
+                    value: condition,
+                    child: Row(
+                      children: [
+                        Icon(Icons.circle, size: 9, color: color),
+                        const SizedBox(width: 8),
+                        Flexible(child: Text(condition)),
+                      ],
+                    ),
+                  ),
               ],
               onChanged: (value) => setState(() {
                 entry.condition.text = value ?? '';

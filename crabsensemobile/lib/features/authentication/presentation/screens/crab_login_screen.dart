@@ -33,8 +33,10 @@ class _CrabLoginScreenState extends State<CrabLoginScreen> {
   }
 
   void _login() {
+    final authBloc = context.read<AuthBloc>();
+    if (authBloc.state is AuthLoading) return;
     if (!(_formKey.currentState?.validate() ?? false)) return;
-    context.read<AuthBloc>().add(
+    authBloc.add(
       LoginRequested(
         email: _account.text.trim(),
         password: _password.text,
@@ -212,6 +214,7 @@ class _CrabLoginScreenState extends State<CrabLoginScreen> {
           SizedBox(height: compact ? 9 : 15),
           _field(
             controller: _account,
+            textInputAction: TextInputAction.next,
             hint: 'Tên đăng nhập',
             icon: Icons.person_outline_rounded,
             validator: (value) => value == null || value.trim().isEmpty
@@ -221,6 +224,8 @@ class _CrabLoginScreenState extends State<CrabLoginScreen> {
           SizedBox(height: compact ? 7 : 10),
           _field(
             controller: _password,
+            textInputAction: TextInputAction.done,
+            onSubmitted: (_) => _login(),
             hint: 'Mật khẩu',
             icon: Icons.lock_outline_rounded,
             obscure: _hidePassword,
@@ -406,10 +411,14 @@ class _CrabLoginScreenState extends State<CrabLoginScreen> {
     required String hint,
     required IconData icon,
     required String? Function(String?) validator,
+    required TextInputAction textInputAction,
+    ValueChanged<String>? onSubmitted,
     Widget? suffix,
     bool obscure = false,
   }) => TextFormField(
     controller: controller,
+    textInputAction: textInputAction,
+    onFieldSubmitted: onSubmitted,
     obscureText: obscure,
     style: const TextStyle(fontSize: 14, color: Color(0xFF35505A)),
     validator: validator,
