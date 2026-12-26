@@ -24,6 +24,7 @@ class _FrozenManagerTabState extends State<FrozenManagerTab> {
   late Future<List<List<Map<String, dynamic>>>> _data;
   bool _busy = false;
   // Mở danh sách phiếu chờ duyệt trước để Manager thấy ngay việc cần xử lý.
+  late Future<int?> _pendingDispatches;
   bool _showLots = false;
   bool _showDispatches = false;
   bool _stockOnly = false;
@@ -43,12 +44,26 @@ class _FrozenManagerTabState extends State<FrozenManagerTab> {
             : widget.service.loadFrozenTransaction(_focusedId!).then((row) => [row]),
         widget.service.loadFrozenOpeningBalances(),
       ]);
+  Future<int?> _loadPendingDispatches() async {
+    try {
+      return (await widget.service.loadDispatches()).where((row) =>
+          const {'approved', 'assigned'}.contains(_value(row, 'status').toLowerCase())).length;
+    } catch (_) {
+      return null;
+    }
+  }
+
+  void _refreshDispatchCount() => setState(() {
+    _pendingDispatches = _loadPendingDispatches();
+  });
+
   @override
   void initState() {
     super.initState();
     _focusedId = widget.initialTargetId;
     _pendingOnly = _focusedId == null;
     _data = _fetch();
+    _pendingDispatches = _loadPendingDispatches();
     _showDispatches = widget.dispatchTargetId != null;
   }
 
@@ -65,6 +80,7 @@ class _FrozenManagerTabState extends State<FrozenManagerTab> {
         _frozenItemFutures.clear();
         _barcodeImageFutures.clear();
         _data = _fetch();
+        _pendingDispatches = _loadPendingDispatches();
       });
   Future<void> _createLot() async {
     if (_busy) return;
@@ -694,6 +710,8 @@ class _FrozenManagerTabState extends State<FrozenManagerTab> {
                           : transactions.where((row) => _value(row, 'id') == selectedId).toList();
                       final stockSummary = FrozenStockSummary(
                           lots: lots,
+                          pendingDispatches: _pendingDispatches,
+                          onShowDispatches: () => setState(() => _showDispatches = true),
                           onShowStock: () => setState(() {
                             _showLots = true;
                             _showDispatches = false;
@@ -746,6 +764,7 @@ class _FrozenManagerTabState extends State<FrozenManagerTab> {
                             Expanded(child: FrozenDispatchTracking(
                               service: widget.service,
                               initialTargetId: widget.dispatchTargetId,
+                              onChanged: _refreshDispatchCount,
                             )),
                           ],
                         );

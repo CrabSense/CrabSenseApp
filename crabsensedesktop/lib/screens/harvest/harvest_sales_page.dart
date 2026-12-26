@@ -248,7 +248,6 @@ class _HarvestTabState extends State<HarvestTab> {
     });
   }
 
-  void _onKpi(HarvestKpiFocus focus) => service.applyKpi(focus);
 
   Future<void> _create() async {
     if (!service.canManageHarvest) {
@@ -423,9 +422,13 @@ class _HarvestTabState extends State<HarvestTab> {
             ),
           const SizedBox(height: 14),
           HarvestKpiRow(
-            kpi: svc.harvestKpi,
-            loading: svc.loading && svc.harvestKpi.harvestable == 0,
-            onTap: _onKpi,
+            slips: svc.filteredHarvests,
+            loading: svc.loading || svc.harvestsLoading,
+            failed: svc.harvestsError != null,
+            onShowPending: () => svc.setStatusFilter(
+              svc.statusFilter == HarvestUiStatus.waitingInbound
+                  ? null : HarvestUiStatus.waitingInbound,
+            ),
           ),
           const SizedBox(height: 14),
           Expanded(child: table),

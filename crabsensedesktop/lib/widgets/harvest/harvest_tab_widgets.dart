@@ -7,6 +7,7 @@ import '../../models/harvest_sales.dart';
 import '../../services/harvest_sales_service.dart';
 import '../../theme/dashboard_theme.dart';
 import '../shared/mgmt_ui.dart';
+import 'harvest_metric_grid.dart';
 
 part 'harvest_details.dart';
 
@@ -52,106 +53,39 @@ Color harvestEligibilityColor(HarvestEligibility e) => switch (e) {
 class HarvestKpiRow extends StatelessWidget {
   const HarvestKpiRow({
     super.key,
-    required this.kpi,
+    required this.slips,
     required this.loading,
-    required this.onTap,
+    required this.failed,
+    required this.onShowPending,
   });
 
-  final HarvestKpi kpi;
-  final bool loading;
-  final ValueChanged<HarvestKpiFocus> onTap;
+  final List<HarvestSlipDetail> slips;
+  final bool loading, failed;
+  final VoidCallback onShowPending;
 
   @override
   Widget build(BuildContext context) {
-    return Row(
-      children: [
-        Expanded(
-          child: _KpiTap(
-            onTap: () => onTap(HarvestKpiFocus.harvestedToday),
-            child: loading
-                ? const _KpiSkeleton()
-                : MgmtKpiCard(
-                    icon: Icons.event_available_outlined,
-                    label: 'Đã thu hoạch hôm nay',
-                    value: kpi.harvestedToday.toString(),
-                    suffix: 'con',
-                    color: DashboardColors.brandGreen,
-                  ),
-          ),
-        ),
-        const SizedBox(width: 12),
-        Expanded(
-          child: _KpiTap(
-            onTap: () => onTap(HarvestKpiFocus.harvestedToday),
-            child: loading
-                ? const _KpiSkeleton()
-                : MgmtKpiCard(
-                    icon: Icons.monitor_weight_outlined,
-                    label: 'Tổng trọng lượng đã thu hoạch hôm nay',
-                    value: kpi.totalWeightKg.toStringAsFixed(2),
-                    suffix: 'kg',
-                    color: DashboardColors.brand,
-                  ),
-          ),
-        ),
-      ],
-    );
-  }
-}
+    final completed = slips.where((slip) => slip.isCompleted).toList();
+    final count = completed.fold(0, (total, slip) => total + slip.quantity);
+    final weight = completed.fold(0.0, (total, slip) => total + slip.totalWeightKg);
+    final hasPendingData = completed.every((slip) => slip.pendingInboundCount != null);
+    final pending = completed.fold(0, (total, slip) => total + (slip.pendingInboundCount ?? 0));
+    String value(Object number) => loading || failed ? '—' : number.toString();
 
-class _KpiTap extends StatelessWidget {
-  const _KpiTap({required this.onTap, required this.child});
-  final VoidCallback onTap;
-  final Widget child;
-
-  @override
-  Widget build(BuildContext context) {
-    return Material(
-      color: Colors.transparent,
-      child: InkWell(
-        onTap: onTap,
-        borderRadius: BorderRadius.circular(16),
-        child: child,
+    return HarvestMetricGrid(children: [
+      MgmtKpiCard(icon: Icons.receipt_long_outlined, label: 'Phiếu thu hoạch',
+          value: value(slips.length), suffix: 'phiếu', color: DashboardColors.brand),
+      MgmtKpiCard(icon: Icons.set_meal_outlined, label: 'Cua đã thu hoạch',
+          value: value(count), suffix: 'con', color: DashboardColors.brandGreen),
+      MgmtKpiCard(icon: Icons.monitor_weight_outlined, label: 'Tổng khối lượng',
+          value: value(weight.toStringAsFixed(3).replaceFirst(RegExp(r'\.?0+$'), '')),
+          suffix: 'kg', color: DashboardColors.brand),
+      HarvestMetricAction(
+        onTap: loading || failed || !hasPendingData ? null : onShowPending,
+        child: MgmtKpiCard(icon: Icons.pending_actions_outlined, label: 'Chờ nhập kho',
+            value: hasPendingData ? value(pending) : '—', suffix: 'con', color: DashboardColors.warning),
       ),
-    );
-  }
-}
-
-class _KpiSkeleton extends StatelessWidget {
-  const _KpiSkeleton();
-
-  @override
-  Widget build(BuildContext context) {
-    return Container(
-      height: 78,
-      decoration: mgmtCardDeco(),
-      padding: const EdgeInsets.all(16),
-      child: Row(
-        children: [
-          Container(
-            width: 46,
-            height: 46,
-            decoration: BoxDecoration(
-              color: DashboardColors.mint,
-              borderRadius: BorderRadius.circular(12),
-            ),
-          ),
-          const SizedBox(width: 12),
-          Expanded(
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              mainAxisAlignment: MainAxisAlignment.center,
-              children: [
-                Container(height: 10, width: 90, color: DashboardColors.mint),
-                const SizedBox(height: 8),
-                Container(
-                    height: 16, width: 48, color: DashboardColors.lightMint),
-              ],
-            ),
-          ),
-        ],
-      ),
-    );
+    ]);
   }
 }
 

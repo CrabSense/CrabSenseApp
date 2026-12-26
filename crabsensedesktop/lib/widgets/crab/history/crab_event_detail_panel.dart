@@ -114,7 +114,7 @@ class CrabEventDetailPanel extends StatelessWidget {
         _kv('Cua', e.crabCode.isEmpty ? '' : e.crabCode),
         _location(e),
         ..._fields(e),
-        _kv('Người thực hiện', e.actor.name),
+        _kv(e.metaStr('shellExitStatus') == 'ai_confirmed' ? 'Manager xác nhận' : 'Người thực hiện', e.actor.name),
         _kv('Nguồn', e.sourceLabel()),
         if ((e.cameraId ?? '').isNotEmpty || (cameraLabel ?? '').isNotEmpty)
           _linkRow('Camera', cameraLabel ?? e.cameraId ?? '', onOpenCamera),
@@ -207,7 +207,7 @@ class CrabEventDetailPanel extends StatelessWidget {
           if (shellExitStatus == 'ai_confirmed')
             _kv('AI phát hiện', fmtDateTimeVn(e.occurredAt)),
           if (confirmedAt != null)
-            _kv('Manager xác nhận', fmtDateTimeVn(confirmedAt)),
+            _kv('Giờ Manager xác nhận', fmtDateTimeVn(confirmedAt)),
           if (mins != null) _kv('Thời lượng', fmtDurationVn(Duration(minutes: mins.round()))),
           _kv(weightBeforeLabel, fmtHistNum(e.metaNum('weightBefore'), suffix: 'g')),
           _kv('Sau lột', fmtHistNum(e.metaNum('weightAfter'), suffix: 'g')),

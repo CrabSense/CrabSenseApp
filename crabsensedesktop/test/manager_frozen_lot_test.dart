@@ -6,12 +6,17 @@ import 'package:flutter/rendering.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_dotenv/flutter_dotenv.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:google_fonts/google_fonts.dart';
+// ignore: implementation_imports
+import 'package:google_fonts/src/google_fonts_base.dart' as google_fonts;
 import 'package:http/http.dart' as http;
 import 'package:http/testing.dart';
 import '../lib/models/auth_models.dart';
 import '../lib/screens/harvest/frozen_dispatch_dialog.dart';
 import '../lib/screens/harvest/frozen_lot_tools.dart';
 import '../lib/screens/harvest/frozen_manager_tab.dart';
+import '../lib/screens/harvest/harvest_sales_page.dart';
+import '../lib/widgets/shared/mgmt_ui.dart';
 import '../lib/services/cloud_api_client.dart';
 import '../lib/services/harvest_sales_service.dart';
 import '../lib/theme/dashboard_theme.dart';
@@ -37,8 +42,31 @@ void main() {
     'weightKg': 0.25,
     'status': 'Available'
   };
-  setUp(
-      () => dotenv.testLoad(fileInput: 'CLOUD_API_URL=http://localhost:5080'));
+  final binding = TestWidgetsFlutterBinding.ensureInitialized();
+  final previewFont = File(Platform.environment['DISPATCH_SCREENSHOT_FONT'] ??
+      (Platform.isWindows
+          ? 'C:/Windows/Fonts/segoeui.ttf'
+          : '/usr/share/fonts/truetype/dejavu/DejaVuSans.ttf'));
+  setUp(() {
+    dotenv.testLoad(fileInput: 'CLOUD_API_URL=http://localhost:5080');
+    google_fonts.assetManifest = const _PreviewFontManifest();
+    final font = previewFont.existsSync()
+        ? ByteData.sublistView(previewFont.readAsBytesSync())
+        : ByteData(0);
+    binding.defaultBinaryMessenger.setMockMessageHandler(
+      'flutter/assets',
+      (message) async {
+        final asset = const StringCodec().decodeMessage(message);
+        return asset != null && asset.startsWith('BeVietnamPro-')
+            ? font
+            : null;
+      },
+    );
+  });
+  tearDown(() {
+    binding.defaultBinaryMessenger.setMockMessageHandler('flutter/assets', null);
+    google_fonts.assetManifest = null;
+  });
 
   testWidgets('Manager giao 100 cua lột từ hai lô', (tester) async {
     Map<String, dynamic>? submitted;
@@ -105,7 +133,7 @@ void main() {
     await tester.binding.setSurfaceSize(const Size(1280, 760));
     addTearDown(() => tester.binding.setSurfaceSize(null));
     final boundary = GlobalKey();
-    final screenshotFont = Platform.environment['DISPATCH_SCREENSHOT_FONT'];
+    final screenshotFont = previewFont.existsSync() ? previewFont.path : null;
     if (screenshotFont != null) {
       await tester.runAsync(() async {
         final iconFont = Platform.environment['DISPATCH_ICON_FONT'];
@@ -119,6 +147,10 @@ void main() {
         await (FontLoader('DispatchPreview')
               ..addFont(Future.value(ByteData.sublistView(bytes))))
             .load();
+        for (final weight in FontWeight.values) {
+          GoogleFonts.beVietnamPro(fontWeight: weight);
+        }
+        await GoogleFonts.pendingFonts();
       });
     }
     Map<String, dynamic>? reassignment;
@@ -236,8 +268,14 @@ void main() {
     await tester.pumpAndSettle();
     expect(find.textContaining('Lô cấp đông tháng 12/2026'), findsOneWidget);
     expect(find.textContaining('FZM-202612-TEST-LONG-CODE'), findsNothing);
-    await _captureDispatch(tester, boundary, 'ten-lo-desktop.png');
-    await tester.tap(find.text('Yêu cầu xuất kho'));
+    expect(
+        tester
+            .widget<MgmtKpiCard>(
+                find.widgetWithText(MgmtKpiCard, 'Yêu cầu xuất chờ giao'))
+            .value,
+        '2');
+    await _captureDispatch(tester, boundary, 'chi-so-kho-dong.png');
+    await tester.tap(find.widgetWithText(MgmtKpiCard, 'Yêu cầu xuất chờ giao'));
     await tester.pumpAndSettle();
 
     const detailKey = ValueKey('frozen-dispatch-detail');
@@ -324,6 +362,92 @@ void main() {
     expect(find.text('Giao lại'), findsNothing);
     expect(find.text('Hủy yêu cầu'), findsNothing);
     expect(tester.takeException(), isNull);
+    final completedAt = DateTime.now().toUtc().toIso8601String();
+    final harvestedService = HarvestSalesService(
+      session: session,
+      api: CloudApiClient(client: MockClient((request) async {
+        final data = switch (request.url.path) {
+          '/api/harvest-vouchers' => [
+              {
+                'id': 'voucher-a',
+                'voucherCode': 'HAR-TEST-01',
+                'status': 'Completed',
+                'farmingAreaId': 'area-a',
+                'areaName': 'Khu A',
+                'harvestDate': completedAt,
+                'totalQuantity': 4,
+                'totalWeightKg': 0.8,
+                'performedByName': 'Staff A'
+              },
+              {
+                'id': 'voucher-b',
+                'voucherCode': 'HAR-TEST-02',
+                'status': 'Completed',
+                'farmingAreaId': 'area-a',
+                'areaName': 'Khu A',
+                'harvestDate': completedAt,
+                'totalQuantity': 1,
+                'totalWeightKg': 0.23,
+                'performedByName': 'Staff B'
+              },
+            ],
+          '/api/harvest-vouchers/overview' => <String, dynamic>{},
+          '/api/frozen-lots' => [lot],
+          '/api/frozen-lots/lot-a/crab-items' => [
+              {
+                'id': 'item-pending',
+                'harvestVoucherCode': 'HAR-TEST-01',
+                'stockState': 'PendingInbound'
+              },
+              {
+                'id': 'item-stocked',
+                'harvestVoucherCode': 'HAR-TEST-01',
+                'stockState': 'Available'
+              },
+            ],
+          _ => <Object>[],
+        };
+        return http.Response(jsonEncode({'success': true, 'data': data}), 200,
+            headers: {'content-type': 'application/json; charset=utf-8'});
+      })),
+    );
+    addTearDown(harvestedService.dispose);
+    await harvestedService.reloadHarvests();
+    await tester.pumpWidget(RepaintBoundary(
+      key: boundary,
+      child: MaterialApp(
+        debugShowCheckedModeBanner: false,
+        theme: ThemeData(
+          fontFamily: screenshotFont == null ? null : 'DispatchPreview',
+          colorScheme: ColorScheme.fromSeed(seedColor: DashboardColors.brand),
+        ),
+        home: Scaffold(
+            body: ListenableBuilder(
+          listenable: harvestedService,
+          builder: (_, __) => HarvestTab(service: harvestedService),
+        )),
+      ),
+    ));
+    await tester.pumpAndSettle();
+    final pendingMetric = find.widgetWithText(MgmtKpiCard, 'Chờ nhập kho');
+    expect(tester.widget<MgmtKpiCard>(pendingMetric).value, '1');
+    expect(
+        tester
+            .widget<MgmtKpiCard>(
+                find.widgetWithText(MgmtKpiCard, 'Cua đã thu hoạch'))
+            .value,
+        '5');
+    await tester.pump(const Duration(seconds: 5));
+    await tester.pumpAndSettle();
+    await _captureDispatch(tester, boundary, 'chi-so-thu-hoach.png');
+    await tester.tap(pendingMetric);
+    await tester.pumpAndSettle();
+    expect(find.text('HAR-TEST-01'), findsOneWidget);
+    expect(find.text('HAR-TEST-02'), findsNothing);
+    await tester.runAsync(() async {
+      await GoogleFonts.pendingFonts();
+    });
+    await tester.pumpAndSettle();
   });
 
   testWidgets('Tổng tồn theo trại và lọc lô còn tồn', (tester) async {
@@ -377,10 +501,24 @@ void main() {
     ));
     await tester.pumpAndSettle();
 
-    expect(find.text('2 lô'), findsOneWidget);
-    expect(find.text('5 con'), findsOneWidget);
-    expect(find.text('0.423 kg'), findsOneWidget);
-    await tester.tap(find.text('Lô còn tồn'));
+    expect(
+        tester
+            .widget<MgmtKpiCard>(find.widgetWithText(MgmtKpiCard, 'Lô còn tồn'))
+            .value,
+        '2');
+    expect(
+        tester
+            .widget<MgmtKpiCard>(
+                find.widgetWithText(MgmtKpiCard, 'Cua còn tồn'))
+            .value,
+        '5');
+    expect(
+        tester
+            .widget<MgmtKpiCard>(
+                find.widgetWithText(MgmtKpiCard, 'Khối lượng còn tồn'))
+            .value,
+        '0.423');
+    await tester.tap(find.widgetWithText(MgmtKpiCard, 'Lô còn tồn'));
     await tester.pumpAndSettle();
     expect(find.byKey(const ValueKey('expired')), findsOneWidget);
     expect(find.byKey(const ValueKey('lot-a')), findsOneWidget);
@@ -684,6 +822,8 @@ void main() {
 
     final cancel = find.widgetWithText(OutlinedButton, 'Hủy phiếu xuất');
     expect(cancel, findsOneWidget);
+    await tester.ensureVisible(cancel);
+    await tester.pumpAndSettle();
     await tester.tap(cancel);
     await tester.pumpAndSettle();
     final confirm = find.widgetWithText(FilledButton, 'Xác nhận hủy');
@@ -855,4 +995,24 @@ Future<void> _captureDispatch(
       image.dispose();
     }
   });
+}
+
+class _PreviewFontManifest implements AssetManifest {
+  const _PreviewFontManifest();
+
+  @override
+  List<String> listAssets() => const [
+        'BeVietnamPro-Thin.ttf',
+        'BeVietnamPro-ExtraLight.ttf',
+        'BeVietnamPro-Light.ttf',
+        'BeVietnamPro-Regular.ttf',
+        'BeVietnamPro-Medium.ttf',
+        'BeVietnamPro-SemiBold.ttf',
+        'BeVietnamPro-Bold.ttf',
+        'BeVietnamPro-ExtraBold.ttf',
+        'BeVietnamPro-Black.ttf',
+      ];
+
+  @override
+  List<AssetMetadata>? getAssetVariants(String key) => null;
 }

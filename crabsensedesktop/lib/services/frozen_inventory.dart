@@ -292,7 +292,7 @@ extension FrozenInventory on HarvestSalesService {
       throw CloudApiException('Voucher không thuộc khu đang xem.');
     }
 
-    return _voucherToSlip(detail, const <String>{});
+    return _voucherToSlip(detail, null);
   }
 
   Future<void> decideFrozen(Map<String, dynamic> row,
