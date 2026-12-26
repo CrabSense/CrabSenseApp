@@ -11,10 +11,12 @@ class FrozenDispatchTracking extends StatefulWidget {
     super.key,
     required this.service,
     this.initialTargetId,
+    this.onChanged,
   });
 
   final HarvestSalesService service;
   final String? initialTargetId;
+  final VoidCallback? onChanged;
 
   @override
   State<FrozenDispatchTracking> createState() => _FrozenDispatchTrackingState();
@@ -95,6 +97,7 @@ class _FrozenDispatchTrackingState extends State<FrozenDispatchTracking> {
   Future<void> _create() async {
     final saved = await showFrozenDispatches(context, widget.service);
     if (!mounted || saved != true) return;
+    widget.onChanged?.call();
     setState(() {
       _showFinished = false;
       _selectedId = null;
@@ -112,6 +115,7 @@ class _FrozenDispatchTrackingState extends State<FrozenDispatchTracking> {
       cancel: cancel,
     );
     if (!mounted || result == null) return;
+    widget.onChanged?.call();
     setState(() {
       if (cancel && result == DispatchChangeResult.saved) _showFinished = true;
       if (result == DispatchChangeResult.stale) _selectedId = null;

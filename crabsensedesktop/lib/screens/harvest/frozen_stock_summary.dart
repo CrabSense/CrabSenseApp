@@ -1,6 +1,9 @@
 import 'package:flutter/material.dart';
 
 import '../../services/harvest_sales_service.dart';
+import '../../theme/dashboard_theme.dart';
+import '../../widgets/harvest/harvest_metric_grid.dart';
+import '../../widgets/shared/mgmt_ui.dart';
 
 bool frozenLotHasStock(Map<String, dynamic> lot) =>
     _stockNumber(lot, 'quantity') > 0;
@@ -13,73 +16,61 @@ class FrozenStockSummary extends StatelessWidget {
     super.key,
     required this.lots,
     this.onShowStock,
+    this.pendingDispatches,
+    this.onShowDispatches,
   });
 
   final List<Map<String, dynamic>> lots;
-  final VoidCallback? onShowStock;
+  final VoidCallback? onShowStock, onShowDispatches;
+  final Future<int?>? pendingDispatches;
 
   @override
   Widget build(BuildContext context) {
-    final stocked = lots.where(frozenLotHasStock);
-    // Dùng tồn hiện tại trên lô, kể cả hàng đã giữ xuất hoặc đã hết hạn.
-    var lotCount = 0;
-    var crabCount = 0;
-    var grams = 0;
-    for (final lot in stocked) {
-      lotCount++;
-      crabCount += _stockNumber(lot, 'quantity').toInt();
-      grams += (_stockNumber(lot, 'weightKg') * 1000).round();
-    }
+    final stocked = lots.where(frozenLotHasStock).toList();
+    final crabCount = stocked.fold(
+        0, (sum, lot) => sum + _stockNumber(lot, 'quantity').toInt());
+    final grams = stocked.fold(
+        0, (sum, lot) => sum + (_stockNumber(lot, 'weightKg') * 1000).round());
     final kg =
         (grams / 1000).toStringAsFixed(3).replaceFirst(RegExp(r'\.?0+$'), '');
-    final metrics = [
-      (
-        label: 'Lô còn tồn',
-        value: '$lotCount lô',
-        icon: Icons.inventory_2_outlined,
-        onTap: onShowStock
+
+    return HarvestMetricGrid(children: [
+      HarvestMetricAction(
+        onTap: onShowStock,
+        child: MgmtKpiCard(
+            icon: Icons.inventory_2_outlined,
+            label: 'Lô còn tồn',
+            value: '${stocked.length}',
+            suffix: 'lô',
+            color: DashboardColors.brand),
       ),
-      (
-        label: 'Cua còn tồn',
-        value: '$crabCount con',
-        icon: Icons.set_meal_outlined,
-        onTap: null
-      ),
-      (
-        label: 'Khối lượng còn tồn',
-        value: '$kg kg',
-        icon: Icons.scale_outlined,
-        onTap: null
-      ),
-    ];
-    final theme = Theme.of(context);
-    return LayoutBuilder(builder: (context, constraints) {
-      const gap = 8.0;
-      final columns = constraints.maxWidth >= 640 ? 3 : 1;
-      final width = (constraints.maxWidth - gap * (columns - 1)) / columns;
-      return Wrap(
-        spacing: gap,
-        runSpacing: gap,
-        children: [
-          for (final metric in metrics)
-            SizedBox(
-              width: width,
-              child: Card(
-                margin: EdgeInsets.zero,
-                child: ListTile(
-                  leading: Icon(metric.icon, color: theme.colorScheme.primary),
-                  title: Text(metric.label),
-                  subtitle:
-                      Text(metric.value, style: theme.textTheme.titleLarge),
-                  trailing: metric.onTap == null
-                      ? null
-                      : const Icon(Icons.chevron_right),
-                  onTap: metric.onTap,
-                ),
-              ),
-            ),
-        ],
-      );
-    });
+      MgmtKpiCard(
+          icon: Icons.set_meal_outlined,
+          label: 'Cua còn tồn',
+          value: '$crabCount',
+          suffix: 'con',
+          color: DashboardColors.brandGreen),
+      MgmtKpiCard(
+          icon: Icons.scale_outlined,
+          label: 'Khối lượng còn tồn',
+          value: kg,
+          suffix: 'kg',
+          color: DashboardColors.brand),
+      if (pendingDispatches != null)
+        FutureBuilder<int?>(
+          future: pendingDispatches,
+          builder: (_, snapshot) => HarvestMetricAction(
+            onTap: onShowDispatches,
+            child: MgmtKpiCard(
+                icon: Icons.local_shipping_outlined,
+                label: 'Yêu cầu xuất chờ giao',
+                value: snapshot.connectionState == ConnectionState.done
+                    ? snapshot.data?.toString() ?? '—'
+                    : '—',
+                suffix: 'yêu cầu',
+                color: DashboardColors.warning),
+          ),
+        ),
+    ]);
   }
 }

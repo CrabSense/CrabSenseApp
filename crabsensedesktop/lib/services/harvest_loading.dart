@@ -7,7 +7,7 @@ extension HarvestLoading on HarvestSalesService {
       final results = await Future.wait([
         _api.fetchHarvestVouchers(_session.token, farmingAreaId: farmId),
         _api.fetchHarvestOverview(_session.token, farmingAreaId: farmId),
-        _loadPendingInboundVoucherCodes(farmId),
+        _loadPendingInboundCounts(farmId),
       ]);
       if (!active()) return;
       final vouchers = (results[0] as List<Map<String, dynamic>>)
@@ -15,7 +15,7 @@ extension HarvestLoading on HarvestSalesService {
               (v['farmingAreaId'] ?? v['FarmingAreaId']).toString() == farmId)
           .toList();
       final harvestOverview = results[1] as Map<String, dynamic>;
-      final pendingInbound = results[2] as Set<String>;
+      final pendingInbound = results[2] as Map<String, int>?;
       _harvests = vouchers.map((j) => _voucherToSlip(j, pendingInbound)).toList();
       _harvestKpi = HarvestKpi(
         harvestable: _num(harvestOverview, const [
@@ -52,7 +52,7 @@ extension HarvestLoading on HarvestSalesService {
     }
   }
 
-  Future<Set<String>> _loadPendingInboundVoucherCodes(String area) async {
+  Future<Map<String, int>?> _loadPendingInboundCounts(String area) async {
     final currentToken = token;
     try {
       final lots = await _api.fetchFrozenLots(currentToken, farmingAreaId: area);
@@ -63,16 +63,20 @@ extension HarvestLoading on HarvestSalesService {
             _api.fetchFrozenCrabItems(currentToken, HarvestSalesService.frozenText(lot, 'id'),
                 farmingAreaId: area),
       ]);
-      // Chỉ xác nhận chờ nhập khi có ít nhất một barcode chưa nhập của phiếu.
-      return {
-        for (final items in itemsByLot)
-          for (final item in items)
-            if (HarvestSalesService.frozenText(item, 'stockState').toLowerCase() == 'pendinginbound')
-              HarvestSalesService.frozenText(item, 'harvestVoucherCode').trim().toUpperCase(),
-      }..remove('');
+      // Đếm cua đang chờ nhập, kể cả khi phiếu nhập chưa được duyệt.
+      final counts = <String, int>{};
+      final seen = <String>{};
+      for (final item in itemsByLot.expand((items) => items)) {
+        if (HarvestSalesService.frozenText(item, 'stockState').toLowerCase() != 'pendinginbound') continue;
+        final code = HarvestSalesService.frozenText(item, 'harvestVoucherCode').trim().toUpperCase();
+        final id = HarvestSalesService.frozenText(item, 'id');
+        if (code.isEmpty || (id.isNotEmpty && !seen.add(id))) continue;
+        counts.update(code, (count) => count + 1, ifAbsent: () => 1);
+      }
+      return counts;
     } on CloudApiException catch (error) {
       debugPrint('Không tải được trạng thái nhập kho: $error');
-      return <String>{};
+      return null;
     }
   }
 

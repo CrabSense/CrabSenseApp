@@ -470,6 +470,7 @@ class HarvestSlipDetail extends HarvestSlip {
     this.farmingAreaId,
     this.areaCode = '',
     this.uiStatus = HarvestUiStatus.completed,
+    this.pendingInboundCount,
   });
 
   final String status;
@@ -489,6 +490,7 @@ class HarvestSlipDetail extends HarvestSlip {
   final String? farmingAreaId;
   final String areaCode;
   final HarvestUiStatus uiStatus;
+  final int? pendingInboundCount;
 
   HarvestProductType get productType {
     if (lines.isEmpty) return HarvestProductType.meat;

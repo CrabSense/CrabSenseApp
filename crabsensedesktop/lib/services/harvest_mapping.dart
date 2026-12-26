@@ -3,7 +3,7 @@ part of 'harvest_sales_service.dart';
 extension _HarvestMapping on HarvestSalesService {
   HarvestSlipDetail _voucherToSlip(
     Map<String, dynamic> json,
-    Set<String> pendingInboundVoucherCodes,
+    Map<String, int>? pendingInboundCounts,
   ) {
     final at = DateTime.tryParse(
           (json['harvestDate'] ?? json['HarvestDate'] ?? '').toString(),
@@ -44,7 +44,9 @@ extension _HarvestMapping on HarvestSalesService {
     }
     final rawStatus = (json['status'] ?? json['Status'] ?? '').toString();
     final code = HarvestSalesService.frozenText(json, 'voucherCode').trim();
-    final hasPendingInbound = pendingInboundVoucherCodes.contains(code.toUpperCase());
+    final pendingInboundCount = pendingInboundCounts == null
+        ? null
+        : pendingInboundCounts[code.toUpperCase()] ?? 0;
     final areaId = (json['farmingAreaId'] ?? json['FarmingAreaId'])?.toString();
     final areaName = (json['areaName'] ?? json['AreaName'] ?? '').toString().trim();
     return HarvestSlipDetail(
@@ -106,7 +108,8 @@ extension _HarvestMapping on HarvestSalesService {
       harvestedAt: at,
       farmingAreaId: areaId,
       areaCode: (json['areaCode'] ?? json['AreaCode'] ?? '').toString(),
-      uiStatus: parseHarvestUiStatus(rawStatus, hasPendingInbound: hasPendingInbound),
+      pendingInboundCount: pendingInboundCount,
+      uiStatus: parseHarvestUiStatus(rawStatus, hasPendingInbound: (pendingInboundCount ?? 0) > 0),
     );
   }
 
