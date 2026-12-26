@@ -5,12 +5,17 @@ import '../../../authentication/domain/entities/user.dart';
 import '../../../authentication/presentation/bloc/auth_bloc.dart';
 import '../../../authentication/presentation/bloc/auth_state.dart';
 import '../widgets/frozen_area_dropdown.dart';
+import '../widgets/harvest_app_bar.dart';
 import '../widgets/frozen_outbound_card.dart';
 import '../widgets/frozen_dispatch_card.dart';
 
-
 class FrozenOutboundScreen extends StatefulWidget {
-  const FrozenOutboundScreen({super.key, this.initialTargetId, this.targetAreaId, this.dispatchTarget = false});
+  const FrozenOutboundScreen({
+    super.key,
+    this.initialTargetId,
+    this.targetAreaId,
+    this.dispatchTarget = false,
+  });
 
   final String? initialTargetId;
   final String? targetAreaId;
@@ -38,7 +43,7 @@ class _FrozenOutboundScreenState extends State<FrozenOutboundScreen> {
     final areaIds = authState.user.assignedFarmIds.toSet().toList()..sort();
     if (areaIds.isEmpty) {
       return Scaffold(
-        appBar: AppBar(title: const Text('Xuất kho đông lạnh')),
+        appBar: buildHarvestAppBar(context, title: 'Xuất kho đông lạnh'),
         body: const Center(
           child: Text('Tài khoản chưa được phân công khu nuôi.'),
         ),
@@ -49,16 +54,20 @@ class _FrozenOutboundScreenState extends State<FrozenOutboundScreen> {
     final targetAreaId = widget.targetAreaId;
     if (targetId != null && !areaIds.contains(targetAreaId)) {
       return Scaffold(
-        appBar: AppBar(title: const Text('Xuất kho đông lạnh')),
-        body: const Center(child: Text('Bạn không có quyền truy cập khu nuôi này.')),
+        appBar: buildHarvestAppBar(context, title: 'Xuất kho đông lạnh'),
+        body: const Center(
+          child: Text('Bạn không có quyền truy cập khu nuôi này.'),
+        ),
       );
     }
     final selectedAreaId = targetId != null
         ? targetAreaId!
-        : areaIds.contains(_areaId) ? _areaId! : areaIds.first;
+        : areaIds.contains(_areaId)
+        ? _areaId!
+        : areaIds.first;
 
     return Scaffold(
-      appBar: AppBar(title: const Text('Xuất kho đông lạnh')),
+      appBar: buildHarvestAppBar(context, title: 'Xuất kho đông lạnh'),
       body: ListView(
         padding: const EdgeInsets.all(16),
         children: [
@@ -74,14 +83,18 @@ class _FrozenOutboundScreenState extends State<FrozenOutboundScreen> {
           ),
           const SizedBox(height: 12),
           if (targetId == null || widget.dispatchTarget)
-            FrozenDispatchCard(key: ValueKey('dispatch-$selectedAreaId'),
-                areaId: selectedAreaId, targetId: targetId),
-          if (!widget.dispatchTarget) FrozenOutboundCard(
-            key: ValueKey('frozen-outbound-$selectedAreaId'),
-            areaId: selectedAreaId,
-            initialTargetId: targetId,
-            showLegacyCreation: false,
-          ),
+            FrozenDispatchCard(
+              key: ValueKey('dispatch-$selectedAreaId'),
+              areaId: selectedAreaId,
+              targetId: targetId,
+            ),
+          if (!widget.dispatchTarget)
+            FrozenOutboundCard(
+              key: ValueKey('frozen-outbound-$selectedAreaId'),
+              areaId: selectedAreaId,
+              initialTargetId: targetId,
+              showLegacyCreation: false,
+            ),
         ],
       ),
     );

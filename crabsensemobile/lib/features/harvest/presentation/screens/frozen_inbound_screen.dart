@@ -1,6 +1,6 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
-
+import '../widgets/harvest_app_bar.dart';
 import '../../../authentication/domain/entities/user.dart';
 import '../../../authentication/presentation/bloc/auth_bloc.dart';
 import '../../../authentication/presentation/bloc/auth_state.dart';
@@ -38,7 +38,10 @@ class _FrozenInboundScreenState extends State<FrozenInboundScreen> {
     final areaIds = authState.user.assignedFarmIds.toSet().toList()..sort();
     if (areaIds.isEmpty) {
       return Scaffold(
-        appBar: AppBar(title: const Text('Xác nhận nhập kho đông lạnh')),
+        appBar: buildHarvestAppBar(
+          context,
+          title: 'Xác nhận nhập kho đông lạnh',
+        ),
         body: const Center(
           child: Text('Tài khoản chưa được phân công khu nuôi.'),
         ),
@@ -49,7 +52,10 @@ class _FrozenInboundScreenState extends State<FrozenInboundScreen> {
     final targetAreaId = widget.targetAreaId;
     if (targetId != null && !areaIds.contains(targetAreaId)) {
       return Scaffold(
-        appBar: AppBar(title: const Text('Xác nhận nhập kho đông lạnh')),
+        appBar: buildHarvestAppBar(
+          context,
+          title: 'Xác nhận nhập kho đông lạnh',
+        ),
         body: const Center(
           child: Text('Bạn không có quyền truy cập khu nuôi này.'),
         ),
@@ -63,12 +69,15 @@ class _FrozenInboundScreenState extends State<FrozenInboundScreen> {
 
     if (targetId != null) {
       return Scaffold(
-        appBar: AppBar(title: const Text('Xác nhận nhập kho đông lạnh')),
+        appBar: buildHarvestAppBar(
+          context,
+          title: 'Xác nhận nhập kho đông lạnh',
+        ),
         body: InboundTransactionDetail(id: targetId, areaId: selectedAreaId),
       );
     }
     return Scaffold(
-      appBar: AppBar(title: const Text('Xác nhận nhập kho đông lạnh')),
+      appBar: buildHarvestAppBar(context, title: 'Xác nhận nhập kho đông lạnh'),
       body: ListView(
         padding: const EdgeInsets.all(16),
         children: [

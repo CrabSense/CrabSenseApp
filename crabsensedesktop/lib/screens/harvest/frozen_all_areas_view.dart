@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import '../../utils/frozen_lot_name.dart';
 
 import '../../models/auth_models.dart';
 import '../../services/harvest_sales_service.dart';
@@ -68,7 +69,7 @@ class _FrozenAllAreasViewState extends State<FrozenAllAreasView> {
                         icon: const Icon(Icons.arrow_forward), label: const Text('Mở khu'))),
                     for (final lot in entry.lots)
                       ListTile(dense: true, leading: const Icon(Icons.inventory_2_outlined),
-                        title: Text(_text(lot, 'lotCode')),
+                        title: Text(frozenLotDisplayName(lot)),
                         subtitle: Text('Số lượng: ${_text(lot, 'quantity')} · ${_text(lot, 'weightKg')} kg')),
                     for (final tx in entry.transactions)
                       ListTile(dense: true, leading: const Icon(Icons.receipt_long_outlined),

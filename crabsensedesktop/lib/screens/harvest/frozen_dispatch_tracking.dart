@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import '../../utils/frozen_lot_name.dart';
 
 import '../../services/harvest_sales_service.dart';
 import '../../utils/harvest_time.dart';
@@ -278,11 +279,11 @@ class _FrozenDispatchTrackingState extends State<FrozenDispatchTracking> {
           for (final line in _rows(row['lines'])) ...[
             const Divider(height: 24),
             Text(
-              line['lotCode']?.toString().trim().isNotEmpty == true
-                  ? line['lotCode'].toString()
-                  : 'Lô cấp đông',
+              frozenLotDisplayName(line),
               style: theme.textTheme.titleSmall,
             ),
+            if (line['lotCode'] case final String code when code.isNotEmpty)
+              SelectableText('Mã lô: $code'),
             Text('${line['quantity']} con · ${line['weightKg']} kg'),
             if (!_finished(row))
               Text(line['wholeTypeGroup'] == true

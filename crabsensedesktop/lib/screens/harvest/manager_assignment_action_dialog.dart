@@ -14,12 +14,12 @@ class ManagerAssignmentActionDialog extends StatefulWidget {
     required this.action,
     required this.onSubmit,
     this.line,
-    this.assignmentCode,
+    this.assignmentName,
   });
 
   final String action;
   final Map? line;
-  final String? assignmentCode;
+  final String? assignmentName;
   final Future<void> Function(Map<String, dynamic> body, String? deadCrabId)
       onSubmit;
 
@@ -213,8 +213,8 @@ class _ManagerAssignmentActionDialogState
               crossAxisAlignment: CrossAxisAlignment.stretch,
               spacing: 12,
               children: [
-                if (widget.assignmentCode case final code?)
-                  Text(code, style: Theme.of(context).textTheme.titleSmall),
+                if (widget.assignmentName case final name?)
+                  Text(name, style: Theme.of(context).textTheme.titleSmall),
                 if (_takeOver)
                   const Text(
                       'Chỉ tiếp nhận khi Staff chưa ghi kết quả. Sau khi tiếp nhận, Manager sẽ là người thực hiện nhiệm vụ này.'),

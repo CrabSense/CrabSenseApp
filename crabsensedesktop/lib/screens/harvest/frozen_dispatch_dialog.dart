@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 
 import '../../models/harvest_assignment.dart';
+import '../../utils/frozen_lot_name.dart';
 import '../../services/harvest_sales_service.dart';
 
 Future<bool?> showFrozenDispatches(
@@ -57,12 +58,8 @@ class _DispatchDialogState extends State<_DispatchDialog> {
   }
 
   String _lotLabel(Map<String, dynamic> lot, int index) {
-    final date = DateTime.tryParse(
-      HarvestSalesService.frozenText(lot, 'frozenDate'),
-    );
-    return date == null
-        ? 'Lô ${index + 1}'
-        : 'Lô ${index + 1} · ${date.month}/${date.year}';
+    final name = frozenLotDisplayName(lot);
+    return name == 'Lô cấp đông' ? '$name ${index + 1}' : name;
   }
 
   @override
@@ -129,14 +126,13 @@ class _DispatchDialogState extends State<_DispatchDialog> {
                           : (value) => setState(() => softshell = value!),
                     ),
                     for (final (index, lot) in lots.indexed) ...[
-                      if (lots.length > 1)
-                        Padding(
-                          padding: const EdgeInsets.only(top: 8),
-                          child: Text(
-                            _lotLabel(lot, index),
-                            style: Theme.of(context).textTheme.labelLarge,
-                          ),
+                      Padding(
+                        padding: const EdgeInsets.only(top: 8),
+                        child: Text(
+                          _lotLabel(lot, index),
+                          style: Theme.of(context).textTheme.labelLarge,
                         ),
+                      ),
                       TextFormField(
                         key: ValueKey(lot['id']),
                         enabled: !saving,

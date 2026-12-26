@@ -22,6 +22,7 @@ import '../../../home/presentation/widgets/home_palette.dart';
 import '../bloc/harvest_bloc.dart';
 import '../bloc/harvest_event.dart';
 import '../bloc/harvest_state.dart';
+import '../utils/harvest_camera.dart';
 import '../utils/harvest_size.dart';
 import '../widgets/harvest_assignments_screen.dart';
 import '../widgets/harvest_weight_review.dart';

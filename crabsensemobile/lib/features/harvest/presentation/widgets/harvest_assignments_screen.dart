@@ -13,9 +13,11 @@ import '../../../../shared/models/crab_condition.dart';
 import '../../../authentication/domain/entities/user.dart';
 import '../../../authentication/presentation/bloc/auth_bloc.dart';
 import '../../../authentication/presentation/bloc/auth_state.dart';
+import '../utils/harvest_camera.dart';
 import '../utils/harvest_size.dart';
 import '../utils/harvest_time.dart';
 import 'harvest_feedback.dart';
+import 'harvest_app_bar.dart';
 import 'harvest_weight_review.dart';
 
 part 'assignment_line_editor.dart';
@@ -679,23 +681,14 @@ class _HarvestAssignmentsScreenState extends State<HarvestAssignmentsScreen> {
     final visible = _tasks.where((task) => _allowed(task) && _isFinished(task) == _showFinished).toList();
     return Scaffold(
       backgroundColor: CrabSenseColors.background,
-      appBar: AppBar(
-        backgroundColor: CrabSenseColors.background,
-        foregroundColor: CrabSenseColors.textPrimary,
-        iconTheme: const IconThemeData(color: CrabSenseColors.textPrimary),
-        actionsIconTheme: const IconThemeData(color: CrabSenseColors.primary),
-        surfaceTintColor: Colors.transparent,
-        elevation: 0,
-        scrolledUnderElevation: 0,
-        leading: detail == null ? null : BackButton(
-          onPressed: _busy ? null : () {
-            setState(() => _detail = null);
-            if (_taskPage == 0) _refresh();
-          },
-        ),
-        title: const Text('Nhiệm vụ thu hoạch',
-          style: TextStyle(color: CrabSenseColors.textPrimary, fontSize: 18, fontWeight: FontWeight.w700),
-        ),
+      appBar: buildHarvestAppBar(
+        context,
+        title: 'Nhiệm vụ thu hoạch',
+        backEnabled: !_busy,
+        onBack: detail == null ? null : () {
+          setState(() => _detail = null);
+          if (_taskPage == 0) _refresh();
+        },
         actions: [
           IconButton(
             onPressed: _busy ? null : _refresh,
@@ -808,10 +801,6 @@ class _HarvestAssignmentsScreenState extends State<HarvestAssignmentsScreen> {
               Text(
                 _areaNameError!,
                 style: TextStyle(color: Theme.of(context).colorScheme.error),
-              ),
-            if (detail['assignmentCode'] case final String code)
-              SelectableText('Mã nhiệm vụ: $code',
-                style: Theme.of(context).textTheme.bodySmall,
               ),
             const SizedBox(height: 16),
             if (detail['notes'] != null) Text(detail['notes'].toString()),

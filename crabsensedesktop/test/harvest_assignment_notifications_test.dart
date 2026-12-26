@@ -224,6 +224,7 @@ void main() {
               'id': 'assignment-42',
               'farmingAreaId': farm.id,
               'assignmentCode': 'HA-42',
+              'displayName': 'Thu hoạch cua – 26/12/2026 14:32',
               'status': 'Completed',
               'assignedByUserId': 'manager',
               'assignedByName': 'Quản lý B',
@@ -275,7 +276,8 @@ void main() {
     await tester.pumpAndSettle();
     expect(detailReads, 3);
     expect(paths, contains('/api/harvest-assignments/assignment-42'));
-    expect(find.widgetWithText(AlertDialog, 'HA-42'), findsOneWidget);
+    expect(find.widgetWithText(AlertDialog, 'Thu hoạch cua – 26/12/2026 14:32'), findsOneWidget);
+    expect(find.widgetWithText(AlertDialog, 'HA-42'), findsNothing);
     expect(find.text('Người kiểm tra: Nhân viên A'), findsOneWidget);
     expect(find.text('Người giao việc: Quản lý B'), findsOneWidget);
     expect(find.text('Người xử lý: Nhân viên A'), findsNWidgets(2));
@@ -289,7 +291,8 @@ void main() {
     expect(find.text('Thử lại'), findsNothing);
     await tester.tap(find.text('Đóng').last);
     await tester.pumpAndSettle();
-    expect(find.widgetWithText(AlertDialog, 'HA-42'), findsOneWidget);
+    expect(find.widgetWithText(AlertDialog, 'Thu hoạch cua – 26/12/2026 14:32'), findsOneWidget);
+    expect(find.widgetWithText(AlertDialog, 'HA-42'), findsNothing);
   });
 
   testWidgets('Chi tiết bị từ chối quyền chỉ cho đóng', (tester) async {

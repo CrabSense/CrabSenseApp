@@ -6,16 +6,25 @@ class _PhotoSection extends StatelessWidget {
   final HarvestFormState state;
 
   Future<void> _pickPhoto(BuildContext context, ImageSource source) async {
-    final picker = ImagePicker();
-    final pickedFile = await picker.pickImage(
-      source: source,
-      imageQuality: 80,
-      maxWidth: 1920,
-    );
-    if (pickedFile != null && context.mounted) {
-      context.read<HarvestBloc>().add(
-        AddHarvestPhoto(photoPath: pickedFile.path),
-      );
+    try {
+      final pickedFile = source == ImageSource.camera
+          ? await captureHarvestPhoto(context, maxWidth: 1920)
+          : await ImagePicker().pickImage(
+              source: ImageSource.gallery,
+              imageQuality: 80,
+              maxWidth: 1920,
+            );
+      if (pickedFile != null && context.mounted) {
+        context.read<HarvestBloc>().add(
+          AddHarvestPhoto(photoPath: pickedFile.path),
+        );
+      }
+    } catch (_) {
+      if (context.mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(const SnackBar(
+          content: Text('Không lấy được ảnh. Hãy kiểm tra quyền camera hoặc chọn lại ảnh.'),
+        ));
+      }
     }
   }
 

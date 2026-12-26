@@ -2,6 +2,7 @@
 import 'dart:typed_data';
 
 import 'package:flutter/material.dart';
+import '../../utils/frozen_lot_name.dart';
 import '../../services/cloud_api_client.dart';
 import '../../services/harvest_sales_service.dart';
 import '../../utils/harvest_time.dart';
@@ -678,7 +679,7 @@ class _FrozenManagerTabState extends State<FrozenManagerTab> {
                       final balances = snap.data?[2] ?? [];
                       final lotCodes = {
                         for (final lot in lots)
-                          _value(lot, 'id'): _value(lot, 'lotCode')
+                          _value(lot, 'id'): frozenLotDisplayName(lot)
                       };
                       final expiredLotIds = {
                         for (final lot in lots)
@@ -804,7 +805,7 @@ class _FrozenManagerTabState extends State<FrozenManagerTab> {
                             service: widget.service,
                             row: row,
                             lotCode: lotCodes[_value(row, 'frozenLotId')] ??
-                                'Không xác định mã lô',
+                                'Không xác định lô',
                             onChanged: _reload,
                           ),
                         ] else ...[
@@ -838,7 +839,7 @@ class _FrozenManagerTabState extends State<FrozenManagerTab> {
                                           style: const TextStyle(
                                               fontWeight: FontWeight.bold)),
                                       Text(
-                                        'Lô: ${lotCodes[_value(row, 'frozenLotId')] ?? 'Không xác định mã lô'}',
+                                        'Lô: ${lotCodes[_value(row, 'frozenLotId')] ?? 'Không xác định lô'}',
                                       ),
                                       Text(
                                           'Yêu cầu: ${_value(row, 'requestedQuantity')} cua · ${_value(row, 'requestedWeightKg')} kg'),

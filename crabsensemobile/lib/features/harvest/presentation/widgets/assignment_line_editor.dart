@@ -167,7 +167,9 @@ class _LineEditorState extends State<_LineEditor> {
       final picker = ImagePicker();
       final List<XFile> files;
       if (source == ImageSource.camera || 3 - _photoCount == 1) {
-        final file = await picker.pickImage(source: source, imageQuality: 80);
+        final file = source == ImageSource.camera
+            ? await captureHarvestPhoto(context)
+            : await picker.pickImage(source: source, imageQuality: 80);
         files = file == null ? [] : [file];
       } else {
         files = await picker.pickMultiImage(

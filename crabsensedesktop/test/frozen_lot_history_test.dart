@@ -148,6 +148,8 @@ void main() {
       ));
       await tester.tap(find.text('Lịch sử lô'));
       await tester.pumpAndSettle();
+      expect(find.widgetWithText(ChoiceChip, 'Tất cả'), findsOneWidget);
+      expect(find.widgetWithText(ChoiceChip, 'Biến động tồn'), findsNothing);
       await tester.tap(find.widgetWithText(ChoiceChip, 'Nhập kho'));
       await tester.pumpAndSettle();
       expect(find.byType(ExpansionTile), findsOneWidget);

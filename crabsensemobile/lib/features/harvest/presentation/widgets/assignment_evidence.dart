@@ -120,11 +120,9 @@ extension _AssignmentEvidence on _HarvestAssignmentsScreenState {
   }
 
   String _lineTimes(Map<String, dynamic> line) {
-    final checked = _timeField(line, 'checkedAt', 'Kiểm tra');
     final harvested = _timeField(line, 'harvestedAt', 'Thu hoạch');
     final proposed = _timeField(line, 'pendingHarvestedAt', 'Giờ ghi nhận');
     return [
-      if (checked != null) checked,
       if ((harvested ?? proposed) case final time?) time,
     ].map((time) => '\n$time').join();
   }
