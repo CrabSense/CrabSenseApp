@@ -3,18 +3,17 @@ import 'package:flutter/material.dart';
 import '../../models/harvest_assignment.dart';
 import '../../services/harvest_sales_service.dart';
 
-Future<void> showFrozenDispatches(
-    BuildContext context, HarvestSalesService service, {String? selectedId}) {
-  return showDialog<void>(
+Future<bool?> showFrozenDispatches(
+    BuildContext context, HarvestSalesService service) {
+  return showDialog<bool>(
     context: context,
-    builder: (_) => _DispatchDialog(service: service, selectedId: selectedId),
+    builder: (_) => _DispatchDialog(service: service),
   );
 }
 
 class _DispatchDialog extends StatefulWidget {
-  const _DispatchDialog({required this.service, this.selectedId});
+  const _DispatchDialog({required this.service});
   final HarvestSalesService service;
-  final String? selectedId;
 
   @override
   State<_DispatchDialog> createState() => _DispatchDialogState();
@@ -32,7 +31,6 @@ class _DispatchDialogState extends State<_DispatchDialog> {
   Future<List<Object>> _load() => Future.wait<Object>([
         widget.service.loadDispatchStaff(),
         widget.service.loadFrozenLots(),
-        widget.service.loadDispatches(),
       ]);
 
   Future<void> _submit() async {
@@ -42,12 +40,19 @@ class _DispatchDialogState extends State<_DispatchDialog> {
           {'frozenLotId': entry.key, 'quantity': entry.value},
     ];
     if (staff == null || lines.isEmpty) return;
-    setState(() { saving = true; error = null; });
+    setState(() {
+      saving = true;
+      error = null;
+    });
     try {
       await widget.service.assignDispatch(area, staff!, softshell, lines);
-      if (mounted) Navigator.pop(context);
+      if (mounted) Navigator.pop(context, true);
     } catch (e) {
-      if (mounted) setState(() { saving = false; error = '$e'; });
+      if (mounted)
+        setState(() {
+          saving = false;
+          error = '$e';
+        });
     }
   }
 
@@ -62,7 +67,7 @@ class _DispatchDialogState extends State<_DispatchDialog> {
 
   @override
   Widget build(BuildContext context) => AlertDialog(
-        title: const Text('Yêu cầu xuất kho'),
+        title: const Text('Tạo yêu cầu xuất'),
         content: SizedBox(
           width: 570,
           child: FutureBuilder(
@@ -75,40 +80,53 @@ class _DispatchDialogState extends State<_DispatchDialog> {
                 return TextButton(
                   onPressed: () {
                     final next = _load();
-                    setState(() { data = next; });
+                    setState(() {
+                      data = next;
+                    });
                   },
                   child: const Text('Không tải được yêu cầu. Thử lại'),
                 );
               }
-              final staffList = (snapshot.data![0] as List<HarvestAssignmentStaff>)
-                  .where((person) => person.id.isNotEmpty);
+              final staffList =
+                  (snapshot.data![0] as List<HarvestAssignmentStaff>)
+                      .where((person) => person.id.isNotEmpty);
               final lots = (snapshot.data![1] as List<Map<String, dynamic>>)
-                  .where((lot) => (HarvestSalesService.frozenNumber(lot, 'quantity') ?? 0) > 0 &&
-                      HarvestSalesService.frozenText(lot, 'status').toLowerCase() == 'available')
+                  .where((lot) =>
+                      (HarvestSalesService.frozenNumber(lot, 'quantity') ?? 0) >
+                          0 &&
+                      HarvestSalesService.frozenText(lot, 'status')
+                              .toLowerCase() ==
+                          'available')
                   .toList();
-              final requests = snapshot.data![2] as List<Map<String, dynamic>>;
+
               return SingleChildScrollView(
                 child: Column(
                   crossAxisAlignment: CrossAxisAlignment.stretch,
                   mainAxisSize: MainAxisSize.min,
                   children: [
                     DropdownButtonFormField<String>(
-                      decoration: const InputDecoration(labelText: 'Người xử lý'),
+                      decoration:
+                          const InputDecoration(labelText: 'Người xử lý'),
                       items: [
                         for (final person in staffList)
                           DropdownMenuItem<String>(
                               value: person.id, child: Text(person.fullName)),
                       ],
-                      onChanged: saving ? null : (value) => setState(() => staff = value),
+                      onChanged: saving
+                          ? null
+                          : (value) => setState(() => staff = value),
                     ),
                     DropdownButtonFormField<bool>(
                       initialValue: softshell,
                       decoration: const InputDecoration(labelText: 'Loại cua'),
                       items: const [
                         DropdownMenuItem(value: true, child: Text('Cua lột')),
-                        DropdownMenuItem(value: false, child: Text('Cua vỏ cứng')),
+                        DropdownMenuItem(
+                            value: false, child: Text('Cua vỏ cứng')),
                       ],
-                      onChanged: saving ? null : (value) => setState(() => softshell = value!),
+                      onChanged: saving
+                          ? null
+                          : (value) => setState(() => softshell = value!),
                     ),
                     for (final (index, lot) in lots.indexed) ...[
                       if (lots.length > 1)
@@ -123,24 +141,34 @@ class _DispatchDialogState extends State<_DispatchDialog> {
                         key: ValueKey(lot['id']),
                         enabled: !saving,
                         keyboardType: TextInputType.number,
-                        decoration: const InputDecoration(labelText: 'Số lượng cần xuất'),
+                        decoration: const InputDecoration(
+                            labelText: 'Số lượng cần xuất'),
                         onChanged: (value) => setState(() {
-                          quantities[lot['id'] as String] = int.tryParse(value.trim()) ?? 0;
+                          quantities[lot['id'] as String] =
+                              int.tryParse(value.trim()) ?? 0;
                         }),
                       ),
                     ],
                     if (error != null)
-                      Text(error!, style: TextStyle(color: Theme.of(context).colorScheme.error)),
-                    const Divider(),
-                    for (final row in requests)
-                      ExpansionTile(
-                        initiallyExpanded: row['id'] == widget.selectedId,
-                        title: Text(row['isSoftshell'] == true ? 'Cua lột' : 'Cua vỏ cứng'),
-                        subtitle: Text(row['status'] == 'Completed' ? 'Đã xuất kho' : 'Chờ giao'),
-                        children: [
-                          for (final line in row['lines'] as List)
-                            ListTile(title: Text('${line['lotCode']} · ${line['quantity']} con')),
-                        ],
+                      Text(error!,
+                          style: TextStyle(
+                              color: Theme.of(context).colorScheme.error)),
+                    if (lots.isEmpty) const Text('Chưa có lô sẵn sàng xuất.'),
+                    if (lots.length > 1 &&
+                        quantities.values.where((n) => n > 0).length > 1)
+                      Padding(
+                        padding: const EdgeInsets.only(top: 12),
+                        child: Wrap(
+                          spacing: 8,
+                          runSpacing: 6,
+                          children: [
+                            for (final (index, lot) in lots.indexed)
+                              if ((quantities[lot['id']] ?? 0) > 0)
+                                Chip(
+                                    label: Text(
+                                        '${_lotLabel(lot, index)} · ${quantities[lot['id']]} con')),
+                          ],
+                        ),
                       ),
                   ],
                 ),
@@ -149,10 +177,15 @@ class _DispatchDialogState extends State<_DispatchDialog> {
           ),
         ),
         actions: [
-          TextButton(onPressed: saving ? null : () => Navigator.pop(context), child: const Text('Đóng')),
+          TextButton(
+              onPressed: saving ? null : () => Navigator.pop(context),
+              child: const Text('Đóng')),
           FilledButton(
-            onPressed: !saving && staff != null && quantities.values.any((value) => value > 0)
-                ? _submit : null,
+            onPressed: !saving &&
+                    staff != null &&
+                    quantities.values.any((value) => value > 0)
+                ? _submit
+                : null,
             child: const Text('Giao yêu cầu xuất'),
           ),
         ],

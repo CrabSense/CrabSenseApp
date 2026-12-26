@@ -6,8 +6,9 @@ import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 
 class _DispatchApi extends Fake implements ApiClient {
-  _DispatchApi(this.includePartial);
+  _DispatchApi(this.includePartial, {this.cancelled = false});
   final bool includePartial;
+  final bool cancelled;
   bool completed = false;
 
   @override
@@ -19,7 +20,8 @@ class _DispatchApi extends Fake implements ApiClient {
       'data': [
         {
           'id': 'request', 'isSoftshell': true,
-          'status': completed ? 'Completed' : 'Approved',
+          'status': cancelled ? 'Cancelled' : (completed ? 'Completed' : 'Approved'),
+          if (cancelled) 'cancellationReason': 'Khách dời lịch',
           'lines': [
             {
               'transactionId': 'whole', 'lotCode': 'FZM-10',
@@ -51,6 +53,22 @@ class _DispatchApi extends Fake implements ApiClient {
 }
 
 void main() {
+  testWidgets('Yêu cầu đã hủy chỉ xem, không quét hoặc xác nhận', (tester) async {
+    sl.registerSingleton<ApiClient>(_DispatchApi(false, cancelled: true));
+    addTearDown(() => sl.unregister<ApiClient>());
+    await tester.pumpWidget(const MaterialApp(home: Scaffold(
+      body: FrozenDispatchCard(areaId: 'area', targetId: 'request'),
+    )));
+    await tester.pumpAndSettle();
+    expect(find.text('Đã hủy'), findsOneWidget);
+    await tester.tap(find.text('Xuất cua lột'));
+    await tester.pumpAndSettle();
+    expect(find.text('Khách dời lịch'), findsOneWidget);
+    expect(find.text('Xác nhận đã giao'), findsNothing);
+    expect(find.text('Quét barcode từng con'), findsNothing);
+    expect(find.byType(CheckboxListTile), findsNothing);
+  });
+
   for (final partial in [false, true]) {
     testWidgets('Xác nhận cả nhóm, dòng xuất lẻ cần quét: $partial', (tester) async {
       final api = _DispatchApi(partial);

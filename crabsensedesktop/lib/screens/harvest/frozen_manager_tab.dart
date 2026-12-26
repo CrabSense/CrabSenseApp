@@ -6,7 +6,7 @@ import '../../services/cloud_api_client.dart';
 import '../../services/harvest_sales_service.dart';
 import '../../utils/harvest_time.dart';
 import 'frozen_lot_tools.dart';
-import 'frozen_dispatch_dialog.dart';
+import 'frozen_dispatch_tracking.dart';
 import 'frozen_stock_summary.dart';
 import 'manager_harvest_feedback.dart';
 
@@ -24,6 +24,7 @@ class _FrozenManagerTabState extends State<FrozenManagerTab> {
   bool _busy = false;
   // Mở danh sách phiếu chờ duyệt trước để Manager thấy ngay việc cần xử lý.
   bool _showLots = false;
+  bool _showDispatches = false;
   bool _stockOnly = false;
   bool _pendingOnly = true;
   String? _focusedId;
@@ -47,10 +48,15 @@ class _FrozenManagerTabState extends State<FrozenManagerTab> {
     _focusedId = widget.initialTargetId;
     _pendingOnly = _focusedId == null;
     _data = _fetch();
-    if (widget.dispatchTargetId != null) {
-      WidgetsBinding.instance.addPostFrameCallback((_) {
-        if (mounted) showFrozenDispatches(context, widget.service, selectedId: widget.dispatchTargetId);
-      });
+    _showDispatches = widget.dispatchTargetId != null;
+  }
+
+  @override
+  void didUpdateWidget(covariant FrozenManagerTab oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    if (widget.dispatchTargetId != null &&
+        widget.dispatchTargetId != oldWidget.dispatchTargetId) {
+      _showDispatches = true;
     }
   }
 
@@ -685,16 +691,16 @@ class _FrozenManagerTabState extends State<FrozenManagerTab> {
                       final shownTransactions = selectedId == null
                           ? (_pendingOnly ? pending : transactions)
                           : transactions.where((row) => _value(row, 'id') == selectedId).toList();
-                      return ListView(children: [
-                        FrozenStockSummary(
+                      final stockSummary = FrozenStockSummary(
                           lots: lots,
                           onShowStock: () => setState(() {
                             _showLots = true;
+                            _showDispatches = false;
                             _stockOnly = true;
                           }),
-                        ),
-                        const SizedBox(height: 12),
-                        if (selectedId != null)
+                        );
+                      final navigation = <Widget>[
+                        if (selectedId != null && !_showDispatches)
                           Align(
                             alignment: Alignment.centerLeft,
                             child: TextButton(
@@ -708,24 +714,45 @@ class _FrozenManagerTabState extends State<FrozenManagerTab> {
                         Wrap(spacing: 8, children: [
                           ChoiceChip(
                             label: Text('Phiếu nhập/xuất (${transactions.length})'),
-                            selected: !_showLots,
-                            onSelected: (_) => setState(() => _showLots = false),
+                            selected: !_showLots && !_showDispatches,
+                            onSelected: (_) => setState(() {
+                              _showLots = false;
+                              _showDispatches = false;
+                            }),
                           ),
                           ChoiceChip(
                             label: Text('Lô cấp đông (${lots.length})'),
-                            selected: _showLots,
+                            selected: _showLots && !_showDispatches,
                             onSelected: (_) => setState(() {
                               _showLots = true;
+                              _showDispatches = false;
                               _stockOnly = false;
                             }),
                           ),
-                          OutlinedButton.icon(
-                            onPressed: () => showFrozenDispatches(context, widget.service),
-                            icon: const Icon(Icons.assignment_outlined),
+                          ChoiceChip(
+                            selected: _showDispatches,
+                            onSelected: (_) => setState(() => _showDispatches = true),
                             label: const Text('Yêu cầu xuất kho'),
                           ),
                         ]),
                         const SizedBox(height: 12),
+                      ];
+                      if (_showDispatches) {
+                        return Column(
+                          crossAxisAlignment: CrossAxisAlignment.stretch,
+                          children: [
+                            ...navigation,
+                            Expanded(child: FrozenDispatchTracking(
+                              service: widget.service,
+                              initialTargetId: widget.dispatchTargetId,
+                            )),
+                          ],
+                        );
+                      }
+                      return ListView(children: [
+                        stockSummary,
+                        const SizedBox(height: 12),
+                        ...navigation,
                         if (needsMonthClose) ...[
                           const Text(
                             'Chờ chốt lô tháng trước. Hãy xử lý các phiếu đã gửi, '
