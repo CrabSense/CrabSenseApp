@@ -3,6 +3,7 @@ import 'dart:typed_data';
 
 import 'package:file_picker/file_picker.dart';
 import 'package:flutter/material.dart';
+import '../../utils/frozen_lot_name.dart';
 import '../../services/harvest_sales_service.dart';
 import '../../utils/harvest_time.dart';
 
@@ -386,7 +387,7 @@ Future<void> editFrozenLotDialog(
                           Text('Khu: ${service.areaName}'),
                           InputDecorator(
                             decoration: const InputDecoration(labelText: 'Mã lô'),
-                            child: Text(_text(lot, 'lotCode')),
+                            child: Text(frozenLotDisplayName(lot)),
                           ),
                           const SizedBox(height: 12),
                           if (datesLocked) const Text('Ngày cấp đông và hạn sử dụng bị khóa khi lô có barcode hoặc chưa kiểm tra được barcode.'),
@@ -576,7 +577,7 @@ class _FrozenLotCardState extends State<FrozenLotCard> {
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
                 Text(
-                    '${_text(lot, "lotCode")} · '
+                    '${frozenLotDisplayName(lot)} · '
                     '${_frozenLotStatusLabel(_text(lot, "status"))}',
                     style: const TextStyle(fontWeight: FontWeight.bold)),
                 // Giúp Manager nhận biết lô đang được Assignment sử dụng.
@@ -678,7 +679,6 @@ class _LotDetailState extends State<_LotDetail> {
     String title,
     String detail,
     DateTime? at,
-    bool isMovement,
     List<String> stages,
     List<Map<String, dynamic>>? crabs,
     String transactionId,
@@ -694,7 +694,6 @@ class _LotDetailState extends State<_LotDetail> {
       String title,
       String detail,
       DateTime? at,
-      bool isMovement,
       List<String> stages,
       List<Map<String, dynamic>>? crabs,
       String transactionId,
@@ -740,7 +739,6 @@ class _LotDetailState extends State<_LotDetail> {
           if (reason.isNotEmpty) reason,
         ].join('\n'),
         at: parseHarvestInstant(_text(row, 'createdAt')),
-        isMovement: true,
         stages: [
           if (transaction != null) ...stages(transaction),
           if ((row['matchedByInventoryTime'] ?? row['MatchedByInventoryTime']) == true)
@@ -773,7 +771,6 @@ class _LotDetailState extends State<_LotDetail> {
         ].join(' · '),
         at: performedAt ?? parseHarvestInstant(_text(row, 'approvedAt'))
             ?? parseHarvestInstant(_text(row, 'createdAt')),
-        isMovement: false,
         stages: stages(row),
         crabs: completed ? [] : null,
         transactionId: _text(row, 'id'),
@@ -845,15 +842,17 @@ class _LotDetailState extends State<_LotDetail> {
         .fold<num>(0, (sum, r) => sum + (_number(r, 'weightGram') ?? 0));
     final lot = widget.lot;
     final events = _events().where((event) =>
-        _historyFilter == 'all' || (_historyFilter == 'adjustment' ? event.isMovement : event.group == _historyFilter)).toList();
+        _historyFilter == 'all' || event.group == _historyFilter).toList();
     return PopScope(
         canPop: !_busy,
         child: AlertDialog(
-          title: Text('Lịch sử lô ${_text(lot, "lotCode")}'),
+          title: Text('Lịch sử · ${frozenLotDisplayName(lot)}'),
           content: SizedBox(
               width: 650,
               height: 470,
               child: ListView(children: [
+                if (_text(lot, 'lotCode').isNotEmpty)
+                  SelectableText('Mã lô: ${_text(lot, 'lotCode')}'),
                 Wrap(spacing: 12, runSpacing: 4, crossAxisAlignment: WrapCrossAlignment.center, children: [
                   Text('Kho: ${_text(lot, "storageLocation")}'),
                   Text('Tồn: ${_text(lot, "quantity")} cua · ${_text(lot, "weightKg")} kg'),
@@ -871,7 +870,7 @@ class _LotDetailState extends State<_LotDetail> {
                 const Text('Giờ Việt Nam (UTC+7) · Mới nhất trước'),
                 Wrap(spacing: 8, children: [
                   for (final filter in const [('all', 'Tất cả'), ('inbound', 'Nhập kho'),
-                    ('outbound', 'Xuất kho'), ('adjustment', 'Biến động tồn')])
+                    ('outbound', 'Xuất kho')])
                     ChoiceChip(
                       label: Text(filter.$2),
                       selected: _historyFilter == filter.$1,

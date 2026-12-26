@@ -1,9 +1,11 @@
 import 'package:flutter/material.dart';
+import '../utils/frozen_lot_name.dart';
 import 'package:mobile_scanner/mobile_scanner.dart';
 
 import '../../../../core/di/injection.dart';
 import '../../../../core/network/api_client.dart';
 import 'harvest_feedback.dart';
+import 'harvest_app_bar.dart';
 
 class FrozenDispatchCard extends StatefulWidget {
   const FrozenDispatchCard({super.key, required this.areaId, this.targetId});
@@ -92,7 +94,7 @@ class _DispatchDetailState extends State<_DispatchDetail> {
     var accepted = false;
     final value = await Navigator.of(context).push<String>(
       MaterialPageRoute(builder: (context) => Scaffold(
-        appBar: AppBar(title: const Text('Quét barcode cua')),
+        appBar: buildHarvestAppBar(context, title: 'Quét barcode cua'),
         body: MobileScanner(onDetect: (capture) {
           if (accepted) return;
           final value = capture.barcodes.firstOrNull?.rawValue?.trim();
@@ -149,7 +151,7 @@ class _DispatchDetailState extends State<_DispatchDetail> {
         groups.contains(line['transactionId']) ||
         scans[line['transactionId']]?.length == line['quantity']);
     return Scaffold(
-      appBar: AppBar(title: Text(widget.request['isSoftshell'] == true ? 'Xuất cua lột' : 'Xuất cua vỏ cứng')),
+      appBar: buildHarvestAppBar(context, title: widget.request['isSoftshell'] == true ? 'Xuất cua lột' : 'Xuất cua vỏ cứng'),
       body: ListView(
         padding: const EdgeInsets.all(16),
         children: [
@@ -183,9 +185,14 @@ class _DispatchDetailState extends State<_DispatchDetail> {
     return Card(
       child: ExpansionTile(
         initiallyExpanded: !done,
-        title: Text('${line['lotCode']} · ${line['quantity']} con'),
+        title: Text('${frozenLotDisplayName(Map<String, dynamic>.from(line))} · ${line['quantity']} con'),
         subtitle: Text('${line['weightKg']} kg${done ? '' : ' · Đã quét $count/${line['quantity']}'}'),
         children: [
+          if (line['lotCode'] case final String code when code.isNotEmpty)
+            Padding(
+              padding: const EdgeInsets.all(12),
+              child: SelectableText('Mã lô: $code'),
+            ),
           // Khi giao trọn nhóm, Staff đối chiếu số cua tại từng vị trí đã ghi khi nhập.
           for (final position in positions.entries)
             ListTile(

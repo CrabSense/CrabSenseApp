@@ -89,6 +89,7 @@ class _AssignmentApi extends Fake implements ApiClient {
             'crabId': 'crab-1',
             'crabCode': 'CRAB-TEST',
             'boxCode': 'BOX-TEST',
+            'checkedAt': '2026-12-26T08:05:00Z',
             'status': 'InProgress',
             if (savedLine != null) ...{
               'outcome': savedLine!['outcome'],
@@ -172,6 +173,7 @@ void main() {
           ),
         );
         await tester.pumpAndSettle();
+        expect(find.textContaining('Kiểm tra:'), findsNothing);
         await tester.tap(find.text('Xử lý'));
         await tester.pumpAndSettle();
         await tester.tap(find.text('Thu hoạch').last);

@@ -518,11 +518,6 @@ extension _AssignmentHistory on _HarvestAssignmentPageState {
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
                 Text(_field(detail, 'displayName')?.toString() ?? 'Chi tiết nhiệm vụ thu hoạch'),
-                if (_field(detail, 'assignmentCode') case final code?)
-                  SelectableText(
-                    code.toString(),
-                    style: bvText(color: DashboardColors.textMuted),
-                  ),
               ],
             ),
             content: SizedBox(
@@ -767,7 +762,7 @@ extension _AssignmentHistory on _HarvestAssignmentPageState {
           builder: (_) => ManagerAssignmentActionDialog(
             action: action,
             line: line,
-            assignmentCode: _field(detail, 'assignmentCode')?.toString(),
+            assignmentName: _field(detail, 'displayName')?.toString(),
             onSubmit: (body, deadCrabId) async {
               if (!sameScope()) {
                 throw CloudApiException('Khu nuôi đã thay đổi. Hãy mở lại nhiệm vụ.', statusCode: 409);

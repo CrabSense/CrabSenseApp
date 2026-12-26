@@ -8,6 +8,7 @@ import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 
 import 'package:crabsensemobile/core/di/injection.dart';
+import 'package:crabsensemobile/features/harvest/presentation/widgets/harvest_app_bar.dart';
 import 'package:crabsensemobile/core/network/api_client.dart';
 import 'package:crabsensemobile/features/harvest/presentation/widgets/harvest_inbound_confirmation_card.dart';
 import 'package:crabsensemobile/features/harvest/presentation/widgets/inbound_transaction_detail.dart';
@@ -68,7 +69,7 @@ class _InboundApi extends Fake implements ApiClient {
         {
           'id': 'lot',
           'farmingAreaId': 'area',
-          'lotCode': 'FZ-TEST-01',
+          'lotCode': 'FZM-202612-TEST-LONG-CODE',
           'isOpenForInbound': true,
         },
       ],
@@ -165,16 +166,23 @@ void main() {
             fontFamily: output == null ? null : 'PreviewFont',
             colorSchemeSeed: const Color(0xFF087F68),
           ),
-          home: Scaffold(
-            appBar: AppBar(title: const Text('Xác nhận nhập kho đông lạnh')),
-            body: const SingleChildScrollView(
-              child: HarvestInboundConfirmationCard(areaId: 'area'),
+          home: Builder(
+            builder: (context) => Scaffold(
+              appBar: buildHarvestAppBar(
+                context,
+                title: 'Xác nhận nhập kho đông lạnh',
+              ),
+              body: const SingleChildScrollView(
+                child: HarvestInboundConfirmationCard(areaId: 'area'),
+              ),
             ),
           ),
         ),
       ),
     );
     await tester.pumpAndSettle();
+    expect(find.text('Lô cấp đông tháng 12/2026'), findsWidgets);
+    expect(find.textContaining('FZM-202612-TEST-LONG-CODE'), findsNothing);
     await tester.tap(find.byType(DropdownButtonFormField<String>).first);
     await tester.pumpAndSettle();
     await tester.tap(find.text('HAR-TEST · 1 cua').last);

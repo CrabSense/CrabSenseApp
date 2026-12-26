@@ -791,6 +791,7 @@ class _HarvestAssignmentPageState extends State<HarvestAssignmentPage> {
                                             _selectedCrabIds.contains(crabId),
                                         onChanged: _loading ||
                                                 _submitting ||
+                                                (!hasConfirmedCondition && !_selectedCrabIds.contains(crabId)) ||
                                                 (reviewDeadline == null &&
                                                     _candidateValue(candidate, 'detectionType').toLowerCase() == 'molt') ||
                                                 (reviewDeadline != null &&
@@ -846,6 +847,8 @@ class _HarvestAssignmentPageState extends State<HarvestAssignmentPage> {
                                                   'Trạng thái: $statusLabel',
                                               ].join(' · '),
                                             ),
+                                            if (!hasConfirmedCondition && hasNotification)
+                                              const Text('Xác nhận tình trạng trước khi chọn cua để giao.'),
                                             if (reviewDeadline == null &&
                                                 _candidateValue(candidate, 'detectionType').toLowerCase() == 'molt')
                                               const Text('Không có cảnh báo lột còn hiệu lực'),

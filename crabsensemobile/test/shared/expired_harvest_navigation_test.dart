@@ -82,6 +82,7 @@ class _Api extends Fake implements ApiClient {
                   'farmingAreaId': 'area-a',
                   'farmingAreaName': 'Khu A',
                   'assignmentCode': 'TH-99',
+                  'displayName': 'Thu hoạch cua – 26/12/2026 14:32',
                   'assignedToUserId': 'staff',
                   'status': 'Expired',
                   'lines': [
@@ -156,8 +157,9 @@ void main() {
         (widget) =>
             widget is SelectableText && widget.data == 'Mã nhiệm vụ: TH-99',
       ),
-      findsOneWidget,
+      findsNothing,
     );
+    expect(find.text('Thu hoạch cua – 26/12/2026 14:32'), findsOneWidget);
     expect(find.text('Nhận nhiệm vụ'), findsNothing);
     expect(find.text('Hoàn tất nhiệm vụ'), findsNothing);
     expect(find.text('Xử lý'), findsNothing);

@@ -1,5 +1,6 @@
 import 'package:dio/dio.dart';
 import 'package:flutter/material.dart';
+import '../utils/frozen_lot_name.dart';
 import '../utils/harvest_time.dart';
 
 import '../../../../core/di/injection.dart';
@@ -305,7 +306,7 @@ class _FrozenOutboundCardState extends State<FrozenOutboundCard> {
         scrollable: true,
         content: Column(mainAxisSize: MainAxisSize.min, crossAxisAlignment: CrossAxisAlignment.start, children: [
           Text(
-          'Lô ${_text(displayedLot, 'lotCode')}: '
+          '${frozenLotDisplayName(displayedLot)}: '
           '${_text(displayedLot, 'quantity')} cua · '
           '${_text(displayedLot, 'weightKg')} kg.\n\n'
           'Phiếu gồm toàn bộ tồn hiện tại. Lô sẽ ngừng nhận cua '
@@ -561,7 +562,7 @@ class _FrozenOutboundCardState extends State<FrozenOutboundCard> {
 
     return Card(
       child: ListTile(
-        title: Text('${_text(lot, 'lotCode')} · ${_statusLabel(status)}'),
+        title: Text('${frozenLotDisplayName(lot)} · ${_statusLabel(status)}'),
         subtitle: Text(
           'Tồn: ${_text(lot, 'quantity')} cua · '
           '${_text(lot, 'weightKg')} kg',
@@ -634,7 +635,7 @@ class _FrozenOutboundCardState extends State<FrozenOutboundCard> {
             subtitle: Text(
               '${delivered ? 'Đã giao' : status == 'approved' ? 'Đã duyệt' : 'Yêu cầu'}: ${delivered ? transaction['actualQuantity'] ?? approvedQuantity : approvedQuantity} cua · ${delivered ? transaction['actualWeightKg'] ?? approvedWeight : approvedWeight} kg'
               '${status == 'approved' && lot != null ? "\nTồn hiện tại: ${_text(lot, 'quantity')} cua · ${_text(lot, 'weightKg')} kg" : ""}'
-              '${delivered && lot != null ? "\nLô ${_text(lot, 'lotCode')}\n${shipped ? 'Đã xuất hết · Tồn còn' : 'Tồn hiện tại'}: ${_text(lot, 'quantity')} cua · ${_text(lot, 'weightKg')} kg" : ""}'
+              '${delivered && lot != null ? "\n${frozenLotDisplayName(lot)}\n${shipped ? 'Đã xuất hết · Tồn còn' : 'Tồn hiện tại'}: ${_text(lot, 'quantity')} cua · ${_text(lot, 'weightKg')} kg" : ""}'
               '${time.isEmpty ? "" : "\n$timeAction: $time"}$expiryNote',
             ),
           ),

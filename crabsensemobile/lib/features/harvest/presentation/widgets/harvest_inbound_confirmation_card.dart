@@ -1,5 +1,5 @@
 import 'package:flutter/material.dart';
-import 'package:flutter/services.dart';
+import '../utils/frozen_lot_name.dart';
 import 'inbound_transaction_detail.dart';
 import 'harvest_feedback.dart';
 import '../utils/harvest_time.dart';
@@ -323,18 +323,6 @@ class _HarvestInboundConfirmationCardState
     }
   }
 
-  Future<void> _copyLotCode(String code) async {
-    try {
-      await Clipboard.setData(ClipboardData(text: code));
-      if (!mounted) return;
-      ScaffoldMessenger.of(
-        context,
-      ).showSnackBar(const SnackBar(content: Text('Đã sao chép mã lô.')));
-    } catch (_) {
-      if (mounted) setState(() => _error = 'Không thể sao chép mã lô.');
-    }
-  }
-
   Widget _statusCard(Map<String, dynamic> transaction) {
     final theme = Theme.of(context);
     final status = _text(transaction, 'status').toLowerCase();
@@ -413,10 +401,6 @@ class _HarvestInboundConfirmationCardState
     final pendingItems = _pendingVoucherItems;
     final transaction = _transaction;
     final theme = Theme.of(context);
-    final lotCode = _openLots
-        .where((lot) => _text(lot, 'id') == _lotId)
-        .map((lot) => _text(lot, 'lotCode'))
-        .firstOrNull;
     final expectedQuantity = _number(_selectedVoucher ?? {}, 'totalQuantity');
     final grams = _pendingWeightGrams(pendingItems);
 
@@ -475,7 +459,7 @@ class _HarvestInboundConfirmationCardState
                     DropdownMenuItem(
                       value: _text(lot, 'id'),
                       child: Text(
-                        _text(lot, 'lotCode'),
+                        frozenLotDisplayName(lot),
                         overflow: TextOverflow.ellipsis,
                       ),
                     ),
@@ -502,24 +486,6 @@ class _HarvestInboundConfirmationCardState
                 ),
               if (_loaded && !_loading && !_hasMoreLots && _openLots.isEmpty)
                 const Text('Khu này chưa có lô đang mở nhận cua.'),
-              if (lotCode != null)
-                Row(
-                  children: [
-                    Expanded(
-                      child: SelectableText(
-                        lotCode,
-                        style: theme.textTheme.bodySmall?.copyWith(
-                          color: theme.colorScheme.onSurface,
-                        ),
-                      ),
-                    ),
-                    IconButton(
-                      tooltip: 'Sao chép mã lô',
-                      onPressed: () => _copyLotCode(lotCode),
-                      icon: const Icon(Icons.copy_outlined),
-                    ),
-                  ],
-                ),
               if (_loading) const LinearProgressIndicator(),
               if (_itemsLoaded && _voucherId != null && _lotId != null) ...[
                 if (pendingItems.isEmpty)

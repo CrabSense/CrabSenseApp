@@ -256,7 +256,7 @@ class _AssignmentOverviewState extends State<_AssignmentOverview>
                         dense: true,
                         leading: const Icon(Icons.assignment_outlined),
                         title: Text(_field(row, 'displayName').isEmpty
-                            ? _field(row, 'id')
+                            ? 'Nhiệm vụ thu hoạch'
                             : _field(row, 'displayName')),
                         subtitle: Text(_label(_field(row, 'status')))),
               TextButton.icon(

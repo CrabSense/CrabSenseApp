@@ -202,7 +202,11 @@ void main() {
               },
             ],
           '/api/frozen-lots' => [
-              {...lot, 'frozenDate': DateTime.now().toIso8601String()},
+              {
+                ...lot,
+                'lotCode': 'FZM-202612-TEST-LONG-CODE',
+                'frozenDate': '2026-12-01'
+              },
             ],
           '/api/harvest-assignments/staff' => [
               {'id': 'staff-a', 'fullName': 'Staff Dat2'},
@@ -228,6 +232,11 @@ void main() {
       ),
     ));
     await tester.pumpAndSettle();
+    await tester.tap(find.text('Lô cấp đông (1)'));
+    await tester.pumpAndSettle();
+    expect(find.textContaining('Lô cấp đông tháng 12/2026'), findsOneWidget);
+    expect(find.textContaining('FZM-202612-TEST-LONG-CODE'), findsNothing);
+    await _captureDispatch(tester, boundary, 'ten-lo-desktop.png');
     await tester.tap(find.text('Yêu cầu xuất kho'));
     await tester.pumpAndSettle();
 

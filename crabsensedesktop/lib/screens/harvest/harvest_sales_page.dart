@@ -223,11 +223,6 @@ class HarvestTab extends StatefulWidget {
 class _HarvestTabState extends State<HarvestTab> {
   final _search = TextEditingController();
   Timer? _debounce;
-  HarvestSlipDetail? _detail;
-
-  void _selectDetail(HarvestSlipDetail slip) => setState(() => _detail = slip);
-
-  void _closeDetail() => setState(() => _detail = null);
 
   HarvestSalesService get service => widget.service;
 
@@ -380,7 +375,7 @@ class _HarvestTabState extends State<HarvestTab> {
   void _onRowAction(HarvestSlipDetail slip, HarvestRowAction action) {
     switch (action) {
       case HarvestRowAction.detail:
-        _selectDetail(slip);
+        _openDetailDialog(slip);
       case HarvestRowAction.print:
         _toastSlip(slip, 'In phiếu');
       case HarvestRowAction.pdf:
@@ -403,108 +398,66 @@ class _HarvestTabState extends State<HarvestTab> {
   @override
   Widget build(BuildContext context) {
     final svc = service;
-    final selectedId = _detail?.id;
-    final detail = svc.filteredHarvests
-        .where((slip) => slip.id == selectedId)
-        .firstOrNull;
-
-    return LayoutBuilder(
-      builder: (context, box) {
-        final split = box.maxWidth >= 1100;
-        final table = HarvestSlipTable(
-          service: svc,
-          selectedId: detail?.id,
-          onSelect: (slip) {
-            if (split) {
-              _selectDetail(slip);
-            } else {
-              _openDetailSheet(slip);
-            }
-          },
-          onAction: (slip, action) {
-            if (!split && action == HarvestRowAction.detail) {
-              _openDetailSheet(slip);
-            } else {
-              _onRowAction(slip, action);
-            }
-          },
-        );
-        return Padding(
-          padding: const EdgeInsets.fromLTRB(24, 16, 24, 20),
-          child: Column(
-            crossAxisAlignment: CrossAxisAlignment.stretch,
-            children: [
-              HarvestFilterToolbar(
-                search: _search,
-                service: svc,
-                onCreate: _create,
-                onClearSearch: () => service.setSearch(''),
-                onExport: _export,
-              ),
-              if (svc.allAreasSelected)
-                Text(
-                  'Đang xem tất cả khu được phân công. Chọn một khu để xử lý phiếu.',
-                  style: bvText(fontSize: 12, color: DashboardColors.textMuted),
-                ),
-              const SizedBox(height: 14),
-              HarvestKpiRow(
-                kpi: svc.harvestKpi,
-                loading: svc.loading && svc.harvestKpi.harvestable == 0,
-                onTap: _onKpi,
-              ),
-              const SizedBox(height: 14),
-              Expanded(
-                child: Row(
-                  crossAxisAlignment: CrossAxisAlignment.stretch,
-                  children: [
-                    Expanded(flex: 7, child: table),
-                    if (split && detail != null) ...[
-                      const SizedBox(width: 12),
-                      Expanded(
-                        flex: 3,
-                        child: HarvestDetailPanel(
-                          key: ValueKey(detail.id),
-                          slip: detail,
-                          loadPhoto: svc.loadHarvestPhoto,
-                          onClose: _closeDetail,
-                          onTransfer: () => _transfer(detail),
-                          onComplete: () => _complete(detail),
-                          onPrint: () => _toastSlip(detail, 'In phiếu'),
-                          onPdf: () => _toastSlip(detail, 'Tải PDF'),
-                        ),
-                      ),
-                    ],
-                  ],
-                ),
-              ),
-            ],
+    final table = HarvestSlipTable(
+      service: svc,
+      selectedId: null,
+      onSelect: _openDetailDialog,
+      onAction: _onRowAction,
+    );
+    return Padding(
+      padding: const EdgeInsets.fromLTRB(24, 16, 24, 20),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          HarvestFilterToolbar(
+            search: _search,
+            service: svc,
+            onCreate: _create,
+            onClearSearch: () => service.setSearch(''),
+            onExport: _export,
           ),
-        );
-      },
+          if (svc.allAreasSelected)
+            Text(
+              'Đang xem tất cả khu được phân công. Chọn một khu để xử lý phiếu.',
+              style: bvText(fontSize: 12, color: DashboardColors.textMuted),
+            ),
+          const SizedBox(height: 14),
+          HarvestKpiRow(
+            kpi: svc.harvestKpi,
+            loading: svc.loading && svc.harvestKpi.harvestable == 0,
+            onTap: _onKpi,
+          ),
+          const SizedBox(height: 14),
+          Expanded(child: table),
+        ],
+      ),
     );
   }
 
-  void _openDetailSheet(HarvestSlipDetail slip) {
-    showModalBottomSheet<void>(
+  void _openDetailDialog(HarvestSlipDetail slip) {
+    showDialog<void>(
       context: context,
-      isScrollControlled: true,
-      backgroundColor: Colors.white,
-      builder: (ctx) => SizedBox(
-        height: MediaQuery.of(ctx).size.height * 0.88,
-        child: HarvestDetailPanel(
-          slip: slip,
-          loadPhoto: service.loadHarvestPhoto,
-          onClose: () => Navigator.pop(ctx),
-          onTransfer: () {
-            Navigator.pop(ctx);
-            _transfer(slip);
-          },
-          onComplete: () {
-            Navigator.pop(ctx);
-            _complete(slip);
-          },
-          onPrint: () => _toastSlip(slip, 'In phiếu'),
-          onPdf: () => _toastSlip(slip, 'Tải PDF'),
+      builder: (ctx) => Dialog(
+        insetPadding: const EdgeInsets.all(16),
+        clipBehavior: Clip.antiAlias,
+        child: SizedBox(
+          width: 820,
+          height: MediaQuery.sizeOf(ctx).height * 0.86,
+          child: HarvestDetailPanel(
+            slip: slip,
+            loadPhoto: service.loadHarvestPhoto,
+            onClose: () => Navigator.pop(ctx),
+            onTransfer: () {
+              Navigator.pop(ctx);
+              _transfer(slip);
+            },
+            onComplete: () {
+              Navigator.pop(ctx);
+              _complete(slip);
+            },
+            onPrint: () => _toastSlip(slip, 'In phiếu'),
+            onPdf: () => _toastSlip(slip, 'Tải PDF'),
+          ),
         ),
       ),
     );
