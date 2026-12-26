@@ -145,17 +145,20 @@ String _guid(int n) =>
 class _Adapter implements HttpClientAdapter {
   final requests = <RequestOptions>[];
   int registered = 0, operations = 0;
+  int target = 95;
+  int shortfallApprovals = 0;
   bool wrongArea = false, badResult = false, areaCompleted = false;
   Completer<void>? entered, release;
   int get posts => requests.where((r) => r.method == 'POST').length;
   Map<String, dynamic> details() => {
     ..._details(started: true),
     'registeredQuantity': registered,
-    'remainingQuantity': 95 - registered,
-    'lotConcurrencyVersion': 3 + operations,
+    'remainingQuantity': target - registered,
+    'lotConcurrencyVersion': 3 + operations + shortfallApprovals,
     if (areaCompleted) 'lotStatus': 'Completed',
     'assignment': {
       ..._assignmentJson(started: true),
+      'targetQuantity': target,
       'activeStaffUserIds': [_staff, _other],
       if (areaCompleted) 'status': 'Completed',
       'concurrencyVersion': 1 + operations,
@@ -784,6 +787,33 @@ void main() {
       expect(observed, [92]);
     },
   );
+
+  test('approved shortfall updates an open stocking task without loading', () async {
+    adapter.registered = 90;
+    final p = await provider(session());
+    final originalTask = p.tasks.single;
+    final observed = <int?>[];
+    p.addListener(() {
+      expect(p.loadingDetails, isFalse);
+      observed.add(p.details?.remainingQuantity);
+    });
+
+    adapter.target = 92;
+    adapter.shortfallApprovals = 1;
+    await p.refreshProgress(originalTask);
+
+    expect(p.tasks.single.targetQuantity, 92);
+    expect(p.details?.remainingQuantity, 2);
+    expect(p.canRegister(originalTask), isTrue);
+
+    adapter.target = 90;
+    adapter.shortfallApprovals = 2;
+    await p.refreshProgress(originalTask);
+
+    expect(p.tasks.single.targetQuantity, 90);
+    expect(observed, [2, 0]);
+    expect(p.canCompleteArea(originalTask), isTrue);
+  });
 
   test(
     'concurrent progress refreshes versions and saves a batch that still fits',

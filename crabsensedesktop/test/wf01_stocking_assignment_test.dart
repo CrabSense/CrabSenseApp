@@ -275,6 +275,37 @@ void main() {
     expect(be.staffReads, 1);
     expect(be.posts, 0);
   });
+  test('Assigning another area accepts the existing lot start time', () async {
+    final client = MockClient((request) async {
+      expect(request.method, 'POST');
+      expect(request.url.path, '/api/crab-lots/$_lot/stocking/assign');
+      return http.Response(jsonEncode({
+        'success': true,
+        'data': {
+          ..._operation(),
+          'stockedAt': _started,
+          'lotConcurrencyVersion': 3,
+        },
+      }), 200);
+    });
+    addTearDown(client.close);
+    final result = await CloudApiClient(client: client).assignCrabLotStocking(
+      'fixture',
+      _lot,
+      const AssignCrabLotStockingRequest(
+        staffUserId: _staff,
+        farmingAreaId: _area,
+        expectedLotVersion: 2,
+      ),
+      managerUserId: _manager,
+      expectedInspectionReportId: _report,
+      expectedTargetQuantity: 95,
+      expectedLotCode: 'WF01-06',
+    );
+    expect(result.stockedAt, DateTime.parse(_started));
+    expect(result.assignment.isAssigned, isTrue);
+    expect(result.assignment.startedAt, isNull);
+  });
   test('CT-02 exact Assign POST confirmed and duplicate blocked', () async {
     final be = _Backend();
     final client = MockClient(be.handle);

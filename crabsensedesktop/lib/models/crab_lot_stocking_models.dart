@@ -813,9 +813,10 @@ void _validateLotLifecycle({
   required DateTime? closedAt,
 }) {
   if (assignmentStatus == CrabLotStockingAssignmentStatus.assigned) {
-    if (startedAt != null || (enforceMutationLifecycle && stockedAt != null)) {
+    // A different area can start stocking before this area is assigned.
+    if (startedAt != null) {
       throw const FormatException(
-        'Unstarted stocking has execution timestamps.',
+        'Unstarted stocking assignment has a start timestamp.',
       );
     }
   } else {

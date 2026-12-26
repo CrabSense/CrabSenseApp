@@ -755,7 +755,7 @@ class CrabLotStockingProvider extends ChangeNotifier {
           _sameId(item.responsibleManagerId, task.responsibleManagerId) &&
           _sameId(item.farmingAreaId, task.farmingAreaId) &&
           _sameId(item.inspectionReportId, task.inspectionReportId) &&
-          item.targetQuantity == task.targetQuantity &&
+          _matchesTarget(item.targetQuantity, item.lotConcurrencyVersion, task) &&
           item.lotCode == task.lotCode &&
           item.lotConcurrencyVersion >= task.lotConcurrencyVersion &&
           item.assignmentConcurrencyVersion >=
@@ -766,6 +766,10 @@ class CrabLotStockingProvider extends ChangeNotifier {
     return null;
   }
 
+  bool _matchesTarget(int quantity, int lotVersion, CrabLotStockingTask task) =>
+      quantity == task.targetQuantity ||
+      (quantity < task.targetQuantity && lotVersion > task.lotConcurrencyVersion);
+
   bool _matchesTask(CrabLotStockingDetails details, CrabLotStockingTask task) {
     final a = details.assignment;
     return _sameId(details.crabLotId, task.crabLotId) &&
@@ -775,7 +779,7 @@ class CrabLotStockingProvider extends ChangeNotifier {
         _sameId(a.farmingAreaId, task.farmingAreaId) &&
         _sameId(a.inspectionReportId, task.inspectionReportId) &&
         details.lotCode == task.lotCode &&
-        a.targetQuantity == task.targetQuantity &&
+        _matchesTarget(a.targetQuantity, details.lotConcurrencyVersion, task) &&
         details.lotConcurrencyVersion >= task.lotConcurrencyVersion &&
         a.concurrencyVersion >= task.assignmentConcurrencyVersion &&
         (a.concurrencyVersion != task.assignmentConcurrencyVersion ||
@@ -828,6 +832,7 @@ class CrabLotStockingProvider extends ChangeNotifier {
           fresh.assignment.concurrencyVersion == previous.assignment.concurrencyVersion &&
           fresh.registeredQuantity == previous.registeredQuantity &&
           fresh.remainingQuantity == previous.remainingQuantity &&
+          fresh.assignment.targetQuantity == previous.assignment.targetQuantity &&
           fresh.assignment.status == previous.assignment.status) {
         return;
       }

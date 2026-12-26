@@ -2258,17 +2258,21 @@ extension Wf01StockingCloudApi on CloudApiClient {
     return result;
   }
 
-  Future<List<({String id, int missing, String reason})>> fetchStockingShortfalls(
+  Future<List<({String id, int missing, String reason, String? reporter, DateTime? reportedAt})>> fetchStockingShortfalls(
       String token, CrabLotStockingTask task) async {
     final data = await _sendStockingRequest(token, 'GET',
         '/api/crab-lots/${task.crabLotId}/stocking/shortfalls/${task.farmingAreaId}');
     if (data is! List) throw const FormatException('Invalid stocking shortfalls.');
-    return [
-      for (final value in data)
-        (id: _stockingObject(value)['id'] as String,
-         missing: _stockingObject(value)['missingQuantity'] as int,
-         reason: _stockingObject(value)['reason'] as String),
-    ];
+    return data.map((value) {
+      final row = _stockingObject(value);
+      return (
+        id: row['id'] as String,
+        missing: row['missingQuantity'] as int,
+        reason: row['reason'] as String,
+        reporter: row['reportedByName'] as String?,
+        reportedAt: DateTime.tryParse(row['reportedAt'] as String? ?? ''),
+      );
+    }).toList();
   }
 
   Future<List<({String? reason, int before, int after, String? approver, DateTime approvedAt})>>
