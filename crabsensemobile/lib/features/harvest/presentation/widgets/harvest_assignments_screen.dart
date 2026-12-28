@@ -434,6 +434,21 @@ class _HarvestAssignmentsScreenState extends State<HarvestAssignmentsScreen> {
     final pendingRefreshes = <Future<void>>[_loadVoucherDetails(row)];
     if (_status(row) == 'completed') {
       pendingRefreshes.add(_refreshCompletedCrabInfo());
+      final rawLabels = row['crabLabels'] ?? row['CrabLabels'];
+      if (rawLabels is List) {
+        final labels = rawLabels
+            .whereType<Map>()
+            .map((label) => Map<String, dynamic>.from(label))
+            .toList();
+        setState(() => _completedLabels = labels);
+        pendingRefreshes.add(Future.wait<void>(
+          labels
+              .where((label) => !_barcodeImages.containsKey(
+                    _labelValue(label, 'barcodeValue'),
+                  ))
+              .map(_loadBarcodeImage),
+        ).then<void>((_) {}));
+      }
     }
     await Future.wait(pendingRefreshes);
   }

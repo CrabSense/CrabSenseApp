@@ -591,7 +591,7 @@ class _FrozenLotCardState extends State<FrozenLotCard> {
                 Text(
                     'Tồn: ${_text(lot, "quantity")} cua · ${_text(lot, "weightKg")} kg'),
                 Text(
-                    'Cấp đông: ${_dateField(lot, "frozenDate")} · Hết hạn: ${_dateField(lot, "expiryDate")} · Kho: ${_text(lot, "storageLocation")}'),
+                    'Cấp đông: ${_dateField(lot, "frozenDate")} · Hết hạn: ${_dateField(lot, "expiryDate")}'),
                 if (days != null && days <= 30)
                   Text(
                       days < 0

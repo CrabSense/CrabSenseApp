@@ -294,32 +294,7 @@ class _HarvestAssignmentPageState extends State<HarvestAssignmentPage> {
     final areaId = widget.areaId;
     final crabId = _candidateValue(candidate, 'crabId');
     final notificationId = _candidateValue(candidate, 'notificationId');
-    final condition = await showDialog<String>(
-      context: context,
-      builder: (context) => SimpleDialog(
-        title: const Text('Xác nhận tình trạng cua'),
-        children: [
-          SimpleDialogOption(
-            onPressed: () => Navigator.pop(context, 'molting'),
-            child: const Text('Cua đang lột'),
-          ),
-          SimpleDialogOption(
-            onPressed: () => Navigator.pop(context, 'softshell'),
-            child: const Text('Cua đã lột'),
-          ),
-          SimpleDialogOption(
-            onPressed: () => Navigator.pop(context),
-            child: const Text('Hủy'),
-          ),
-        ],
-      ),
-    );
-    if (!mounted ||
-        condition == null ||
-        areaId != widget.areaId ||
-        _rejectingCrabIds.contains(crabId)) {
-      return;
-    }
+    if (_rejectingCrabIds.contains(crabId)) return;
     setState(() {
       _rejectingCrabIds.add(crabId);
       _error = null;
@@ -329,11 +304,11 @@ class _HarvestAssignmentPageState extends State<HarvestAssignmentPage> {
         farmingAreaId: areaId,
         notificationId: notificationId,
         crabId: crabId,
-        condition: condition,
+        condition: 'softshell',
       );
       if (!mounted) return;
       ScaffoldMessenger.of(context).showSnackBar(
-        const SnackBar(content: Text('Đã cập nhật tình trạng cua.')),
+        const SnackBar(content: Text('Đã xác nhận cua đã lột.')),
       );
       await _loadData();
     } catch (error) {
@@ -648,7 +623,7 @@ class _HarvestAssignmentPageState extends State<HarvestAssignmentPage> {
                         ChoiceChip(
                           label: Text(dueTab
                               ? 'Đến hạn 45 ngày (${_dueCrabs.length})'
-                              : 'Đề xuất từ AI'),
+                              : 'Đề xuất từ AI (${_aiCandidates.length})'),
                           selected: _showDue == dueTab,
                           onSelected: _submitting || _loading ? null : (_) {
                             if (_showDue == dueTab) return;
@@ -848,7 +823,7 @@ class _HarvestAssignmentPageState extends State<HarvestAssignmentPage> {
                                               ].join(' · '),
                                             ),
                                             if (!hasConfirmedCondition && hasNotification)
-                                              const Text('Xác nhận tình trạng trước khi chọn cua để giao.'),
+                                              const Text('Xác nhận cua đã lột trước khi chọn cua để giao.'),
                                             if (reviewDeadline == null &&
                                                 _candidateValue(candidate, 'detectionType').toLowerCase() == 'molt')
                                               const Text('Không có cảnh báo lột còn hiệu lực'),
@@ -867,7 +842,7 @@ class _HarvestAssignmentPageState extends State<HarvestAssignmentPage> {
                                                         _rejectingCrabIds.contains(crabId)
                                                     ? null
                                                     : () => _confirmMoltingCandidate(candidate),
-                                                child: const Text('Xác nhận tình trạng'),
+                                                child: const Text('Xác nhận cua đã lột'),
                                               ),
                                             if (canReject)
                                               Align(

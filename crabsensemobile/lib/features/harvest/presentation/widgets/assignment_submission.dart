@@ -107,17 +107,22 @@ extension _AssignmentSubmission on _HarvestAssignmentsScreenState {
         // Ảnh được tải lên trước; chỉ gửi kết quả sau khi nhận đủ URL ảnh.
         // Nhờ vậy payload kết quả không lưu URL rỗng hoặc thiếu ảnh.
         final form = FormData();
-        for (final photo in newPhotos) {
+        for (final (index, photo) in newPhotos.indexed) {
           final bytes = await photo.readAsBytes();
+          if (bytes.isEmpty) {
+            throw StateError('Ảnh đã chọn không có dữ liệu. Hãy chọn lại ảnh.');
+          }
           if (bytes.length > 8 * 1024 * 1024)
             throw StateError('Mỗi ảnh tối đa 8 MB.');
+          final mime = _harvestPhotoMime(bytes);
+          // Dùng tên tệp có đuôi hợp lệ kể cả khi camera Web trả tên rỗng.
           form.files.add(
             MapEntry(
               'files',
               MultipartFile.fromBytes(
                 bytes,
-                filename: photo.name,
-                contentType: _harvestPhotoMime(bytes),
+                filename: 'evidence-${index + 1}.${mime.subtype}',
+                contentType: mime,
               ),
             ),
           );
