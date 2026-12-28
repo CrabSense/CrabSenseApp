@@ -242,7 +242,7 @@ class _SubmitButtonState extends State<_SubmitButton> {
     final bloc = context.read<HarvestBloc>();
     final grams = state.parsedTotalWeight;
     double? checkedWeight;
-    if (!state.keepRaising && widget.userRole == UserRole.farmStaff &&
+    if (state.validDimensions && widget.userRole == UserRole.farmStaff &&
         state.crabId?.isNotEmpty == true && state.farmId.isNotEmpty &&
         grams != null && grams.isFinite && grams > 0 && grams <= 10000) {
       FocusScope.of(context).unfocus();
@@ -254,7 +254,7 @@ class _SubmitButtonState extends State<_SubmitButton> {
       if (result == null) return;
       final latest = bloc.state;
       if (latest is! HarvestFormState || latest.crabId != state.crabId ||
-          latest.farmId != state.farmId || latest.keepRaising ||
+          latest.farmId != state.farmId ||
           latest.parsedTotalWeight != grams) {
         ScaffoldMessenger.of(context).showSnackBar(
           const SnackBar(content: Text('Thông tin đã thay đổi. Hãy kiểm tra lại trước khi lưu.')),
@@ -295,7 +295,7 @@ class _SubmitButtonState extends State<_SubmitButton> {
             (!hasPermission ||
                 state.isSubmitting ||
                 _checkingWeight ||
-                (!state.keepRaising && widget.sizeConfigVersion == null))
+                widget.sizeConfigVersion == null)
             ? null
             : _submit,
         style: ElevatedButton.styleFrom(
@@ -319,7 +319,7 @@ class _SubmitButtonState extends State<_SubmitButton> {
                 ),
               )
             : Text(
-                state.keepRaising ? 'Ghi nhận nuôi tiếp' : 'Ghi nhận thu hoạch',
+                'Ghi nhận thu hoạch',
                 style: TextStyle(fontSize: 16, fontWeight: FontWeight.w700),
               ),
       ),

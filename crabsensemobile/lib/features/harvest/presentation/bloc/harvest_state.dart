@@ -29,7 +29,8 @@ class HarvestFormState extends HarvestState {
     required this.harvestDate,
     this.notes,
     this.photoPaths = const [],
-    this.keepRaising = false,
+    this.isSoftshell = false,
+    this.showDimensionErrors = false,
     this.crabId,
     this.boxGuid,
     this.lengthText = '',
@@ -58,7 +59,8 @@ class HarvestFormState extends HarvestState {
   final DateTime harvestDate;
   final String? notes;
   final List<String> photoPaths;
-  final bool keepRaising;
+  final bool isSoftshell;
+  final bool showDimensionErrors;
   final String? crabId;
   final String? boxGuid;
   final String lengthText;
@@ -86,7 +88,26 @@ class HarvestFormState extends HarvestState {
   bool get photosAtLimit => photoPaths.length >= maxPhotos;
 
   /// Parsed total weight as `double`, or `null` if invalid.
-  double? get parsedTotalWeight => double.tryParse(totalWeightText.trim());
+  double? get parsedTotalWeight => _parse(totalWeightText);
+
+  static double? _parse(String text) =>
+      double.tryParse(text.trim().replaceAll(',', '.'));
+
+  // Cùng giới hạn số đo mai với backend.
+  static double? _dimension(String text) {
+    final mm = _parse(text);
+    return mm != null && mm > 0 && mm <= 1000 ? mm : null;
+  }
+
+  double? get lengthMm => _dimension(lengthText);
+  double? get widthMm => _dimension(widthText);
+  bool get validDimensions => lengthMm != null && widthMm != null;
+  String? get lengthError => showDimensionErrors && lengthMm == null
+      ? 'Chiều dài phải lớn hơn 0 và không quá 1.000 mm'
+      : null;
+  String? get widthError => showDimensionErrors && widthMm == null
+      ? 'Chiều rộng phải lớn hơn 0 và không quá 1.000 mm'
+      : null;
 
   /// Parsed crab count as `int`, or `null` if invalid.
   int? get parsedCrabCount => int.tryParse(crabCountText.trim());
@@ -112,7 +133,8 @@ class HarvestFormState extends HarvestState {
     DateTime? harvestDate,
     String? notes,
     List<String>? photoPaths,
-    bool? keepRaising,
+    bool? isSoftshell,
+    bool? showDimensionErrors,
     String? crabId,
     String? boxGuid,
     String? lengthText,
@@ -146,7 +168,8 @@ class HarvestFormState extends HarvestState {
       harvestDate: harvestDate ?? this.harvestDate,
       notes: notes ?? this.notes,
       photoPaths: photoPaths ?? this.photoPaths,
-      keepRaising: keepRaising ?? this.keepRaising,
+      isSoftshell: isSoftshell ?? this.isSoftshell,
+      showDimensionErrors: showDimensionErrors ?? this.showDimensionErrors,
       crabId: crabId ?? this.crabId,
       boxGuid: boxGuid ?? this.boxGuid,
       lengthText: lengthText ?? this.lengthText,
@@ -182,7 +205,8 @@ class HarvestFormState extends HarvestState {
     harvestDate,
     notes,
     photoPaths,
-    keepRaising,
+    isSoftshell,
+    showDimensionErrors,
     crabId,
     boxGuid,
     lengthText,

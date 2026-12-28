@@ -1,11 +1,9 @@
 import 'package:flutter_bloc/flutter_bloc.dart';
 import 'package:uuid/uuid.dart';
 
-import '../../../../core/constants/api_constants.dart';
-
-import '../../../../core/network/api_client.dart';
 import '../../domain/entities/harvest.dart';
 import '../../domain/usecases/record_harvest_usecase.dart';
+import '../utils/harvest_time.dart';
 import 'harvest_event.dart';
 import 'harvest_state.dart';
 
@@ -29,12 +27,11 @@ import 'harvest_state.dart';
 ///
 /// Requirements: 11.1–11.10
 class HarvestBloc extends Bloc<HarvestEvent, HarvestState> {
-  HarvestBloc({required RecordHarvestUseCase recordHarvest, ApiClient? api})
+  HarvestBloc({required RecordHarvestUseCase recordHarvest})
     : _recordHarvest = recordHarvest,
-      _api = api,
       super(const HarvestInitial()) {
     on<LoadHarvestForm>(_onLoadForm);
-    on<HarvestKeepRaisingChanged>(_onKeepRaisingChanged);
+    on<HarvestSoftshellChanged>(_onSoftshellChanged);
     on<HarvestBoxIdChanged>(_onBoxIdChanged);
     on<HarvestFarmIdChanged>(_onFarmIdChanged);
     on<HarvestWeightChanged>(_onWeightChanged);
@@ -52,7 +49,6 @@ class HarvestBloc extends Bloc<HarvestEvent, HarvestState> {
   }
 
   final RecordHarvestUseCase _recordHarvest;
-  final ApiClient? _api;
   static const _uuid = Uuid();
   String _requestId = _uuid.v4();
 
@@ -81,13 +77,13 @@ class HarvestBloc extends Bloc<HarvestEvent, HarvestState> {
 
   // ── Field updates ─────────────────────────────────────────────────────────
 
-  void _onKeepRaisingChanged(
-    HarvestKeepRaisingChanged event,
+  void _onSoftshellChanged(
+    HarvestSoftshellChanged event,
     Emitter<HarvestState> emit,
   ) {
     final s = _formState;
     if (s == null) return;
-    emit(s.copyWith(keepRaising: event.keepRaising));
+    emit(s.copyWith(isSoftshell: event.isSoftshell));
   }
 
   void _onBoxIdChanged(HarvestBoxIdChanged event, Emitter<HarvestState> emit) {
@@ -216,8 +212,8 @@ class HarvestBloc extends Bloc<HarvestEvent, HarvestState> {
 
     // Validate total weight > 0 (Requirement 11.3)
     final grams = event.checkedWeightGram ?? s.parsedTotalWeight;
-    if (grams == null || !grams.isFinite || grams <= 0 || (!s.keepRaising && grams > 10000)) {
-      weightErr = 'Cân nặng sau lột phải lớn hơn 0 và không quá 10.000 g';
+    if (grams == null || !grams.isFinite || grams <= 0 || grams > 10000) {
+      weightErr = 'Cân nặng phải lớn hơn 0 và không quá 10.000 g';
       hasError = true;
     }
     final weightKg = grams == null ? null : grams / 1000;
@@ -228,36 +224,22 @@ class HarvestBloc extends Bloc<HarvestEvent, HarvestState> {
       hasError = true;
     }
 
-    // Validate harvest date not in future (Requirement 11.2)
-    if (s.harvestDate.isAfter(DateTime.now().add(const Duration(minutes: 5)))) {
-      dateErr = 'Harvest date cannot be in the future';
+    final now = DateTime.now();
+    final selected = harvestVietnamClock(s.harvestDate);
+    final harvestDate = harvestTimeOnVietnamDay(now, selected.hour, selected.minute);
+    if (harvestDate.isAfter(now)) {
+      dateErr = 'Giờ thu hoạch không được ở tương lai.';
       hasError = true;
     }
 
-    if (hasError) {
+    if (hasError || !s.validDimensions) {
       emit(
         s.copyWith(
           boxIdError: boxIdErr,
           weightError: weightErr,
           crabCountError: crabCountErr,
           dateError: dateErr,
-        ),
-      );
-      return;
-    }
-
-    if (s.keepRaising) {
-      await _submitKeepRaising(s, grams!, emit);
-      return;
-    }
-
-    final lengthMm = double.tryParse(s.lengthText.trim().replaceAll(',', '.'));
-    final widthMm = double.tryParse(s.widthText.trim().replaceAll(',', '.'));
-    if (lengthMm == null || lengthMm <= 0 || widthMm == null || widthMm <= 0) {
-      emit(
-        s.copyWith(
-          submissionError:
-              'Nhập chiều dài và chiều rộng mai lớn hơn 0 trước khi thu hoạch.',
+          showDimensionErrors: true,
         ),
       );
       return;
@@ -272,16 +254,17 @@ class HarvestBloc extends Bloc<HarvestEvent, HarvestState> {
       totalWeight: weightKg!,
       crabCount: count,
       qualityGrade: s.qualityGrade,
-      harvestDate: s.harvestDate,
+      harvestDate: harvestDate,
       operatorId: event.operatorId,
       operatorName: event.operatorName,
       photoUrls: s.photoPaths,
       notes: s.notes?.trim().isEmpty == true ? null : s.notes?.trim(),
       createdAt: DateTime.now(),
       crabId: s.crabId?.trim(),
-      carapaceLengthMm: lengthMm,
-      carapaceWidthMm: widthMm,
+      carapaceLengthMm: s.lengthMm,
+      carapaceWidthMm: s.widthMm,
       moltConfirmed: s.moltConfirmed,
+      isSoftshell: s.isSoftshell,
       sizeConfigVersion: event.sizeConfigVersion,
     );
 
@@ -305,55 +288,6 @@ class HarvestBloc extends Bloc<HarvestEvent, HarvestState> {
         );
       },
     );
-  }
-
-  Future<void> _submitKeepRaising(
-    HarvestFormState s,
-    double grams,
-    Emitter<HarvestState> emit,
-  ) async {
-    final crabId = s.crabId?.trim() ?? '';
-    if (crabId.isEmpty) {
-      emit(s.copyWith(submissionError: 'Thiếu cua của hộp để ghi lột.'));
-      return;
-    }
-    if (_api == null) {
-      emit(
-        s.copyWith(submissionError: 'Không gọi được máy chủ để ghi nuôi tiếp.'),
-      );
-      return;
-    }
-    emit(s.copyWith(isSubmitting: true, clearSubmissionError: true));
-    final notes = s.notes?.trim();
-    final lengthMm = double.tryParse(s.lengthText.trim().replaceAll(',', '.'));
-    final widthMm = double.tryParse(s.widthText.trim().replaceAll(',', '.'));
-    final result = await _api.safePost<dynamic>(
-      ApiConstants.crabMoltings(crabId),
-      data: {
-        'crabId': crabId,
-        if (s.boxGuid != null && s.boxGuid!.isNotEmpty) 'boxId': s.boxGuid,
-        'moltTime': s.harvestDate.toUtc().toIso8601String(),
-        'weightAfterGram': grams,
-        if (s.weightBefore != null) 'weightBeforeGram': s.weightBefore,
-        if (s.lengthBefore != null) 'shellLengthBeforeMm': s.lengthBefore,
-        if (s.widthBefore != null) 'shellWidthBeforeMm': s.widthBefore,
-        if (lengthMm != null) 'shellLengthAfterMm': lengthMm,
-        if (widthMm != null) 'shellWidthAfterMm': widthMm,
-        'result': 'success',
-        'source': 'manual',
-        if (notes != null && notes.isNotEmpty) 'notes': notes,
-      },
-    );
-    if (result.failure != null) {
-      emit(
-        s.copyWith(
-          isSubmitting: false,
-          submissionError: result.failure!.message,
-        ),
-      );
-      return;
-    }
-    emit(s.copyWith(isSubmitting: false, isSubmitted: true));
   }
 
   // ── Reset ─────────────────────────────────────────────────────────────────

@@ -10,7 +10,7 @@ DateTime? parseHarvestInstant(Object? value) {
   return DateTime.tryParse(zone.hasMatch(raw) ? raw : '${raw}Z')?.toUtc();
 }
 
-DateTime _vietnamClock(DateTime value) =>
+DateTime harvestVietnamClock(DateTime value) =>
     value.toUtc().add(const Duration(hours: 7));
 
 DateTime _calendarDay(DateTime value) =>
@@ -24,13 +24,20 @@ String harvestCalendarDate(DateTime value) =>
 String harvestTimeLabel(Object? value, {bool relative = false, DateTime? now}) {
   final instant = parseHarvestInstant(value);
   if (instant == null) return '';
-  final local = _vietnamClock(instant);
+  final local = harvestVietnamClock(instant);
   final time = '${_two(local.hour)}:${_two(local.minute)}';
   if (relative) {
-    final today = _calendarDay(_vietnamClock(now ?? DateTime.now()));
+    final today = _calendarDay(harvestVietnamClock(now ?? DateTime.now()));
     final days = _calendarDay(local).difference(today).inDays;
     if (days == 0) return 'Hôm nay, $time';
     if (days == -1) return 'Hôm qua, $time';
   }
   return '${harvestCalendarDate(local)}, $time';
+}
+
+/// Ghép giờ Staff chọn với ngày Việt Nam tại thời điểm lưu.
+DateTime harvestTimeOnVietnamDay(DateTime now, int hour, int minute) {
+  final day = harvestVietnamClock(now);
+  return DateTime.utc(day.year, day.month, day.day, hour, minute)
+      .subtract(const Duration(hours: 7));
 }

@@ -170,6 +170,7 @@ void main() {
         bloc.add(const HarvestLengthChanged(lengthText: '72.5'));
         bloc.add(const HarvestWidthChanged(widthText: '61.2'));
         bloc.add(const HarvestMoltConfirmedChanged(moltConfirmed: true));
+        bloc.add(const HarvestSoftshellChanged(isSoftshell: true));
         bloc.add(
           const SubmitHarvest(
             operatorId: 'user-007',
@@ -203,6 +204,7 @@ void main() {
           'moltConfirmed',
           true,
         ),
+        isA<HarvestFormState>().having((s) => s.isSoftshell, 'isSoftshell', true),
         isA<HarvestFormState>().having(
           (s) => s.isSubmitting,
           'isSubmitting',
@@ -212,6 +214,7 @@ void main() {
             .having((s) => s.isSubmitting, 'isSubmitting', false)
             .having((s) => s.isSubmitted, 'isSubmitted', true)
             .having((s) => s.createdHarvest, 'createdHarvest', isNotNull)
+            .having((s) => s.createdHarvest!.isSoftshell, 'isSoftshell', true)
             .having(
               (s) => s.createdHarvest!.carapaceLengthMm,
               'carapaceLengthMm',
@@ -251,14 +254,62 @@ void main() {
           'totalWeightText',
           '250',
         ),
-        isA<HarvestFormState>().having(
-          (s) => s.submissionError,
-          'submissionError',
-          'Nhập chiều dài và chiều rộng mai lớn hơn 0 trước khi thu hoạch.',
-        ),
+        isA<HarvestFormState>()
+            .having((s) => s.lengthError, 'lengthError', isNotNull)
+            .having((s) => s.widthError, 'widthError', isNotNull),
       ],
       verify: (_) => expect(mockRepo.submittedHarvest, isNull),
     );
+
+    for (final invalid in ['', '0', '-1', '1000.1', 'NaN', 'Infinity', 'abc']) {
+      blocTest<HarvestBloc, HarvestState>(
+        'Chặn số đo mai không hợp lệ [$invalid]',
+        build: buildBloc,
+        act: (bloc) {
+          bloc.add(const LoadHarvestForm(boxId: 'BOX-101', farmId: 'FARM-01'));
+          bloc.add(const HarvestWeightChanged(weightText: '200,5'));
+          bloc.add(HarvestLengthChanged(lengthText: invalid));
+          bloc.add(const HarvestWidthChanged(widthText: '1000'));
+          bloc.add(const SubmitHarvest(
+            operatorId: 'staff',
+            operatorName: 'Staff',
+            userRole: UserRole.farmStaff,
+          ));
+        },
+        verify: (bloc) {
+          final state = bloc.state as HarvestFormState;
+          expect(state.lengthError, isNotNull);
+          expect(state.widthError, isNull);
+          expect(state.weightError, isNull);
+          expect(mockRepo.submittedHarvest, isNull);
+        },
+      );
+    }
+
+    for (final invalid in ['0', '-1', '10000.01', 'NaN', 'Infinity', 'abc']) {
+      blocTest<HarvestBloc, HarvestState>(
+        'Chặn cân nặng [$invalid] và chiều rộng vượt giới hạn',
+        build: buildBloc,
+        act: (bloc) {
+          bloc.add(const LoadHarvestForm(boxId: 'BOX-101', farmId: 'FARM-01'));
+          bloc.add(HarvestWeightChanged(weightText: invalid));
+          bloc.add(const HarvestLengthChanged(lengthText: '72,5'));
+          bloc.add(const HarvestWidthChanged(widthText: '1000,1'));
+          bloc.add(const SubmitHarvest(
+            operatorId: 'staff',
+            operatorName: 'Staff',
+            userRole: UserRole.farmStaff,
+          ));
+        },
+        verify: (bloc) {
+          final state = bloc.state as HarvestFormState;
+          expect(state.weightError, isNotNull);
+          expect(state.lengthError, isNull);
+          expect(state.widthError, isNotNull);
+          expect(mockRepo.submittedHarvest, isNull);
+        },
+      );
+    }
 
     blocTest<HarvestBloc, HarvestState>(
       'handles offline submit via NetworkFailure',

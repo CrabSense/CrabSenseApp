@@ -50,6 +50,8 @@ class _LineEditorState extends State<_LineEditor> {
           .toString();
   bool get _harvest => _outcome == 'Harvested';
   bool get _mustHarvest => widget.line['mustHarvest'] == true;
+  // Nhiệm vụ đủ 45 ngày vẫn có thể thu hoạch cua vỏ cứng.
+  bool get _confirmedMolt => _harvest && !_mustHarvest;
   bool get _continueRaising => _outcome == 'ContinueRaising';
   bool get _died => _outcome == 'Died';
   late bool _molt =
@@ -97,6 +99,31 @@ class _LineEditorState extends State<_LineEditor> {
   String? _timeError;
   String? _saveError;
   bool _saving = false;
+  DateTime? _selectedHarvestTime;
+  DateTime _harvestTime(DateTime now) {
+    final selected = harvestVietnamClock(
+      _selectedHarvestTime ?? parseHarvestInstant(widget.line['pendingHarvestedAt']) ?? now,
+    );
+    return harvestTimeOnVietnamDay(now, selected.hour, selected.minute);
+  }
+
+  Future<void> _pickHarvestTime() async {
+    final time = await showTimePicker(
+      context: context,
+      initialTime: TimeOfDay.fromDateTime(harvestVietnamClock(_harvestTime(DateTime.now()))),
+    );
+    if (time == null || !mounted) return;
+    final now = DateTime.now();
+    final instant = harvestTimeOnVietnamDay(now, time.hour, time.minute);
+    setState(() {
+      if (instant.isAfter(now)) {
+        _timeError = 'Giờ thu hoạch không được ở tương lai.';
+      } else {
+        _selectedHarvestTime = instant;
+        _timeError = null;
+      }
+    });
+  }
   late DateTime _at =
       DateTime.tryParse(
         widget.line['pendingHarvestedAt']?.toString() ?? '',
@@ -244,7 +271,9 @@ class _LineEditorState extends State<_LineEditor> {
       );
       return;
     }
-    if ((_harvest || _died) && _at.isAfter(DateTime.now())) {
+    final now = DateTime.now();
+    if ((_harvest && _harvestTime(now).isAfter(now)) ||
+        (_died && _at.isAfter(now))) {
       setState(
         () => _timeError = 'Thời điểm ghi nhận phải trước hoặc bằng hiện tại.',
       );
@@ -296,20 +325,30 @@ class _LineEditorState extends State<_LineEditor> {
       _weight.text = checkedWeight.toString();
       if (result.note != null) _notes.text = result.note!;
     }
+    final savedAt = DateTime.now();
+    final harvestedAt = _harvestTime(savedAt);
+    if (_harvest && harvestedAt.isAfter(savedAt)) {
+      setState(() {
+        _saving = false;
+        _timeError = 'Giờ thu hoạch không được ở tương lai.';
+      });
+      return;
+    }
     final error = await widget.onSave(
       _LineResult(
         {
           'assignmentLineId': widget.line['id'] ?? widget.line['Id'],
           'outcome': _outcome,
           // Xác nhận đã lột và xác nhận vỏ còn mềm là hai lựa chọn riêng.
-          if (_continueRaising || _harvest) 'moltConfirmed': _molt,
+          if (_continueRaising || _harvest)
+            'moltConfirmed': _confirmedMolt || _molt,
           if (_harvest) ...{
             'weightGram': checkedWeight,
             'sizeConfigVersion': widget.sizeConfig.version,
             'carapaceLengthMm': _number(_length.text),
             'carapaceWidthMm': _number(_width.text),
             'isSoftshell': _soft,
-            'harvestedAt': _at.toUtc().toIso8601String(),
+            'harvestedAt': harvestedAt.toIso8601String(),
             'notes': _notes.text,
           },
           'photoUrls': _savedPhotos,
@@ -366,7 +405,7 @@ class _LineEditorState extends State<_LineEditor> {
               if (_mustHarvest)
                 const ListTile(title: Text('Cua đã đủ 45 ngày nuôi.')),
               for (final option in _outcomeOptions.entries.where(
-                (option) => !_mustHarvest || option.key != 'ContinueRaising',
+                (option) => option.key != 'ContinueRaising',
               ))
                 ListTile(
                   title: Text(option.value),
@@ -517,20 +556,21 @@ class _LineEditorState extends State<_LineEditor> {
                     ),
                   ),
                 ),
-                CheckboxListTile(
-                  title: const Text('Cua đã lột'),
-                  value: _molt,
-                  onChanged: (v) => setState(() => _molt = v ?? false),
-                ),
+                if (_mustHarvest)
+                  CheckboxListTile(
+                    title: const Text('Cua đã lột'),
+                    value: _molt,
+                    onChanged: (v) => setState(() => _molt = v ?? false),
+                  ),
                 CheckboxListTile(
                   title: const Text('Vỏ mềm lúc thu hoạch'),
                   value: _soft,
                   onChanged: (v) => setState(() => _soft = v ?? false),
                 ),
                 TextButton.icon(
-                  onPressed: _date,
+                  onPressed: _pickHarvestTime,
                   icon: const Icon(Icons.schedule),
-                  label: Text('Thời điểm: ${_at.toString().substring(0, 16)}'),
+                  label: Text('Thời điểm: ${harvestTimeLabel(_harvestTime(DateTime.now()))}'),
                 ),
                 TextFormField(
                   controller: _notes,

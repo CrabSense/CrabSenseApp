@@ -64,6 +64,31 @@ class _DailyBoxCareSheetState extends ConsumerState<DailyBoxCareSheet> {
   final _deadCauseCtrl = TextEditingController();
   XFile? _pelletPhoto;
   XFile? _boxPhoto;
+  final _deathPhotos = <XFile>[];
+  final _uploadedDeathPhotos = <XFile>{};
+  bool _pickingDeathPhoto = false;
+  bool _deathPhotoRequired = false;
+
+  Future<void> _addDeathPhoto(ImageSource source) async {
+    if (_pickingDeathPhoto || _saving || _deathPhotos.length >= 3) return;
+    setState(() => _pickingDeathPhoto = true);
+    try {
+      final photo = await ImagePicker().pickImage(source: source, imageQuality: 85);
+      if (photo == null || !mounted) return;
+      setState(() {
+        _deathPhotos.add(photo);
+        _deathPhotoRequired = false;
+      });
+    } catch (_) {
+      if (mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          const SnackBar(content: Text('Không mở được camera hoặc thư viện ảnh.')),
+        );
+      }
+    } finally {
+      if (mounted) setState(() => _pickingDeathPhoto = false);
+    }
+  }
   bool _saving = false;
   bool _uploading = false;
 
@@ -139,7 +164,9 @@ class _DailyBoxCareSheetState extends ConsumerState<DailyBoxCareSheet> {
     );
   }
 
-  Future<String?> _uploadFeedPhoto(XFile file, String kind) async {
+  Future<String?> _uploadFeedPhoto(XFile file, String kind, {
+    String entityType = 'CrabFeeding',
+  }) async {
     final bytes = await file.readAsBytes();
     final name = file.name.isNotEmpty
         ? file.name
@@ -148,7 +175,7 @@ class _DailyBoxCareSheetState extends ConsumerState<DailyBoxCareSheet> {
       'file': MultipartFile.fromBytes(bytes, filename: name),
       'boxId': widget.boxId,
       if (widget.crab.id.isNotEmpty) 'crabId': widget.crab.id,
-      'relatedEntityType': 'CrabFeeding',
+      'relatedEntityType': entityType,
       'relatedEntityId': widget.crab.id,
       'photoKind': kind,
     });
@@ -166,7 +193,11 @@ class _DailyBoxCareSheetState extends ConsumerState<DailyBoxCareSheet> {
   }
 
   Future<void> _save() async {
-    if (_saving) return;
+    if (_saving || _pickingDeathPhoto) return;
+    if (_endCase == 'dead' && _deathPhotos.isEmpty) {
+      setState(() => _deathPhotoRequired = true);
+      return;
+    }
     if (_endCase == 'escaped') {
       final reason = _lostReasonCtrl.text.trim();
       if (reason.isEmpty || reason.length > 1000) {
@@ -274,6 +305,16 @@ class _DailyBoxCareSheetState extends ConsumerState<DailyBoxCareSheet> {
       if (extraNotes.isNotEmpty) 'Ghi chú: $extraNotes',
     ].join('\n');
     if (_endCase == 'dead') {
+      for (final photo in _deathPhotos) {
+        if (_uploadedDeathPhotos.contains(photo)) continue;
+        final url = await _uploadFeedPhoto(
+          photo, 'mortality-evidence', entityType: 'CrabMortality',
+        );
+        if (url == null || url.isEmpty) {
+          throw StateError('Không tải được ảnh minh chứng cua chết.');
+        }
+        _uploadedDeathPhotos.add(photo);
+      }
       // Staff ghi nhận cua chết: BE chuyển Dead và giải phóng hộp ngay.
       await _api.post<dynamic>(
         '/mortality',
@@ -477,7 +518,9 @@ class _DailyBoxCareSheetState extends ConsumerState<DailyBoxCareSheet> {
           ),
           const SizedBox(height: 4),
           Text(
-            widget.mode == 'feed'
+            _endCase == 'dead'
+                ? 'Cần ảnh minh chứng để ghi nhận cua chết.'
+                : widget.mode == 'feed'
                 ? 'Ảnh, loại thức ăn và gam — có thì ghi, không có thì vẫn lưu.'
                 : widget.mode == 'monitor'
                 ? 'Tình trạng nếu có. Hôm nào không rảnh chụp vẫn lưu được.'
@@ -522,6 +565,38 @@ class _DailyBoxCareSheetState extends ConsumerState<DailyBoxCareSheet> {
                 Expanded(child: _field(_deadWidthCtrl, 'Rộng mai (mm)')),
               ],
             ),
+            const SizedBox(height: 14),
+            _section('Ảnh minh chứng (bắt buộc) · ${_deathPhotos.length}/3'),
+            Wrap(
+              spacing: 8,
+              children: [
+                TextButton.icon(
+                  onPressed: _saving || _pickingDeathPhoto || _deathPhotos.length >= 3
+                      ? null : () => _addDeathPhoto(ImageSource.camera),
+                  icon: const Icon(Icons.photo_camera_outlined),
+                  label: const Text('Chụp ảnh'),
+                ),
+                TextButton.icon(
+                  onPressed: _saving || _pickingDeathPhoto || _deathPhotos.length >= 3
+                      ? null : () => _addDeathPhoto(ImageSource.gallery),
+                  icon: const Icon(Icons.photo_library_outlined),
+                  label: const Text('Chọn ảnh'),
+                ),
+                for (final photo in _deathPhotos)
+                  InputChip(
+                    label: Text(photo.name),
+                    onDeleted: _saving ? null : () => setState(() {
+                      _deathPhotos.remove(photo);
+                      _uploadedDeathPhotos.remove(photo);
+                    }),
+                  ),
+              ],
+            ),
+            if (_deathPhotoRequired)
+              Text(
+                'Vui lòng chụp hoặc chọn ít nhất 1 ảnh minh chứng.',
+                style: TextStyle(color: Theme.of(context).colorScheme.error),
+              ),
             const SizedBox(height: 14),
             _section('Nguyên nhân'),
             TextField(
