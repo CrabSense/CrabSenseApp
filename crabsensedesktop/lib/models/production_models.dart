@@ -620,6 +620,7 @@ class FarmingBatchRecord {
     required this.boxId,
     required this.batchCode,
     required this.startDate,
+    this.importedAt,
     this.expectedHarvestDate,
     this.actualHarvestDate,
     required this.initialQuantity,
@@ -628,6 +629,8 @@ class FarmingBatchRecord {
     this.rawWorkflowStatus,
     this.registrationTargetQuantity,
     this.registeredQuantity,
+    this.actualReceivedQuantity,
+    this.inspectionDeadQuantity,
     this.remainingQuantity,
     this.boxCode,
     this.name,
@@ -660,7 +663,11 @@ class FarmingBatchRecord {
   final String boxId;
   final String batchCode;
   final String? boxCode;
+  final int? actualReceivedQuantity, inspectionDeadQuantity;
   final DateTime startDate;
+  final DateTime? importedAt;
+  DateTime? get importTimeInVietnam =>
+      importedAt?.toUtc().add(const Duration(hours: 7));
   final DateTime? expectedHarvestDate;
   final DateTime? actualHarvestDate;
   final int initialQuantity;
@@ -724,7 +731,13 @@ class FarmingBatchRecord {
       return CrabLotWorkflowStatusX.normalize(status);
     }
 
-    return workflowStatus;
+    return switch ((workflowStatus, rawWorkflowStatus ?? status)) {
+      (CrabLotWorkflowStatus.pending, 'Inspecting') =>
+        CrabLotWorkflowStatus.inspecting,
+      (CrabLotWorkflowStatus.allocating, 'PendingStocking') =>
+        CrabLotWorkflowStatus.pendingStocking,
+      (final status, _) => status,
+    };
   }
 
   bool get hasKnownWorkflowStatus => workflowStatus.isCanonical;
@@ -832,7 +845,14 @@ class FarmingBatchRecord {
         }
       }
     }
+    final importDate = json['importDate'] ?? json['ImportDate'];
+    final importedAt = importDate is DateTime ||
+            (importDate is String && importDate.trim().length > 10)
+        ? _parseLifecycleTimestamp(importDate)
+        : null;
+    final importTimeInVietnam = importedAt?.toUtc().add(const Duration(hours: 7));
     return FarmingBatchRecord(
+      importedAt: importedAt,
       plannedAreaQuantities: planned,
       farmingAreaIds: linkedAreas is List ? linkedAreas.map((v) => v.toString()).toList() : const [],
       isPartialScope: (json['isPartialScope'] ?? json['IsPartialScope']) == true,
@@ -852,18 +872,22 @@ class FarmingBatchRecord {
               '')
           .toString(),
       name: (json['name'] ?? json['Name'])?.toString(),
-      startDate: _parseDate(
-            json['importDate'] ??
-                json['ImportDate'] ??
-                json['startDate'] ??
-                json['StartDate'],
-          ) ??
-          DateTime.now(),
+      startDate: importTimeInVietnam == null
+          ? _parseDate(importDate ?? json['startDate'] ?? json['StartDate']) ??
+              DateTime.now()
+          : DateTime(importTimeInVietnam.year, importTimeInVietnam.month,
+              importTimeInVietnam.day),
       expectedHarvestDate:
           _parseDate(json['expectedHarvestDate'] ?? json['ExpectedHarvestDate']),
       actualHarvestDate:
           _parseDate(json['actualHarvestDate'] ?? json['ActualHarvestDate']),
       initialQuantity: qty,
+      actualReceivedQuantity: _parseRegistrationQuantity(
+        json['actualReceivedQuantity'] ?? json['ActualReceivedQuantity'],
+      ),
+      inspectionDeadQuantity: _parseRegistrationQuantity(
+        json['inspectionDeadQuantity'] ?? json['InspectionDeadQuantity'],
+      ),
       currentQuantity: placed ?? qty,
       status: (json['status'] ?? json['Status'] ?? '').toString(),
       rawWorkflowStatus:
@@ -994,6 +1018,8 @@ class CrabManagementListItem {
     required this.batchCode,
     required this.boxId,
     required this.boxCode,
+    this.initialBoxCode,
+    this.hasCurrentBox,
     required this.rowId,
     required this.rowCode,
     required this.rowName,
@@ -1025,6 +1051,8 @@ class CrabManagementListItem {
   final String batchCode;
   final String boxId;
   final String boxCode;
+  final String? initialBoxCode;
+  final bool? hasCurrentBox;
   final String rowId;
   final String rowCode;
   final String rowName;
@@ -1073,6 +1101,8 @@ class CrabManagementListItem {
           .toString(),
       boxId: (json['boxId'] ?? json['BoxId'] ?? '').toString(),
       boxCode: (json['boxCode'] ?? json['BoxCode'] ?? '').toString(),
+      initialBoxCode: (json['initialBoxCode'] ?? json['InitialBoxCode'])?.toString(),
+      hasCurrentBox: (json['hasCurrentBox'] ?? json['HasCurrentBox']) as bool?,
       rowId: (json['farmingRowId'] ??
               json['FarmingRowId'] ??
               json['rowId'] ??

@@ -5,6 +5,7 @@ import '../models/auth_models.dart';
 import '../models/crab_lot_inspection_models.dart';
 import '../models/crab_lot_stocking_models.dart';
 import '../models/crab_lot_stocking_summary_models.dart';
+import '../models/crab_lot_status.dart';
 import '../models/production_models.dart';
 import '../models/harvest_assignment.dart';
 import '../utils/crab_lot_stocking_validator.dart';
@@ -43,7 +44,7 @@ class CrabLotStockingState {
 
   int? get targetQuantity =>
       details?.assignment.targetQuantity ??
-      inspection?.latestReport?.actualLiveQuantity;
+      inspection?.latestReport?.stockingQuantity;
 }
 
 /// A rejected result means no mutation was invoked by this method.
@@ -200,7 +201,7 @@ class CrabLotStockingService extends ChangeNotifier {
     final a = inspection.assignment;
     final r = inspection.latestReport;
     if (!canManageLot(lot) ||
-        (lot.rawWorkflowStatus ?? lot.status) != 'Allocating' ||
+        !const {'PendingStocking', 'Allocating'}.contains(lot.rawWorkflowStatus ?? lot.status) ||
         lot.closedAt != null ||
         (!allowStarted && lot.stockedAt != null) ||
         (!allowStarted && lot.registeredQuantity != 0) ||
@@ -210,7 +211,7 @@ class CrabLotStockingService extends ChangeNotifier {
         lot.batchCode.trim().isEmpty ||
         !_same(lot.id, inspection.crabLotId) ||
         inspection.lotCode != lot.batchCode ||
-        inspection.crabLotStatus != 'Allocating' ||
+        inspection.crabLotStatus != (lot.rawWorkflowStatus ?? lot.status) ||
         inspection.declaredQuantity != lot.initialQuantity ||
         inspection.declaredDeadOnArrival != lot.deadOnArrival ||
         CrabLotStockingValidator.validateExpectedLotVersion(
@@ -243,12 +244,12 @@ class CrabLotStockingService extends ChangeNotifier {
       return false;
     }
     if (r.status != 'Accepted' ||
-        r.result != CrabLotInspectionResult.good ||
+        r.stockingQuantity <= 0 || r.stockingQuantity > r.actualLiveQuantity ||
         r.actualQuantity <= 0 ||
         r.actualDeadOnArrival < 0 ||
         r.actualDeadOnArrival > r.actualQuantity ||
         r.actualLiveQuantity != r.actualQuantity - r.actualDeadOnArrival ||
-        CrabLotStockingValidator.validateTargetQuantity(r.actualLiveQuantity) !=
+        CrabLotStockingValidator.validateTargetQuantity(r.stockingQuantity) !=
             null ||
         !_validReport(
           r,
@@ -744,27 +745,29 @@ class CrabLotStockingService extends ChangeNotifier {
     }
   }
 
-  Future<(Map<String, int>, int)> loadAreaPlanCapacity(FarmingBatchRecord lot) async {
-    final generation = _scopeGeneration;
+  Future<(FarmingBatchRecord, Map<String, int>, int)> loadStockingPlan(
+      FarmingBatchRecord lot) async {
+    final generation = scopeGeneration;
     if (!canManageLot(lot)) throw StateError('Không có quyền quản lý lô.');
-    final fresh = await _api.fetchCrabLot(token, lot.id);
     final inspection = await _api.fetchCrabLotInspectionDetails(token, lot.id);
-    final ids = fresh.farmingAreaIds.map((x) => x.toLowerCase()).toSet();
-    final capacity = await _api.fetchImportCapacity(token, ids, lotId: lot.id);
-    final tasks = await loadAreaTasks(fresh);
-    if (!isScopeCurrent(generation) || !canManageLot(fresh)) throw StateError('Phạm vi đã thay đổi.');
-    for (final task in tasks) {
-      final id = task.farmingAreaId.toLowerCase();
-      if (capacity.containsKey(id)) capacity[id] = capacity[id]! + task.registeredQuantity;
+    final fresh = await _api.fetchCrabLot(token, lot.id);
+    if (!isScopeCurrent(generation) || !canManageLot(fresh) ||
+        fresh.displayWorkflowStatus != CrabLotWorkflowStatus.pendingStocking ||
+        (inspection.latestReport?.stockingQuantity ?? 0) <= 0) {
+      throw StateError('Hãy chốt số cua tiếp nhận trước khi phân bổ.');
     }
-    return (capacity, inspection.crabLotConcurrencyVersion);
+    final capacity = await _api.fetchImportCapacity(token,
+      fresh.farmingAreaIds.map((id) => id.toLowerCase()).toSet(), lotId: lot.id);
+    if (!isScopeCurrent(generation)) throw StateError('Phạm vi quản lý đã thay đổi.');
+    return (fresh, capacity, inspection.crabLotConcurrencyVersion);
   }
 
-  Future<void> adjustAreaPlan(FarmingBatchRecord lot, int version, Map<String, int> plan) async {
-    final generation = _scopeGeneration;
+  Future<void> saveStockingPlan(FarmingBatchRecord lot, int version,
+      Map<String, int> plan) async {
+    final generation = scopeGeneration;
     if (!canManageLot(lot)) throw StateError('Không có quyền quản lý lô.');
     await _api.adjustCrabLotAreaPlan(token, lot.id, version, plan);
-    if (!isScopeCurrent(generation)) throw StateError('Phạm vi đã thay đổi.');
+    if (!isScopeCurrent(generation)) throw StateError('Phạm vi quản lý đã thay đổi.');
   }
 
   final Set<String> _multiAreaPending = {};
@@ -792,7 +795,7 @@ class CrabLotStockingService extends ChangeNotifier {
       final inspection = await _api.fetchCrabLotInspectionDetails(token, lot.id);
       final tasks = await loadAreaTasks(fresh);
       final original = fresh.plannedAreaQuantities[area.toLowerCase()] ??
-          (fresh.farmingAreaIds.length == 1 ? inspection.latestReport?.actualLiveQuantity ?? 0 : 0);
+          (fresh.farmingAreaIds.length == 1 ? inspection.latestReport?.stockingQuantity ?? 0 : 0);
       final decisions = StockingAreaDecisions.fromRows(await _api.fetchAreaInspections(token, lot.id), expectedAreas: fresh.farmingAreaIds);
       final target = decisions.target(area, original);
       if (!current() || !isAcceptedInspectionEligible(fresh, inspection, allowStarted: true) ||

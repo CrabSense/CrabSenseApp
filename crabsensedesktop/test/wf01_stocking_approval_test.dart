@@ -36,7 +36,7 @@ Map<String, dynamic> fixture({bool submitted = false, bool valid = true}) {
     if (submitted) 'submittedAt': ts,
   };
   final lifecycle = <String, dynamic>{
-    'lotStatus': submitted ? 'PendingApproval' : 'Allocating',
+    'lotStatus': 'Allocating',
     'assignmentStatus': submitted ? 'SummarySubmitted' : 'InProgress',
     'lotConcurrencyVersion': 3,
     'assignmentConcurrencyVersion': 7,

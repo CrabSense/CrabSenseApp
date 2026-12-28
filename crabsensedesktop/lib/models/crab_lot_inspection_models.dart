@@ -31,6 +31,10 @@ class CreateDirectCrabLotInspectionRequest {
     required this.actualQuantity,
     required this.actualDeadOnArrival,
     required this.result,
+    this.healthyQuantity,
+    this.weakQuantity,
+    this.injuredQuantity,
+    this.acceptedQuantity,
     this.conditionNotes,
     this.rejectionReason,
     List<String> evidenceUrls = const [],
@@ -38,6 +42,10 @@ class CreateDirectCrabLotInspectionRequest {
 
   final int actualQuantity;
   final int actualDeadOnArrival;
+  final int? healthyQuantity;
+  final int? weakQuantity;
+  final int? injuredQuantity;
+  final int? acceptedQuantity;
   final CrabLotInspectionResult result;
   final String? conditionNotes;
   final String? rejectionReason;
@@ -53,6 +61,12 @@ class CreateDirectCrabLotInspectionRequest {
       'actualQuantity': actualQuantity,
       'actualDeadOnArrival': actualDeadOnArrival,
       'result': result.wireValue,
+      if (acceptedQuantity != null) ...{
+        'healthyQuantity': healthyQuantity,
+        'weakQuantity': weakQuantity,
+        'injuredQuantity': injuredQuantity,
+        'acceptedQuantity': acceptedQuantity,
+      },
       if (notes != null && notes.isNotEmpty) 'conditionNotes': notes,
       if (reason != null && reason.isNotEmpty) 'rejectionReason': reason,
       'evidenceUrls': evidenceUrls.toList(growable: false),
@@ -122,6 +136,10 @@ class CrabLotInspectionReport {
     required this.actualQuantity,
     required this.actualDeadOnArrival,
     required this.actualLiveQuantity,
+    this.healthyQuantity,
+    this.weakQuantity,
+    this.injuredQuantity,
+    this.acceptedQuantity,
     required this.result,
     required this.conditionNotes,
     required this.rejectionReason,
@@ -146,6 +164,12 @@ class CrabLotInspectionReport {
   final int actualQuantity;
   final int actualDeadOnArrival;
   final int actualLiveQuantity;
+  final int? healthyQuantity;
+  final int? weakQuantity;
+  final int? injuredQuantity;
+  final int? acceptedQuantity;
+  int get stockingQuantity => acceptedQuantity ??
+      (result == CrabLotInspectionResult.good ? actualLiveQuantity : 0);
   final CrabLotInspectionResult result;
   final String? conditionNotes;
   final String? rejectionReason;
@@ -175,6 +199,10 @@ class CrabLotInspectionReport {
       actualQuantity: _requiredInt(json, 'actualQuantity'),
       actualDeadOnArrival: _requiredInt(json, 'actualDeadOnArrival'),
       actualLiveQuantity: _requiredInt(json, 'actualLiveQuantity'),
+      healthyQuantity: json['healthyQuantity'] as int?,
+      weakQuantity: json['weakQuantity'] as int?,
+      injuredQuantity: json['injuredQuantity'] as int?,
+      acceptedQuantity: json['acceptedQuantity'] as int?,
       result: CrabLotInspectionResult.fromWire(
         _requiredString(json, 'result'),
       ),
@@ -236,6 +264,7 @@ class CrabLotDirectInspectionResponse {
     required this.reviewedByUserId,
     required this.reviewedAt,
     required this.crabLotStatus,
+    this.acceptedQuantity,
   }) : evidenceUrls = List.unmodifiable(evidenceUrls);
 
   final String id;
@@ -261,6 +290,7 @@ class CrabLotDirectInspectionResponse {
   final String? reviewedByUserId;
   final DateTime? reviewedAt;
   final String crabLotStatus;
+  final int? acceptedQuantity;
 
   bool get isAccepted => reportStatus == 'Accepted';
 
@@ -293,6 +323,7 @@ class CrabLotDirectInspectionResponse {
       reviewedByUserId: _optionalString(json, 'reviewedByUserId'),
       reviewedAt: _optionalDate(json, 'reviewedAt'),
       crabLotStatus: _requiredString(json, 'crabLotStatus'),
+      acceptedQuantity: json['acceptedQuantity'] as int?,
     );
 
     _verifyActualQuantities(

@@ -100,6 +100,9 @@ const _assignmentStatuses = {'Assigned', 'Completed'};
 const _reportStatuses = {'Submitted', 'Accepted', 'ChangesRequested'};
 const _lotStatuses = {
   'Pending',
+    'PendingInspection',
+    'Inspecting',
+    'PendingStocking',
   'Allocating',
   'PendingApproval',
   'Completed',
@@ -192,13 +195,13 @@ class CrabLotInspectionTask {
   bool get canSubmitInitialReport =>
       isStaffInspection &&
       assignmentStatus == 'Assigned' &&
-      crabLotStatus == 'Pending' &&
+      const {'Pending', 'PendingInspection', 'Inspecting'}.contains(crabLotStatus) &&
       latestReportId == null;
 
   bool get canSubmitCorrection =>
       isStaffInspection &&
       assignmentStatus == 'Assigned' &&
-      crabLotStatus == 'Pending' &&
+      const {'Pending', 'PendingInspection', 'Inspecting'}.contains(crabLotStatus) &&
       latestReportId != null &&
       latestReportStatus == 'ChangesRequested';
 
@@ -405,14 +408,14 @@ class CrabLotInspectionDetails {
   bool get canSubmitInitialReport =>
       assignment?.isStaffInspection == true &&
       assignment?.isAssigned == true &&
-      crabLotStatus == 'Pending' &&
+      const {'Pending', 'PendingInspection', 'Inspecting'}.contains(crabLotStatus) &&
       latestReport == null &&
       reports.isEmpty;
 
   bool get canSubmitCorrection =>
       assignment?.isStaffInspection == true &&
       assignment?.isAssigned == true &&
-      crabLotStatus == 'Pending' &&
+      const {'Pending', 'PendingInspection', 'Inspecting'}.contains(crabLotStatus) &&
       latestReport?.isChangesRequested == true;
 
   bool get canSubmitReport => canSubmitInitialReport || canSubmitCorrection;

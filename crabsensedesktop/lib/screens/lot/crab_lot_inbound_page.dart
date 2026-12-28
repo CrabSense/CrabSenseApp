@@ -456,7 +456,7 @@ class _CrabLotInboundPageState extends State<CrabLotInboundPage> {
     if (!mounted) return;
     ScaffoldMessenger.of(context).showSnackBar(SnackBar(
       content:
-          Text(ok ? 'Đã xóa mềm lô.' : (_svc.error ?? 'Không thể xóa lô.')),
+          Text(ok ? 'Đã xóa lô.' : (_svc.error ?? 'Không thể xóa lô.')),
     ));
     if (ok) {
       setState(() {
@@ -787,7 +787,7 @@ class _CrabLotInboundPageState extends State<CrabLotInboundPage> {
       return;
     }
     for (final status in CrabLotWorkflowStatus.values) {
-      if (status.isCanonical && status.name == value) {
+      if (status.isFilterable && status.name == value) {
         _svc.setStatusFilter(status);
         return;
       }
@@ -811,7 +811,6 @@ class _CrabLotInboundPageState extends State<CrabLotInboundPage> {
     }
     final lots = _paged;
     final filtered = _filtered;
-    final k = _svc.kpis;
     return LayoutBuilder(
       builder: (context, constraints) {
         final compact = constraints.maxHeight < 820;
@@ -825,7 +824,7 @@ class _CrabLotInboundPageState extends State<CrabLotInboundPage> {
             children: [
               _header(),
               SizedBox(height: sectionGap),
-              _kpis(k, compact: compact),
+              _kpis(compact: compact),
               if (_svc.error != null) ...[
                 SizedBox(height: compact ? 4 : 8),
                 Text(
@@ -933,13 +932,10 @@ class _CrabLotInboundPageState extends State<CrabLotInboundPage> {
     });
   }
 
-  Widget _kpis(CrabLotInboundKpis k, {required bool compact}) {
+  Widget _kpis({required bool compact}) {
     return LayoutBuilder(
       builder: (context, c) {
-        final cancelledLots = _svc.lots
-            .where((lot) =>
-                lot.displayWorkflowStatus == CrabLotWorkflowStatus.cancelled)
-            .length;
+        final counts = _svc.workflowCounts;
         // Keep the five summary cards together on a normal desktop viewport.
         // On medium screens use a centered 3+2 layout so the last row does not
         // leave a single card awkwardly aligned to the left.
@@ -951,50 +947,20 @@ class _CrabLotInboundPageState extends State<CrabLotInboundPage> {
         final gap = compact ? 7.0 : 10.0;
         final w = (c.maxWidth - gap * (cols - 1)) / cols;
         final items = [
-          _Kpi(
-            icon: Icons.inventory_2_outlined,
-            label: 'TỔNG LÔ ĐÃ KHAI BÁO',
-            value: formatInt(k.totalLots),
-            hint: '',
-            color: DashboardColors.brand,
-          ),
-          _Kpi(
-            icon: Icons.task_alt_rounded,
-            label: 'LÔ ĐÃ ĐƯỢC DUYỆT',
-            value: formatInt(k.approvedLots),
-            hint: '',
-            color: DashboardColors.brandGreen,
-          ),
-          _Kpi(
-            icon: Icons.set_meal_outlined,
-            label: 'CUA KHAI BÁO',
-            value: formatInt(k.totalCrabs),
-            hint: '',
-            color: kLotCoral,
-          ),
-          _Kpi(
-            icon: Icons.cancel_outlined,
-            label: 'LÔ BỊ HỦY',
-            value: formatInt(cancelledLots),
-            hint: '',
-            color: DashboardColors.risk,
-          ),
-          _Kpi(
-            icon: Icons.pending_actions_outlined,
-            label: 'LÔ ĐANG XỬ LÝ',
-            value: formatInt(_svc.lots
-                .where((lot) =>
-                    !lot.isClosed &&
-                    const {
-                      CrabLotWorkflowStatus.pending,
-                      CrabLotWorkflowStatus.inspecting,
-                      CrabLotWorkflowStatus.allocating,
-                      CrabLotWorkflowStatus.pendingApproval
-                    }.contains(lot.workflowStatus))
-                .length),
-            hint: '',
-            color: kLotTeal,
-          ),
+          for (final (status, icon) in const [
+            (CrabLotWorkflowStatus.pending, Icons.fact_check_outlined),
+            (CrabLotWorkflowStatus.pendingStocking, Icons.inventory_2_outlined),
+            (CrabLotWorkflowStatus.allocating, Icons.pending_actions_outlined),
+            (CrabLotWorkflowStatus.completed, Icons.task_alt_rounded),
+            (CrabLotWorkflowStatus.cancelled, Icons.cancel_outlined),
+          ])
+            _Kpi(
+              icon: icon,
+              label: status.label,
+              value: formatInt(counts[status] ?? 0),
+              hint: '',
+              color: status.color,
+            ),
         ];
         return Wrap(
           alignment: WrapAlignment.center,
@@ -1051,7 +1017,7 @@ class _CrabLotInboundPageState extends State<CrabLotInboundPage> {
                 items: [
                   ('all', 'Tất cả trạng thái'),
                   for (final status in CrabLotWorkflowStatus.values)
-                    if (status.isCanonical) (status.name, status.label),
+                    if (status.isFilterable) (status.name, status.label),
                 ],
                 onSelected: _selectStatus,
               ),
@@ -1114,7 +1080,7 @@ class _CrabLotInboundPageState extends State<CrabLotInboundPage> {
             child: LayoutBuilder(
               builder: (context, constraints) {
                 final title = Text(
-                  'Danh sách lô nhập (${filtered.length})',
+                  'Danh sách lô nhập',
                   style: bvText(
                     fontSize: 15,
                     fontWeight: FontWeight.w800,

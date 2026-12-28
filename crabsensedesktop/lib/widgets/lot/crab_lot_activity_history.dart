@@ -29,7 +29,7 @@ class _CrabLotActivityHistoryState extends State<CrabLotActivityHistory> {
     'Area:Disposition:RejectLot': 'Từ chối toàn lô',
     'CreateCrabLot': 'Tạo lô cua',
     'UpdateCrabLot': 'Cập nhật lô cua',
-    'SoftDeleteCrabLot': 'Xóa mềm lô cua',
+    'SoftDeleteCrabLot': 'Xóa lô',
     'CloseCrabLot': 'Đóng lô cua',
     'AssignCrabLotInspection': 'Phân công kiểm tra',
     'ReassignCrabLotInspection': 'Đổi nhân viên kiểm tra',

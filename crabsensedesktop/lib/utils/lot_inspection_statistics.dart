@@ -26,9 +26,7 @@ class LotInspectionStatistics {
         received: legacyReport.actualQuantity,
         dead: legacyReport.actualDeadOnArrival,
         eligible: legacyReport.isAccepted
-            ? (legacyReport.result == CrabLotInspectionResult.good
-                ? legacyReport.actualLiveQuantity
-                : 0)
+            ? legacyReport.stockingQuantity
             : null,
       );
     }

@@ -70,7 +70,6 @@ void main() {
       null,
       '',
       'Unknown',
-      'Inspecting',
       'Closed',
       'UnexpectedState',
     ]) {
@@ -93,6 +92,23 @@ void main() {
     expect(CrabLotWorkflowStatus.completed.isTerminal, isTrue);
     expect(CrabLotWorkflowStatus.cancelled.isTerminal, isTrue);
     expect(CrabLotWorkflowStatus.pendingApproval.isTerminal, isFalse);
+  });
+
+  test('display stages follow workflow without changing the permission state',
+      () {
+    for (final (workflow, stage, expected) in [
+      ('PendingInspection', 'PendingInspection', CrabLotWorkflowStatus.pending),
+      ('PendingInspection', 'Inspecting', CrabLotWorkflowStatus.inspecting),
+      ('Allocating', 'PendingStocking', CrabLotWorkflowStatus.pendingStocking),
+      ('Allocating', 'Allocating', CrabLotWorkflowStatus.allocating),
+      ('Completed', 'Completed', CrabLotWorkflowStatus.completed),
+      ('Cancelled', 'Cancelled', CrabLotWorkflowStatus.cancelled),
+    ]) {
+      final record = lot({'workflowStatus': stage});
+      expect(record.workflowStatus.api, workflow);
+      expect(record.displayWorkflowStatus, expected);
+      expect(expected.isFilterable, isTrue);
+    }
   });
 
   // CT-02
@@ -313,13 +329,10 @@ void main() {
     expect(service.canEditLot(completed), isFalse);
     expect(service.canDeleteLot(completed), isFalse);
 
-    final awaitingApproval = lot({
-      'status': 'PendingApproval',
-      'workflowStatus': 'PendingApproval',
-      'stockedAt': '2026-12-05T08:30:45Z',
-    });
-
-    expect(service.canCloseLot(awaitingApproval), isFalse);
+    for (final status in ['PendingInspection', 'Inspecting', 'PendingStocking', 'Allocating']) {
+      final incomplete = lot({'status': status, 'workflowStatus': status});
+      expect(service.canCloseLot(incomplete), isFalse, reason: status);
+    }
 
     final unknown = lot({
       'status': 'Unknown',
@@ -361,9 +374,10 @@ void main() {
 
     // A generic update must never send workflow status over HTTP.
     for (final status in [
-      'Pending',
+      'PendingInspection',
+      'Inspecting',
+      'PendingStocking',
       'Allocating',
-      'PendingApproval',
       'Completed',
       'Cancelled',
       '',

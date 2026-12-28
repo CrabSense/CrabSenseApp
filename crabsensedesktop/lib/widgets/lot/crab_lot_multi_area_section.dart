@@ -33,7 +33,6 @@ class _MultiAreaState extends State<CrabLotMultiAreaSection> {
   String? _error;
   Map<String, String> _staffNames = {};
   bool _busy = false;
-  bool _assigning = false;
   int _revision = 0;
   final Set<String> _expanded = {};
   bool get _current => mounted && widget.scopeCurrent();
@@ -84,28 +83,32 @@ class _MultiAreaState extends State<CrabLotMultiAreaSection> {
     }
   }
 
-  bool get _canAdjustPlan => widget.enabled &&
-      !widget.lot.isClosed &&
-      widget.lot.workflowStatus == CrabLotWorkflowStatus.pending &&
-      widget.lot.plannedAreaQuantities.isNotEmpty &&
-      _decisions != null &&
-      !_decisions!.hasRecordedDecision;
+  bool get _awaitingLotInspection =>
+      widget.lot.displayWorkflowStatus == CrabLotWorkflowStatus.pending ||
+      widget.lot.displayWorkflowStatus == CrabLotWorkflowStatus.inspecting;
 
-  Future<void> _adjust() async {
-    if (!_current || _busy || !_canAdjustPlan) return;
+  bool get _canPlanStocking => widget.enabled && !widget.lot.isClosed &&
+      widget.lot.displayWorkflowStatus == CrabLotWorkflowStatus.pendingStocking &&
+      _tasks?.isEmpty == true && _decisions?.hasInspections == false;
+
+  Future<void> _planStocking() async {
+    if (!_current || _busy || !_canPlanStocking) return;
     setState(() { _busy = true; _error = null; });
     try {
-      final (capacity, version) = await widget.service.loadAreaPlanCapacity(widget.lot);
-      if (!_current) return;
-      final plan = await showDialog<Map<String, int>>(context: context,
-        builder: (_) => _AreaPlanDialog(lot: widget.lot, capacity: capacity, names: widget.areaNames));
+      final (lot, capacity, version) = await widget.service.loadStockingPlan(widget.lot);
+      if (!mounted || !_current) return;
+      final plan = await showDialog<Map<String, int>>(
+        context: context,
+        builder: (_) => _StockingPlanDialog(
+          lot: lot, capacity: capacity, areaNames: widget.areaNames),
+      );
       if (!_current || plan == null) return;
-      await widget.service.adjustAreaPlan(widget.lot, version, plan);
-      await widget.onWorkflowRefresh();
-    } catch (_) {
-      if (_current) setState(() => _error = 'Không lưu được kế hoạch. Hãy tải lại và kiểm tra sức chứa.');
+      await widget.service.saveStockingPlan(lot, version, plan);
+      if (_current) await widget.onWorkflowRefresh();
+    } catch (error) {
+      if (_current) setState(() => _error = 'Không lưu được phân bổ. ${_errorDetail(error)}');
     } finally {
-      if (_current) { setState(() => _busy = false); await _load(); }
+      if (_current) setState(() => _busy = false);
     }
   }
 
@@ -116,7 +119,6 @@ class _MultiAreaState extends State<CrabLotMultiAreaSection> {
     if (_decisions!.target(area, planned) <= 0) return;
     setState(() {
       _busy = true;
-      _assigning = true;
       _error = null;
     });
     final generation = widget.service.scopeGeneration;
@@ -164,7 +166,6 @@ class _MultiAreaState extends State<CrabLotMultiAreaSection> {
         } finally {
           if (_current) {
             setState(() {
-              _assigning = false;
               final message = assignmentError;
               final reloadError = _error;
               if (message != null) {
@@ -184,7 +185,7 @@ class _MultiAreaState extends State<CrabLotMultiAreaSection> {
     final plan = planned.isNotEmpty ? planned : <String, int>{
       for (final id in widget.lot.farmingAreaIds)
         id.toLowerCase(): tasks?.where((t) => t.farmingAreaId.toLowerCase() == id.toLowerCase()).firstOrNull?.targetQuantity ??
-          widget.service.stateFor(widget.lot.id).targetQuantity ?? widget.lot.registrationTargetQuantity ?? widget.lot.initialQuantity
+          0
     };
     return GlassCard(padding: const EdgeInsets.all(LotDetailTokens.cardPadding), child: Column(
       crossAxisAlignment: CrossAxisAlignment.stretch, children: [
@@ -192,21 +193,34 @@ class _MultiAreaState extends State<CrabLotMultiAreaSection> {
           Expanded(child: Text('Thả cua theo khu', style: Theme.of(context).textTheme.titleMedium)),
           IconButton(onPressed: _busy ? null : _load, icon: const Icon(Icons.refresh, size: 20), tooltip: 'Tải lại'),
         ]),
-        if (_canAdjustPlan)
-          Align(alignment: Alignment.centerLeft, child: TextButton.icon(
-            onPressed: _busy ? null : _adjust, icon: const Icon(Icons.tune),
-            label: const Text('Điều chỉnh phân bổ'))),
-        if (_busy && !_assigning) const LinearProgressIndicator(),
+        if (_awaitingLotInspection)
+          Padding(
+            padding: const EdgeInsets.only(top: 4, bottom: 4),
+            child: Text(
+              'Chờ kiểm tra',
+              style: TextStyle(color: LotDetailTokens.textSecondary),
+            ),
+          ),
+        if (_canPlanStocking ||
+            (tasks == null && _error == null && widget.enabled &&
+                !widget.lot.isClosed &&
+                widget.lot.displayWorkflowStatus == CrabLotWorkflowStatus.pendingStocking))
+          Align(
+            alignment: Alignment.centerLeft,
+            child: FilledButton.icon(
+              onPressed: _busy || !_canPlanStocking ? null : _planStocking,
+              icon: const Icon(Icons.tune, size: 18),
+              label: const Text('Phân bổ cua theo sức chứa'),
+            ),
+          ),
         if (_error != null) Text(_error!, style: TextStyle(color: Theme.of(context).colorScheme.error)),
-        if (tasks != null) ...[
-          const SizedBox(height: 12),
-          _workTable(plan, tasks),
-          if (tasks.isNotEmpty)
+        const SizedBox(height: 12),
+        _workTable(plan, tasks ?? const []),
+        if (tasks?.isNotEmpty == true)
             CrabLotStockingSummaryMonitor(key: ValueKey(_revision), service: widget.service,
               lot: widget.lot, staffName: 'Theo từng khu', managerName: 'Quản lý phụ trách',
               areaName: 'Các khu của lô', scopeCurrent: () => _current,
               onWorkflowRefresh: () async { await widget.onWorkflowRefresh(); await _load(); }),
-        ],
       ]));
   }
 
@@ -262,23 +276,37 @@ class _MultiAreaState extends State<CrabLotMultiAreaSection> {
   Widget _workRow(String area, int planned, CrabLotStockingTask? task,
       bool rejected, Widget Function(int, Widget) cell, double width) {
     final decisions = _decisions;
-    final ready = decisions != null && decisions.allDecided && decisions.hasInspections;
-    final target = ready ? decisions.target(area, planned) : null;
+    final plannedAfterInspection = decisions?.hasInspections == false &&
+        widget.lot.plannedAreaQuantities.values.any((quantity) => quantity > 0) &&
+        widget.lot.plannedAreaQuantities.entries.fold<int>(0, (sum, item) => sum + item.value) ==
+            widget.lot.registrationTargetQuantity;
+    final ready = decisions != null && (plannedAfterInspection ||
+        (decisions.allDecided && decisions.hasInspections));
+    final target = task?.targetQuantity ?? (ready ? decisions.target(area, planned) : null);
     final registered = task?.registeredQuantity ?? (ready ? 0 : null);
     final remaining = task?.remainingQuantity ?? target;
     final complete = task?.assignmentStatus == CrabLotStockingAssignmentStatus.completed;
-    final canAssign = decisions != null && decisions.target(area, planned) > 0 && !rejected;
-    final status = rejected ? 'Không tiếp nhận cua' : complete ? 'Đã hoàn thành' :
-        !ready && !canAssign ? 'Chờ chốt kiểm tra' : task == null ? 'Chưa phân công' :
-        switch (task.assignmentStatus) {
-          CrabLotStockingAssignmentStatus.assigned => 'Chờ bắt đầu',
-          CrabLotStockingAssignmentStatus.inProgress => remaining == 0
-              ? 'Đủ chỉ tiêu · Chờ xác nhận' : 'Đang thả cua',
-          CrabLotStockingAssignmentStatus.summarySubmitted => 'Đã gửi tổng kết',
-          CrabLotStockingAssignmentStatus.completed => 'Đã hoàn thành',
-        };
+    final canAssign = ready && target != null && target > 0 && !rejected && (widget.lot.displayWorkflowStatus == CrabLotWorkflowStatus.pendingStocking || widget.lot.displayWorkflowStatus == CrabLotWorkflowStatus.allocating);
+    final status = switch (task?.assignmentStatus) {
+      CrabLotStockingAssignmentStatus.assigned => 'Đã phân công',
+      CrabLotStockingAssignmentStatus.inProgress => remaining == 0
+          ? 'Đủ chỉ tiêu'
+          : 'Đang thả',
+      CrabLotStockingAssignmentStatus.summarySubmitted => 'Đã gửi tổng kết',
+      CrabLotStockingAssignmentStatus.completed => 'Hoàn thành',
+      null when rejected => 'Không tiếp nhận',
+      null when widget.lot.displayWorkflowStatus == CrabLotWorkflowStatus.cancelled => 'Lô đã hủy',
+      null when _awaitingLotInspection || (_tasks == null && _error == null) => '—',
+      null when decisions == null => 'Chưa có dữ liệu',
+      null when !ready => widget.lot.displayWorkflowStatus == CrabLotWorkflowStatus.pendingStocking
+          ? 'Chưa phân bổ'
+          : 'Chưa có chỉ tiêu',
+      null when target == 0 => 'Không phân bổ',
+      null => 'Chưa giao việc',
+    };
     final names = task?.activeStaffUserIds.map((id) => _staffNames[id.toLowerCase()] ?? id).join(', ');
-    final expanded = _expanded.contains(area);
+    final details = _areaCard(area, planned, task);
+    final expanded = details != null && _expanded.contains(area);
     final assigning = task == null && canAssign;
     final progressTarget = task?.targetQuantity ?? target;
     final fraction = progressTarget != null && progressTarget > 0 && registered != null
@@ -299,7 +327,7 @@ class _MultiAreaState extends State<CrabLotMultiAreaSection> {
           ])),
         cell(6, Text(status, style: TextStyle(fontWeight: FontWeight.w600,
           color: rejected ? LotDetailTokens.danger : complete ? LotDetailTokens.success : null))),
-        cell(7, TextButton.icon(
+        cell(7, !assigning && details == null ? const SizedBox.shrink() : TextButton.icon(
           style: TextButton.styleFrom(
             padding: const EdgeInsets.symmetric(horizontal: 8),
           ),
@@ -320,8 +348,7 @@ class _MultiAreaState extends State<CrabLotMultiAreaSection> {
           ),
         )),
       ]),
-      if (expanded)
-        SizedBox(width: width, child: _areaCard(area, planned, task)),
+      if (expanded) SizedBox(width: width, child: details),
       const Divider(height: 1),
     ]);
   }
@@ -486,7 +513,7 @@ class _MultiAreaState extends State<CrabLotMultiAreaSection> {
     );
   }
 
-  Widget _areaCard(String area, int target, CrabLotStockingTask? task) {
+  Widget? _areaCard(String area, int target, CrabLotStockingTask? task) {
     final decisions = _decisions;
     final effective = decisions?.target(area, target) ?? 0;
     final theme = Theme.of(context);
@@ -513,20 +540,15 @@ class _MultiAreaState extends State<CrabLotMultiAreaSection> {
             icon: const Icon(Icons.manage_accounts_outlined),
             label: const Text('Thay đổi phân công'),
           ),
-      ] else if (effective > 0)
-        FilledButton(
-          onPressed: widget.enabled && !_busy ? () => _assign(area) : null,
-          child: const Text('Phân công thả cua'),
-        ),
+      ],
     ];
     final hasAdjustedTarget = task != null && task.targetQuantity < effective;
     final showPlanned = decisions?.allDecided == true && target != effective;
     final notes = <String>[
       if (showPlanned) 'Dự kiến ban đầu: $target con',
       if (hasAdjustedTarget) 'Chỉ tiêu sau duyệt báo thiếu: ${task.targetQuantity} con',
-      if (decisions == null) 'Chưa tải được kết quả kiểm tra.',
     ];
-    if (notes.isEmpty && actions.isEmpty) return const SizedBox.shrink();
+    if (notes.isEmpty && actions.isEmpty) return null;
 
     return Padding(
       padding: const EdgeInsets.fromLTRB(12, 4, 12, 8),
@@ -543,54 +565,208 @@ class _MultiAreaState extends State<CrabLotMultiAreaSection> {
   }
 }
 
-class _AreaPlanDialog extends StatefulWidget {
-  const _AreaPlanDialog({required this.lot, required this.capacity, required this.names});
+class _StockingPlanDialog extends StatefulWidget {
+  const _StockingPlanDialog({
+    required this.lot,
+    required this.capacity,
+    required this.areaNames,
+  });
+
   final FarmingBatchRecord lot;
   final Map<String, int> capacity;
-  final Map<String, String> names;
+  final Map<String, String> areaNames;
+
   @override
-  State<_AreaPlanDialog> createState() => _AreaPlanDialogState();
+  State<_StockingPlanDialog> createState() => _StockingPlanDialogState();
 }
 
-class _AreaPlanDialogState extends State<_AreaPlanDialog> {
-  late final Map<String, TextEditingController> controllers = {
-    for (final id in widget.capacity.keys)
-      id: TextEditingController(text: '${widget.lot.plannedAreaQuantities[id] ?? 0}'),
+Map<String, int>? suggestStockingAllocation(
+  Map<String, int> capacity,
+  int target,
+) {
+  final available = capacity.values.fold(0, (sum, count) => sum + count);
+  if (target <= 0 || target > available || capacity.values.any((count) => count < 0)) {
+    return null;
+  }
+
+  final quantities = capacity.map(
+    (area, boxes) => MapEntry(area, target * boxes ~/ available),
+  );
+  final priority = capacity.keys.toList()
+    ..sort((a, b) {
+      final remainderA = target * capacity[a]! % available;
+      final remainderB = target * capacity[b]! % available;
+      final order = remainderB.compareTo(remainderA);
+      return order == 0 ? a.compareTo(b) : order;
+    });
+  final assigned = quantities.values.fold(0, (sum, count) => sum + count);
+  for (final area in priority.take(target - assigned)) {
+    quantities[area] = quantities[area]! + 1;
+  }
+  return quantities;
+}
+
+class _StockingPlanDialogState extends State<_StockingPlanDialog> {
+  late final _inputs = {
+    for (final area in widget.capacity.keys)
+      area: TextEditingController(
+        text: widget.capacity.length == 1
+            ? (widget.lot.registrationTargetQuantity ?? 0).toString()
+            : (widget.lot.plannedAreaQuantities[area] ?? 0).toString(),
+      ),
   };
-  int? value(String id) => int.tryParse(controllers[id]!.text.trim());
-  int get total => widget.lot.registrationTargetQuantity ?? widget.lot.initialQuantity;
+
+  Widget _allocationRow(Widget area, Widget capacity, Widget quota,
+      {bool heading = false}) => Padding(
+        padding: const EdgeInsets.symmetric(vertical: 8),
+        child: DefaultTextStyle.merge(
+          style: heading
+              ? const TextStyle(fontSize: 12, fontWeight: FontWeight.w700,
+                  color: LotDetailTokens.textSecondary)
+              : null,
+          child: Row(
+            children: [
+              Expanded(flex: 3, child: area),
+              const SizedBox(width: 8),
+              Expanded(flex: 2, child: capacity),
+              const SizedBox(width: 12),
+              Expanded(flex: 3, child: quota),
+            ],
+          ),
+        ),
+      );
+
   @override
   void dispose() {
-    for (final c in controllers.values) { c.dispose(); }
+    for (final input in _inputs.values) {
+      input.dispose();
+    }
     super.dispose();
   }
+
   @override
   Widget build(BuildContext context) {
-    final sum = controllers.keys.fold<int>(0, (n, id) => n + (value(id) ?? 0));
-    final valid = sum == total && controllers.keys.every((id) =>
-      value(id) != null && value(id)! >= 0 && value(id)! <= widget.capacity[id]!);
+    final quantities = _inputs.map((area, input) => MapEntry(area, int.tryParse(input.text)));
+    final target = widget.lot.registrationTargetQuantity ?? 0;
+    final total = quantities.values.fold<int>(0, (sum, value) => sum + (value ?? 0));
+    bool isValid(String area, int? quantity) =>
+        quantity != null && quantity >= 0 && quantity <= widget.capacity[area]!;
+    final available = widget.capacity.values.fold(0, (sum, count) => sum + count);
+    final valid = target > 0 && total == target &&
+        quantities.entries.every((entry) => isValid(entry.key, entry.value));
     return AlertDialog(
-      title: const Text('Điều chỉnh phân bổ theo khu'),
-      content: SizedBox(width: 420, child: SingleChildScrollView(child: Column(
-        mainAxisSize: MainAxisSize.min, crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          for (final id in controllers.keys) ...[
-            Text('${widget.names[id] ?? id} · Sức chứa ${widget.capacity[id]} con'),
-            TextField(controller: controllers[id], keyboardType: TextInputType.number,
-              decoration: InputDecoration(labelText: 'Số cua', errorText:
-                value(id) == null || value(id)! < 0 || value(id)! > widget.capacity[id]!
-                  ? 'Số lượng không hợp lệ' : null),
-              onChanged: (_) => setState(() {})),
-            const SizedBox(height: 12),
-          ],
-          Text('Tổng phân bổ: $sum / $total con'),
-        ],
-      ))),
+      title: const Text('Phân bổ cua đã tiếp nhận'),
+      content: SizedBox(
+        width: 440,
+        child: SingleChildScrollView(
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              Container(
+                padding: const EdgeInsets.all(12),
+                decoration: BoxDecoration(
+                  color: LotDetailTokens.activeTab,
+                  borderRadius: BorderRadius.circular(10),
+                ),
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.stretch,
+                  children: [
+                    Wrap(
+                      alignment: WrapAlignment.spaceBetween,
+                      crossAxisAlignment: WrapCrossAlignment.center,
+                      spacing: 12,
+                      runSpacing: 8,
+                      children: [
+                        Text('Đã phân bổ $total / $target con',
+                          style: Theme.of(context).textTheme.titleSmall),
+                        if (_inputs.length > 1)
+                          OutlinedButton.icon(
+                            onPressed: target > 0 && available >= target
+                                ? () {
+                                    final suggested = suggestStockingAllocation(
+                                        widget.capacity, target);
+                                    if (suggested == null) return;
+                                    setState(() {
+                                      for (final entry in suggested.entries) {
+                                        _inputs[entry.key]!.text = entry.value.toString();
+                                      }
+                                    });
+                                  }
+                                : null,
+                            icon: const Icon(Icons.auto_fix_high_outlined, size: 16),
+                            label: const Text('Tự động phân bổ'),
+                          ),
+                      ],
+                    ),
+                    if (available < target || total != target) ...[
+                      const SizedBox(height: 6),
+                      Text(
+                        available < target
+                            ? 'Thiếu ${target - available} hộp để phân bổ.'
+                            : total < target
+                                ? 'Còn ${target - total} con chưa phân bổ.'
+                                : 'Đã phân bổ vượt ${total - target} con.',
+                        style: TextStyle(
+                          color: available < target || total > target
+                              ? Theme.of(context).colorScheme.error
+                              : LotDetailTokens.textSecondary,
+                        ),
+                      ),
+                    ],
+                  ],
+                ),
+              ),
+              const SizedBox(height: 12),
+              _allocationRow(
+                const Text('Khu vực'),
+                const Text('Hộp khả dụng', textAlign: TextAlign.right),
+                const Text('Chỉ tiêu thả', textAlign: TextAlign.right),
+                heading: true,
+              ),
+              for (final entry in _inputs.entries) ...[
+                const Divider(height: 1),
+                _allocationRow(
+                  Text(widget.areaNames[entry.key] ?? entry.key,
+                      style: Theme.of(context).textTheme.titleSmall),
+                  Text('${widget.capacity[entry.key]} hộp',
+                      textAlign: TextAlign.right,
+                      style: const TextStyle(color: LotDetailTokens.textSecondary)),
+                  Semantics(
+                    label: 'Chỉ tiêu thả · ${widget.areaNames[entry.key] ?? entry.key}',
+                    child: TextField(
+                      controller: entry.value,
+                      readOnly: widget.capacity.length == 1,
+                      selectAllOnFocus: true,
+                      textAlign: TextAlign.right,
+                      keyboardType: TextInputType.number,
+                      decoration: InputDecoration(
+                        isDense: true,
+                        suffixText: 'con',
+                        errorMaxLines: 2,
+                        errorText: widget.capacity.length == 1 ||
+                                isValid(entry.key, quantities[entry.key])
+                            ? null
+                            : 'Từ 0 đến ${widget.capacity[entry.key]} con.',
+                      ),
+                      onChanged: (_) => setState(() {}),
+                    ),
+                  ),
+                ),
+              ],
+            ],
+          ),
+        ),
+      ),
       actions: [
         TextButton(onPressed: () => Navigator.pop(context), child: const Text('Hủy')),
-        FilledButton(onPressed: !valid ? null : () => Navigator.pop(context, {
-          for (final id in controllers.keys) if (value(id)! > 0) id: value(id)!,
-        }), child: const Text('Lưu phân bổ')),
+        FilledButton(
+          onPressed: valid ? () => Navigator.pop(context, {
+            for (final entry in quantities.entries)
+              if (entry.value! > 0) entry.key: entry.value!,
+          }) : null,
+          child: const Text('Xác nhận phân bổ'),
+        ),
       ],
     );
   }

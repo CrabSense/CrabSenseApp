@@ -5,6 +5,7 @@ import 'package:google_fonts/google_fonts.dart';
 import '../../config/app_env.dart';
 import '../../models/crab_individual.dart';
 import '../../models/crab_profile.dart';
+import '../../models/crab_status.dart';
 import '../crab/crab_auth_image.dart';
 import '../dashboard/glass_card.dart';
 import '../../utils/app_formatters.dart';
@@ -104,7 +105,7 @@ class _AssignedCrabsPanelState extends State<AssignedCrabsPanel> {
         children: [
           for (var i = 0; i < cells.length; i++)
             Expanded(
-              flex: const [3, 3, 2, 3, 2, 3][i],
+              flex: const [3, 2, 2, 2, 2, 3, 3][i],
               child: Padding(
                 padding: const EdgeInsets.symmetric(horizontal: 8),
                 child: cells[i],
@@ -134,14 +135,25 @@ class _AssignedCrabsPanelState extends State<AssignedCrabsPanel> {
     );
   }
 
+  String _currentStatus(CrabIndividual crab) {
+    if (crab.lifecycleStatus == CrabLifecycleStatus.harvested) {
+      return 'Đã thu hoạch';
+    }
+    if (crab.lifecycleStatus == CrabLifecycleStatus.dead) return 'Đã chết';
+    return (crab.hasCurrentBox ?? (crab.boxName?.isNotEmpty == true))
+        ? 'Còn trong hộp'
+        : 'Rời hộp';
+  }
+
   Widget _row(CrabIndividual crab) => _columns([
         _code(crab),
         Text(crab.areaName, style: _text()),
         Text(crab.rowName, style: _text()),
-        Text(crab.boxName ?? '—', style: _text(strong: true)),
+        Text(crab.initialBoxCode ?? '—', style: _text(strong: true)),
         Text('${crab.weightGram.toStringAsFixed(0)} g',
             style: _text(strong: true)),
         _initialConditionBadge(crab),
+        Text(_currentStatus(crab), style: _text(strong: true)),
       ]);
 
   Widget _mobileRow(CrabIndividual crab) => Column(
@@ -151,11 +163,12 @@ class _AssignedCrabsPanelState extends State<AssignedCrabsPanel> {
           const SizedBox(height: 6),
           Text('${crab.areaName} · ${crab.rowName}', style: _text(muted: true)),
           Text(
-              'Hộp: ${crab.boxName ?? '—'} · ${crab.weightGram.toStringAsFixed(0)} g',
+              'Hộp lúc thả: ${crab.initialBoxCode ?? '—'} · ${crab.weightGram.toStringAsFixed(0)} g',
               style: _text()),
           const SizedBox(height: 4),
           Text('Tình trạng lúc thả', style: _text(muted: true)),
           _initialConditionBadge(crab),
+          Text(_currentStatus(crab), style: _text(strong: true)),
         ],
       );
 
@@ -216,7 +229,7 @@ class _AssignedCrabsPanelState extends State<AssignedCrabsPanel> {
             crab.areaName,
             crab.areaCode,
             crab.rowName,
-            crab.boxName ?? '',
+            crab.initialBoxCode ?? '',
             crab.boxId
           ].any((value) => value.toLowerCase().contains(query));
       return matchesQuery;
@@ -321,9 +334,10 @@ class _AssignedCrabsPanelState extends State<AssignedCrabsPanel> {
                             'Mã cua',
                             'Khu vực',
                             'Dãy',
-                            'Hộp',
+                            'Hộp lúc thả',
                             'Trọng lượng',
                             'Tình trạng lúc thả',
+                            'Trạng thái hiện tại',
                           ])
                             Text(label,
                                 style:

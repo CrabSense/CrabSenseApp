@@ -1249,25 +1249,10 @@ class _CrabHomeScreenState extends ConsumerState<CrabHomeScreen> {
                   Icon(Icons.inventory_2_outlined, color: blue, size: 18),
                   SizedBox(width: 7),
                   Expanded(
-                    child: Column(
-                      crossAxisAlignment: CrossAxisAlignment.start,
-                      children: [
-                        Text(
-                          'Nhiệm vụ nhập hàng',
-                          style: TextStyle(
-                            fontSize: 10,
-                            fontWeight: FontWeight.w700,
-                          ),
-                        ),
-                        Text(
-                          'Kiểm tra lô cua và nhiệm vụ thả cua',
-                          style: TextStyle(
-                            fontSize: 8,
-                            color: Color(0xFF708090),
-                          ),
-                        ),
-                      ],
-                    ),
+                    child: Text(
+                      'Nhiệm vụ thả cua theo khu',
+                      style: TextStyle(fontSize: 10, fontWeight: FontWeight.w700),
+                    )
                   ),
                   Icon(
                     Icons.chevron_right_rounded,

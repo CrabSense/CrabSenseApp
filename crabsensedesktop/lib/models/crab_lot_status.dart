@@ -12,9 +12,9 @@ const kLotSlate = Color(0xFF94A3B8);
 enum CrabLotWorkflowStatus {
   pending,
 
-  // Temporary compatibility for existing UI consumers.
-  // Not a canonical WF-01 persisted status.
+  // Progress stages derived by the lot API.
   inspecting,
+  pendingStocking,
 
   allocating,
   pendingApproval,
@@ -33,8 +33,9 @@ enum CrabLotProgressBand { all, full, mid, low, none }
 
 extension CrabLotWorkflowStatusX on CrabLotWorkflowStatus {
   String get api => switch (this) {
-        CrabLotWorkflowStatus.pending => 'Pending',
+        CrabLotWorkflowStatus.pending => 'PendingInspection',
         CrabLotWorkflowStatus.inspecting => 'Inspecting',
+        CrabLotWorkflowStatus.pendingStocking => 'PendingStocking',
         CrabLotWorkflowStatus.allocating => 'Allocating',
         CrabLotWorkflowStatus.pendingApproval => 'PendingApproval',
         CrabLotWorkflowStatus.completed => 'Completed',
@@ -43,8 +44,9 @@ extension CrabLotWorkflowStatusX on CrabLotWorkflowStatus {
       };
 
   String get label => switch (this) {
-        CrabLotWorkflowStatus.pending => 'Chờ xử lý',
+        CrabLotWorkflowStatus.pending => 'Chờ kiểm tra',
         CrabLotWorkflowStatus.inspecting => 'Đang kiểm tra',
+        CrabLotWorkflowStatus.pendingStocking => 'Chờ phân hộp',
         CrabLotWorkflowStatus.allocating => 'Đang phân hộp',
         CrabLotWorkflowStatus.pendingApproval => 'Chờ phê duyệt',
         CrabLotWorkflowStatus.completed => 'Đã hoàn tất',
@@ -55,6 +57,7 @@ extension CrabLotWorkflowStatusX on CrabLotWorkflowStatus {
   Color get color => switch (this) {
         CrabLotWorkflowStatus.pending => kLotAmber,
         CrabLotWorkflowStatus.inspecting => kLotCyan,
+        CrabLotWorkflowStatus.pendingStocking => kLotAmber,
         CrabLotWorkflowStatus.allocating => kLotBlue,
         CrabLotWorkflowStatus.pendingApproval => kLotTeal,
         CrabLotWorkflowStatus.completed => DashboardColors.brandGreen,
@@ -68,6 +71,11 @@ extension CrabLotWorkflowStatusX on CrabLotWorkflowStatus {
       this == CrabLotWorkflowStatus.pendingApproval ||
       this == CrabLotWorkflowStatus.completed ||
       this == CrabLotWorkflowStatus.cancelled;
+
+  bool get isFilterable =>
+      (isCanonical && this != CrabLotWorkflowStatus.pendingApproval) ||
+      this == CrabLotWorkflowStatus.inspecting ||
+      this == CrabLotWorkflowStatus.pendingStocking;
 
   bool get isTerminal =>
       this == CrabLotWorkflowStatus.completed ||
@@ -88,7 +96,9 @@ extension CrabLotWorkflowStatusX on CrabLotWorkflowStatus {
     final key = (raw ?? '').trim().toLowerCase().replaceAll(' ', '');
 
     return switch (key) {
-      'pending' || 'choxuly' || 'chờxửlý' => CrabLotWorkflowStatus.pending,
+      'pendinginspection' || 'pending' || 'inspecting' || 'choxuly' || 'chờxửlý' =>
+        CrabLotWorkflowStatus.pending,
+      'pendingstocking' ||
       'allocating' ||
       'inprogress' ||
       'dangphanhop' ||

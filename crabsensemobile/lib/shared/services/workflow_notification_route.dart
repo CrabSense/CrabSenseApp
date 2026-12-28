@@ -71,7 +71,21 @@ String? rejectedInspectionLocation(Map<dynamic, dynamic> data) {
   ).toString();
 }
 
-/// Opens an assigned inspection directly from the staff notification.
+/// Redirects a retired inspection destination to the staff stocking inbox.
+String? redirectRetiredInspectionLink(String? link) {
+  if (link == null) return null;
+  final uri = Uri.tryParse(link);
+  if (uri == null) return null;
+  if (uri.path == '/work/crab-lot-inspection' ||
+      (uri.path == '/work/inbound-tasks' &&
+          (uri.queryParameters.containsKey('areaTaskId') ||
+              uri.queryParameters.containsKey('inspectionLotCode')))) {
+    return '/work/inbound-tasks';
+  }
+  return null;
+}
+
+/// Resolves older staff assignment notifications to the stocking inbox.
 /// Assignment notifications currently carry the lot code in their body.
 String? assignedInspectionLocation(Map<dynamic, dynamic> data) {
   final type =
@@ -86,7 +100,8 @@ String? assignedInspectionLocation(Map<dynamic, dynamic> data) {
   }
 
   final explicit = (data['deepLink'] ?? data['DeepLink'] ?? '').toString();
-  if (explicit.startsWith('/work/crab-lot-inspection')) return explicit;
+  final retired = redirectRetiredInspectionLink(explicit);
+  if (retired != null) return retired;
 
   final body = (data['body'] ?? data['Body'] ?? data['message'] ?? '')
       .toString();
@@ -103,46 +118,29 @@ String? assignedInspectionLocation(Map<dynamic, dynamic> data) {
             ).firstMatch(body)?.group(0);
   if (code == null) return null;
 
-  return Uri(
-    path: '/work/crab-lot-inspection',
-    queryParameters: {'lotCode': code},
-  ).toString();
+  return '/work/inbound-tasks';
 }
 
 // Dùng cùng đích cho lịch sử, thông báo đẩy và thông báo cục bộ.
 String? workflowNotificationLocation(Map<dynamic, dynamic> data) {
   final targetType = (data['targetType'] ?? data['TargetType'] ?? '')
       .toString();
-  if (targetType == 'crab_lot_area_inspection') {
-    final id = (data['targetId'] ?? data['TargetId'] ?? '').toString();
-    if (RegExp(
-      r'^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}$',
-    ).hasMatch(id)) {
-      return Uri(
-        path: '/work/inbound-tasks',
-        queryParameters: {'areaTaskId': id},
-      ).toString();
-    }
-    return '/work/inbound-tasks';
-  }
   if (targetType == 'crab_lot_area_inspection_revoked') {
     return '/work/inbound-tasks?notice=inspection-revoked';
+  }
+  if (targetType == 'crab_lot_area_inspection') {
+    return '/work/inbound-tasks';
   }
   final rejected = rejectedInspectionLocation(data);
   if (rejected != null) return rejected;
   final stocking = assignedStockingLocation(data);
   if (stocking != null) return stocking;
+  final retired = redirectRetiredInspectionLink(
+    (data['deepLink'] ?? data['DeepLink'])?.toString(),
+  );
+  if (retired != null) return retired;
   final assignedInspection = assignedInspectionLocation(data);
-  if (assignedInspection != null) {
-    final code = Uri.parse(assignedInspection).queryParameters['lotCode'];
-    if (code != null) {
-      return Uri(
-        path: '/work/inbound-tasks',
-        queryParameters: {'inspectionLotCode': code},
-      ).toString();
-    }
-    return assignedInspection;
-  }
+  if (assignedInspection != null) return assignedInspection;
   String value(String camel, String pascal) =>
       (data[camel] ?? data[pascal] ?? '').toString();
   final id = value('targetId', 'TargetId');

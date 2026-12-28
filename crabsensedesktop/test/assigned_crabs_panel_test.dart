@@ -1,4 +1,6 @@
 import 'package:flutter/material.dart';
+import 'package:crab_farm_monitor_desktop/models/production_models.dart';
+import 'package:crab_farm_monitor_desktop/utils/crab_management_mapper.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:flutter_dotenv/flutter_dotenv.dart';
 import 'package:crab_farm_monitor_desktop/models/crab_individual.dart';
@@ -12,6 +14,7 @@ void main() {
     displayCode: 'CRAB-0117',
     boxId: 'box',
     boxName: 'BOX-0123',
+    initialBoxCode: 'BOX-0123',
     batchId: 'lot',
     gender: CrabGender.unknown,
     weightGram: 100,
@@ -24,6 +27,40 @@ void main() {
     lifeStatus: CrabLifeStatus.raising,
     healthScore: 100,
   );
+
+  testWidgets('Shows four stocked crabs including three harvested', (tester) async {
+    final crabs = [
+      for (final (code, box, harvested) in [
+        ('CRAB-0143', 'BOX-0419', true),
+        ('CRAB-0144', 'BOX-0420', true),
+        ('CRAB-0145', 'BOX-0421', false),
+        ('CRAB-0146', 'BOX-0423', true),
+      ])
+        crabFromListItem(CrabManagementListItem.fromJson({
+          'id': code,
+          'tag': code,
+          'boxCode': harvested ? null : 'BOX-0500',
+          'initialBoxCode': box,
+          'hasCurrentBox': !harvested,
+          'status': harvested ? 'Harvested' : 'Alive',
+          'isAlive': !harvested,
+        })),
+    ];
+
+    await tester.pumpWidget(MaterialApp(
+      home: Scaffold(
+        body: SingleChildScrollView(child: AssignedCrabsPanel(crabs: crabs)),
+      ),
+    ));
+    expect(find.text('4 con'), findsOneWidget);
+    expect(find.text('Đã thu hoạch'), findsNWidgets(3));
+    expect(find.text('Còn trong hộp'), findsOneWidget);
+    for (final crab in crabs) {
+      expect(find.text(crab.code), findsOneWidget);
+      expect(find.text(crab.initialBoxCode!), findsOneWidget);
+    }
+    expect(find.textContaining('BOX-0500'), findsNothing);
+  });
 
   testWidgets('Wide panel shows columns and opens selected crab',
       (tester) async {

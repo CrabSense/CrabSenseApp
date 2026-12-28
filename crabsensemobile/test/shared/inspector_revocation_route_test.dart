@@ -3,6 +3,25 @@ import 'package:crabsensemobile/shared/services/workflow_notification_route.dart
 import 'package:crabsensemobile/shared/services/workflow_notification_labels.dart';
 
 void main() {
+  test('stored inspection links cannot reopen a retired form', () {
+    for (final link in [
+      '/work/crab-lot-inspection?lotCode=LOT-20261228-001',
+      '/work/inbound-tasks?areaTaskId=old-task',
+      '/work/inbound-tasks?inspectionLotCode=LOT-20261228-001',
+    ]) {
+      expect(workflowNotificationLocation({'deepLink': link}), '/work/inbound-tasks');
+    }
+    expect(redirectRetiredInspectionLink('/work/rejected-crab-inspection?lotId=1'), isNull);
+  });
+  test('old inspection assignments open the stocking inbox', () {
+    for (final data in [
+      {'targetType': 'crab_lot_area_inspection', 'targetId': '00000000-0000-0000-0000-000000000001'},
+      {'typeCode': 'assignment_assigned', 'body': 'Yêu cầu kiểm tra lô cua LOT-20261228-001'},
+    ]) {
+      expect(workflowNotificationLocation(data), '/work/inbound-tasks');
+    }
+  });
+
   test('revoked inspection does not open an inaccessible task', () {
     final link = workflowNotificationLocation({
       'targetType': 'crab_lot_area_inspection_revoked',

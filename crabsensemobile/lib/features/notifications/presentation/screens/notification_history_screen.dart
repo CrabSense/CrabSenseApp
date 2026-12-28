@@ -265,11 +265,8 @@ class _NotificationList extends StatelessWidget {
       'body': item.message,
     });
     if (stocking != null) return stocking;
-    if (item.deepLink?.startsWith('/work/inbound-tasks?areaTaskId=') == true ||
-        item.deepLink?.startsWith('/work/inbound-tasks?inspectionLotCode=') ==
-            true) {
-      return item.deepLink;
-    }
+    final retired = redirectRetiredInspectionLink(item.deepLink);
+    if (retired != null) return retired;
     if (item.deepLink?.contains('notice=inspection-revoked') ?? false) {
       return item.deepLink;
     }

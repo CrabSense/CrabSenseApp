@@ -87,10 +87,10 @@ class _InspectionServer {
 
   String get lotStatus {
     if (!accepted) {
-      return 'Pending';
+      return 'Inspecting';
     }
 
-    return result == 'Good' ? 'Allocating' : 'Cancelled';
+    return result == 'Good' ? 'PendingStocking' : 'Cancelled';
   }
 
   int get lotVersion => switch (stage) {
@@ -385,7 +385,7 @@ void main() {
     expect(cached.stockedAt, isNull);
 
     expect(service.canAssignStaffInspection(cached), isFalse);
-    expect(service.canDirectInspectLot(cached), isFalse);
+    expect(service.canDirectInspectLot(cached), isTrue);
 
     final writes =
         server.requests.where((request) => request.method == 'POST').toList();
@@ -501,7 +501,7 @@ void main() {
             : CrabLotWorkflowStatus.cancelled;
 
         final expectedWireStatus =
-            wireResult == 'Good' ? 'Allocating' : 'Cancelled';
+            wireResult == 'Good' ? 'PendingStocking' : 'Cancelled';
 
         expect(accepted.crabLotStatus, expectedWireStatus);
         expect(accepted.assignment!.status, 'Completed');

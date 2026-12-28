@@ -16,7 +16,8 @@ class CrabLotStatusBadge extends StatelessWidget {
       label: isClosed ? 'Đã kết thúc' : status.label,
       color: LotDetailDesignScope.contains(context)
           ? (isClosed ? LotDetailTokens.textSecondary : switch (status) {
-              CrabLotWorkflowStatus.pending => LotDetailTokens.warning,
+              CrabLotWorkflowStatus.pending ||
+              CrabLotWorkflowStatus.pendingStocking => LotDetailTokens.warning,
               CrabLotWorkflowStatus.inspecting => LotDetailTokens.information,
               CrabLotWorkflowStatus.allocating => LotDetailTokens.information,
               CrabLotWorkflowStatus.pendingApproval => LotDetailTokens.warning,

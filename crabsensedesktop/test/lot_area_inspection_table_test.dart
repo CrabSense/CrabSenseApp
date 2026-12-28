@@ -7,6 +7,16 @@ import 'package:crab_farm_monitor_desktop/widgets/lot/crab_lot_area_inspection_p
 
 class _Service implements CrabLotInboundService {
   String secondStatus = 'Accepted';
+  int capacityRequests = 0;
+
+  @override
+  int get inspectionScopeGeneration => 0;
+
+  @override
+  Future<Map<String, int>> loadInspectedAreaCapacity(FarmingBatchRecord lot) async {
+    capacityRequests++;
+    return {'1': 8, '2': 10};
+  }
 
   @override
   String get currentUserId => 'manager';
@@ -107,9 +117,22 @@ void main() {
     await tester.pumpAndSettle();
     expect(find.text('Chờ duyệt'), findsOneWidget);
 
+    expect(find.text('Sức chứa từng khu'), findsNothing);
+    expect(service.capacityRequests, 0);
+
     service.secondStatus = 'Submitted';
     await tester.pump(const Duration(seconds: 5));
     await tester.pumpAndSettle();
     expect(find.text('Chờ duyệt'), findsNWidgets(2));
+    expect(find.text('Sức chứa từng khu'), findsNothing);
+    expect(service.capacityRequests, 0);
+
+    service.secondStatus = 'Accepted';
+    await tester.pump(const Duration(seconds: 5));
+    await tester.pumpAndSettle();
+    expect(find.text('Sức chứa từng khu'), findsOneWidget);
+    expect(find.text('8 hộp khả dụng'), findsOneWidget);
+    expect(find.text('10 hộp khả dụng'), findsOneWidget);
+    expect(service.capacityRequests, 1);
   });
 }

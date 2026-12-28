@@ -730,8 +730,7 @@ class CrabService extends ChangeNotifier {
     ).timeout(const Duration(seconds: 15));
     return results
         .where((crab) => allowedAreas.contains(crab.areaId) &&
-            crab.batchId.toLowerCase() == lotId.toLowerCase() &&
-            crab.boxId.trim().isNotEmpty)
+            crab.batchId.toLowerCase() == lotId.toLowerCase())
         .map(crabFromListItem)
         .toList();
   }
