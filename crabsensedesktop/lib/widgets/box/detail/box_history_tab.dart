@@ -11,6 +11,7 @@ import '../../../services/crab_profile_service.dart';
 import '../../../theme/dashboard_theme.dart';
 import '../../crab/crab_overview_cards.dart';
 import '../../shared/mgmt_ui.dart';
+import 'box_alert_tab.dart' show alertBelongsToBox;
 import 'box_labels.dart';
 
 enum BoxHistoryType {
@@ -161,7 +162,6 @@ class _BoxHistoryTabState extends State<BoxHistoryTab> {
         _addDetections(items),
         _addOperations(items),
       ]);
-      _addCamera(items);
       items.sort((a, b) => b.at.compareTo(a.at));
       final seen = <String>{};
       final uniq = <BoxHistoryEvent>[];
@@ -393,6 +393,7 @@ class _BoxHistoryTabState extends State<BoxHistoryTab> {
     try {
       final rows = await _svc.fetchBoxAlerts(boxId: widget.box.id, farmingAreaId: widget.areaId);
       for (final j in rows) {
+        if (!alertBelongsToBox(j, widget.box.id, widget.box.boxCode)) continue;
         final at = DateTime.tryParse((j['createdAt'] ?? j['CreatedAt'] ?? '').toString());
         if (at == null) continue;
         final title = (j['title'] ?? j['Title'] ?? j['message'] ?? j['Message'] ?? '').toString();
@@ -403,7 +404,8 @@ class _BoxHistoryTabState extends State<BoxHistoryTab> {
             : (hay.contains('ph') || hay.contains('nhiệt') || hay.contains('temp') || hay.contains('tds') || hay.contains('do')
                 ? BoxHistoryType.sensor
                 : (hay.contains('esp32') || hay.contains('controller') ? BoxHistoryType.device : BoxHistoryType.alert));
-        final code = (j['sensorCode'] ?? j['SensorCode'] ?? '').toString();
+        final rawCode = (j['sensorCode'] ?? j['SensorCode'] ?? '').toString().trim();
+        final code = {'none', 'null', 'undefined'}.contains(rawCode.toLowerCase()) ? '' : rawCode;
         final trigger = j['triggerValue'] ?? j['TriggerValue'];
         final min = j['thresholdMin'] ?? j['ThresholdMin'];
         final max = j['thresholdMax'] ?? j['ThresholdMax'];
@@ -413,6 +415,7 @@ class _BoxHistoryTabState extends State<BoxHistoryTab> {
           type: type,
           title: _alertTitle(title, hay),
           summary: [
+            if (msg.isNotEmpty && msg != title) msg,
             if (trigger != null) 'Giá trị: $trigger',
             if (min != null || max != null) 'Ngưỡng: ${min ?? ''}–${max ?? ''}',
             if (code.isNotEmpty) code,
@@ -422,12 +425,12 @@ class _BoxHistoryTabState extends State<BoxHistoryTab> {
               : (type == BoxHistoryType.sensor ? BoxHistorySource.sensor : BoxHistorySource.system),
           actorName: 'Hệ thống',
           actorRole: 'Hệ thống',
-          deviceCode: code.isEmpty ? widget.camera?.cameraCode : code,
+          deviceCode: code.isEmpty ? null : code,
           meta: {
             if (trigger != null) 'Giá trị': '$trigger',
             if (min != null || max != null) 'Ngưỡng': '${min ?? ''}–${max ?? ''}',
             if (code.isNotEmpty) 'Nguồn': code,
-            if (widget.areaCode.isNotEmpty) 'Phạm vi': 'Nước tuần hoàn chung ${widget.areaCode}',
+            'Phạm vi': widget.box.boxCode,
             'Trạng thái': _alertStatus((j['status'] ?? j['Status'] ?? '').toString()),
           },
         ));
@@ -491,27 +494,6 @@ class _BoxHistoryTabState extends State<BoxHistoryTab> {
         ));
       }
     } catch (_) {}
-  }
-
-  void _addCamera(List<BoxHistoryEvent> out) {
-    final cam = widget.camera;
-    if (cam?.lastSeenAt == null || cam!.isOnline) return;
-    out.add(BoxHistoryEvent(
-      id: 'cam-${cam.id}-${cam.lastSeenAt!.millisecondsSinceEpoch}',
-      at: cam.lastSeenAt!,
-      type: BoxHistoryType.camera,
-      title: 'Camera mất kết nối',
-      summary: cam.cameraCode,
-      source: BoxHistorySource.cameraAi,
-      actorName: 'Hệ thống',
-      actorRole: 'Hệ thống',
-      deviceCode: cam.cameraCode,
-      meta: {
-        'Camera': cam.cameraCode,
-        'Trạng thái': 'Mất kết nối',
-        if (cam.lastSeenAt != null) 'Lần nhận frame cuối': _hm(cam.lastSeenAt!),
-      },
-    ));
   }
 
   bool _lifecycleInBox(CrabLifecycleEvent e) {

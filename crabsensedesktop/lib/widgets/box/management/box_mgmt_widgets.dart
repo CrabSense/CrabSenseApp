@@ -3,11 +3,13 @@ import 'package:flutter/material.dart';
 import '../../../models/box_list_item.dart';
 import '../../../models/box_status.dart';
 import '../../../models/crab_individual.dart';
+import '../../../models/crab_profile.dart';
 import '../../../models/crab_status.dart';
 import '../../../models/production_models.dart';
 import '../../../services/box_management_service.dart';
 import '../../../theme/dashboard_theme.dart';
 import '../../shared/mgmt_ui.dart';
+import '../../crab/crab_auth_image.dart';
 
 const _kBlue = Color(0xFF2495E8);
 const _kAmber = Color(0xFFF5B700);
@@ -413,6 +415,8 @@ class BoxGridCard extends StatelessWidget {
     super.key,
     required this.item,
     this.crab,
+    this.stockingPhoto,
+    this.photoToken,
     required this.onOpen,
     required this.onAction,
     this.onAlerts,
@@ -421,6 +425,8 @@ class BoxGridCard extends StatelessWidget {
 
   final BoxListItem item;
   final CrabIndividual? crab;
+  final Future<CrabProfile> Function(String crabId)? stockingPhoto;
+  final String? photoToken;
   final VoidCallback onOpen;
   final ValueChanged<BoxCardAction> onAction;
   final VoidCallback? onAlerts;
@@ -518,7 +524,7 @@ class BoxGridCard extends StatelessWidget {
       return _centerState(Icons.lock_outline_rounded, 'Hộp đang bị khóa', 'Liên hệ quản trị viên để mở khóa.');
     }
     if (status == BoxUiStatus.empty) {
-      return _centerState(Icons.set_meal_outlined, 'Chưa có cua', 'Hộp sẵn sàng để phân cua.');
+      return _centerState(Icons.inventory_2_outlined, 'Chưa có cua', 'Hộp sẵn sàng để phân cua.');
     }
     final gender = crab == null ? null : switch (crab!.gender) {
           CrabGender.male => 'Đực',
@@ -533,12 +539,61 @@ class BoxGridCard extends StatelessWidget {
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
+        if (item.box.crabId != null &&
+            item.box.crabId!.isNotEmpty &&
+            stockingPhoto != null &&
+            photoToken != null)
+          FutureBuilder<CrabProfile>(
+            future: stockingPhoto!(item.box.crabId!),
+            builder: (context, snapshot) {
+              final profile = snapshot.data;
+              final photos = profile?.stockingPhotos ?? const <String>[];
+              if (photos.isEmpty) {
+                return const SizedBox(
+                  height: 120,
+                  child: Center(child: Icon(Icons.inventory_2_outlined, size: 32)),
+                );
+              }
+              final url = photos.first;
+              final index = profile!.imageUrls.indexOf(url);
+              return SizedBox(
+                height: 120,
+                width: double.infinity,
+                child: CrabAuthImage(
+                  crabId: index < 0 ? '' : item.box.crabId!,
+                  index: index,
+                  token: photoToken!,
+                  fallbackUrl: url,
+                  fit: BoxFit.cover,
+                  error: const Center(child: Icon(Icons.inventory_2_outlined)),
+                ),
+              );
+            },
+          ),
+        if (item.box.crabId == null ||
+            item.box.crabId!.isEmpty ||
+            stockingPhoto == null ||
+            photoToken == null)
+          const SizedBox(
+            height: 120,
+            child: Center(child: Icon(Icons.inventory_2_outlined, size: 32)),
+          ),
         Text(item.box.crabTag ?? crab?.code ?? '1 cua', style: bvText(fontSize: 14.5, fontWeight: FontWeight.w800)),
         if (sub.isNotEmpty) Text(sub, style: bvText(fontSize: 12, color: DashboardColors.textMuted)),
         const SizedBox(height: 6),
         Row(
           children: [
-            Icon(Icons.favorite_rounded, size: 14, color: boxHealthColor(item.healthUi)),
+            Icon(
+              item.healthUi == BoxHealthUi.alert
+                  ? Icons.warning_amber_rounded
+                  : item.healthUi == BoxHealthUi.monitoring
+                      ? Icons.visibility_outlined
+                      : item.healthUi == BoxHealthUi.molting
+                          ? Icons.autorenew_rounded
+                          : Icons.favorite_rounded,
+              size: 14,
+              color: boxHealthColor(item.healthUi),
+            ),
             const SizedBox(width: 5),
             Text(boxHealthLabel(item.healthUi), style: bvText(fontSize: 12.5, fontWeight: FontWeight.w700, color: boxHealthColor(item.healthUi))),
           ],
@@ -567,22 +622,15 @@ class BoxGridCard extends StatelessWidget {
   }
 
   Widget _meta() {
-    final ai = boxAiLine(item);
-    final alertColor = item.hasAlert ? _kRed : DashboardColors.textMuted;
+    final hasCurrentAlert = item.hasCrab && item.hasAlert;
+    final alertColor = hasCurrentAlert ? _kRed : DashboardColors.textMuted;
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
-        Text(ai.label, maxLines: 1, overflow: TextOverflow.ellipsis, style: bvText(fontSize: 12, fontWeight: FontWeight.w600, color: ai.color)),
-        const SizedBox(height: 3),
-        Tooltip(
-          message: 'Camera / Controller / Sensor gắn với hộp',
-          child: Text(boxDeviceLine(item), style: bvText(fontSize: 12, color: DashboardColors.textMuted)),
-        ),
-        const SizedBox(height: 3),
         InkWell(
-          onTap: item.hasAlert ? onAlerts : null,
+          onTap: hasCurrentAlert ? onAlerts : null,
           child: Text(
-            'Cảnh báo: ${item.box.alertCount}',
+            'Cảnh báo: ${item.hasCrab ? item.box.alertCount : 0}',
             style: bvText(fontSize: 12.5, fontWeight: FontWeight.w700, color: alertColor),
           ),
         ),
@@ -666,6 +714,8 @@ class BoxMgmtGrid extends StatelessWidget {
     super.key,
     required this.items,
     required this.crabOf,
+    this.stockingPhoto,
+    this.photoToken,
     required this.onOpen,
     required this.onAction,
     required this.onAlerts,
@@ -674,6 +724,8 @@ class BoxMgmtGrid extends StatelessWidget {
 
   final List<BoxListItem> items;
   final CrabIndividual? Function(BoxListItem item) crabOf;
+  final Future<CrabProfile> Function(String crabId)? stockingPhoto;
+  final String? photoToken;
   final ValueChanged<BoxListItem> onOpen;
   final void Function(BoxListItem item, BoxCardAction action) onAction;
   final ValueChanged<BoxListItem> onAlerts;
@@ -694,6 +746,8 @@ class BoxMgmtGrid extends StatelessWidget {
               child: BoxGridCard(
                 item: item,
                 crab: crabOf(item),
+                stockingPhoto: stockingPhoto,
+                photoToken: photoToken,
                 onOpen: () => onOpen(item),
                 onAction: (a) => onAction(item, a),
                 onAlerts: () => onAlerts(item),
@@ -741,8 +795,6 @@ class BoxListTable extends StatelessWidget {
                 _h('CUA HIỆN TẠI', 2),
                 _h('SỨC KHỎE', 2),
                 _h('TRẠNG THÁI', 2),
-                _h('AI', 2),
-                _h('THIẾT BỊ', 2),
                 _h('CẢNH BÁO', 1),
                 _h('CẬP NHẬT', 2),
                 const SizedBox(width: 36),
@@ -772,13 +824,11 @@ class BoxListTable extends StatelessWidget {
                       ),
                     ),
                     Expanded(flex: 2, child: MgmtStatusBadge(label: boxUiStatusLabel(item.uiStatus), color: boxUiStatusColor(item.uiStatus))),
-                    _c(boxAiLine(item).label.replaceFirst('AI: ', ''), 2),
-                    _c(item.deviceTotal <= 0 ? '—' : '${item.deviceOnline}/${item.deviceTotal}', 2),
                     Expanded(
                       flex: 1,
                       child: InkWell(
-                        onTap: item.hasAlert ? () => onAlerts(item) : null,
-                        child: Text('${item.box.alertCount}', style: bvText(fontWeight: FontWeight.w700, color: item.hasAlert ? _kRed : DashboardColors.textMuted)),
+                        onTap: item.hasCrab && item.hasAlert ? () => onAlerts(item) : null,
+                        child: Text('${item.hasCrab ? item.box.alertCount : 0}', style: bvText(fontWeight: FontWeight.w700, color: item.hasCrab && item.hasAlert ? _kRed : DashboardColors.textMuted)),
                       ),
                     ),
                     _c(fmtDateTimeVn(item.updatedAt), 2, muted: true),

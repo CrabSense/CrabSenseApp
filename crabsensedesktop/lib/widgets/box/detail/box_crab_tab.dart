@@ -87,7 +87,6 @@ class _BoxCrabTabState extends State<BoxCrabTab> {
   CrabFeedingActivityData? _feeding;
   List<BoxOccupancyEvent> _history = const [];
   DateTime? _enteredBoxAt;
-  Map<String, dynamic>? _ai;
   var _extraLoading = false;
   var _historyLoading = false;
   String? _historyError;
@@ -129,7 +128,6 @@ class _BoxCrabTabState extends State<BoxCrabTab> {
         setState(() {
           _growth = null;
           _feeding = null;
-          _ai = null;
           _enteredBoxAt = null;
           _extraLoading = false;
         });
@@ -138,22 +136,16 @@ class _BoxCrabTabState extends State<BoxCrabTab> {
     }
     CrabGrowthMoltData? growth;
     CrabFeedingActivityData? feeding;
-    Map<String, dynamic>? ai;
     try {
       growth = await widget.profileService.fetchCrabGrowth(id);
     } catch (_) {}
     try {
       feeding = await widget.profileService.fetchCrabFeeding(id);
     } catch (_) {}
-    try {
-      final dets = await widget.profileService.fetchAiDetections(boxId: widget.box.id);
-      if (dets.isNotEmpty) ai = dets.first;
-    } catch (_) {}
     if (!mounted) return;
     setState(() {
       _growth = growth;
       _feeding = feeding;
-      _ai = ai;
       _extraLoading = false;
     });
   }
@@ -340,13 +332,6 @@ class _BoxCrabTabState extends State<BoxCrabTab> {
           activity: _latestActivity,
           loading: _extraLoading,
         );
-        final ai = CrabAITrackingCard(
-          camera: widget.camera,
-          cameraLoading: widget.cameraLoading,
-          detection: _ai,
-          alerts: widget.alerts,
-          onOpen: widget.onOpenCamera,
-        );
         final feed = CrabFeedingActivitySummary(
           feeding: _latestFeeding,
           activity: _latestActivity,
@@ -364,11 +349,9 @@ class _BoxCrabTabState extends State<BoxCrabTab> {
               Row(
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
-                  Expanded(flex: 42, child: profile),
+                  Expanded(child: profile),
                   const SizedBox(width: 12),
-                  Expanded(flex: 26, child: latest),
-                  const SizedBox(width: 12),
-                  Expanded(flex: 32, child: ai),
+                  Expanded(child: latest),
                 ],
               ),
               const SizedBox(height: 12),
@@ -397,8 +380,6 @@ class _BoxCrabTabState extends State<BoxCrabTab> {
                 ],
               ),
               const SizedBox(height: 12),
-              ai,
-              const SizedBox(height: 12),
               Row(
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
@@ -417,8 +398,6 @@ class _BoxCrabTabState extends State<BoxCrabTab> {
             profile,
             const SizedBox(height: 12),
             latest,
-            const SizedBox(height: 12),
-            ai,
             const SizedBox(height: 12),
             feed,
             const SizedBox(height: 12),
@@ -1404,8 +1383,10 @@ class BoxCrabEmptyState extends StatelessWidget {
               runSpacing: 8,
               alignment: WrapAlignment.center,
               children: [
-                MgmtPrimaryButton(icon: Icons.add_rounded, label: 'Thêm cua', height: 36, onTap: onAddCrab),
-                MgmtOutlineButton(label: 'Chọn từ lô nhập', height: 36, onTap: onManageLots),
+                if (onAddCrab != null)
+                  MgmtPrimaryButton(icon: Icons.add_rounded, label: 'Thêm cua', height: 36, onTap: onAddCrab),
+                if (onManageLots != null)
+                  MgmtOutlineButton(label: 'Quản lý phân công thả cua', height: 36, onTap: onManageLots),
                 MgmtOutlineButton(icon: Icons.history_rounded, label: 'Xem lịch sử hộp', height: 36, onTap: onOpenHistory),
               ],
             ),

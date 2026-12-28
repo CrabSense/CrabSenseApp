@@ -14,7 +14,8 @@ import '../../utils/app_formatters.dart';
 import '../../widgets/crab/crab_action_modals.dart';
 import '../../widgets/crab/crab_management_dialogs.dart';
 import '../../widgets/crab/crab_management_table.dart';
-import '../../widgets/crab/crab_quick_detail.dart';
+import '../../widgets/common/crab_icon.dart';
+import '../../models/crab_icon_kind.dart';
 import '../../widgets/shared/mgmt_ui.dart';
 
 class CrabManagementPage extends StatefulWidget {
@@ -43,9 +44,6 @@ class _CrabManagementPageState extends State<CrabManagementPage> {
   final _searchCtrl = TextEditingController();
   final _checked = <String>{};
   Timer? _debounce;
-  String? _selectedId;
-  var _hidePanel = false;
-  var _detailLoading = false;
 
   CrabService get _svc => widget.service;
 
@@ -73,18 +71,6 @@ class _CrabManagementPageState extends State<CrabManagementPage> {
 
   List<CrabIndividual> get _paged => _svc.paginatedCrabs;
 
-  CrabIndividual? get _selected {
-    if (_hidePanel) return null;
-    final id = _selectedId;
-    if (id != null) {
-      for (final c in _svc.crabs) {
-        if (c.id == id) return c;
-      }
-    }
-    final page = _paged;
-    return page.isEmpty ? null : page.first;
-  }
-
   void _onSearchChanged(String q) {
     _debounce?.cancel();
     _debounce = Timer(const Duration(milliseconds: 400), () {
@@ -93,13 +79,7 @@ class _CrabManagementPageState extends State<CrabManagementPage> {
   }
 
   Future<void> _select(CrabIndividual crab) async {
-    setState(() {
-      _selectedId = crab.id;
-      _hidePanel = false;
-      _detailLoading = true;
-    });
-    await _svc.loadDetail(crab.id);
-    if (mounted) setState(() => _detailLoading = false);
+    widget.onOpenDetail?.call(crab);
   }
 
   bool _releasing = false;
@@ -263,10 +243,8 @@ class _CrabManagementPageState extends State<CrabManagementPage> {
 
   @override
   Widget build(BuildContext context) {
-    final selected = _selected;
     return LayoutBuilder(
       builder: (context, constraints) {
-        final wide = constraints.maxWidth >= 900;
         final viewportHeight = constraints.maxHeight;
         const minContentHeight = 760.0;
         if (viewportHeight < minContentHeight) {
@@ -274,16 +252,16 @@ class _CrabManagementPageState extends State<CrabManagementPage> {
             primary: false,
             child: SizedBox(
               height: minContentHeight,
-              child: _pageContent(selected, wide),
+              child: _pageContent(),
             ),
           );
         }
-        return _pageContent(selected, wide);
+        return _pageContent();
       },
     );
   }
 
-  Widget _pageContent(CrabIndividual? selected, bool wide) {
+  Widget _pageContent() {
     return Padding(
       padding: const EdgeInsets.fromLTRB(22, 6, 22, 12),
       child: Column(
@@ -322,41 +300,7 @@ class _CrabManagementPageState extends State<CrabManagementPage> {
           const SizedBox(height: 12),
           _filters(),
           const SizedBox(height: 12),
-          Expanded(
-            child: wide
-                ? Row(
-                    crossAxisAlignment: CrossAxisAlignment.stretch,
-                    children: [
-                      Expanded(flex: 72, child: _listCard()),
-                      const SizedBox(width: 14),
-                      Expanded(
-                        flex: 28,
-                        child: selected == null
-                            ? _emptyDetail()
-                            : CrabQuickDetail(
-                                crab: selected,
-                                loading: _detailLoading,
-                                onClose: () => setState(() {
-                                  _hidePanel = true;
-                                  _selectedId = null;
-                                }),
-                                onOpenArea: selected.areaId.isEmpty
-                                    ? null
-                                    : () => widget.onOpenArea?.call(selected.areaId),
-                                onOpenRow: selected.areaId.isEmpty
-                                    ? null
-                                    : () => _openBoxes(selected),
-                                onOpenBox: selected.areaId.isEmpty
-                                    ? null
-                                    : () => _openBoxes(selected),
-                                onHistory: () => widget.onOpenDetail?.call(selected),
-                                onOpenFull: () => widget.onOpenDetail?.call(selected),
-                              ),
-                      ),
-                    ],
-                  )
-                : _listCard(),
-          ),
+          Expanded(child: _listCard()),
         ],
       ),
     );
@@ -557,17 +501,6 @@ class _CrabManagementPageState extends State<CrabManagementPage> {
               const SizedBox(width: 10),
               Expanded(
                 child: MgmtDropdown<String>(
-                  valueLabel: _boxValueLabel,
-                  items: [
-                    (kAllFilter, 'Tất cả hộp'),
-                    ..._svc.boxFilterItems,
-                  ],
-                  onSelected: _svc.setBoxFilter,
-                ),
-              ),
-              const SizedBox(width: 10),
-              Expanded(
-                child: MgmtDropdown<String>(
                   valueLabel: _svc.batchFilter == kAllFilter
                       ? 'Tất cả lô cua'
                       : _svc.batchFilter,
@@ -595,9 +528,9 @@ class _CrabManagementPageState extends State<CrabManagementPage> {
               const SizedBox(width: 10),
               Expanded(
                 child: MgmtDropdown<CrabDisplayHealth?>(
-                  valueLabel: _svc.healthFilter?.label ?? 'Tất cả sức khỏe',
+                  valueLabel: _svc.healthFilter?.label ?? 'Tất cả đánh dấu',
                   items: [
-                    (null, 'Tất cả sức khỏe'),
+                    (null, 'Tất cả đánh dấu'),
                     for (final h in CrabDisplayHealth.values) (h, h.label),
                   ],
                   onSelected: _svc.setHealthFilter,
@@ -645,21 +578,11 @@ class _CrabManagementPageState extends State<CrabManagementPage> {
     return 'Tất cả dãy';
   }
 
-  String get _boxValueLabel {
-    if (_svc.boxFilter == kAllFilter) return 'Tất cả hộp';
-    for (final e in _svc.boxFilterItems) {
-      if (e.$1 == _svc.boxFilter) return e.$2;
-    }
-    return 'Tất cả hộp';
-  }
-
   Widget _statusDropdown() {
     const statuses = [
       CrabManagementStatusFilter.all,
       CrabManagementStatusFilter.growing,
-      CrabManagementStatusFilter.molting,
       CrabManagementStatusFilter.harvested,
-      CrabManagementStatusFilter.pendingDeath,
       CrabManagementStatusFilter.dead,
       CrabManagementStatusFilter.missing,
     ];
@@ -783,7 +706,7 @@ class _CrabManagementPageState extends State<CrabManagementPage> {
     }
     return CrabManagementDataTable(
       crabs: page,
-      selectedId: _selected?.id,
+      selectedId: null,
       checkedIds: _checked,
       onToggle: (c) {
         setState(() {
@@ -905,17 +828,6 @@ class _CrabManagementPageState extends State<CrabManagementPage> {
     );
   }
 
-  Widget _emptyDetail() {
-    return Container(
-      decoration: mgmtCardDeco(radius: 16),
-      alignment: Alignment.center,
-      padding: const EdgeInsets.all(24),
-      child: Text(
-        'Chọn một cua để xem chi tiết',
-        style: bvText(fontSize: 13, color: DashboardColors.textMuted),
-      ),
-    );
-  }
 }
 
 class _Kpi extends StatelessWidget {
@@ -948,7 +860,9 @@ class _Kpi extends StatelessWidget {
               shape: BoxShape.circle,
             ),
             alignment: Alignment.center,
-            child: Icon(icon, size: 20, color: color),
+            child: label == 'TỔNG SỐ CUA'
+                ? CrabIcon(kind: CrabIconKind.crabManagement, size: 20, color: color)
+                : Icon(icon, size: 20, color: color),
           ),
           const SizedBox(width: 10),
           Expanded(

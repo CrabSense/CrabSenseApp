@@ -87,7 +87,8 @@ class BoxDetailHeader extends StatelessWidget {
     final place = [
       if (areaName.trim().isNotEmpty) areaName,
       if (rowName.trim().isNotEmpty) 'Dãy $rowName',
-      if ((box.position ?? '').trim().isNotEmpty) 'Vị trí ${box.position}',
+      if (box.tierNumber != null && box.columnNumber != null)
+        box.rackPosition,
     ].join('  /  ');
 
     return Row(
@@ -187,8 +188,7 @@ class BoxMetaBar extends StatelessWidget {
       (Icons.qr_code_2_rounded, 'Mã hộp', box.boxCode),
       (Icons.holiday_village_outlined, 'Khu vực', areaCode.isEmpty ? '—' : areaCode),
       (Icons.view_week_outlined, 'Dãy', rowLabel.isEmpty ? '—' : rowLabel),
-      (Icons.place_outlined, 'Vị trí', (box.position ?? '').trim().isEmpty ? '—' : box.position!),
-      (Icons.inbox_outlined, 'Sức chứa', '1 cua'),
+      (Icons.place_outlined, 'Vị trí', box.rackPosition),
       (Icons.sensors_outlined, 'Trạng thái', boxOperationalLabel(box.status)),
       (Icons.schedule_outlined, 'Cập nhật cuối', fmtDateTimeVn(updatedAt)),
     ];
@@ -224,7 +224,7 @@ class BoxDetailTabBar extends StatelessWidget {
   const BoxDetailTabBar({super.key, required this.controller});
   final TabController controller;
 
-  static const labels = ['Tổng quan', 'Cua trong hộp', 'Cảm biến', 'Camera AI', 'Cảnh báo', 'Lịch sử'];
+  static const labels = ['Tổng quan', 'Cua trong hộp', 'Cảnh báo', 'Lịch sử'];
 
   @override
   Widget build(BuildContext context) {

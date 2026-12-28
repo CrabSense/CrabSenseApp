@@ -99,7 +99,11 @@ class _AllAssignedAreasScreenState extends State<AllAssignedAreasScreen> {
   }
 
   void _refresh() {
-    if (!_loading) setState(() => _overview = _load());
+    if (_loading || !mounted) return;
+    final nextOverview = _load();
+    setState(() {
+      _overview = nextOverview;
+    });
   }
 
   @override

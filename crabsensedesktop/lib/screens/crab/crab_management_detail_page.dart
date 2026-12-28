@@ -3,6 +3,7 @@ import '../../widgets/crab/history_corrections.dart';
 
 import '../../models/crab_individual.dart';
 import '../../models/crab_profile.dart';
+import '../../models/crab_icon_kind.dart';
 import '../../models/crab_status.dart';
 import '../../models/production_models.dart';
 import '../../navigation/app_route.dart';
@@ -16,6 +17,7 @@ import '../../services/gateway_service.dart';
 import '../../theme/dashboard_theme.dart';
 import '../../widgets/crab/crab_action_modals.dart';
 import '../../widgets/crab/crab_auth_image.dart';
+import '../../widgets/common/crab_icon.dart';
 import '../../widgets/crab/crab_box_cameras_tab.dart';
 import '../../widgets/crab/crab_management_dialogs.dart';
 import '../../widgets/crab/crab_overview_cards.dart';
@@ -63,6 +65,98 @@ class CrabManagementDetailPage extends StatefulWidget {
 
   @override
   State<CrabManagementDetailPage> createState() => _CrabManagementDetailPageState();
+}
+
+class _CrabPhotoGallery extends StatefulWidget {
+  const _CrabPhotoGallery({
+    required this.crabId,
+    required this.token,
+    required this.photos,
+    required this.imageUrls,
+  });
+
+  final String crabId;
+  final String token;
+  final List<String> photos;
+  final List<String> imageUrls;
+
+  @override
+  State<_CrabPhotoGallery> createState() => _CrabPhotoGalleryState();
+}
+
+class _CrabPhotoGalleryState extends State<_CrabPhotoGallery> {
+  int selected = 0;
+
+  Widget photo(String url, {double? width, double? height, BoxFit fit = BoxFit.cover}) {
+    final index = widget.imageUrls.indexOf(url);
+    return CrabAuthImage(
+      crabId: index < 0 ? '' : widget.crabId,
+      index: index,
+      token: widget.token,
+      fallbackUrl: url,
+      width: width,
+      height: height,
+      fit: fit,
+      error: const Center(child: Text('Không tải được ảnh cua.')),
+    );
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final size = MediaQuery.sizeOf(context);
+    return Dialog(
+      child: ConstrainedBox(
+        constraints: const BoxConstraints(maxWidth: 820, maxHeight: 700),
+        child: SizedBox(
+          width: size.width * 0.8,
+          height: size.height * 0.82,
+          child: Column(
+            children: [
+              Padding(
+                padding: const EdgeInsets.fromLTRB(16, 10, 8, 10),
+                child: Row(
+                  children: [
+                    Expanded(child: Text('Ảnh cua · ${selected + 1}/${widget.photos.length}',
+                        style: bvText(fontSize: 17, fontWeight: FontWeight.w700))),
+                    IconButton(icon: const Icon(Icons.close_rounded), onPressed: () => Navigator.pop(context)),
+                  ],
+                ),
+              ),
+              Expanded(
+                child: Container(
+                  color: DashboardColors.mint,
+                  alignment: Alignment.center,
+                  child: photo(widget.photos[selected], fit: BoxFit.contain),
+                ),
+              ),
+              SizedBox(
+                height: 92,
+                child: ListView.separated(
+                  padding: const EdgeInsets.all(8),
+                  scrollDirection: Axis.horizontal,
+                  itemCount: widget.photos.length,
+                  separatorBuilder: (_, __) => const SizedBox(width: 8),
+                  itemBuilder: (_, i) => InkWell(
+                    onTap: () => setState(() => selected = i),
+                    child: Container(
+                      width: 76,
+                      decoration: BoxDecoration(
+                        border: Border.all(color: i == selected ? DashboardColors.brand : DashboardColors.cardBorder,
+                            width: i == selected ? 2 : 1),
+                        borderRadius: BorderRadius.circular(8),
+                      ),
+                      clipBehavior: Clip.antiAlias,
+                      child: photo(widget.photos[i], width: 76, height: 76),
+                    ),
+                  ),
+                ),
+              ),
+            ],
+          ),
+        ),
+      ),
+    );
+  }
 }
 
 class _CrabManagementDetailPageState extends State<CrabManagementDetailPage> {
@@ -607,7 +701,14 @@ class _CrabDetailHeader extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final avatar = profile?.managementPhotoUrl;
+    final stockingPhotos = profile?.stockingPhotos ?? const <String>[];
+    final photos = <String>{
+      ...stockingPhotos,
+      ...?profile?.imageUrls,
+      if (profile?.avatarUrl != null) profile!.avatarUrl!,
+    }.where((url) => url.trim().isNotEmpty).toList();
+    final avatar = photos.isEmpty ? null : photos.first;
+    final photoIndex = avatar == null ? -1 : (profile?.imageUrls.indexOf(avatar) ?? -1);
     final lot = crab.batchId.trim().isEmpty ? (profile?.lotCode ?? '') : crab.batchId;
     final alive = crab.lifecycleStatus != CrabLifecycleStatus.dead &&
         crab.lifecycleStatus != CrabLifecycleStatus.pendingDeath &&
@@ -621,26 +722,48 @@ class _CrabDetailHeader extends StatelessWidget {
         builder: (context, c) {
           final compact = c.maxWidth < 900;
           final photoSize = compact ? 96.0 : 136.0;
-          final photo = ClipRRect(
-            borderRadius: BorderRadius.circular(14),
-            child: Container(
-              width: photoSize,
-              height: photoSize,
-              color: DashboardColors.mint,
-              alignment: Alignment.center,
-              child: avatar != null
-                  ? CrabAuthImage(
-                      crabId: crab.id,
-                      index: profile!.managementPhotoIndex!,
-                      token: token,
-                      fallbackUrl: avatar,
-                      width: photoSize,
-                      height: photoSize,
-                      fit: BoxFit.cover,
-                      error: const Icon(Icons.set_meal_rounded, size: 40, color: DashboardColors.brand),
-                    )
-                  : const Icon(Icons.set_meal_rounded, size: 40, color: DashboardColors.brand),
+          void openPhotos() => showDialog<void>(
+                context: context,
+                builder: (_) => _CrabPhotoGallery(
+                  crabId: crab.id,
+                  token: token,
+                  photos: photos,
+                  imageUrls: profile?.imageUrls ?? const [],
+                ),
+              );
+          final photo = Column(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              InkWell(
+                onTap: photos.isEmpty ? null : openPhotos,
+                child: ClipRRect(
+              borderRadius: BorderRadius.circular(14),
+              child: Container(
+                width: photoSize,
+                height: photoSize,
+                color: DashboardColors.mint,
+                alignment: Alignment.center,
+                child: avatar != null
+                    ? CrabAuthImage(
+                        crabId: photoIndex < 0 ? '' : crab.id,
+                        index: photoIndex,
+                        token: token,
+                        fallbackUrl: avatar,
+                        width: photoSize,
+                        height: photoSize,
+                        fit: BoxFit.cover,
+                        error: const CrabIcon(kind: CrabIconKind.crabManagement, size: 40, color: DashboardColors.brand),
+                      )
+                    : const CrabIcon(kind: CrabIconKind.crabManagement, size: 40, color: DashboardColors.brand),
+              ),
             ),
+              ),
+              if (photos.isNotEmpty)
+                TextButton(
+                  onPressed: openPhotos,
+                  child: Text('Xem ảnh (${photos.length})'),
+                ),
+            ],
           );
 
           final identity = Column(

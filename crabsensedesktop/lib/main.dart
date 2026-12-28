@@ -42,6 +42,7 @@ class CrabFarmMonitorApp extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     return MaterialApp(
+      scrollBehavior: const _DesktopTableScrollBehavior(),
       title: 'CrabSense',
       debugShowCheckedModeBanner: false,
       theme: appThemeMode.materialTheme,
@@ -51,5 +52,25 @@ class CrabFarmMonitorApp extends StatelessWidget {
               color: Colors.deepOrange, child: child ?? const SizedBox.shrink())
           : child ?? const SizedBox.shrink(),
     );
+  }
+}
+
+class _DesktopTableScrollBehavior extends MaterialScrollBehavior {
+  const _DesktopTableScrollBehavior();
+
+  @override
+  Widget buildScrollbar(BuildContext context, Widget child, ScrollableDetails details) {
+    if (axisDirectionToAxis(details.direction) == Axis.horizontal &&
+        details.controller != null) {
+      return Scrollbar(
+        controller: details.controller,
+        thumbVisibility: true,
+        trackVisibility: true,
+        scrollbarOrientation: ScrollbarOrientation.bottom,
+        thickness: 10,
+        child: child,
+      );
+    }
+    return super.buildScrollbar(context, child, details);
   }
 }

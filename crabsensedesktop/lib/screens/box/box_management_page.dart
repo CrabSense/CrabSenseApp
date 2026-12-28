@@ -1,12 +1,12 @@
 import 'dart:async';
 
 import 'package:flutter/material.dart';
-import 'package:flutter/services.dart';
 
 import '../../models/box_list_item.dart';
 import '../../models/auth_models.dart';
 import '../../models/camera_device.dart';
 import '../../models/crab_individual.dart';
+import '../../models/crab_profile.dart';
 import '../../models/iot_device.dart';
 import '../../navigation/app_route.dart';
 import '../../services/box_management_service.dart';
@@ -17,6 +17,7 @@ import '../../services/production_management_service.dart';
 import '../../services/row_management_service.dart';
 import '../../theme/dashboard_theme.dart';
 import '../../widgets/box/management/box_mgmt_widgets.dart';
+import '../../widgets/box/box_qr_dialog.dart';
 import '../../widgets/crab/add/add_crab_modal.dart';
 import '../../widgets/crab/transfer/transfer_crab_modal.dart';
 import '../../widgets/production/production_dialogs.dart';
@@ -140,6 +141,11 @@ class _BoxManagementPageState extends State<BoxManagementPage> {
     return widget.crabService?.getById(id);
   }
 
+  final _stockingProfiles = <String, Future<CrabProfile>>{};
+
+  Future<CrabProfile> _stockingPhoto(String crabId) =>
+      _stockingProfiles.putIfAbsent(crabId, () => widget.crabService!.loadStockingProfile(crabId));
+
   Future<void> _addCrab(BoxListItem item) async {
     if (!widget.service.session.user.isStaff) return;
     final crabSvc = widget.crabService;
@@ -182,33 +188,8 @@ class _BoxManagementPageState extends State<BoxManagementPage> {
   }
 
   Future<void> _qr(BoxListItem item, {required bool print}) async {
-    await showDialog<void>(
-      context: context,
-      builder: (ctx) => AlertDialog(
-        backgroundColor: Colors.white,
-        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(16)),
-        title: Text(item.box.boxCode, style: bvText(fontSize: 18, fontWeight: FontWeight.w800)),
-        content: Column(
-          mainAxisSize: MainAxisSize.min,
-          children: [
-            const Icon(Icons.qr_code_2_rounded, size: 120, color: DashboardColors.brand),
-            const SizedBox(height: 8),
-            Text('QR-${item.box.boxCode}', style: bvText(fontWeight: FontWeight.w700)),
-            if (print) Text('In mã hộp từ hộp thoại này.', style: bvText(fontSize: 12, color: DashboardColors.textMuted)),
-          ],
-        ),
-        actions: [
-          TextButton(
-            onPressed: () async {
-              await Clipboard.setData(ClipboardData(text: item.box.boxCode));
-              if (ctx.mounted) Navigator.pop(ctx);
-            },
-            child: const Text('Sao chép mã'),
-          ),
-          TextButton(onPressed: () => Navigator.pop(ctx), child: const Text('Đóng')),
-        ],
-      ),
-    );
+    await showBoxQrDialog(context, widget.productionService,
+        boxId: item.box.id, boxCode: item.box.boxCode, print: print);
   }
 
   Future<void> _setStatus(BoxListItem item, String status) async {
@@ -490,6 +471,8 @@ class _BoxManagementPageState extends State<BoxManagementPage> {
             BoxMgmtGrid(
               items: paged,
               crabOf: _crabOf,
+              stockingPhoto: widget.crabService == null ? null : _stockingPhoto,
+              photoToken: widget.crabService?.token,
               onOpen: _open,
               onAction: _onAction,
               onAlerts: (i) => _open(i, tab: 4),

@@ -1,4 +1,6 @@
 import 'package:flutter/material.dart';
+import '../common/crab_icon.dart';
+import '../../models/crab_icon_kind.dart';
 
 import '../../models/crab_status.dart';
 import '../../theme/dashboard_theme.dart';
@@ -120,8 +122,8 @@ class CrabCodeCell extends StatelessWidget {
             borderRadius: BorderRadius.circular(8),
           ),
           alignment: Alignment.center,
-          child: const Icon(
-            Icons.set_meal_rounded,
+          child: const CrabIcon(
+            kind: CrabIconKind.crabManagement,
             size: 16,
             color: DashboardColors.brand,
           ),

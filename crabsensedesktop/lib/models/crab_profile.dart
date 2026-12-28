@@ -76,8 +76,15 @@ class CrabProfile {
   final List<String>? intakePhotoUrls;
   final int? managementPhotoIndex;
 
-  List<String> get stockingPhotos => intakePhotoUrls ??
-      (intakePhotoUrl == null ? const [] : [intakePhotoUrl!]);
+  List<String> get stockingPhotos {
+    if (intakePhotoUrls?.isNotEmpty ?? false) return intakePhotoUrls!;
+    if (intakePhotoUrl != null) return [intakePhotoUrl!];
+    final index = intakePhotoIndex;
+    if (index != null && index >= 0 && index < imageUrls.length) {
+      return [imageUrls[index]];
+    }
+    return imageUrls.isEmpty ? const [] : [imageUrls.first];
+  }
 
   String? get managementPhotoUrl {
     final index = managementPhotoIndex;

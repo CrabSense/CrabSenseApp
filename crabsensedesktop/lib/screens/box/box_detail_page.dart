@@ -1,6 +1,5 @@
 import 'package:flutter/material.dart';
 import '../../widgets/crab/history_corrections.dart';
-import 'package:flutter/services.dart';
 
 import '../../models/box_alert.dart';
 import '../../models/crab_status.dart';
@@ -15,14 +14,12 @@ import '../../services/crab_service.dart';
 import '../../services/production_management_service.dart';
 import '../../theme/dashboard_theme.dart';
 import '../../widgets/box/detail/box_alert_tab.dart';
-import '../../widgets/box/detail/box_camera_ai_tab.dart';
+import '../../widgets/box/box_qr_dialog.dart';
 import '../../widgets/box/detail/box_history_tab.dart';
 import '../../widgets/box/detail/box_crab_tab.dart';
 import '../../widgets/box/detail/box_detail_header.dart';
 import '../../widgets/box/detail/box_labels.dart';
 import '../../widgets/box/detail/box_overview_tab.dart';
-import '../../widgets/box/detail/box_sensor_tab.dart';
-import '../../widgets/crab/add/add_crab_modal.dart';
 import '../../widgets/crab/crab_action_modals.dart';
 import '../../widgets/crab/feeding/add_feeding_modal.dart';
 import '../../widgets/production/production_dialogs.dart';
@@ -46,6 +43,7 @@ class BoxDetailPage extends StatefulWidget {
     this.onOpenArea,
     this.onOpenRow,
     this.onOpenCrab,
+    this.onManageStocking,
     this.onBoxUpdated,
     this.productionService,
     this.crabService,
@@ -68,6 +66,7 @@ class BoxDetailPage extends StatefulWidget {
   final VoidCallback? onOpenArea;
   final VoidCallback? onOpenRow;
   final void Function(String crabId, {BoxOpenCrabTarget target})? onOpenCrab;
+  final VoidCallback? onManageStocking;
   final ValueChanged<BoxRecord>? onBoxUpdated;
   final ProductionManagementService? productionService;
   final CrabService? crabService;
@@ -92,11 +91,18 @@ class _BoxDetailPageState extends State<BoxDetailPage> with SingleTickerProvider
   CrabProfileService get _svc => widget.crabProfileService;
   CrabProfileData? get _crab => _svc.data;
 
+  int _tabIndex(int index) => switch (index) {
+    4 => 2,
+    5 => 3,
+    2 || 3 => 0,
+    _ => index.clamp(0, 3),
+  };
+
   @override
   void initState() {
     super.initState();
     _box = widget.box;
-    _tabs = TabController(length: 6, vsync: this, initialIndex: widget.initialTab.clamp(0, 5));
+    _tabs = TabController(length: 4, vsync: this, initialIndex: _tabIndex(widget.initialTab));
     _svc.addListener(_onUpdate);
     widget.cameraService.addListener(_onUpdate);
     widget.areaEnvironmentService.addListener(_onUpdate);
@@ -112,7 +118,7 @@ class _BoxDetailPageState extends State<BoxDetailPage> with SingleTickerProvider
       _reload();
     }
     if (oldWidget.initialTab != widget.initialTab) {
-      _tabs.animateTo(widget.initialTab.clamp(0, 5));
+      _tabs.animateTo(_tabIndex(widget.initialTab));
     }
   }
 
@@ -157,7 +163,9 @@ class _BoxDetailPageState extends State<BoxDetailPage> with SingleTickerProvider
       final rows = await _svc.fetchBoxAlerts(boxId: _box.id, farmingAreaId: widget.areaId);
       if (!mounted) return;
       setState(() {
-        _alerts = rows.map(_alertFromJson).toList()
+        _alerts = rows.where((row) {
+          return _box.hasCrab && alertBelongsToBox(row, _box.id, _box.boxCode);
+        }).map(_alertFromJson).toList()
           ..sort((a, b) => (b.occurredAt ?? DateTime(0)).compareTo(a.occurredAt ?? DateTime(0)));
         _alertsLoading = false;
       });
@@ -182,9 +190,10 @@ class _BoxDetailPageState extends State<BoxDetailPage> with SingleTickerProvider
         final next = (raw['newStatus'] ?? raw['NewStatus'] ?? '').toString();
         items.add(BoxActivityItem(
           at: at.toLocal(),
-          title: reason.trim().isEmpty ? 'Cập nhật trạng thái hộp' : reason,
+          title: reason.trim().isEmpty ? 'Cập nhật trạng thái hộp' :
+              reason.trim().toUpperCase() == 'INITIAL_STOCKING' ? 'Thả cua vào hộp' : reason,
           detail: next.isEmpty ? '' : 'Trạng thái: ${boxOperationalLabel(next)}',
-          source: 'System',
+          source: 'Hệ thống',
         ));
       }
     } catch (_) {}
@@ -335,27 +344,6 @@ class _BoxDetailPageState extends State<BoxDetailPage> with SingleTickerProvider
       }
     }
 
-    final cam = widget.cameraService.cameras.where((c) => c.lastSeenAt != null).firstOrNull;
-    if (cam?.lastSeenAt != null) {
-      add(BoxActivityItem(
-        at: cam!.lastSeenAt!,
-        title: 'Camera AI',
-        detail: cam.isOnline ? 'Không phát hiện bất thường' : 'Camera mất kết nối',
-        source: 'AI Camera',
-      ));
-    }
-
-    for (final a in _alerts.take(8)) {
-      if (a.occurredAt == null) continue;
-      final resolved = a.statusLabel == 'Đã xử lý' || a.statusLabel == 'Đã khôi phục';
-      add(BoxActivityItem(
-        at: a.occurredAt!,
-        title: resolved ? 'Cảnh báo đã được xử lý' : a.message,
-        detail: resolved ? a.message : a.statusLabel,
-        source: 'Hệ thống cảnh báo',
-      ));
-    }
-
     items.sort((a, b) => b.at.compareTo(a.at));
     _activities = items;
   }
@@ -471,61 +459,18 @@ class _BoxDetailPageState extends State<BoxDetailPage> with SingleTickerProvider
     }
   }
 
-  Future<void> _addCrab() async {
-    final svc = widget.crabService;
-    if (svc == null) {
-      widget.onNavigate?.call(AppRoute.productionCrabManagement);
-      return;
-    }
-    if (isBoxLocked(_box.status)) {
-      ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content: Text('Hộp đang khóa, không thể thêm cua.')));
-      return;
-    }
-    if (widget.areaId.isNotEmpty) svc.setAreaFilter(widget.areaId);
-    final ok = await showAddCrabModal(
-      context,
-      svc,
-      onManageLots: () {
-        Navigator.of(context).maybePop();
-        widget.onNavigate?.call(AppRoute.inboundLots);
-      },
-    );
-    if (ok && mounted) _reload();
-  }
-
   Future<void> _more(BoxHeaderAction a) async {
     if (!const {BoxHeaderAction.qr, BoxHeaderAction.print, BoxHeaderAction.history}.contains(a)) return;
     switch (a) {
       case BoxHeaderAction.qr:
       case BoxHeaderAction.print:
-        await showDialog<void>(
-          context: context,
-          builder: (ctx) => AlertDialog(
-            backgroundColor: Colors.white,
-            shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(16)),
-            title: Text(_box.boxCode, style: bvText(fontSize: 18, fontWeight: FontWeight.w800)),
-            content: Column(
-              mainAxisSize: MainAxisSize.min,
-              children: [
-                const Icon(Icons.qr_code_2_rounded, size: 120, color: DashboardColors.brand),
-                const SizedBox(height: 8),
-                Text('QR-${_box.boxCode}', style: bvText(fontWeight: FontWeight.w700)),
-              ],
-            ),
-            actions: [
-              TextButton(
-                onPressed: () async {
-                  await Clipboard.setData(ClipboardData(text: _box.boxCode));
-                  if (ctx.mounted) Navigator.pop(ctx);
-                },
-                child: const Text('Sao chép mã'),
-              ),
-              TextButton(onPressed: () => Navigator.pop(ctx), child: const Text('Đóng')),
-            ],
-          ),
-        );
+        final prod = widget.productionService;
+        if (prod == null) return;
+        await showBoxQrDialog(context, prod,
+            boxId: _box.id, boxCode: _box.boxCode,
+            print: a == BoxHeaderAction.print);
       case BoxHeaderAction.history:
-        _tabs.animateTo(5);
+        _tabs.animateTo(3);
       case BoxHeaderAction.transfer:
         await _transferCrab();
       case BoxHeaderAction.maintenance:
@@ -680,7 +625,7 @@ class _BoxDetailPageState extends State<BoxDetailPage> with SingleTickerProvider
                     box: _box,
                     areaCode: _areaCode,
                     rowLabel: _rowLabel,
-                    updatedAt: _boxEnvironment?.lastUpdatedAt ?? _box.aiUpdatedAt,
+                    updatedAt: _box.updatedAt,
                   ),
                   const SizedBox(height: 8),
                   BoxDetailTabBar(controller: _tabs),
@@ -725,11 +670,11 @@ class _BoxDetailPageState extends State<BoxDetailPage> with SingleTickerProvider
           onOpenCrab: () => _openCrab(),
           onOpenCrabGrowth: () => _openCrab(target: BoxOpenCrabTarget.growth),
           onAddCrab: null,
-          onManageLots: () => widget.onNavigate?.call(AppRoute.inboundLots),
-          onOpenCamera: () => _tabs.animateTo(3),
-          onOpenSensors: () => _tabs.animateTo(2),
-          onOpenAlerts: () => _tabs.animateTo(4),
-          onOpenHistory: () => _tabs.animateTo(5),
+          onManageLots: widget.onManageStocking,
+          onOpenCamera: null,
+          onOpenSensors: null,
+          onOpenAlerts: () => _tabs.animateTo(2),
+          onOpenHistory: () => _tabs.animateTo(3),
           onConfirmDeath: _pendingDeathCrabId == null ? null : _confirmDeath,
         );
       case 1:
@@ -746,40 +691,13 @@ class _BoxDetailPageState extends State<BoxDetailPage> with SingleTickerProvider
           onOpenCrab: (id, {target = BoxOpenCrabTarget.overview}) => _openCrab(target: target),
           onTransferCrab: null,
           onAddCrab: null,
-          onManageLots: () => widget.onNavigate?.call(AppRoute.inboundLots),
+          onManageLots: widget.onManageStocking,
           onAddFeeding: null,
-          onOpenCamera: () => _tabs.animateTo(3),
-          onOpenHistory: () => _tabs.animateTo(5),
+          onOpenCamera: null,
+          onOpenHistory: () => _tabs.animateTo(3),
           onRetryCrab: _reload,
         );
       case 2:
-        return BoxSensorTab(
-          box: _box,
-          service: widget.areaEnvironmentService,
-          areaId: widget.areaId,
-          areaName: widget.areaName,
-          areaCode: _areaCode,
-          rowLabel: _rowLabel,
-          controllerStatus: _controllerStatus,
-          alerts: _alerts,
-          alertsLoading: _alertsLoading,
-          onOpenSource: () => widget.onNavigate?.call(AppRoute.controllers),
-          onOpenWaterAnalysis: () => widget.onNavigate?.call(AppRoute.waterAnalysis),
-          onOpenAlerts: () => _tabs.animateTo(4),
-        );
-      case 3:
-        return BoxCameraAITab(
-          box: _box,
-          cameraService: widget.cameraService,
-          profileService: _svc,
-          areaCode: _areaCode,
-          rowLabel: _rowLabel,
-          crabCode: _crab?.crabCode ?? _box.crabTag,
-          onManageCamera: () => widget.onNavigate?.call(AppRoute.controllers),
-          onOpenAlerts: () => _tabs.animateTo(4),
-          onOpenAllHistory: () => widget.onNavigate?.call(AppRoute.cameraAi),
-        );
-      case 4:
         return BoxAlertTab(
           box: _box,
           profileService: _svc,
@@ -787,21 +705,18 @@ class _BoxDetailPageState extends State<BoxDetailPage> with SingleTickerProvider
           areaCode: _areaCode,
           areaName: widget.areaName,
           crabCode: _crab?.crabCode ?? _box.crabTag,
-          cameraCode: widget.cameraService.cameras.firstOrNull?.cameraCode,
-          sensorCodes: [
-            for (final m in (_boxEnvironment?.metrics ?? const []))
-              if ((m.sensorCode ?? '').trim().isNotEmpty) m.sensorCode!,
-          ],
+          cameraCode: null,
+          sensorCodes: const [],
           inheritedSensor: _boxEnvironment?.inheritedByBox ?? true,
           onAlertsChanged: () {
             _loadAlerts();
             _loadActivity();
           },
-          onOpenCamera: () => _tabs.animateTo(3),
-          onOpenSensors: () => _tabs.animateTo(2),
+          onOpenCamera: null,
+          onOpenSensors: null,
           onOpenCrab: () => _openCrab(),
           onOpenDevice: () => widget.onNavigate?.call(AppRoute.controllers),
-          onOpenHistory: () => _tabs.animateTo(5),
+          onOpenHistory: () => _tabs.animateTo(3),
         );
       default:
         return Column(crossAxisAlignment:CrossAxisAlignment.stretch,children:[
@@ -821,9 +736,9 @@ class _BoxDetailPageState extends State<BoxDetailPage> with SingleTickerProvider
           crabCode: _crab?.crabCode ?? _box.crabTag,
           camera: widget.cameraService.cameras.firstOrNull,
           onOpenCrab: (id) => widget.onOpenCrab?.call(id),
-          onOpenCamera: () => _tabs.animateTo(3),
-          onOpenSensors: () => _tabs.animateTo(2),
-          onOpenAlerts: () => _tabs.animateTo(4),
+          onOpenCamera: null,
+          onOpenSensors: null,
+          onOpenAlerts: () => _tabs.animateTo(2),
         )]);
     }
   }

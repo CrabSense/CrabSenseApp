@@ -449,6 +449,9 @@ class BoxRecord {
     this.emptySince,
     this.mapX,
     this.mapY,
+    this.tierNumber,
+    this.columnNumber,
+    this.updatedAt,
   });
 
   final String id;
@@ -479,6 +482,13 @@ class BoxRecord {
   /// Tâm hộp trên ảnh bản đồ trại, tỉ lệ 0–1 (BE `mapX`/`mapY`).
   final double? mapX;
   final double? mapY;
+  final int? tierNumber;
+  final int? columnNumber;
+  final DateTime? updatedAt;
+
+  String get rackPosition => tierNumber != null && columnNumber != null
+      ? 'Tầng $tierNumber · Cột $columnNumber'
+      : (position?.trim().isNotEmpty == true ? position!.trim() : 'Chưa xếp ô');
 
   bool get hasMapPoint => mapX != null && mapY != null;
 
@@ -560,6 +570,9 @@ class BoxRecord {
       ),
       mapX: _parseRatio(json['mapX'] ?? json['MapX']),
       mapY: _parseRatio(json['mapY'] ?? json['MapY']),
+      tierNumber: _boxNullableInt(json['tierNumber'] ?? json['TierNumber']),
+      columnNumber: _boxNullableInt(json['columnNumber'] ?? json['ColumnNumber']),
+      updatedAt: _boxDate(json, const ['updatedAt', 'UpdatedAt']),
     );
   }
 
@@ -568,6 +581,9 @@ class BoxRecord {
     if (raw is num) return raw.toInt();
     return int.tryParse('$raw') ?? 0;
   }
+
+  static int? _boxNullableInt(dynamic raw) =>
+      raw is num ? raw.toInt() : int.tryParse('$raw');
 
   static DateTime? _boxDate(Map<String, dynamic> json, List<String> keys) {
     for (final key in keys) {

@@ -271,10 +271,12 @@ class _AreaHistoryTabState extends State<AreaHistoryTab> {
             ? _Kind.watch
             : _Kind.alert);
     final loc = (a['locationLabel'] ?? a['LocationLabel'] ?? '').toString();
-    final sensor = (a['sensorCode'] ?? a['SensorCode'] ?? a['sensorType'] ?? '').toString();
-    final box = _boxFromLoc(loc, boxes, byCode);
     final msg = (a['message'] ?? a['Message'] ?? '').toString();
     final title = (a['title'] ?? a['Title'] ?? 'Cảnh báo').toString();
+    final rawSensor = (a['sensorCode'] ?? a['SensorCode'] ?? a['sensorType'] ?? '').toString().trim();
+    final sensor = {'none', 'null', 'undefined'}.contains(rawSensor.toLowerCase()) ? '' : rawSensor;
+    final linkedBoxId = (a['boxId'] ?? a['BoxId'] ?? '').toString();
+    final box = boxes[linkedBoxId] ?? _boxFromLoc('$title $msg $loc', boxes, byCode);
     return _Event(
       id: 'al-${a['id'] ?? a['Id']}',
       at: at,

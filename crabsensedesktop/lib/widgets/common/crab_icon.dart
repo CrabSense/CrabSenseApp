@@ -115,6 +115,35 @@ class _CrabIconPainter extends CustomPainter {
         canvas.drawRRect(_r(3, 5, 18, 14, 2), stroke);
         canvas.drawLine(const Offset(3, 10), const Offset(21, 10), stroke);
       case CrabIconKind.crabManagement:
+        final shell = Path()
+          ..moveTo(5.5, 12)
+          ..quadraticBezierTo(12, 8.5, 18.5, 12)
+          ..cubicTo(19, 18.5, 5, 18.5, 5.5, 12)
+          ..close();
+        canvas.drawPath(shell, stroke);
+        canvas.drawCircle(const Offset(10, 9), 1, stroke);
+        canvas.drawCircle(const Offset(14, 9), 1, stroke);
+        canvas.drawLine(const Offset(10, 10), const Offset(10, 11), stroke);
+        canvas.drawLine(const Offset(14, 10), const Offset(14, 11), stroke);
+        final left = Path()
+          ..moveTo(6, 11.5)
+          ..quadraticBezierTo(2, 10, 2, 7)
+          ..cubicTo(0, 6, 1, 3, 4, 3)
+          ..lineTo(3, 5)
+          ..lineTo(5, 4)
+          ..quadraticBezierTo(7, 7, 4.5, 9)
+          ..moveTo(5.5, 13)
+          ..quadraticBezierTo(2, 12, 1, 14)
+          ..moveTo(6, 15)
+          ..quadraticBezierTo(2, 15, 2, 18)
+          ..moveTo(8, 17)
+          ..quadraticBezierTo(5, 18, 5, 20);
+        canvas.drawPath(left, stroke);
+        canvas.save();
+        canvas.translate(24, 0);
+        canvas.scale(-1, 1);
+        canvas.drawPath(left, stroke);
+        canvas.restore();
       case CrabIconKind.crabNormal:
         _drawCrab(canvas, stroke, fill);
       case CrabIconKind.crabMolting:

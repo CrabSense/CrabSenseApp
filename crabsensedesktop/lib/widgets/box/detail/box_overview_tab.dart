@@ -115,22 +115,8 @@ class BoxOverviewTab extends StatelessWidget {
           controllerStatus: controllerStatus,
           sensorStatus: sensorStatus,
           cameraStatus: camera == null ? 'offline' : (camera!.isOnline ? 'online' : 'offline'),
-          updatedAt: envUpdatedAt ?? box.aiUpdatedAt,
-        );
-        final cameraCard = BoxCameraPreview(
-          camera: camera,
-          loading: cameraLoading,
-          alerts: alerts,
-          onOpen: onOpenCamera,
-        );
-        final envCard = EnvironmentRealtimeCard(
-          metrics: metrics,
-          loading: envLoading,
-          error: envError,
-          updatedAt: envUpdatedAt,
-          sourceCode: sensorSourceCode,
-          sourceNote: sensorSourceNote,
-          onOpen: onOpenSensors,
+          alertCount: alerts.where((a) => a.statusLabel == 'Đang mở').length,
+          updatedAt: box.updatedAt,
         );
         final alertCard = RecentAlertsCard(
           alerts: alerts,
@@ -149,24 +135,20 @@ class BoxOverviewTab extends StatelessWidget {
               Row(
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
-                  Expanded(flex: 40, child: crabCard),
+                  Expanded(child: crabCard),
                   const SizedBox(width: 12),
-                  Expanded(flex: 25, child: statusCard),
-                  const SizedBox(width: 12),
-                  Expanded(flex: 35, child: cameraCard),
+                  Expanded(child: statusCard),
                 ],
               ),
               const SizedBox(height: 12),
               Row(
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
-                  Expanded(flex: 65, child: envCard),
+                  Expanded(flex: 65, child: activityCard),
                   const SizedBox(width: 12),
                   Expanded(flex: 35, child: alertCard),
                 ],
               ),
-              const SizedBox(height: 12),
-              activityCard,
             ],
           );
         }
@@ -182,10 +164,6 @@ class BoxOverviewTab extends StatelessWidget {
                 ],
               ),
               const SizedBox(height: 12),
-              cameraCard,
-              const SizedBox(height: 12),
-              envCard,
-              const SizedBox(height: 12),
               alertCard,
               const SizedBox(height: 12),
               activityCard,
@@ -197,10 +175,6 @@ class BoxOverviewTab extends StatelessWidget {
             crabCard,
             const SizedBox(height: 12),
             statusCard,
-            const SizedBox(height: 12),
-            cameraCard,
-            const SizedBox(height: 12),
-            envCard,
             const SizedBox(height: 12),
             alertCard,
             const SizedBox(height: 12),
@@ -264,8 +238,10 @@ class CurrentCrabCard extends StatelessWidget {
               runSpacing: 8,
               alignment: WrapAlignment.center,
               children: [
-                MgmtPrimaryButton(icon: Icons.add_rounded, label: 'Thêm cua', height: 36, onTap: onAddCrab),
-                MgmtOutlineButton(label: 'Chọn từ lô nhập', onTap: onManageLots, height: 36),
+                if (onAddCrab != null)
+                  MgmtPrimaryButton(icon: Icons.add_rounded, label: 'Thêm cua', height: 36, onTap: onAddCrab),
+                if (onManageLots != null)
+                  MgmtOutlineButton(label: 'Quản lý phân công thả cua', onTap: onManageLots, height: 36),
               ],
             ),
           ],
@@ -382,6 +358,7 @@ class BoxStatusCard extends StatelessWidget {
     required this.controllerStatus,
     required this.sensorStatus,
     required this.cameraStatus,
+    required this.alertCount,
     this.crabCode,
     this.updatedAt,
   });
@@ -391,6 +368,7 @@ class BoxStatusCard extends StatelessWidget {
   final String controllerStatus;
   final String sensorStatus;
   final String cameraStatus;
+  final int alertCount;
   final DateTime? updatedAt;
 
   @override
@@ -401,12 +379,9 @@ class BoxStatusCard extends StatelessWidget {
       child: Column(
         children: [
           _row('Trạng thái', boxOperationalLabel(box.status), color: boxOperationalColor(box.status)),
-          _device('Controller', controllerStatus),
-          _device('Cảm biến', sensorStatus),
-          _device('Camera AI', cameraStatus),
           _row('Cua hiện tại', (crabCode ?? '').isEmpty ? 'Không có' : crabCode!),
           _row('Sức chứa', box.hasCrab ? '1 / 1 cua' : '0 / 1 cua'),
-          _row('Cảnh báo', '${box.alertCount}'),
+          _row('Cảnh báo', '$alertCount'),
           _row('Cập nhật cuối', fmtDateTimeVn(updatedAt)),
         ],
       ),
@@ -583,7 +558,7 @@ class EnvironmentRealtimeCard extends StatelessWidget {
   Widget build(BuildContext context) {
     return OverviewCard(
       icon: Icons.sensors_outlined,
-      title: 'Môi trường realtime',
+      title: 'Môi trường chung của khu',
       trailing: OverviewLinkButton(label: 'Xem chi tiết', onTap: onOpen),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
@@ -726,7 +701,7 @@ class RecentAlertsCard extends StatelessWidget {
                       Text('Không có cảnh báo gần đây', style: bvText(fontWeight: FontWeight.w700, color: DashboardColors.textPrimary)),
                     ]),
                     const SizedBox(height: 4),
-                    Text('Hộp đang hoạt động bình thường.', style: bvText(fontSize: 12.5, color: DashboardColors.textMuted)),
+                    Text('Không có cảnh báo hiện tại cho hộp.', style: bvText(fontSize: 12.5, color: DashboardColors.textMuted)),
                   ],
                 )
               : Column(

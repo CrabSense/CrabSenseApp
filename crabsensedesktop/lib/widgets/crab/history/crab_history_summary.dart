@@ -19,14 +19,13 @@ class CrabHistorySummary extends StatelessWidget {
   final bool loading;
 
   static const _chips = [
-    (CrabHistoryEventFilter.all, 'Tổng sự kiện', Icons.layers_outlined, DashboardColors.brand),
-    (CrabHistoryEventFilter.feeding, 'Cho ăn', Icons.restaurant_rounded, DashboardColors.brand),
-    (CrabHistoryEventFilter.growth, 'Sinh trưởng', Icons.monitor_weight_outlined, kHistBlue),
-    (CrabHistoryEventFilter.molt, 'Lột xác', Icons.autorenew_rounded, kHistPurple),
-    (CrabHistoryEventFilter.health, 'Sức khỏe', Icons.favorite_rounded, DashboardColors.brandGreen),
-    (CrabHistoryEventFilter.transfer, 'Chuyển hộp', Icons.swap_horiz_rounded, kHistCyan),
-    (CrabHistoryEventFilter.ai, 'AI phát hiện', Icons.smart_toy_outlined, kHistBlue),
-    (CrabHistoryEventFilter.alert, 'Cảnh báo', Icons.warning_amber_rounded, kHistAmber),
+    (CrabHistoryEventFilter.all, 'Sự kiện trong kỳ', Icons.layers_outlined, DashboardColors.brand),
+    (CrabHistoryEventFilter.growth, 'Lần cân/đo', Icons.monitor_weight_outlined, kHistBlue),
+    (CrabHistoryEventFilter.molt, 'Sự kiện lột xác', Icons.autorenew_rounded, kHistPurple),
+    (CrabHistoryEventFilter.health, 'Lần kiểm tra sức khỏe', Icons.favorite_rounded, DashboardColors.brandGreen),
+    (CrabHistoryEventFilter.transfer, 'Lần chuyển hộp', Icons.swap_horiz_rounded, kHistCyan),
+    (CrabHistoryEventFilter.ai, 'Lượt AI phát hiện', Icons.smart_toy_outlined, kHistBlue),
+    (CrabHistoryEventFilter.alert, 'Cảnh báo phát sinh', Icons.warning_amber_rounded, kHistAmber),
   ];
 
   @override
@@ -58,7 +57,7 @@ class CrabHistorySummary extends StatelessWidget {
         onTap: loading ? null : () => onTap(filter),
         borderRadius: BorderRadius.circular(12),
         child: Container(
-          width: compact ? 118 : 128,
+          width: compact ? 140 : 152,
           padding: const EdgeInsets.fromLTRB(12, 10, 12, 10),
           decoration: BoxDecoration(
             borderRadius: BorderRadius.circular(12),
@@ -85,7 +84,7 @@ class CrabHistorySummary extends StatelessWidget {
                         Expanded(
                           child: Text(
                             label.toUpperCase(),
-                            maxLines: 1,
+                            maxLines: 2,
                             overflow: TextOverflow.ellipsis,
                             style: bvText(
                               fontSize: 10,

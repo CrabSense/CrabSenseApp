@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 
 import '../models/crab_batch.dart';
 import '../models/crab_individual.dart';
+import '../models/crab_lot_status.dart';
 import '../models/farm_layout.dart';
 import '../models/production_models.dart';
 import '../models/row_list_item.dart';
@@ -643,6 +644,49 @@ class _MainShellScreenState extends State<MainShellScreen>
       _route = AppRoute.inboundLotDetail;
     });
     _inboundLotService.refreshOne(lot.id);
+  }
+
+  Future<void> _openStockingAssignmentsForArea(String areaId) async {
+    await _inboundLotService.load();
+    if (!mounted) return;
+    final lots = _inboundLotService.lots.where((lot) =>
+        !lot.isClosed &&
+        lot.workflowStatus == CrabLotWorkflowStatus.allocating &&
+        (lot.farmingAreaIds.contains(areaId) ||
+            lot.plannedAreaQuantities.containsKey(areaId))).toList();
+    if (lots.isEmpty) {
+      ScaffoldMessenger.of(context).showSnackBar(const SnackBar(
+        content: Text('Khu này chưa có lô đang phân công thả cua.'),
+      ));
+      return;
+    }
+    if (lots.length == 1) {
+      _openInboundLotDetail(lots.first, initialTab: 2);
+      return;
+    }
+    final chosen = await showDialog<FarmingBatchRecord>(
+      context: context,
+      builder: (dialogContext) => AlertDialog(
+        title: const Text('Chọn lô để quản lý phân công thả cua'),
+        content: SizedBox(
+          width: 420,
+          child: ListView(
+            shrinkWrap: true,
+            children: [
+              for (final lot in lots)
+                ListTile(
+                  title: Text(lot.batchCode),
+                  subtitle: Text(lot.lotName),
+                  onTap: () => Navigator.pop(dialogContext, lot),
+                ),
+            ],
+          ),
+        ),
+      ),
+    );
+    if (chosen != null && mounted) {
+      _openInboundLotDetail(chosen, initialTab: 2);
+    }
   }
 
   void _backToInboundLots() {
@@ -1296,6 +1340,7 @@ class _MainShellScreenState extends State<MainShellScreen>
                 fromBox: true,
               );
             },
+            onManageStocking: () => _openStockingAssignmentsForArea(item.areaId),
             onBoxUpdated: (box) {
               _selectedBoxItem = BoxListItem(
                 box: box,

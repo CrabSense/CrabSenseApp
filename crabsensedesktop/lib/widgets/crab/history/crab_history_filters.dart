@@ -50,7 +50,8 @@ class CrabHistoryFilters extends StatelessWidget {
           child: MgmtDropdown<CrabHistoryEventFilter>(
             valueLabel: type.label,
             items: [
-              for (final f in CrabHistoryEventFilter.values) (f, f.label),
+              for (final f in CrabHistoryEventFilter.values)
+                if (f != CrabHistoryEventFilter.feeding) (f, f.label),
             ],
             onSelected: onType,
           ),

@@ -1,6 +1,8 @@
 import 'package:flutter/material.dart';
+import 'package:flutter/gestures.dart';
 
 import '../../models/crab_individual.dart';
+import '../../models/crab_status.dart';
 import '../../theme/dashboard_theme.dart';
 import '../shared/mgmt_ui.dart';
 import 'crab_status_badge.dart';
@@ -23,7 +25,7 @@ typedef CrabManagementActionCallback = void Function(
   CrabManagementAction action,
 );
 
-class CrabManagementDataTable extends StatelessWidget {
+class CrabManagementDataTable extends StatefulWidget {
   const CrabManagementDataTable({
     super.key,
     required this.crabs,
@@ -55,6 +57,33 @@ class CrabManagementDataTable extends StatelessWidget {
   final bool sortAsc;
   final void Function(int column, bool asc)? onSort;
 
+  @override
+  State<CrabManagementDataTable> createState() => _CrabManagementDataTableState();
+}
+
+class _CrabManagementDataTableState extends State<CrabManagementDataTable> {
+  final _horizontalController = ScrollController();
+
+  List<CrabIndividual> get crabs => widget.crabs;
+  CrabManagementActionCallback get onAction => widget.onAction;
+  bool Function(CrabIndividual)? get canReleaseTerminal => widget.canReleaseTerminal;
+  bool Function(CrabIndividual)? get canRecoverMissing => widget.canRecoverMissing;
+  String? get selectedId => widget.selectedId;
+  Set<String> get checkedIds => widget.checkedIds;
+  ValueChanged<CrabIndividual> get onToggle => widget.onToggle;
+  VoidCallback get onToggleAll => widget.onToggleAll;
+  ValueChanged<CrabIndividual> get onSelectRow => widget.onSelectRow;
+  ValueChanged<CrabIndividual>? get onOpenCode => widget.onOpenCode;
+  int? get sortColumn => widget.sortColumn;
+  bool get sortAsc => widget.sortAsc;
+  void Function(int column, bool asc)? get onSort => widget.onSort;
+
+  @override
+  void dispose() {
+    _horizontalController.dispose();
+    super.dispose();
+  }
+
   bool get _allChecked =>
       crabs.isNotEmpty && crabs.every((c) => checkedIds.contains(c.id));
 
@@ -66,8 +95,18 @@ class CrabManagementDataTable extends StatelessWidget {
       builder: (context, constraints) {
         return SingleChildScrollView(
           child: SingleChildScrollView(
+            controller: _horizontalController,
             scrollDirection: Axis.horizontal,
-            child: ConstrainedBox(
+            child: Builder(builder: (horizontalContext) => Listener(
+              onPointerSignal: (event) {
+                if (event is PointerScrollEvent) {
+                  final position = Scrollable.of(horizontalContext).position;
+                  final delta = event.scrollDelta.dy + event.scrollDelta.dx;
+                  position.jumpTo((position.pixels + delta)
+                      .clamp(position.minScrollExtent, position.maxScrollExtent));
+                }
+              },
+              child: ConstrainedBox(
               constraints: BoxConstraints(minWidth: constraints.maxWidth),
               child: DataTable(
                 headingRowHeight: 40,
@@ -118,11 +157,11 @@ class CrabManagementDataTable extends StatelessWidget {
                   ),
                   const DataColumn(label: Text('KÍCH THƯỚC')),
                   DataColumn(
-                    label: const Text('SỨC KHỎE'),
+                    label: const Text('ĐÁNH DẤU TÌNH TRẠNG'),
                     onSort: onSort == null ? null : (i, a) => onSort!(i, a),
                   ),
                   DataColumn(
-                    label: const Text('TRẠNG THÁI'),
+                    label: const Text('TÌNH TRẠNG NUÔI'),
                     onSort: onSort == null ? null : (i, a) => onSort!(i, a),
                   ),
                   DataColumn(
@@ -133,7 +172,7 @@ class CrabManagementDataTable extends StatelessWidget {
                 ],
                 rows: crabs.map(_row).toList(),
               ),
-            ),
+            ))),
           ),
         );
       },
@@ -190,7 +229,11 @@ class CrabManagementDataTable extends StatelessWidget {
           c.sizeLabel,
           style: bvText(fontSize: 12.5, color: DashboardColors.textPrimary),
         )),
-        DataCell(CrabHealthBadge(status: c.displayHealth)),
+        DataCell(c.lifecycleStatus == CrabLifecycleStatus.dead ||
+                c.lifecycleStatus == CrabLifecycleStatus.missing ||
+                c.lifecycleStatus == CrabLifecycleStatus.harvested
+            ? const Text('—')
+            : CrabHealthBadge(status: c.displayHealth)),
         DataCell(CrabLifecycleBadge(status: c.lifecycleStatus)),
         DataCell(Text(
           _stamp(c.lastUpdated),

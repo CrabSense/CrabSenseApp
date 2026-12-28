@@ -226,6 +226,8 @@ class _BoxAlertTabState extends State<BoxAlertTab> {
         farmingAreaId: widget.areaId,
       );
       final items = raw
+          .where((_) => widget.box.hasCrab)
+          .where((j) => alertBelongsToBox(j, widget.box.id, widget.box.boxCode))
           .map((j) => parseBoxAlert(
                 j,
                 boxCode: widget.box.boxCode,
@@ -258,23 +260,7 @@ class _BoxAlertTabState extends State<BoxAlertTab> {
   }
 
   bool _inBoxScope(BoxAlertItem a) {
-    final hay = '${a.title} ${a.message} ${a.sourceCode ?? ''} ${a.crabTag ?? ''} ${a.cameraCode ?? ''}'.toLowerCase();
-    final box = widget.box.boxCode.toLowerCase();
-    if (hay.contains('box-') && !hay.contains(box)) return false;
-    if (hay.contains(box)) return true;
-    final crab = (widget.crabCode ?? '').toLowerCase();
-    if (crab.isNotEmpty && hay.contains(crab)) return true;
-    final cam = (widget.cameraCode ?? '').toLowerCase();
-    if (cam.isNotEmpty && hay.contains(cam)) return true;
-    if (widget.sensorCodes.any((c) => c.isNotEmpty && hay.contains(c.toLowerCase()))) return true;
-    return a.source == BoxAlertSource.sensor ||
-        a.source == BoxAlertSource.environment ||
-        a.source == BoxAlertSource.camera ||
-        a.source == BoxAlertSource.controller ||
-        a.source == BoxAlertSource.esp32 ||
-        a.source == BoxAlertSource.ai ||
-        a.source == BoxAlertSource.box ||
-        a.source == BoxAlertSource.crab;
+    return true;
   }
 
   List<BoxAlertItem> get _filtered {
@@ -1645,6 +1631,17 @@ String fmtDateTimeSec(DateTime? dt) {
   return '${two(l.day)}/${two(l.month)}/${l.year} ${two(l.hour)}:${two(l.minute)}:${two(l.second)}';
 }
 
+bool alertBelongsToBox(Map<String, dynamic> raw, String boxId, String boxCode) {
+  final linkedId = (raw['boxId'] ?? raw['BoxId'] ?? '').toString().trim();
+  if (linkedId.isNotEmpty && linkedId.toLowerCase() != 'null') {
+    return linkedId.toLowerCase() == boxId.toLowerCase();
+  }
+  final text = [raw['title'], raw['Title'], raw['message'], raw['Message']]
+      .whereType<String>().join(' ');
+  return RegExp('(?<![A-Za-z0-9-])${RegExp.escape(boxCode)}(?![A-Za-z0-9-])',
+      caseSensitive: false).hasMatch(text);
+}
+
 BoxAlertItem? parseBoxAlert(
   Map<String, dynamic> j, {
   required String boxCode,
@@ -1657,7 +1654,10 @@ BoxAlertItem? parseBoxAlert(
   String? str(List<String> keys) {
     for (final k in keys) {
       final v = j[k];
-      if (v != null && '$v'.isNotEmpty && '$v' != 'null') return '$v';
+      if (v != null && '$v'.trim().isNotEmpty &&
+          !{'null', 'none', 'undefined'}.contains('$v'.trim().toLowerCase())) {
+        return '$v';
+      }
     }
     return null;
   }

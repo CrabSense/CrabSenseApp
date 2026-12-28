@@ -43,6 +43,17 @@ class CloudApiClient {
 
   String get _base => AppEnv.cloudApiUrl;
 
+  Future<Uint8List> fetchBoxQrPng(String token, String boxId) async {
+    final id = boxId.trim();
+    if (id.isEmpty) throw CloudApiException('Thiếu ID hộp.');
+    final uri = Uri.parse('$_base/api/boxes/${Uri.encodeComponent(id)}/qr.png');
+    final response = await _client.get(uri, headers: authHeaders(token));
+    if (response.statusCode != 200 || response.bodyBytes.isEmpty) {
+      throw CloudApiException('Không tải được mã QR của hộp.', statusCode: response.statusCode);
+    }
+    return response.bodyBytes;
+  }
+
   Future<({String token, String? refreshToken, AuthUser user})> login({
     required String username,
     required String password,

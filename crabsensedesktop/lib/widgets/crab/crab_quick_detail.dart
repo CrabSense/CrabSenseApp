@@ -4,6 +4,8 @@ import '../../models/crab_individual.dart';
 import '../../theme/dashboard_theme.dart';
 import '../shared/mgmt_ui.dart';
 import 'crab_status_badge.dart';
+import '../common/crab_icon.dart';
+import '../../models/crab_icon_kind.dart';
 
 class CrabQuickDetail extends StatelessWidget {
   const CrabQuickDetail({
@@ -169,7 +171,7 @@ class CrabQuickDetail extends StatelessWidget {
             shape: BoxShape.circle,
           ),
           alignment: Alignment.center,
-          child: const Icon(Icons.set_meal_rounded, size: 22, color: DashboardColors.brand),
+          child: const CrabIcon(kind: CrabIconKind.crabManagement, size: 22, color: DashboardColors.brand),
         ),
         const SizedBox(width: 10),
         Expanded(

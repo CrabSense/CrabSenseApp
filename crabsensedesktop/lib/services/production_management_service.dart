@@ -36,6 +36,7 @@ class ProductionManagementService extends ChangeNotifier {
   AuthSession get session => _session;
   String get farmId => _session.selectedFarm.id;
   String get token => _session.token;
+  Future<Uint8List> fetchBoxQrPng(String boxId) => _api.fetchBoxQrPng(token, boxId);
   bool get isOrgAdmin => _session.isOrgAdmin;
 
   void updateSession(AuthSession session) {
