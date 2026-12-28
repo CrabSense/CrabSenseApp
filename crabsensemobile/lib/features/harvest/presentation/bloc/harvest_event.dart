@@ -47,13 +47,13 @@ class LoadHarvestForm extends HarvestEvent {
   ];
 }
 
-class HarvestKeepRaisingChanged extends HarvestEvent {
-  const HarvestKeepRaisingChanged({required this.keepRaising});
+class HarvestSoftshellChanged extends HarvestEvent {
+  const HarvestSoftshellChanged({required this.isSoftshell});
 
-  final bool keepRaising;
+  final bool isSoftshell;
 
   @override
-  List<Object?> get props => [keepRaising];
+  List<Object?> get props => [isSoftshell];
 }
 
 /// Fired when the box ID input changes.

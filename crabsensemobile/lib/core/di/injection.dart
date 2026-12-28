@@ -781,7 +781,7 @@ Future<void> init() async {
   sl.registerLazySingleton(() => GetHarvestSummaryUseCase(sl()));
 
   // BLoC
-  sl.registerFactory(() => HarvestBloc(recordHarvest: sl(), api: sl()));
+  sl.registerFactory(() => HarvestBloc(recordHarvest: sl()));
   sl.registerFactory(
     () => HarvestHistoryBloc(getHarvestHistory: sl(), getHarvestSummary: sl()),
   );

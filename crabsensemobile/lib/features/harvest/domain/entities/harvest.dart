@@ -101,6 +101,7 @@ class Harvest {
     this.carapaceLengthMm,
     this.carapaceWidthMm,
     this.moltConfirmed = false,
+    this.isSoftshell = false,
     this.sizeConfigVersion,
   });
 
@@ -149,6 +150,7 @@ class Harvest {
   final double? carapaceLengthMm;
   final double? carapaceWidthMm;
   final bool moltConfirmed;
+  final bool isSoftshell;
   final int? sizeConfigVersion;
 
   /// Average weight per crab in kilograms.
@@ -174,6 +176,7 @@ class Harvest {
     double? carapaceLengthMm,
     double? carapaceWidthMm,
     bool? moltConfirmed,
+    bool? isSoftshell,
     int? sizeConfigVersion,
   }) {
     return Harvest(
@@ -194,6 +197,7 @@ class Harvest {
       carapaceLengthMm: carapaceLengthMm ?? this.carapaceLengthMm,
       carapaceWidthMm: carapaceWidthMm ?? this.carapaceWidthMm,
       moltConfirmed: moltConfirmed ?? this.moltConfirmed,
+      isSoftshell: isSoftshell ?? this.isSoftshell,
       sizeConfigVersion: sizeConfigVersion ?? this.sizeConfigVersion,
     );
   }
@@ -216,6 +220,7 @@ class Harvest {
         other.carapaceLengthMm == carapaceLengthMm &&
         other.carapaceWidthMm == carapaceWidthMm &&
         other.moltConfirmed == moltConfirmed &&
+        other.isSoftshell == isSoftshell &&
         other.sizeConfigVersion == sizeConfigVersion;
   }
 
@@ -235,6 +240,7 @@ class Harvest {
     carapaceLengthMm,
     carapaceWidthMm,
     moltConfirmed,
+    isSoftshell,
     sizeConfigVersion,
   );
 

@@ -188,6 +188,10 @@ void main() {
       expect(line['carapaceLengthMm'], 72.5);
       expect(line['carapaceWidthMm'], 61.2);
       expect(line['moltConfirmed'], isTrue);
+      expect(line['isSoftshell'], isFalse);
+      await dataSource.recordHarvest(_model([url]).copyWith(isSoftshell: true));
+      final next = api.requests.last.data as Map<String, dynamic>;
+      expect((next['lines'] as List).single['isSoftshell'], isTrue);
     });
 
     test(

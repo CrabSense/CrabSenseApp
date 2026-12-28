@@ -37,6 +37,7 @@ class HarvestModel extends Harvest {
     super.carapaceLengthMm,
     super.carapaceWidthMm,
     super.moltConfirmed = false,
+    super.isSoftshell = false,
     super.sizeConfigVersion,
     this.isDirty = false,
     this.syncedAt,
@@ -123,6 +124,7 @@ class HarvestModel extends Harvest {
         (json['carapaceWidthMm'] ?? json['carapace_width_mm'] as num?)
             ?.toDouble(),
     sizeConfigVersion: json['sizeConfigVersion'] as int?,
+    isSoftshell: json['isSoftshell'] as bool? ?? json['is_softshell'] as bool? ?? false,
     moltConfirmed:
         json['moltConfirmed'] as bool? ??
         json['molt_confirmed'] as bool? ??
@@ -175,6 +177,7 @@ class HarvestModel extends Harvest {
     carapaceLengthMm: entity.carapaceLengthMm,
     carapaceWidthMm: entity.carapaceWidthMm,
     moltConfirmed: entity.moltConfirmed,
+    isSoftshell: entity.isSoftshell,
     sizeConfigVersion: entity.sizeConfigVersion,
     isDirty: isDirty,
     syncedAt: syncedAt,
@@ -206,6 +209,7 @@ class HarvestModel extends Harvest {
     if (carapaceLengthMm != null) 'carapaceLengthMm': carapaceLengthMm,
     if (carapaceWidthMm != null) 'carapaceWidthMm': carapaceWidthMm,
     'moltConfirmed': moltConfirmed,
+    'isSoftshell': isSoftshell,
     'sizeConfigVersion': sizeConfigVersion,
     if (notes != null) 'notes': notes,
     if (createdAt != null) 'createdAt': createdAt!.toIso8601String(),
@@ -247,6 +251,7 @@ class HarvestModel extends Harvest {
     carapaceLengthMm: carapaceLengthMm,
     carapaceWidthMm: carapaceWidthMm,
     moltConfirmed: moltConfirmed,
+    isSoftshell: isSoftshell,
     sizeConfigVersion: sizeConfigVersion,
   );
 
@@ -271,6 +276,7 @@ class HarvestModel extends Harvest {
     double? carapaceLengthMm,
     double? carapaceWidthMm,
     bool? moltConfirmed,
+    bool? isSoftshell,
     int? sizeConfigVersion,
   }) => HarvestModel(
     id: id ?? this.id,
@@ -292,6 +298,7 @@ class HarvestModel extends Harvest {
     carapaceLengthMm: carapaceLengthMm ?? this.carapaceLengthMm,
     carapaceWidthMm: carapaceWidthMm ?? this.carapaceWidthMm,
     moltConfirmed: moltConfirmed ?? this.moltConfirmed,
+    isSoftshell: isSoftshell ?? this.isSoftshell,
     sizeConfigVersion: sizeConfigVersion ?? this.sizeConfigVersion,
   );
 

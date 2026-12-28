@@ -27,6 +27,8 @@ import '../utils/harvest_size.dart';
 import '../widgets/harvest_assignments_screen.dart';
 import '../widgets/harvest_weight_review.dart';
 
+import '../utils/harvest_time.dart';
+
 part 'harvest_attachments.dart';
 
 /// Screen for recording harvest data in CrabSense.
@@ -281,7 +283,7 @@ class _HarvestViewState extends ConsumerState<_HarvestView> {
             ),
             const SizedBox(width: 8),
             const Text(
-              'GHI NHẬN LỘT / THU HOẠCH',
+              'GHI NHẬN THU HOẠCH',
               style: TextStyle(
                 color: kHomePrimaryDark,
                 fontWeight: FontWeight.w800,
@@ -312,11 +314,8 @@ class _HarvestViewState extends ConsumerState<_HarvestView> {
             _updateInput(_notesInput, state.notes ?? '');
             if (state.isSubmitted) {
               ref.invalidate(homeStateProvider);
-              final pending =
-                  !state.keepRaising && state.createdHarvest?.isSynced == false;
-              final message = state.keepRaising
-                  ? 'Đã ghi nhận lột — cua ở lại hộp nuôi tiếp.'
-                  : pending
+              final pending = state.createdHarvest?.isSynced == false;
+              final message = pending
                   ? 'Đã ghi phiếu. Ảnh chưa đồng bộ, cần kiểm tra lại.'
                   : 'Đã ghi nhận thu hoạch.';
               ScaffoldMessenger.of(context).showSnackBar(
@@ -407,32 +406,32 @@ class _HarvestViewState extends ConsumerState<_HarvestView> {
                         ],
                         const SizedBox(height: 20),
 
-                        _buildSectionHeader('CHỈ SỐ SAU LỘT (1 CON)'),
+                        _buildSectionHeader('CHỈ SỐ THU HOẠCH (1 CON)'),
                         const SizedBox(height: 8),
                         _buildMetricsInputs(context, state),
                         const SizedBox(height: 20),
 
-                        if (!state.keepRaising) ...[
-                          InputDecorator(
-                            decoration: const InputDecoration(
-                              labelText: 'Cỡ (tự tính theo cân nặng)',
-                            ),
-                            child: Text(
-                              config == null
-                                  ? 'Chưa có bảng phân cỡ'
-                                  : harvestSizeCode(
-                                          state.parsedTotalWeight,
-                                          config.limits,
-                                        ) ??
-                                        'Nhập cân nặng để tính cỡ',
-                            ),
+                        InputDecorator(
+                          decoration: const InputDecoration(
+                            labelText: 'Cỡ (tự tính theo cân nặng)',
                           ),
-                          const SizedBox(height: 20),
-                        ],
+                          child: Text(
+                            config == null
+                                ? 'Chưa có bảng phân cỡ'
+                                : harvestSizeCode(
+                                        state.parsedTotalWeight,
+                                        config.limits,
+                                      ) ??
+                                      'Nhập cân nặng để tính cỡ',
+                          ),
+                        ),
+                        const SizedBox(height: 20),
 
                         _buildSectionHeader('NGÀY & GIỜ THU HOẠCH'),
                         const SizedBox(height: 8),
                         _buildDatePickerButton(context, state),
+                        if (state.dateError case final error?)
+                          Text(error, style: const TextStyle(color: CrabSenseColors.error)),
                         const SizedBox(height: 20),
 
                         _buildSectionHeader('HÌNH ẢNH MINH CHỨNG'),
@@ -445,27 +444,33 @@ class _HarvestViewState extends ConsumerState<_HarvestView> {
                         _buildNotesInput(context, state),
                         const SizedBox(height: 20),
 
-                        _buildSectionHeader('SAU LỘT'),
+                        _buildSectionHeader('TÌNH TRẠNG KHI THU HOẠCH'),
                         const SizedBox(height: 8),
-                        _buildOutcomeSelector(context, state),
-                        if (!state.keepRaising)
-                          SwitchListTile(
-                            contentPadding: EdgeInsets.zero,
-                            title: const Text('Xác nhận cua đã lột'),
-                            subtitle: const Text(
-                              'Ghi nhận sự kiện lột xác trong hồ sơ cua.',
+                        CheckboxListTile(
+                          contentPadding: EdgeInsets.zero,
+                          title: const Text('Xác nhận cua đã lột'),
+                          subtitle: const Text('Ghi nhận sự kiện lột xác trong hồ sơ cua.'),
+                          value: state.moltConfirmed,
+                          onChanged: (value) => context.read<HarvestBloc>().add(
+                            HarvestMoltConfirmedChanged(
+                              moltConfirmed: value ?? false,
                             ),
-                            value: state.moltConfirmed,
-                            onChanged: (value) =>
-                                context.read<HarvestBloc>().add(
-                                  HarvestMoltConfirmedChanged(
-                                    moltConfirmed: value,
-                                  ),
-                                ),
                           ),
+                        ),
+                        CheckboxListTile(
+                          contentPadding: EdgeInsets.zero,
+                          title: const Text('Xác nhận vỏ mềm lúc thu hoạch'),
+                          subtitle: Text(state.isSoftshell
+                              ? 'Nhập kho dưới dạng cua lột.'
+                              : 'Nhập kho dưới dạng cua vỏ cứng.'),
+                          value: state.isSoftshell,
+                          onChanged: (value) => context.read<HarvestBloc>().add(
+                            HarvestSoftshellChanged(isSoftshell: value ?? false),
+                          ),
+                        ),
                         const SizedBox(height: 16),
 
-                        if (!state.keepRaising && snapshot.hasError)
+                        if (snapshot.hasError)
                           TextButton(
                             onPressed: () => setState(() => _farmId = null),
                             child: const Text('Tải lại bảng cỡ'),
@@ -551,80 +556,6 @@ class _HarvestViewState extends ConsumerState<_HarvestView> {
     );
   }
 
-  Widget _buildOutcomeSelector(BuildContext context, HarvestFormState state) {
-    Widget chip({
-      required bool selected,
-      required String title,
-      required String subtitle,
-      required VoidCallback onTap,
-    }) {
-      return Expanded(
-        child: InkWell(
-          onTap: onTap,
-          borderRadius: BorderRadius.circular(12),
-          child: Container(
-            padding: const EdgeInsets.symmetric(vertical: 12, horizontal: 8),
-            decoration: BoxDecoration(
-              color: selected
-                  ? kHomeBlue.withValues(alpha: 0.18)
-                  : kHomeBg.withValues(alpha: 0.75),
-              borderRadius: BorderRadius.circular(12),
-              border: Border.all(
-                color: selected
-                    ? kHomeBlue.withValues(alpha: 0.9)
-                    : kHomeBorderBlue.withValues(alpha: 0.4),
-                width: selected ? 1.5 : 1,
-              ),
-            ),
-            child: Column(
-              children: [
-                Text(
-                  title,
-                  style: TextStyle(
-                    color: kHomePrimaryDark,
-                    fontWeight: selected ? FontWeight.w800 : FontWeight.w600,
-                    fontSize: 13,
-                  ),
-                ),
-                const SizedBox(height: 2),
-                Text(
-                  subtitle,
-                  textAlign: TextAlign.center,
-                  style: const TextStyle(
-                    color: CrabSenseColors.textSecondary,
-                    fontSize: 10,
-                  ),
-                ),
-              ],
-            ),
-          ),
-        ),
-      );
-    }
-
-    return Row(
-      children: [
-        chip(
-          selected: state.keepRaising,
-          title: 'Nuôi tiếp',
-          subtitle: 'Cua ở lại hộp',
-          onTap: () => context.read<HarvestBloc>().add(
-            const HarvestKeepRaisingChanged(keepRaising: true),
-          ),
-        ),
-        const SizedBox(width: 8),
-        chip(
-          selected: !state.keepRaising,
-          title: 'Thu hoạch',
-          subtitle: 'Xuất khỏi hộp',
-          onTap: () => context.read<HarvestBloc>().add(
-            const HarvestKeepRaisingChanged(keepRaising: false),
-          ),
-        ),
-      ],
-    );
-  }
-
   Widget _buildMetricsInputs(BuildContext context, HarvestFormState state) {
     final dimensionFormatter = TextInputFormatter.withFunction(
       (oldValue, newValue) => RegExp(r'^\d*(?:[.,]\d*)?$').hasMatch(newValue.text)
@@ -637,11 +568,9 @@ class _HarvestViewState extends ConsumerState<_HarvestView> {
           controller: _weightInput,
           style: const TextStyle(color: CrabSenseColors.textPrimary),
           keyboardType: const TextInputType.numberWithOptions(decimal: true),
-          inputFormatters: [
-            FilteringTextInputFormatter.allow(RegExp(r'^\d*\.?\d*')),
-          ],
+          inputFormatters: [dimensionFormatter],
           decoration: _fieldDecoration(
-            label: 'Cân nặng sau lột *',
+            label: 'Cân nặng *',
             hint: 'VD: 220',
             suffixText: 'g',
             errorText: state.weightError,
@@ -660,7 +589,8 @@ class _HarvestViewState extends ConsumerState<_HarvestView> {
         TextFormField(
           style: const TextStyle(color: CrabSenseColors.textPrimary),
           decoration: _fieldDecoration(
-            label: 'Chiều dài mai sau lột',
+            label: 'Chiều dài mai *',
+            errorText: state.lengthError,
             hint: 'Nhập chiều dài',
             suffixText: 'mm',
             prefixIcon: const Icon(
@@ -678,7 +608,8 @@ class _HarvestViewState extends ConsumerState<_HarvestView> {
         TextFormField(
           style: const TextStyle(color: CrabSenseColors.textPrimary),
           decoration: _fieldDecoration(
-            label: 'Chiều rộng mai sau lột',
+            label: 'Chiều rộng mai *',
+            errorText: state.widthError,
             hint: 'Nhập chiều rộng',
             suffixText: 'mm',
             prefixIcon: const Icon(
@@ -698,62 +629,26 @@ class _HarvestViewState extends ConsumerState<_HarvestView> {
 
   Widget _buildDatePickerButton(BuildContext context, HarvestFormState state) {
     final dateFormat = DateFormat('yyyy-MM-dd  HH:mm');
-    final formattedDate = dateFormat.format(state.harvestDate);
+    final selected = harvestVietnamClock(state.harvestDate);
+    final today = harvestTimeOnVietnamDay(DateTime.now(), selected.hour, selected.minute);
+    final formattedDate = dateFormat.format(harvestVietnamClock(today));
 
     return InkWell(
       onTap: () async {
-        final pickedDate = await showDatePicker(
+        final time = await showTimePicker(
           context: context,
-          initialDate: state.harvestDate,
-          firstDate: DateTime(2020),
-          lastDate: DateTime.now().add(const Duration(minutes: 5)),
-          builder: (context, child) {
-            return Theme(
-              data: Theme.of(context).copyWith(
-                colorScheme: const ColorScheme.dark(
-                  primary: kHomeBlue,
-                  onPrimary: Colors.white,
-                  surface: kHomeBg,
-                  onSurface: CrabSenseColors.textPrimary,
-                ),
-              ),
-              child: child!,
-            );
-          },
+          initialTime: TimeOfDay.fromDateTime(selected),
         );
-
-        if (pickedDate != null && context.mounted) {
-          final pickedTime = await showTimePicker(
-            context: context,
-            initialTime: TimeOfDay.fromDateTime(state.harvestDate),
-            builder: (context, child) {
-              return Theme(
-                data: Theme.of(context).copyWith(
-                  colorScheme: const ColorScheme.dark(
-                    primary: kHomeBlue,
-                    onPrimary: Colors.white,
-                    surface: kHomeBg,
-                    onSurface: CrabSenseColors.textPrimary,
-                  ),
-                ),
-                child: child!,
-              );
-            },
+        if (time == null || !context.mounted) return;
+        final now = DateTime.now();
+        final instant = harvestTimeOnVietnamDay(now, time.hour, time.minute);
+        if (instant.isAfter(now)) {
+          ScaffoldMessenger.of(context).showSnackBar(
+            const SnackBar(content: Text('Giờ thu hoạch không được ở tương lai.')),
           );
-
-          if (pickedTime != null && context.mounted) {
-            final combinedDateTime = DateTime(
-              pickedDate.year,
-              pickedDate.month,
-              pickedDate.day,
-              pickedTime.hour,
-              pickedTime.minute,
-            );
-            context.read<HarvestBloc>().add(
-              HarvestDateChanged(harvestDate: combinedDateTime),
-            );
-          }
+          return;
         }
+        context.read<HarvestBloc>().add(HarvestDateChanged(harvestDate: instant));
       },
       borderRadius: BorderRadius.circular(12),
       child: Container(

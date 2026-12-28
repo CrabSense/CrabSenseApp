@@ -55,6 +55,7 @@ class _Staff extends Fake implements AuthBloc {
 }
 
 class _AssignmentApi extends Fake implements ApiClient {
+  bool mustHarvest = false;
   static const photoUrl =
       '/api/media/12345678-1234-1234-1234-123456789012/content';
   final writes = <String>[];
@@ -86,6 +87,7 @@ class _AssignmentApi extends Fake implements ApiClient {
         'lines': [
           {
             'id': 'line-1',
+            'mustHarvest': mustHarvest,
             'crabId': 'crab-1',
             'crabCode': 'CRAB-TEST',
             'boxCode': 'BOX-TEST',
@@ -123,6 +125,12 @@ class _AssignmentApi extends Fake implements ApiClient {
     Options? options,
   }) async {
     writes.add(path);
+    if (path == '/harvest-weight-reviews/check') {
+      return _response<T>(path, {
+        'success': true,
+        'data': {'status': 'Ready', 'weightGram': 180},
+      });
+    }
     if (path == '/crabs/crab-1/images?forHarvest=true') {
       upload = data as FormData;
       return _response<T>(path, {
@@ -146,7 +154,8 @@ class _AssignmentApi extends Fake implements ApiClient {
 
 void main() {
   for (final (outcome, label) in [
-    ('ContinueRaising', 'Tiếp tục nuôi'),
+    ('Harvested', 'Thu hoạch'),
+    ('Harvested', 'Thu hoạch tích vỏ mềm'),
     ('Died', 'Đã chết'),
   ]) {
     for (final (source, photoButton) in [
@@ -155,6 +164,9 @@ void main() {
     ]) {
       testWidgets('$label yêu cầu ảnh và lưu với $photoButton', (tester) async {
         final api = _AssignmentApi();
+        final harvest = outcome == 'Harvested';
+        final checkSoft = label == 'Thu hoạch tích vỏ mềm';
+        api.mustHarvest = harvest && !checkSoft && source == ImageSource.gallery;
         final picker = _Picker();
         final previousPicker = ImagePickerPlatform.instance;
         ImagePickerPlatform.instance = picker;
@@ -176,18 +188,29 @@ void main() {
         expect(find.textContaining('Kiểm tra:'), findsNothing);
         await tester.tap(find.text('Xử lý'));
         await tester.pumpAndSettle();
-        await tester.tap(find.text('Thu hoạch').last);
-        await tester.pumpAndSettle();
-        await tester.tap(find.text(label).last);
-        await tester.pumpAndSettle();
-
-        if (outcome == 'ContinueRaising') {
-          final reason = find.widgetWithText(
-            TextFormField,
-            'Lý do nuôi tiếp (bắt buộc)',
-          );
-          await tester.ensureVisible(reason);
-          await tester.enterText(reason, 'Cua còn khỏe, tiếp tục theo dõi.');
+        if (harvest) {
+          expect(find.text('Cua đã lột'),
+              api.mustHarvest ? findsOneWidget : findsNothing);
+          final soft = find.widgetWithText(CheckboxListTile, 'Vỏ mềm lúc thu hoạch');
+          expect(tester.widget<CheckboxListTile>(soft).value, isFalse);
+          if (checkSoft) {
+            await tester.ensureVisible(soft);
+            await tester.tap(soft);
+            await tester.pumpAndSettle();
+          }
+          for (final (field, value) in [
+            ('Cân nặng (g)', '180'),
+            ('Chiều dài mai (mm)', '80'),
+            ('Chiều rộng mai (mm)', '60'),
+          ]) {
+            await tester.enterText(find.widgetWithText(TextFormField, field), value);
+          }
+        } else {
+          await tester.tap(find.text('Thu hoạch').last);
+          await tester.pumpAndSettle();
+          expect(find.text('Tiếp tục nuôi'), findsNothing);
+          await tester.tap(find.text(label).last);
+          await tester.pumpAndSettle();
         }
 
         Future<void> save() async {
@@ -209,7 +232,7 @@ void main() {
         await tester.tap(addPhoto);
         await tester.pumpAndSettle();
         expect(picker.sources, [source]);
-        expect(find.text('Ảnh minh chứng (bắt buộc) · 1/3'), findsOneWidget);
+        expect(find.textContaining('(bắt buộc) · 1/3'), findsOneWidget);
         expect(find.bySemanticsLabel('Ảnh vừa chụp hoặc chọn'), findsOneWidget);
 
         await save();
@@ -221,6 +244,7 @@ void main() {
         }
 
         expect(api.writes, [
+          if (harvest) '/harvest-weight-reviews/check',
           '/crabs/crab-1/images?forHarvest=true',
           if (outcome == 'Died') '/mortality',
           '/harvest-assignments/task-1/results',
@@ -231,6 +255,10 @@ void main() {
         expect(file.value.contentType.toString(), 'image/png');
         expect(api.savedLine, containsPair('assignmentLineId', 'line-1'));
         expect(api.savedLine, containsPair('outcome', outcome));
+        if (harvest) {
+          expect(api.savedLine!['moltConfirmed'], !api.mustHarvest);
+          expect(api.savedLine!['isSoftshell'], checkSoft);
+        }
         expect(api.savedLine!['photoUrls'], [_AssignmentApi.photoUrl]);
         expect(find.text('Lưu kết quả'), findsNothing);
 
