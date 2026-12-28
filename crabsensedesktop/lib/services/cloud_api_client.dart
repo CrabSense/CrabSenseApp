@@ -1174,6 +1174,16 @@ class CloudApiClient {
         'status': status,
       });
 
+  Future<void> disposeExpiredFrozenLot(String token, String id,
+          {required String farmingAreaId, required int quantity,
+          required num weightKg, required String reason}) =>
+      _writeFrozen(token, 'POST', '/api/frozen-lots/$id/dispose-expired',
+          farmingAreaId, {
+        'quantity': quantity,
+        'weightKg': weightKg,
+        'reason': reason,
+      });
+
   Future<void> deleteFrozenLot(String token, String id,
           {required String farmingAreaId}) =>
       _writeFrozen(
