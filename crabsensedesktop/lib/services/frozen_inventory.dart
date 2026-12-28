@@ -58,6 +58,13 @@ extension FrozenInventory on HarvestSalesService {
     return result;
   }
 
+  Future<void> disposeExpiredFrozenLot(Map<String, dynamic> lot, String reason) =>
+      _api.disposeExpiredFrozenLot(token, _requireFrozenRow(lot),
+          farmingAreaId: areaId,
+          quantity: int.parse((lot['quantity'] ?? lot['Quantity']).toString()),
+          weightKg: num.parse((lot['weightKg'] ?? lot['WeightKg']).toString()),
+          reason: reason);
+
   Future<void> deleteFrozenLot(Map<String, dynamic> lot) async {
     final id = _requireFrozenRow(lot);
     if (!HarvestSalesService.isEmptyDeletableFrozenLot(lot))

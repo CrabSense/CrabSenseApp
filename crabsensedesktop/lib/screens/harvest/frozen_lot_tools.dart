@@ -30,6 +30,7 @@ String _dateField(Map<String, dynamic> row, String key) {
 String frozenTransactionTypeLabel(String type) => switch (type.trim().toLowerCase()) {
       'inbound' => 'Nhập kho',
       'outbound' => 'Xuất kho',
+      'expirydisposal' => 'Xử lý tồn hết hạn',
       _ => type,
     };
 
@@ -506,6 +507,51 @@ class FrozenLotCard extends StatefulWidget {
 }
 
 class _FrozenLotCardState extends State<FrozenLotCard> {
+  Future<void> _disposeExpired() async {
+    final lot = widget.lot;
+    final generation = widget.service.scopeGeneration;
+    var reason = '';
+    final confirmed = await showDialog<bool>(
+      context: context,
+      builder: (dialogContext) => StatefulBuilder(
+        builder: (context, refresh) => AlertDialog(
+          title: const Text('Ghi nhận xử lý tồn hết hạn'),
+          content: Column(
+            mainAxisSize: MainAxisSize.min,
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Text('Xác nhận đã xử lý toàn bộ ${_text(lot, "quantity")} cua '
+                  '· ${_text(lot, "weightKg")} kg.'),
+              TextField(
+                maxLength: 500,
+                decoration: const InputDecoration(labelText: 'Lý do xử lý'),
+                onChanged: (value) => refresh(() => reason = value.trim()),
+              ),
+            ],
+          ),
+          actions: [
+            TextButton(onPressed: () => Navigator.pop(dialogContext),
+                child: const Text('Quay lại')),
+            FilledButton(
+              onPressed: reason.isEmpty ? null : () => Navigator.pop(dialogContext, true),
+              child: const Text('Xác nhận đã xử lý'),
+            ),
+          ],
+        ),
+      ),
+    );
+    if (!mounted || confirmed != true || generation != widget.service.scopeGeneration) return;
+    setState(() => _busy = true);
+    try {
+      await widget.service.disposeExpiredFrozenLot(lot, reason);
+      if (mounted) widget.onChanged();
+    } catch (error) {
+      if (mounted) _message(context, '$error');
+    } finally {
+      if (mounted) setState(() => _busy = false);
+    }
+  }
+
   bool _busy = false;
   Future<void> _details() async {
     final area = widget.service.areaId;
@@ -600,6 +646,12 @@ class _FrozenLotCardState extends State<FrozenLotCard> {
                       style: TextStyle(
                           color: Theme.of(context).colorScheme.error)),
                 Wrap(spacing: 8, children: [
+                  if (_text(lot, 'status').toLowerCase() == 'expired' &&
+                      (int.tryParse(_text(lot, 'quantity')) ?? 0) > 0)
+                    TextButton(
+                      onPressed: _busy ? null : _disposeExpired,
+                      child: const Text('Xử lý tồn hết hạn'),
+                    ),
                   TextButton.icon(
                       onPressed: _busy ? null : _details,
                       icon: const Icon(Icons.history),
@@ -731,7 +783,8 @@ class _LotDetailState extends State<_LotDetail> {
           : _text(transaction, 'type').toLowerCase();
       events.add((
         group: group,
-        title: delta > 0 ? 'Nhập kho · +$delta cua'
+        title: group == 'expirydisposal' ? 'Xử lý hết hạn · $delta cua'
+            : delta > 0 ? 'Nhập kho · +$delta cua'
             : delta < 0 ? 'Xuất kho · $delta cua' : 'Biến động tồn',
         detail: [
           if (code.isNotEmpty) code,
@@ -870,7 +923,7 @@ class _LotDetailState extends State<_LotDetail> {
                 const Text('Giờ Việt Nam (UTC+7) · Mới nhất trước'),
                 Wrap(spacing: 8, children: [
                   for (final filter in const [('all', 'Tất cả'), ('inbound', 'Nhập kho'),
-                    ('outbound', 'Xuất kho')])
+                    ('outbound', 'Xuất kho'), ('expirydisposal', 'Xử lý hết hạn')])
                     ChoiceChip(
                       label: Text(filter.$2),
                       selected: _historyFilter == filter.$1,

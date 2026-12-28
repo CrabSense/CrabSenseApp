@@ -83,8 +83,10 @@ void main() {
               {'id': 'staff-a', 'fullName': 'Staff A'},
             ],
           '/api/frozen-lots' => [
-              {...lot, 'lotCode': 'FZM-10', 'quantity': 70},
-              {...lot, 'id': 'lot-b', 'lotCode': 'FZM-11', 'quantity': 50},
+              {...lot, 'id': 'lot-b', 'lotCode': 'FZM-11', 'quantity': 50,
+                'frozenDate': '2026-11-01', 'expiryDate': '2027-05-01'},
+              {...lot, 'lotCode': 'FZM-10', 'quantity': 70,
+                'frozenDate': '2026-10-01', 'expiryDate': '2027-04-01'},
             ],
           _ => <Object>[],
         };
@@ -103,16 +105,27 @@ void main() {
     )));
     await tester.tap(find.text('Mở yêu cầu'));
     await tester.pumpAndSettle();
-    await tester.tap(find.byType(DropdownButtonFormField<String>));
+    await tester.tap(find.widgetWithText(DropdownButtonFormField<String>, 'Người xử lý'));
     await tester.pumpAndSettle();
     await tester.tap(find.text('Staff A').last);
     await tester.pumpAndSettle();
     final quantityFields =
         find.widgetWithText(TextFormField, 'Số lượng cần xuất');
-    expect(quantityFields, findsNWidgets(2));
+    expect(quantityFields, findsOneWidget);
+    expect(find.byKey(const ValueKey('lot-a')), findsOneWidget);
+    expect(find.byKey(const ValueKey('lot-b')), findsNothing);
     expect(find.textContaining('FZM-10'), findsNothing);
     expect(find.textContaining('FZM-11'), findsNothing);
-    await tester.enterText(quantityFields.at(0), '70');
+    await tester.enterText(quantityFields.first, '70');
+    await tester.tap(find.text('Chọn lô xuất (1)'));
+    await tester.pumpAndSettle();
+    final novemberCheckbox = find.widgetWithText(
+        CheckboxListTile, 'Lô cấp đông tháng 11/2026 · Hạn 01/05/2027');
+    await tester.tap(novemberCheckbox);
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Chọn lô xuất (2)'));
+    await tester.pumpAndSettle();
+    expect(quantityFields, findsNWidgets(2));
     await tester.enterText(quantityFields.at(1), '30');
     await tester.tap(find.text('Giao yêu cầu xuất'));
     await tester.pumpAndSettle();
@@ -309,7 +322,8 @@ void main() {
         find.descendant(
             of: dialog, matching: find.textContaining('Đã xuất kho')),
         findsNothing);
-    expect(find.descendant(of: dialog, matching: find.byType(ExpansionTile)),
+    expect(find.text('Chọn lô xuất (1)'), findsOneWidget);
+    expect(find.descendant(of: dialog, matching: find.byType(CheckboxListTile)),
         findsNothing);
     await _captureDispatch(tester, boundary, 'tao-yeu-cau-xuat.png');
     await tester.tap(find.widgetWithText(TextButton, 'Đóng'));

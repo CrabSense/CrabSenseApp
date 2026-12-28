@@ -28,6 +28,7 @@ class _FrozenManagerTabState extends State<FrozenManagerTab> {
   bool _showLots = false;
   bool _showDispatches = false;
   bool _stockOnly = false;
+  bool _expiredStockOnly = false;
   bool _pendingOnly = true;
   String? _focusedId;
 
@@ -679,6 +680,9 @@ class _FrozenManagerTabState extends State<FrozenManagerTab> {
                       final lots = snap.data?[0] ?? [];
                       final shownLots = lots
                           .where((lot) => !_stockOnly || frozenLotHasStock(lot))
+                          .where((lot) => !_expiredStockOnly ||
+                              (_value(lot, 'status').toLowerCase() == 'expired' &&
+                                  (int.tryParse(_value(lot, 'quantity')) ?? 0) > 0))
                           .toList()
                         ..sort((a, b) => _value(a, 'expiryDate')
                             .compareTo(_value(b, 'expiryDate')));
@@ -790,12 +794,25 @@ class _FrozenManagerTabState extends State<FrozenManagerTab> {
                               onSelected: (_) => setState(() => _stockOnly = false),
                             ),
                           ),
+                        Align(
+                          alignment: Alignment.centerLeft,
+                          child: FilterChip(
+                            label: const Text('Hết hạn còn tồn'),
+                            selected: _expiredStockOnly,
+                            onSelected: (value) => setState(() {
+                              _expiredStockOnly = value;
+                              _stockOnly = false;
+                            }),
+                          ),
+                        ),
                         Text('Lô cấp đông (${shownLots.length})',
                             style: Theme.of(context).textTheme.titleMedium),
                         if (shownLots.isEmpty)
                           Padding(
                             padding: const EdgeInsets.all(12),
-                            child: Text(_stockOnly
+                            child: Text(_expiredStockOnly
+                                ? 'Không có lô hết hạn còn tồn.'
+                                : _stockOnly
                                 ? 'Trại này không còn lô tồn kho.'
                                 : 'Chưa có lô cấp đông.'),
                           ),

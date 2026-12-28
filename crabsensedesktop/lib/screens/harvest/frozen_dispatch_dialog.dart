@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 
 import '../../models/harvest_assignment.dart';
 import '../../utils/frozen_lot_name.dart';
+import '../../utils/harvest_time.dart';
 import '../../services/harvest_sales_service.dart';
 
 Future<bool?> showFrozenDispatches(
@@ -24,6 +25,7 @@ class _DispatchDialogState extends State<_DispatchDialog> {
   late final String area = widget.service.areaId;
   late Future<List<Object>> data = _load();
   final quantities = <String, int>{};
+  Set<String>? selectedLotIds;
   String? staff;
   bool softshell = true;
   bool saving = false;
@@ -62,6 +64,24 @@ class _DispatchDialogState extends State<_DispatchDialog> {
     return name == 'Lô cấp đông' ? '$name ${index + 1}' : name;
   }
 
+  DateTime? _expiry(Map<String, dynamic> lot) {
+    final raw = HarvestSalesService.frozenText(lot, 'expiryDate');
+    if (RegExp(r'^\d{4}-\d{2}-\d{2}$').hasMatch(raw)) {
+      return DateTime.tryParse('${raw}T00:00:00Z');
+    }
+    return parseHarvestInstant(raw);
+  }
+
+  String _lotOption(Map<String, dynamic> lot, int index) {
+    final expiry = _expiry(lot);
+    final name = _lotLabel(lot, index);
+    if (expiry == null) return name;
+    final date = DateUtils.dateOnly(expiry.toUtc());
+    final day = date.day.toString().padLeft(2, '0');
+    final month = date.month.toString().padLeft(2, '0');
+    return '$name · Hạn $day/$month/${date.year}';
+  }
+
   @override
   Widget build(BuildContext context) => AlertDialog(
         title: const Text('Tạo yêu cầu xuất'),
@@ -94,7 +114,21 @@ class _DispatchDialogState extends State<_DispatchDialog> {
                       HarvestSalesService.frozenText(lot, 'status')
                               .toLowerCase() ==
                           'available')
-                  .toList();
+                  .toList()
+                ..sort((a, b) {
+                  final aExpiry = _expiry(a);
+                  final bExpiry = _expiry(b);
+                  if (aExpiry == null && bExpiry != null) return 1;
+                  if (aExpiry != null && bExpiry == null) return -1;
+                  final byExpiry =
+                      aExpiry == null ? 0 : aExpiry.compareTo(bExpiry!);
+                  if (byExpiry != 0) return byExpiry;
+                  return HarvestSalesService.frozenText(a, 'id')
+                      .compareTo(HarvestSalesService.frozenText(b, 'id'));
+                });
+              final firstId = lots.firstOrNull?['id'] as String?;
+              final selectedLots =
+                  selectedLotIds ?? {if (firstId != null) firstId};
 
               return SingleChildScrollView(
                 child: Column(
@@ -125,26 +159,57 @@ class _DispatchDialogState extends State<_DispatchDialog> {
                           ? null
                           : (value) => setState(() => softshell = value!),
                     ),
-                    for (final (index, lot) in lots.indexed) ...[
-                      Padding(
-                        padding: const EdgeInsets.only(top: 8),
-                        child: Text(
-                          _lotLabel(lot, index),
-                          style: Theme.of(context).textTheme.labelLarge,
-                        ),
-                      ),
-                      TextFormField(
-                        key: ValueKey(lot['id']),
+                    if (lots.isNotEmpty)
+                      ExpansionTile(
                         enabled: !saving,
-                        keyboardType: TextInputType.number,
-                        decoration: const InputDecoration(
-                            labelText: 'Số lượng cần xuất'),
-                        onChanged: (value) => setState(() {
-                          quantities[lot['id'] as String] =
-                              int.tryParse(value.trim()) ?? 0;
-                        }),
+                        tilePadding: EdgeInsets.zero,
+                        title: Text('Chọn lô xuất (${selectedLots.length})'),
+                        children: [
+                          for (final (index, lot) in lots.indexed)
+                            CheckboxListTile(
+                              contentPadding: EdgeInsets.zero,
+                              title: Text(_lotOption(lot, index)),
+                              subtitle: index == 0 && _expiry(lot) != null
+                                  ? const Text('Ưu tiên lô gần hết hạn nhất')
+                                  : null,
+                              value: selectedLots.contains(lot['id']),
+                              onChanged: saving
+                                  ? null
+                                  : (checked) {
+                                      final id = lot['id'] as String;
+                                      setState(() {
+                                        final selection = selectedLotIds ??= {
+                                          ...selectedLots
+                                        };
+                                        if (checked == true) {
+                                          selection.add(id);
+                                        } else {
+                                          selection.remove(id);
+                                          quantities.remove(id);
+                                        }
+                                      });
+                                    },
+                            ),
+                        ],
                       ),
-                    ],
+                    for (final (index, lot) in lots.indexed)
+                      if (selectedLots.contains(lot['id'])) ...[
+                        Padding(
+                          padding: const EdgeInsets.only(top: 8),
+                          child: Text(_lotOption(lot, index)),
+                        ),
+                        TextFormField(
+                          key: ValueKey<String>(lot['id'] as String),
+                          enabled: !saving,
+                          keyboardType: TextInputType.number,
+                          decoration: const InputDecoration(
+                              labelText: 'Số lượng cần xuất'),
+                          onChanged: (value) => setState(() {
+                            quantities[lot['id'] as String] =
+                                int.tryParse(value.trim()) ?? 0;
+                          }),
+                        ),
+                      ],
                     if (error != null)
                       Text(error!,
                           style: TextStyle(
