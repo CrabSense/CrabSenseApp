@@ -19,7 +19,7 @@ Future<ReviewCrabLotInspectionReportRequest?> showCrabLotStaffReviewDialog(
       report == null ||
       assignment.inspectionMode != 'StaffInspection' ||
       assignment.status != 'Assigned' ||
-      details.crabLotStatus != 'Pending' ||
+      !const {'Pending', 'PendingInspection', 'Inspecting'}.contains(details.crabLotStatus) ||
       report.status != 'Submitted' ||
       report.inspectionAssignmentId != assignment.id ||
       report.inspectorUserId != assignment.inspectorUserId ||

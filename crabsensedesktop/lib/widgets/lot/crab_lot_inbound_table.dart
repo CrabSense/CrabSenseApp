@@ -51,6 +51,18 @@ class CrabLotInboundTable extends StatelessWidget {
   final ValueChanged<FarmingBatchRecord> onView;
   final void Function(FarmingBatchRecord lot, CrabLotRowMenu action) onMenu;
 
+  DataCell _quantityCell(int? quantity, {bool highlight = false}) => DataCell(
+        Text(
+          quantity == null ? '—' : formatInt(quantity),
+          style: bvText(
+            fontSize: 13,
+            color: highlight && (quantity ?? 0) > 0
+                ? DashboardColors.risk
+                : DashboardColors.textPrimary,
+          ),
+        ),
+      );
+
   bool get _allChecked =>
       lots.isNotEmpty && lots.every((l) => checkedIds.contains(l.id));
 
@@ -102,7 +114,27 @@ class CrabLotInboundTable extends StatelessWidget {
                   const DataColumn(label: Text('TÊN LÔ')),
                   const DataColumn(label: Text('NGÀY NHẬP')),
                   const DataColumn(label: Text('NHÀ CUNG CẤP')),
-                  const DataColumn(label: Text('SỐ LƯỢNG'), numeric: true),
+                  DataColumn(
+                    label: ConstrainedBox(
+                      constraints: const BoxConstraints(minWidth: 100),
+                      child: const Text('Số lượng giao', softWrap: false),
+                    ),
+                    numeric: true,
+                  ),
+                  DataColumn(
+                    label: ConstrainedBox(
+                      constraints: const BoxConstraints(minWidth: 116),
+                      child: const Text('Số lượng thực tế', softWrap: false),
+                    ),
+                    numeric: true,
+                  ),
+                  DataColumn(
+                    label: ConstrainedBox(
+                      constraints: const BoxConstraints(minWidth: 100),
+                      child: const Text('Số lượng chết', softWrap: false),
+                    ),
+                    numeric: true,
+                  ),
                   const DataColumn(label: Text('TRẠNG THÁI')),
                   const DataColumn(label: Text('THAO TÁC')),
                 ],
@@ -152,8 +184,11 @@ class CrabLotInboundTable extends StatelessWidget {
         ),
         DataCell(InkWell(
           onTap: () => onOpenCode(lot),
-          child: Text(lot.lotName, style: bvText(fontSize: 13,
-            color: DashboardColors.brand, fontWeight: FontWeight.w600)),
+          child: Text(lot.lotName,
+              style: bvText(
+                  fontSize: 13,
+                  color: DashboardColors.brand,
+                  fontWeight: FontWeight.w600)),
         )),
         DataCell(Text(
           formatDate(lot.startDate),
@@ -173,6 +208,8 @@ class CrabLotInboundTable extends StatelessWidget {
             color: DashboardColors.textPrimary,
           ),
         )),
+        _quantityCell(lot.actualReceivedQuantity),
+        _quantityCell(lot.inspectionDeadQuantity, highlight: true),
         DataCell(CrabLotStatusBadge(
             status: lot.displayWorkflowStatus, isClosed: lot.isClosed)),
         DataCell(
@@ -196,13 +233,14 @@ class CrabLotInboundTable extends StatelessWidget {
                 color: Colors.white,
                 onSelected: (a) => onMenu(lot, a),
                 itemBuilder: (_) => [
-                  _item(CrabLotRowMenu.detail, 'Mở trang chi tiết'),
-                  _item(CrabLotRowMenu.view, 'Xem nhanh lô nhập'),
                   if (!lot.isClosed && canManageLot?.call(lot) == true)
                     _item(CrabLotRowMenu.edit, 'Chỉnh sửa thông tin'),
-                  if (canDeleteLot?.call(lot) == true && lot.workflowStatus == CrabLotWorkflowStatus.pending &&
-                      !lot.isClosed && lot.stockedAt == null && lot.registeredQuantity == 0)
-                    _item(CrabLotRowMenu.cancel, 'Xóa mềm lô'),
+                  if (canDeleteLot?.call(lot) == true &&
+                      lot.workflowStatus == CrabLotWorkflowStatus.pending &&
+                      !lot.isClosed &&
+                      lot.stockedAt == null &&
+                      lot.registeredQuantity == 0)
+                    _item(CrabLotRowMenu.cancel, 'Xóa lô'),
                   _item(CrabLotRowMenu.printSlip, 'In phiếu nhập'),
                 ],
                 child: Icon(Icons.more_horiz_rounded,

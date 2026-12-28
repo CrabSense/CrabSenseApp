@@ -157,7 +157,7 @@ Map<String, dynamic> _postResponse({
       'submittedAt': _timestamp,
       'reviewedByUserId': _managerId,
       'reviewedAt': _timestamp,
-      'crabLotStatus': result == 'Good' ? 'Allocating' : 'Cancelled',
+      'crabLotStatus': result == 'Good' ? 'PendingStocking' : 'Cancelled',
       ...overrides,
     };
 
@@ -172,7 +172,7 @@ Map<String, dynamic> _details({
     'crabLotId': _lotId,
     'lotCode': 'LOT-001',
     'crabLotStatus':
-        accepted ? (result == 'Good' ? 'Allocating' : 'Cancelled') : 'Pending',
+        accepted ? (result == 'Good' ? 'PendingStocking' : 'Cancelled') : 'Pending',
     'declaredQuantity': 100,
     'declaredDeadOnArrival': 5,
     'crabLotConcurrencyVersion': accepted ? 2 : 1,
@@ -429,12 +429,44 @@ void main() {
     expect(posts, 1);
     expect(response.id, _reportId);
     expect(response.isAccepted, isTrue);
-    expect(response.crabLotStatus, 'Allocating');
+    expect(response.crabLotStatus, 'PendingStocking');
     expect(response.declaredQuantity, 100);
     expect(response.actualQuantity, 110);
     expect(response.actualLiveQuantity, 102);
     expect(response.evidenceUrls, [_evidence]);
     expect(response.rejectionReason, isNull);
+  });
+
+  test('records 1020 received crabs while only accepting part of the lot', () async {
+    final api = _api((request) async {
+      final body = jsonDecode(request.body) as Map<String, dynamic>;
+      expect(body['result'], 'Bad');
+      expect(body['actualQuantity'], 1020);
+      expect(body['acceptedQuantity'], 80);
+      expect(body['healthyQuantity'], 978);
+      expect(body['weakQuantity'], 20);
+      expect(body['injuredQuantity'], 2);
+      return _ok(_postResponse(result: 'Bad', overrides: {
+        'acceptedQuantity': 80,
+        'actualQuantity': 1020,
+        'actualDeadOnArrival': 20,
+        'actualLiveQuantity': 1000,
+        'crabLotStatus': 'PendingStocking',
+      }));
+    });
+    final checked = await api.createDirectCrabLotInspection(
+      _token, _lotId,
+      CreateDirectCrabLotInspectionRequest(
+        actualQuantity: 1020, actualDeadOnArrival: 20,
+        result: CrabLotInspectionResult.bad,
+        acceptedQuantity: 80, healthyQuantity: 978,
+        weakQuantity: 20, injuredQuantity: 2,
+      ),
+    );
+    expect(checked.actualQuantity, 1020);
+    expect(checked.actualLiveQuantity, 1000);
+    expect(checked.acceptedQuantity, 80);
+    expect(checked.crabLotStatus, 'PendingStocking');
   });
 
   test('CT-04-03 strict canonical response parsing', () async {
@@ -577,7 +609,8 @@ void main() {
       force: true,
     );
 
-    expect(service.canDirectInspectLot(lot), isFalse);
+    expect(service.canDirectInspectLot(lot), isTrue,
+        reason: 'The manager can take over an unsubmitted legacy task.');
 
     expect(
       service.inspectionStateFor(_lotId).details!.hasAssignment,
@@ -685,7 +718,7 @@ void main() {
           ? CrabLotWorkflowStatus.allocating
           : CrabLotWorkflowStatus.cancelled;
 
-      final status = wireResult == 'Good' ? 'Allocating' : 'Cancelled';
+      final status = wireResult == 'Good' ? 'PendingStocking' : 'Cancelled';
 
       var committed = false;
       var posts = 0;

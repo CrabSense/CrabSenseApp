@@ -106,6 +106,8 @@ class CrabIndividual {
     this.rowId = '',
     this.rowName = 'Dãy 01',
     this.boxName,
+    this.initialBoxCode,
+    this.hasCurrentBox,
     this.developmentStage = CrabDevelopmentStage.growing,
     this.lifecycleStatus = CrabLifecycleStatus.growing,
     this.crabType = 'Cua biển',
@@ -134,6 +136,8 @@ class CrabIndividual {
   final String rowId;
   final String rowName;
   final String? boxName;
+  final String? initialBoxCode;
+  final bool? hasCurrentBox;
   final CrabDevelopmentStage developmentStage;
   final CrabLifecycleStatus lifecycleStatus;
   final String crabType;

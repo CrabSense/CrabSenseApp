@@ -512,11 +512,16 @@ extension ProductionCloudApi on CloudApiClient {
     }
 
     // Verify the server-reported transition without deriving local state.
-    final expectedStatus = request.result == CrabLotInspectionResult.good
-        ? 'Allocating'
-        : 'Cancelled';
+    final accepted = request.acceptedQuantity;
+    final shouldStock = accepted == null
+        ? request.result == CrabLotInspectionResult.good
+        : accepted > 0;
+    final expectedStatuses = shouldStock
+        ? const {'PendingStocking', 'Allocating'}
+        : const {'Cancelled'};
 
-    if (result.crabLotStatus != expectedStatus) {
+    if (!expectedStatuses.contains(result.crabLotStatus) ||
+        (accepted != null && result.acceptedQuantity != accepted)) {
       throw const FormatException(
         'Unexpected direct inspection workflow transition.',
       );
@@ -588,7 +593,7 @@ extension ProductionCloudApi on CloudApiClient {
         assignment.inspectorUserId.toLowerCase() !=
             request.staffUserId.toLowerCase() ||
         assignment.concurrencyVersion != 0 ||
-        details.crabLotStatus != 'Pending' ||
+        !const {'Pending', 'Inspecting'}.contains(details.crabLotStatus) ||
         details.latestReport != null ||
         details.reports.isNotEmpty) {
       throw const FormatException(
@@ -659,13 +664,13 @@ extension ProductionCloudApi on CloudApiClient {
       );
     }
 
-    final expectedStatus = !accepted
-        ? 'Pending'
+    final expectedStatuses = !accepted
+        ? const {'Pending', 'Inspecting'}
         : report.result == CrabLotInspectionResult.good
-            ? 'Allocating'
-            : 'Cancelled';
+            ? const {'PendingStocking', 'Allocating'}
+            : const {'Cancelled'};
 
-    if (details.crabLotStatus != expectedStatus) {
+    if (!expectedStatuses.contains(details.crabLotStatus)) {
       throw const FormatException(
         'Unexpected Staff inspection workflow transition.',
       );
@@ -2329,7 +2334,7 @@ extension Wf01StockingCloudApi on CloudApiClient {
 
   Future<Map<String, int>> fetchImportCapacity(
       String token, Set<String> areaIds,
-      {String? lotId}) async {
+      {String? lotId, void Function(int)? onTotalBoxes}) async {
     if (areaIds.isEmpty) return {};
     for (final id in areaIds) {
       _requireStockingGuid(id);
@@ -2343,6 +2348,7 @@ extension Wf01StockingCloudApi on CloudApiClient {
         token, 'GET', '/api/crab-lots/import-capacity?$query');
     if (data is! List) throw const FormatException('Invalid import capacity.');
     final result = <String, int>{};
+    var total = 0;
     for (final item in data) {
       final row = _stockingObject(item);
       final id = row['farmingAreaId'];
@@ -2354,10 +2360,18 @@ extension Wf01StockingCloudApi on CloudApiClient {
           result.containsKey(id.toLowerCase())) {
         throw const FormatException('Invalid import capacity.');
       }
+      if (onTotalBoxes != null) {
+        final boxes = row['totalBoxCount'];
+        if (boxes is! int || boxes < count) {
+          throw const FormatException('Invalid total box count.');
+        }
+        total += boxes;
+      }
       result[id.toLowerCase()] = count;
     }
     if (result.length != areaIds.length)
       throw const FormatException('Incomplete import capacity.');
+    onTotalBoxes?.call(total);
     return result;
   }
 

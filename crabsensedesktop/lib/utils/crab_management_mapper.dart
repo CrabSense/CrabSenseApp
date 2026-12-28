@@ -183,6 +183,8 @@ CrabIndividual crabFromListItem(CrabManagementListItem item) {
     rowId: item.rowId,
     rowName: item.rowName.isNotEmpty ? item.rowName : item.rowCode,
     boxName: item.boxCode,
+    initialBoxCode: item.initialBoxCode,
+    hasCurrentBox: item.hasCurrentBox,
     gender: mapGender(item.gender),
     weightGram: item.weight ?? 0,
     shellSizeCm: item.shellWidth ?? 0,

@@ -41,8 +41,7 @@ class NotificationHistoryItemModel extends NotificationHistoryItem {
     isRead: entity.isRead,
   );
 
-  /// Maps the API DTO to the in-app model and derives a safe work destination
-  /// for staff inspection assignments.
+  /// Maps API notifications and redirects retired staff inspection links.
   factory NotificationHistoryItemModel.fromApi(Map<String, dynamic> json) {
     String str(Object? raw) => raw?.toString() ?? '';
 
@@ -83,28 +82,16 @@ class NotificationHistoryItemModel extends NotificationHistoryItem {
           workflowNotificationLocation(json) ??
           (serverDeepLink.isNotEmpty
               ? serverDeepLink
-              : _workDestination(typeCode, message)),
+              : _workDestination(typeCode)),
       typeCode: typeCode.isEmpty ? null : typeCode,
       isRead: (json['isRead'] ?? json['IsRead']) == true,
     );
   }
 
-  static String? _workDestination(String typeCode, String message) {
-    if (typeCode != 'assignment_assigned' && typeCode != 'assignment_changed') {
-      return null;
-    }
-
-    final lotCode = RegExp(
-      r'(?:Mã lô|Lot code):\s*([A-Za-z0-9_-]+)',
-      caseSensitive: false,
-    ).firstMatch(message)?.group(1);
-    if (lotCode == null) return '/work/inbound-tasks';
-
-    return Uri(
-      path: '/work/crab-lot-inspection',
-      queryParameters: {'lotCode': lotCode},
-    ).toString();
-  }
+  static String? _workDestination(String typeCode) =>
+      typeCode == 'assignment_assigned' || typeCode == 'assignment_changed'
+          ? '/work/inbound-tasks'
+          : null;
 
   Map<String, dynamic> toJson() => {
     'id': id,

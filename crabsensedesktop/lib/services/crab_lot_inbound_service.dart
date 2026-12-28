@@ -315,6 +315,32 @@ class CrabLotInboundService extends ChangeNotifier {
   Future<List<HarvestAssignmentStaff>> fetchAreaInspectionStaff(String area) =>
       _api.fetchHarvestAssignmentStaff(token, farmingAreaId: area);
   Future<List<Map<String, dynamic>>> fetchAreaInspections(String lot) => _api.fetchAreaInspections(token, lot);
+  Future<Map<String, int>> loadInspectedAreaCapacity(FarmingBatchRecord lot) async {
+    final generation = inspectionScopeGeneration;
+    if (!canManageLot(lot)) throw StateError('Không có quyền quản lý lô.');
+    final ids = lot.farmingAreaIds.map((id) => id.toLowerCase()).toSet();
+    final capacity = await _api.fetchImportCapacity(token, ids, lotId: lot.id);
+    if (!isInspectionScopeCurrent(generation)) {
+      throw StateError('Phạm vi quản lý đã thay đổi.');
+    }
+    return capacity;
+  }
+
+  Future<({int available, int total})> loadDirectInspectionCapacity(
+      FarmingBatchRecord lot) async {
+    final generation = inspectionScopeGeneration;
+    if (!canManageLot(lot)) throw StateError('Không có quyền quản lý lô.');
+    var total = 0;
+    final available = await _api.fetchImportCapacity(
+      token, lot.farmingAreaIds.map((id) => id.toLowerCase()).toSet(),
+      lotId: lot.id, onTotalBoxes: (value) => total = value,
+    );
+    if (!isInspectionScopeCurrent(generation)) {
+      throw StateError('Phạm vi quản lý đã thay đổi.');
+    }
+    return (available: available.values.fold(0, (sum, count) => sum + count), total: total);
+  }
+
   Future<void> assignAreaInspection(String lot, String area, String staff, int? version) =>
       _api.assignAreaInspection(token, lot, area, staff, version);
   Future<void> submitOwnAreaInspection(String lot, String area, Map<String, dynamic> payload) =>
@@ -368,6 +394,21 @@ class CrabLotInboundService extends ChangeNotifier {
     return names;
   }
 
+  Map<CrabLotWorkflowStatus, int> get workflowCounts {
+    final counts = <CrabLotWorkflowStatus, int>{};
+    final counted = <String>{};
+    for (final lot in _lots) {
+      if (!counted.add(lot.id)) continue;
+      final status = switch (lot.displayWorkflowStatus) {
+        CrabLotWorkflowStatus.inspecting => CrabLotWorkflowStatus.pending,
+        CrabLotWorkflowStatus.pendingApproval => CrabLotWorkflowStatus.allocating,
+        final status => status,
+      };
+      counts.update(status, (total) => total + 1, ifAbsent: () => 1);
+    }
+    return counts;
+  }
+
   CrabLotInboundKpis get kpis {
     final now = DateTime.now();
     var lotsThisMonth = 0;
@@ -381,7 +422,8 @@ class CrabLotInboundService extends ChangeNotifier {
 
     for (final lot in _lots) {
       final workflow = lot.displayWorkflowStatus;
-      if (workflow == CrabLotWorkflowStatus.allocating ||
+      if (workflow == CrabLotWorkflowStatus.pendingStocking ||
+          workflow == CrabLotWorkflowStatus.allocating ||
           workflow == CrabLotWorkflowStatus.pendingApproval ||
           workflow == CrabLotWorkflowStatus.completed) {
         approvedLots++;
@@ -444,18 +486,16 @@ class CrabLotInboundService extends ChangeNotifier {
     }).toList();
 
     list.sort((a, b) {
-      switch (_sort) {
-        case CrabLotSort.newest:
-          return b.startDate.compareTo(a.startDate);
-        case CrabLotSort.oldest:
-          return a.startDate.compareTo(b.startDate);
-        case CrabLotSort.qtyHigh:
-          return b.initialQuantity.compareTo(a.initialQuantity);
-        case CrabLotSort.qtyLow:
-          return a.initialQuantity.compareTo(b.initialQuantity);
-        case CrabLotSort.progress:
-          return b.allocationPercent.compareTo(a.allocationPercent);
-      }
+      final order = switch (_sort) {
+        CrabLotSort.newest =>
+          (b.importedAt ?? b.startDate).compareTo(a.importedAt ?? a.startDate),
+        CrabLotSort.oldest =>
+          (a.importedAt ?? a.startDate).compareTo(b.importedAt ?? b.startDate),
+        CrabLotSort.qtyHigh => b.initialQuantity.compareTo(a.initialQuantity),
+        CrabLotSort.qtyLow => a.initialQuantity.compareTo(b.initialQuantity),
+        CrabLotSort.progress => b.allocationPercent.compareTo(a.allocationPercent),
+      };
+      return order != 0 ? order : a.id.compareTo(b.id);
     });
     return list;
   }
@@ -573,23 +613,17 @@ class CrabLotInboundService extends ChangeNotifier {
     final state = inspectionStateFor(current.id);
     final details = state.details;
 
-    final rejectedStaffReport =
-        details?.assignment?.inspectionMode == 'StaffInspection' &&
-            details?.assignment?.status == 'Completed' &&
-            details?.latestReport?.status == 'ChangesRequested';
-
-    return (state.isVerifiedEmpty || rejectedStaffReport) &&
-        details != null &&
+    return details != null &&
+        (state.isVerifiedEmpty || _canTakeOverInspection(details)) &&
         details.crabLotId == current.id &&
-        details.crabLotStatus == 'Pending' &&
+        const {'Pending', 'PendingInspection', 'Inspecting'}.contains(details.crabLotStatus) &&
         details.declaredQuantity == current.initialQuantity &&
         details.declaredDeadOnArrival == current.deadOnArrival;
   }
 
-  /// Staff assignment and direct inspection share the same
-  /// preliminary eligibility and per-lot execution protection.
+  /// Legacy assignment must never replace an existing inspection.
   bool canAssignStaffInspection(FarmingBatchRecord lot) =>
-      canDirectInspectLot(lot);
+      canDirectInspectLot(lot) && inspectionStateFor(lot.id).isVerifiedEmpty;
 
   /// Load active Staff names from every authorized area of the lot.
   ///
@@ -736,7 +770,7 @@ class CrabLotInboundService extends ChangeNotifier {
         lot.deadOnArrival < 0 ||
         lot.deadOnArrival > lot.initialQuantity ||
         !sameId(details.crabLotId, lot.id) ||
-        details.crabLotStatus != 'Pending' ||
+        !const {'Pending', 'PendingInspection', 'Inspecting'}.contains(details.crabLotStatus) ||
         details.declaredQuantity != lot.initialQuantity ||
         details.declaredDeadOnArrival != lot.deadOnArrival ||
         assignment == null ||
@@ -1025,15 +1059,19 @@ class CrabLotInboundService extends ChangeNotifier {
       isInspectionScopeCurrent(generation) &&
       _inspectionExecutionIds.contains(lotId);
 
+  bool _canTakeOverInspection(CrabLotInspectionDetails details) {
+    final assignment = details.assignment;
+    if (assignment == null || assignment.inspectionMode != 'StaffInspection' ||
+        assignment.responsibleManagerId != _session.user.id) return false;
+    return (assignment.status == 'Assigned' && details.latestReport == null) ||
+        (assignment.status == 'Completed' &&
+            details.latestReport?.status == 'ChangesRequested');
+  }
+
   bool _isDirectInspectionCandidate(
     FarmingBatchRecord lot,
     CrabLotInspectionDetails details,
   ) {
-    final rejectedStaffReport =
-        details.assignment?.inspectionMode == 'StaffInspection' &&
-            details.assignment?.status == 'Completed' &&
-            details.latestReport?.status == 'ChangesRequested';
-
     return canManageLot(lot) &&
         !lot.isPartialScope &&
         lot.workflowStatus == CrabLotWorkflowStatus.pending &&
@@ -1044,10 +1082,10 @@ class CrabLotInboundService extends ChangeNotifier {
         lot.deadOnArrival >= 0 &&
         lot.deadOnArrival <= lot.initialQuantity &&
         details.crabLotId == lot.id &&
-        details.crabLotStatus == 'Pending' &&
+        const {'Pending', 'PendingInspection', 'Inspecting'}.contains(details.crabLotStatus) &&
         details.declaredQuantity == lot.initialQuantity &&
         details.declaredDeadOnArrival == lot.deadOnArrival &&
-        (details.isEmpty || rejectedStaffReport);
+        (details.isEmpty || _canTakeOverInspection(details));
   }
 
   String _inspectionError(Object error) =>
@@ -1169,6 +1207,10 @@ class CrabLotInboundService extends ChangeNotifier {
         actualQuantity: request.actualQuantity,
         actualDeadOnArrival: request.actualDeadOnArrival,
         result: request.result,
+        healthyQuantity: request.healthyQuantity,
+        weakQuantity: request.weakQuantity,
+        injuredQuantity: request.injuredQuantity,
+        acceptedQuantity: request.acceptedQuantity,
         conditionNotes: request.conditionNotes,
         rejectionReason: request.rejectionReason,
         evidenceUrls: CrabLotInspectionValidator.distinctEvidenceUrls(
@@ -1537,7 +1579,7 @@ class CrabLotInboundService extends ChangeNotifier {
           !sameId(assignment.inspectorUserId, request.staffUserId) ||
           assignment.inspectionMode != 'StaffInspection' ||
           assignment.status != 'Assigned' ||
-          response.crabLotStatus != 'Pending' ||
+          !const {'Pending', 'Inspecting'}.contains(response.crabLotStatus) ||
           response.latestReport != null ||
           response.reports.isNotEmpty ||
           response.declaredQuantity != freshLot.initialQuantity ||
@@ -1734,14 +1776,14 @@ class CrabLotInboundService extends ChangeNotifier {
       return false;
     }
 
-    final expectedLotStatus = !accepted
-        ? 'Pending'
+    final expectedLotStatuses = !accepted
+        ? {submitted.crabLotStatus}
         : previousReport.result == CrabLotInspectionResult.good
-            ? 'Allocating'
-            : 'Cancelled';
+            ? const {'PendingStocking', 'Allocating'}
+            : const {'Cancelled'};
 
     if (reviewed.crabLotId != submitted.crabLotId ||
-        reviewed.crabLotStatus != expectedLotStatus ||
+        !expectedLotStatuses.contains(reviewed.crabLotStatus) ||
         reviewed.declaredQuantity != submitted.declaredQuantity ||
         reviewed.declaredDeadOnArrival != submitted.declaredDeadOnArrival ||
         assignment.id != previousAssignment.id ||
@@ -1838,7 +1880,8 @@ class CrabLotInboundService extends ChangeNotifier {
     }
 
     if (changesRequested) {
-      return incoming.crabLotStatus == 'Pending';
+      return const {'Pending', 'PendingInspection', 'Inspecting'}
+          .contains(incoming.crabLotStatus);
     }
 
     if (knownReport.result == CrabLotInspectionResult.bad) {
@@ -1848,6 +1891,7 @@ class CrabLotInboundService extends ChangeNotifier {
     return const {
       'Allocating',
       'InProgress',
+      'PendingStocking',
       'PendingApproval',
       'Completed',
       'Cancelled',

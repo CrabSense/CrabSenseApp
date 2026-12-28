@@ -18,7 +18,7 @@ class SoftDeleteLotDialogState extends State<SoftDeleteLotDialog> {
 
   @override
   Widget build(BuildContext context) => AlertDialog(
-    title: const Text('Xóa mềm lô cua'),
+    title: const Text('Xóa lô'),
     content: TextField(
       controller: _reason,
       maxLength: 1000,

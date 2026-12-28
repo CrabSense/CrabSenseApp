@@ -17,7 +17,6 @@ import '../features/authentication/domain/entities/user.dart'
     show UserRoleExtension;
 
 import '../features/crab_lot_inspection/presentation/screens/rejected_crab_inspection_screen.dart';
-import '../features/crab_lot_inspection/presentation/screens/assigned_crab_inspection_notification_screen.dart';
 import '../features/crab_lot_stocking/presentation/screens/assigned_crab_stocking_notification_screen.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
@@ -519,9 +518,7 @@ GoRouter createRouter(AuthBloc authBloc) {
       ),
       GoRoute(
         path: '/work/crab-lot-inspection',
-        builder: (context, state) => AssignedCrabInspectionNotificationScreen(
-          lotCode: state.uri.queryParameters['lotCode'] ?? '',
-        ),
+        redirect: (_, _) => RoutePaths.inboundTasks,
       ),
       GoRoute(
         path: RoutePaths.scheduledTasks,
@@ -531,12 +528,7 @@ GoRouter createRouter(AuthBloc authBloc) {
       GoRoute(
         path: RoutePaths.inboundTasks,
         name: 'inboundTasks',
-        builder: (context, state) => InboundTasksScreen(
-          initialAreaTaskId: state.uri.queryParameters['areaTaskId'],
-          notice: state.uri.queryParameters['notice'],
-          initialInspectionLotCode:
-              state.uri.queryParameters['inspectionLotCode'],
-        ),
+        builder: (context, state) => const InboundTasksScreen(),
       ),
 
       // ── /operations ──────────────────────────────────────────────────

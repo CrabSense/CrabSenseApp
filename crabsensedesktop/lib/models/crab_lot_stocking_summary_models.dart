@@ -521,7 +521,7 @@ class StockingReviewRequest {
     final m = review.currentSummaryMetadata;
     if (m == null || m.status != 'Submitted' || m.revision < 1 ||
         m.submittedAt == null || m.submittedByUserId == null ||
-        review.lotStatus != 'PendingApproval' ||
+        !const {'Allocating', 'PendingApproval'}.contains(review.lotStatus) ||
         review.assignmentStatus != 'SummarySubmitted' ||
         review.stockedAt == null || review.closedAt != null ||
         review.lotConcurrencyVersion >= _uintMax ||

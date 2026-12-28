@@ -11,7 +11,6 @@ import '../../services/crab_lot_inbound_service.dart';
 import '../../services/crab_service.dart';
 import '../../theme/dashboard_theme.dart';
 import 'crab_lot_direct_inspection_dialog.dart';
-import 'crab_lot_staff_assignment_dialog.dart';
 import 'crab_lot_area_inspection_panel.dart';
 import 'crab_lot_staff_review_dialog.dart';
 
@@ -221,9 +220,14 @@ class _CrabLotInspectionSectionState extends State<CrabLotInspectionSection> {
     String expectedStatus,
   ) {
     return switch (expectedStatus) {
-      'Allocating' => lot.workflowStatus == CrabLotWorkflowStatus.allocating,
+      'Allocating' ||
+      'PendingStocking' =>
+        lot.workflowStatus == CrabLotWorkflowStatus.allocating,
       'Cancelled' => lot.workflowStatus == CrabLotWorkflowStatus.cancelled,
-      'Pending' => lot.workflowStatus == CrabLotWorkflowStatus.pending,
+      'Pending' ||
+      'PendingInspection' ||
+      'Inspecting' =>
+        lot.workflowStatus == CrabLotWorkflowStatus.pending,
       'PendingApproval' =>
         lot.workflowStatus == CrabLotWorkflowStatus.pendingApproval,
       'Completed' => lot.workflowStatus == CrabLotWorkflowStatus.completed,
@@ -391,6 +395,17 @@ class _CrabLotInspectionSectionState extends State<CrabLotInspectionSection> {
     setState(() => _dialogOpen = true);
 
     try {
+      final ({int available, int total}) capacity;
+      try {
+        capacity = await service.loadDirectInspectionCapacity(lot);
+      } catch (_) {
+        if (_isCurrent(service, lotId, generation)) {
+          _message('Không tải được số hộp khả dụng. Vui lòng thử lại.');
+        }
+        return;
+      }
+      if (!_isCurrent(service, lotId, generation)) return;
+
       CreateDirectCrabLotInspectionRequest? request;
       widget.onInspectionDialogVisibilityChanged?.call(true);
       try {
@@ -398,6 +413,8 @@ class _CrabLotInspectionSectionState extends State<CrabLotInspectionSection> {
         request = await showCrabLotDirectInspectionDialog(
           context,
           lot: lot,
+          availableCapacity: capacity.available,
+          totalBoxCount: capacity.total,
         );
       } finally {
         widget.onInspectionDialogVisibilityChanged?.call(false);
@@ -500,156 +517,6 @@ class _CrabLotInspectionSectionState extends State<CrabLotInspectionSection> {
   }
 
   /// Collect Staff assignment input and delegate execution to the service.
-  Future<void> _openStaffAssignment() async {
-    final service = _service;
-    final crabs = widget.crabService;
-    final lotId = widget.lotId;
-    final generation = service.inspectionScopeGeneration;
-    final crabGeneration = crabs.scopeGeneration;
-    final executionToken = service.token;
-    final lot = service.findById(lotId);
-
-    bool scopeCurrent() =>
-        _sameCacheScope(
-          service,
-          crabs,
-          lotId,
-          generation,
-          crabGeneration,
-        ) &&
-        service.token == executionToken;
-
-    if (!widget.enabled ||
-        _dialogOpen ||
-        _executing ||
-        _synchronizing ||
-        !scopeCurrent() ||
-        lot == null ||
-        !service.canAssignStaffInspection(lot)) {
-      if (mounted && !_dialogOpen && !_executing && !_synchronizing) {
-        _message(
-            'Chưa thể phân công. Vui lòng tải lại thông tin lô và kiểm tra phạm vi khu.');
-      }
-      return;
-    }
-
-    // Protect both inspection actions during candidate loading
-    // and dialog collection.
-    setState(() => _dialogOpen = true);
-    var detailPanelHiddenUntilComplete = false;
-
-    try {
-      final candidates = await service.loadInspectionStaffCandidates(
-        lotId,
-        expectedScopeGeneration: generation,
-      );
-
-      if (!scopeCurrent() || !widget.enabled) return;
-
-      final currentLot = service.findById(lotId);
-
-      if (currentLot == null || !service.canAssignStaffInspection(currentLot)) {
-        _message('Lô cua không còn đủ điều kiện phân công.');
-        return;
-      }
-
-      if (candidates.isEmpty) {
-        _message('Không có nhân viên kiểm tra phù hợp.');
-        return;
-      }
-
-      if (!mounted) return;
-
-      AssignCrabLotInspectionRequest? request;
-      widget.onInspectionDialogVisibilityChanged?.call(true);
-      detailPanelHiddenUntilComplete =
-          widget.onInspectionDialogVisibilityChanged != null;
-      await WidgetsBinding.instance.endOfFrame;
-      if (!mounted) return;
-      request = await showCrabLotStaffAssignmentDialog(
-        context,
-        lot: currentLot,
-        candidates: candidates,
-      );
-
-      if (!scopeCurrent() || !widget.enabled || request == null) {
-        return;
-      }
-
-      final latestLot = service.findById(lotId);
-
-      if (latestLot == null || !service.canAssignStaffInspection(latestLot)) {
-        _message('Lô cua không còn đủ điều kiện phân công.');
-        return;
-      }
-
-      setState(() {
-        _dialogOpen = false;
-        _executing = true;
-      });
-
-      final result = await service.assignStaffInspection(
-        lotId,
-        request,
-        expectedScopeGeneration: generation,
-      );
-
-      if (!scopeCurrent()) return;
-
-      switch (result.outcome) {
-        case CrabLotStaffAssignmentOutcome.confirmed:
-          _message(
-            result.refreshComplete
-                ? 'Phân công kiểm tra thành công.'
-                : 'Phân công kiểm tra thành công. '
-                    'Vui lòng tải lại để đồng bộ thông tin.',
-          );
-          break;
-
-        case CrabLotStaffAssignmentOutcome.rejected:
-          _message(
-            'Không thể phân công kiểm tra. '
-            'Vui lòng tải lại và kiểm tra thông tin lô.',
-          );
-          break;
-
-        case CrabLotStaffAssignmentOutcome.uncertain:
-          _message(
-            'Chưa xác minh được kết quả phân công. '
-            'Vui lòng tải lại thông tin, không gửi lại.',
-          );
-          break;
-
-        case CrabLotStaffAssignmentOutcome.scopeChanged:
-          break;
-
-        case CrabLotStaffAssignmentOutcome.alreadySubmitting:
-          _message('Lô cua đang có thao tác kiểm tra.');
-          break;
-      }
-    } catch (_) {
-      if (scopeCurrent()) {
-        _message(
-          'Không thể hoàn tất thao tác phân công. '
-          'Vui lòng tải lại thông tin kiểm tra.',
-        );
-      }
-    } finally {
-      if (_isCurrent(service, lotId, generation) &&
-          identical(widget.crabService, crabs) &&
-          crabs.scopeGeneration == crabGeneration &&
-          service.token == executionToken) {
-        setState(() {
-          _dialogOpen = false;
-          _executing = false;
-        });
-      }
-      if (detailPanelHiddenUntilComplete && mounted) {
-        widget.onInspectionDialogVisibilityChanged?.call(false);
-      }
-    }
-  }
-
   Future<void> _openStaffReview() async {
     final service = _service;
     final crabs = widget.crabService;
@@ -1100,6 +967,8 @@ class _CrabLotInspectionSectionState extends State<CrabLotInspectionSection> {
     );
   }
 
+  static const _uninspectedMessage = 'Lô cua chưa được kiểm tra.';
+
   String _statusMessage(
     CrabLotInspectionState state,
     bool eligible,
@@ -1139,8 +1008,8 @@ class _CrabLotInspectionSectionState extends State<CrabLotInspectionSection> {
           return '';
         }
 
-        return eligible
-            ? 'Lô chưa được kiểm tra.'
+        return eligible || _dialogOpen
+            ? _uninspectedMessage
             : 'Lô không đủ điều kiện kiểm tra trực tiếp.';
     }
   }
@@ -1216,7 +1085,7 @@ class _CrabLotInspectionSectionState extends State<CrabLotInspectionSection> {
             label,
             style: TextStyle(
               color: LotDetailTokens.textSecondary,
-              fontSize: 11,
+              fontSize: 13,
             ),
           ),
           const SizedBox(height: 3),
@@ -1224,55 +1093,8 @@ class _CrabLotInspectionSectionState extends State<CrabLotInspectionSection> {
             display == null || display.isEmpty ? '—' : display,
             style: TextStyle(
               color: LotDetailTokens.textPrimary,
-              fontSize: 12,
+              fontSize: 14,
               fontWeight: FontWeight.w500,
-            ),
-          ),
-        ],
-      ),
-    );
-  }
-
-  Widget _quantityRow(
-    String label,
-    int declared,
-    int actual,
-  ) {
-    return Padding(
-      padding: const EdgeInsets.symmetric(vertical: 6),
-      child: Row(
-        children: [
-          Expanded(
-            flex: 4,
-            child: Text(
-              label,
-              style: TextStyle(
-                color: LotDetailTokens.textSecondary,
-                fontSize: 11,
-              ),
-            ),
-          ),
-          Expanded(
-            flex: 3,
-            child: Text(
-              '$declared',
-              textAlign: TextAlign.right,
-              style: TextStyle(
-                color: LotDetailTokens.textPrimary,
-                fontSize: 12,
-              ),
-            ),
-          ),
-          Expanded(
-            flex: 3,
-            child: Text(
-              '$actual',
-              textAlign: TextAlign.right,
-              style: TextStyle(
-                color: LotDetailTokens.textPrimary,
-                fontSize: 12,
-                fontWeight: FontWeight.w700,
-              ),
             ),
           ),
         ],
@@ -1282,73 +1104,65 @@ class _CrabLotInspectionSectionState extends State<CrabLotInspectionSection> {
 
   Widget _reportQuantities({
     required int declaredQuantity,
-    required int declaredDoa,
     required int actualQuantity,
     required int actualDoa,
     required int actualLiveQuantity,
   }) {
-    return Container(
-      padding: const EdgeInsets.all(8),
-      decoration: BoxDecoration(
-        color: LotDetailTokens.surface,
-        border: Border.all(
-          color: LotDetailTokens.border,
+    Widget cell(String text, {bool numeric = false, bool emphasized = false}) =>
+        Padding(
+          padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 9),
+          child: Text(
+            text,
+            textAlign: numeric ? TextAlign.end : TextAlign.start,
+            style: TextStyle(
+              color: LotDetailTokens.textPrimary,
+              fontSize: 13,
+              fontWeight: emphasized ? FontWeight.w600 : FontWeight.w400,
+            ),
+          ),
+        );
+
+    return Align(
+      alignment: Alignment.centerLeft,
+      child: ConstrainedBox(
+        constraints: const BoxConstraints(maxWidth: 600),
+        child: DecoratedBox(
+          decoration: BoxDecoration(
+            border: Border.all(color: LotDetailTokens.border),
+            borderRadius: BorderRadius.circular(10),
+          ),
+          child: Table(
+            defaultVerticalAlignment: TableCellVerticalAlignment.middle,
+            columnWidths: const {0: FlexColumnWidth(1.25)},
+            border: TableBorder(
+              horizontalInside: BorderSide(color: LotDetailTokens.border),
+            ),
+            children: [
+              TableRow(
+                decoration: BoxDecoration(
+                  color: LotDetailTokens.activeTab,
+                  borderRadius:
+                      const BorderRadius.vertical(top: Radius.circular(10)),
+                ),
+                children: [
+                  cell('Chỉ số', emphasized: true),
+                  cell('Khi khai báo', numeric: true, emphasized: true),
+                  cell('Sau kiểm tra', numeric: true, emphasized: true),
+                ],
+              ),
+              for (final (label, declared, actual) in [
+                ('Tổng số cua', declaredQuantity, actualQuantity),
+                ('Cua chết', null, actualDoa),
+                ('Cua sống', null, actualLiveQuantity),
+              ])
+                TableRow(children: [
+                  cell(label),
+                  cell(declared == null ? '' : '$declared con', numeric: true),
+                  cell('$actual con', numeric: true, emphasized: true),
+                ]),
+            ],
+          ),
         ),
-        borderRadius: BorderRadius.circular(12),
-      ),
-      child: Column(
-        children: [
-          Container(
-            padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 9),
-            decoration: BoxDecoration(
-              color: LotDetailTokens.surface,
-              borderRadius: BorderRadius.circular(8),
-            ),
-            child: const Row(
-              children: [
-                Expanded(
-                  flex: 4,
-                  child: Text(
-                    'Số lượng',
-                    style: TextStyle(fontSize: 11, fontWeight: FontWeight.w600),
-                  ),
-                ),
-                Expanded(
-                  flex: 3,
-                  child: Text(
-                    'Khai báo',
-                    textAlign: TextAlign.right,
-                    style: TextStyle(fontSize: 11),
-                  ),
-                ),
-                Expanded(
-                  flex: 3,
-                  child: Text(
-                    'Thực tế',
-                    textAlign: TextAlign.right,
-                    style: TextStyle(fontSize: 11),
-                  ),
-                ),
-              ],
-            ),
-          ),
-          const SizedBox(height: 4),
-          _quantityRow(
-            'Tổng số',
-            declaredQuantity,
-            actualQuantity,
-          ),
-          _quantityRow(
-            'Cua chết',
-            declaredDoa,
-            actualDoa,
-          ),
-          _quantityRow(
-            'Cua sống',
-            declaredQuantity - declaredDoa,
-            actualLiveQuantity,
-          ),
-        ],
       ),
     );
   }
@@ -1457,6 +1271,53 @@ class _CrabLotInspectionSectionState extends State<CrabLotInspectionSection> {
     );
   }
 
+  Widget _inspectionMetrics(List<(String, int?, Color)> metrics) {
+    return LayoutBuilder(
+      builder: (context, constraints) {
+        const gap = 10.0;
+        final columns = constraints.maxWidth >= 560
+            ? metrics.length
+            : constraints.maxWidth >= 300
+                ? 2
+                : 1;
+        final width = (constraints.maxWidth - gap * (columns - 1)) / columns;
+        return Wrap(
+          spacing: gap,
+          runSpacing: gap,
+          children: [
+            for (final (label, quantity, color) in metrics)
+              Container(
+                width: width,
+                padding:
+                    const EdgeInsets.symmetric(horizontal: 12, vertical: 9),
+                decoration: BoxDecoration(
+                  color: color.withValues(alpha: 0.05),
+                  border: Border.all(color: color.withValues(alpha: 0.22)),
+                  borderRadius: BorderRadius.circular(10),
+                ),
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Text(label, style: const TextStyle(fontSize: 14)),
+                    const SizedBox(height: 4),
+                    Text(
+                      quantity == null ? '—' : '$quantity con',
+                      semanticsLabel: quantity == null ? 'Chưa ghi nhận' : null,
+                      style: TextStyle(
+                        color: color,
+                        fontSize: 22,
+                        fontWeight: FontWeight.w700,
+                      ),
+                    ),
+                  ],
+                ),
+              ),
+          ],
+        );
+      },
+    );
+  }
+
   Widget _acceptedReport(
     FarmingBatchRecord lot,
     CrabLotInspectionState state,
@@ -1496,10 +1357,6 @@ class _CrabLotInspectionSectionState extends State<CrabLotInspectionSection> {
 
     final declaredQuantity =
         report != null ? report.declaredQuantity : confirmed!.declaredQuantity;
-
-    final declaredDoa = report != null
-        ? report.declaredDeadOnArrival
-        : confirmed!.declaredDeadOnArrival;
 
     final actualQuantity =
         report != null ? report.actualQuantity : confirmed!.actualQuantity;
@@ -1547,119 +1404,174 @@ class _CrabLotInspectionSectionState extends State<CrabLotInspectionSection> {
     final reportStatus =
         report != null ? report.status : confirmed!.reportStatus;
 
+    final directInspection = mode == 'SelfInspection';
     final good = result == CrabLotInspectionResult.good;
-
     final resultColor = good ? DashboardColors.healthy : DashboardColors.risk;
+    final acceptedQuantity = (report != null
+            ? report.acceptedQuantity
+            : confirmed!.acceptedQuantity) ??
+        (good ? actualLive : 0);
 
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
-        const SizedBox(height: 14),
-        Container(
-          padding: const EdgeInsets.symmetric(horizontal: 13, vertical: 12),
-          decoration: BoxDecoration(
-            color: resultColor.withValues(alpha: 0.10),
-            borderRadius: BorderRadius.circular(13),
-            border: Border.all(color: resultColor.withValues(alpha: 0.24)),
-          ),
-          child: Row(
-            children: [
-              Icon(
-                good ? Icons.check_circle_rounded : Icons.cancel_rounded,
+        Wrap(
+          spacing: 12,
+          runSpacing: 8,
+          crossAxisAlignment: WrapCrossAlignment.center,
+          children: [
+            Chip(
+              avatar: Icon(
+                good ? Icons.check_circle_outline : Icons.error_outline,
                 color: resultColor,
-                size: 21,
+                size: 18,
               ),
-              const SizedBox(width: 9),
-              Expanded(
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    Text(
-                      good ? 'Đạt' : 'Không đạt',
-                      style: TextStyle(
-                        color: resultColor,
-                        fontWeight: FontWeight.w800,
-                        fontSize: 14,
-                      ),
-                    ),
-                    const SizedBox(height: 2),
-                    Text(
-                      _reportStatusLabel(reportStatus, assignment?.status),
-                      style: TextStyle(
-                        color: LotDetailTokens.textSecondary,
-                        fontSize: 11,
-                      ),
-                    ),
-                  ],
-                ),
+              backgroundColor: resultColor.withValues(alpha: 0.10),
+              label: Text(
+                good ? 'Đạt' : 'Không đạt',
+                style: TextStyle(
+                    color: resultColor,
+                    fontSize: 16,
+                    fontWeight: FontWeight.w700),
               ),
-            ],
+            ),
+            Text(
+              directInspection
+                  ? 'Đã lưu kết quả'
+                  : _reportStatusLabel(reportStatus, assignment?.status),
+              style: TextStyle(color: LotDetailTokens.textSecondary),
+            ),
+          ],
+        ),
+        const SizedBox(height: 12),
+        if (actualLive > acceptedQuantity)
+          Text(
+            'Cua sống không tiếp nhận: ${actualLive - acceptedQuantity} con',
+            style: const TextStyle(color: LotDetailTokens.textSecondary),
           ),
+        _reportHeading('Phân loại chất lượng'),
+        _inspectionMetrics([
+          ('Khỏe', report?.healthyQuantity, LotDetailTokens.primary),
+          ('Yếu', report?.weakQuantity, const Color(0xFF8A5B08)),
+          ('Bị thương', report?.injuredQuantity, const Color(0xFF9E441E)),
+          ('Chết', actualDoa, DashboardColors.risk),
+        ]),
+        if (conditionNotes?.trim().isNotEmpty == true) ...[
+          _reportHeading('Ghi chú kiểm tra'),
+          Container(
+            width: double.infinity,
+            padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
+            decoration: BoxDecoration(
+              color: LotDetailTokens.activeTab,
+              borderRadius: BorderRadius.circular(8),
+            ),
+            child: Text(conditionNotes!),
+          ),
+        ],
+        const SizedBox(height: 12),
+        ExpansionTile(
+          tilePadding: EdgeInsets.zero,
+          childrenPadding: const EdgeInsets.only(bottom: 12),
+          title: const Text('So sánh số lượng khai báo và kiểm tra'),
+          children: [
+            _reportQuantities(
+              declaredQuantity: declaredQuantity,
+              actualQuantity: actualQuantity,
+              actualDoa: actualDoa,
+              actualLiveQuantity: actualLive,
+            ),
+          ],
         ),
-        _reportHeading('Số lượng kiểm tra'),
-        _reportQuantities(
-          declaredQuantity: declaredQuantity,
-          declaredDoa: declaredDoa,
-          actualQuantity: actualQuantity,
-          actualDoa: actualDoa,
-          actualLiveQuantity: actualLive,
-        ),
-        _reportHeading('Tình trạng lô cua'),
-        _reportValue('Ghi chú tình trạng', conditionNotes),
         if (evidenceUrls.isNotEmpty) ...[
           _reportHeading('Ảnh minh chứng'),
           _reportEvidence(lot, evidenceUrls),
         ],
-        _reportHeading('Thông tin kiểm tra và phê duyệt'),
-        _reportValue('Hình thức kiểm tra', _inspectionModeLabel(mode)),
-        _reportValue(
-          'Người kiểm tra',
-          _personName(inspector, fallback: 'Nhân viên kiểm tra'),
-        ),
-        _reportValue(
-          'Quản lý phụ trách',
-          _personName(manager, fallback: 'Quản lý phụ trách'),
-        ),
-        _reportValue(
-          'Người phê duyệt',
-          _personName(reviewer, fallback: 'Người phê duyệt'),
-        ),
-        _reportValue(
-          'Thời điểm kiểm tra',
-          _reportTimestamp(inspectedAt),
-        ),
-        _reportValue(
-          'Thời điểm gửi báo cáo',
-          _reportTimestamp(submittedAt),
-        ),
-        _reportValue(
-          'Thời điểm phê duyệt',
-          _reportTimestamp(reviewedAt),
-        ),
-        if (report?.reviewNotes?.trim().isNotEmpty == true)
-          _reportValue(
-            'Ghi chú phê duyệt',
-            report?.reviewNotes,
+        ExpansionTile(
+          tilePadding: EdgeInsets.zero,
+          childrenPadding: const EdgeInsets.only(bottom: 8),
+          title: Text(
+            directInspection
+                ? 'Thông tin kiểm tra'
+                : 'Thông tin kiểm tra và phê duyệt',
           ),
-        const SizedBox(height: 10),
-        Row(
-          crossAxisAlignment: CrossAxisAlignment.start,
           children: [
-            Icon(
-              Icons.lock_outline,
-              size: 16,
-              color: LotDetailTokens.textSecondary,
-            ),
-            const SizedBox(width: 6),
-            Expanded(
-              child: Text(
-                'Báo cáo đã được phê duyệt và không thể chỉnh sửa.',
-                style: TextStyle(
-                  color: LotDetailTokens.textSecondary,
-                  fontSize: 11,
+            Align(
+              alignment: Alignment.centerLeft,
+              child: ConstrainedBox(
+                constraints: const BoxConstraints(maxWidth: 600),
+                child: Padding(
+                  padding: const EdgeInsets.symmetric(horizontal: 12),
+                  child: LayoutBuilder(
+                    builder: (context, constraints) {
+                      const gap = 16.0;
+                      final columns = constraints.maxWidth >= 360 ? 2 : 1;
+                      final width =
+                          (constraints.maxWidth - (columns - 1) * gap) /
+                              columns;
+                      return Wrap(
+                        spacing: gap,
+                        runSpacing: 8,
+                        children: [
+                          for (final (label, value) in [
+                            if (directInspection) ...[
+                              (
+                                'Quản lý kiểm tra',
+                                _personName(inspector,
+                                    fallback: 'Quản lý kiểm tra')
+                              ),
+                              (
+                                'Thời điểm kiểm tra',
+                                _reportTimestamp(inspectedAt)
+                              ),
+                            ] else ...[
+                              (
+                                'Hình thức kiểm tra',
+                                _inspectionModeLabel(mode)
+                              ),
+                              (
+                                'Người kiểm tra',
+                                _personName(inspector,
+                                    fallback: 'Nhân viên kiểm tra')
+                              ),
+                              (
+                                'Người phê duyệt',
+                                _personName(reviewer,
+                                    fallback: 'Người phê duyệt')
+                              ),
+                              (
+                                'Thời điểm kiểm tra',
+                                _reportTimestamp(inspectedAt)
+                              ),
+                              (
+                                'Thời điểm gửi báo cáo',
+                                _reportTimestamp(submittedAt)
+                              ),
+                              (
+                                'Thời điểm phê duyệt',
+                                _reportTimestamp(reviewedAt)
+                              ),
+                              if (manager != null &&
+                                  manager != inspector &&
+                                  manager != reviewer)
+                                (
+                                  'Quản lý phụ trách',
+                                  _personName(manager,
+                                      fallback: 'Quản lý phụ trách')
+                                ),
+                            ],
+                          ])
+                            SizedBox(
+                                width: width,
+                                child: _reportValue(label, value)),
+                        ],
+                      );
+                    },
+                  ),
                 ),
               ),
             ),
+            if (report?.reviewNotes?.trim().isNotEmpty == true)
+              _reportValue('Ghi chú phê duyệt', report?.reviewNotes),
           ],
         ),
       ],
@@ -1670,26 +1582,30 @@ class _CrabLotInspectionSectionState extends State<CrabLotInspectionSection> {
   Widget build(BuildContext context) {
     final lot = _service.findById(widget.lotId);
     final content = _buildContent(context);
+    if (lot != null &&
+        lot.workflowStatus == CrabLotWorkflowStatus.pending &&
+        !lot.plannedAreaQuantities.values.any((quantity) => quantity > 0)) {
+      return content;
+    }
     if (widget.compactTable &&
         lot != null &&
         _service.canManageLot(lot) &&
-        lot.plannedAreaQuantities.length > 1) {
+        lot.plannedAreaQuantities.isNotEmpty) {
       final pending = lot.workflowStatus == CrabLotWorkflowStatus.pending;
-      final empty = _service.inspectionStateFor(lot.id).isVerifiedEmpty;
       return CrabLotAreaInspectionPanel(
         key: ValueKey('${_service.inspectionScopeGeneration}:${lot.id}:table'),
         service: _service,
         lot: lot,
         enabled: widget.enabled && pending,
         compactTable: true,
-        emptyFallback: pending && empty ? null : content,
+        emptyFallback: content,
         onReportsChanged: widget.onReportsChanged,
       );
     }
     if (lot == null ||
         !_service.canManageLot(lot) ||
         lot.workflowStatus == CrabLotWorkflowStatus.pending ||
-        lot.plannedAreaQuantities.length < 2) {
+        lot.plannedAreaQuantities.isEmpty) {
       return content;
     }
     return Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
@@ -1714,18 +1630,6 @@ class _CrabLotInspectionSectionState extends State<CrabLotInspectionSection> {
 
     final state = _service.inspectionStateFor(lot.id);
 
-    if (lot.workflowStatus == CrabLotWorkflowStatus.pending &&
-        lot.plannedAreaQuantities.length > 1 &&
-        state.isVerifiedEmpty) {
-      return CrabLotAreaInspectionPanel(
-        key: ValueKey('${_service.inspectionScopeGeneration}:${lot.id}'),
-        service: _service,
-        lot: lot,
-        enabled: widget.enabled,
-        onReportsChanged: widget.onReportsChanged,
-      );
-    }
-
     final busy = state.isLoading ||
         state.isSubmitting ||
         _dialogOpen ||
@@ -1741,17 +1645,26 @@ class _CrabLotInspectionSectionState extends State<CrabLotInspectionSection> {
 
     final staffAssignment = _staffAssignment(state);
     final statusMessage = _statusMessage(state, eligible);
+    final uninspected = statusMessage == _uninspectedMessage;
+    final statusColor =
+        uninspected ? DashboardColors.risk : LotDetailTokens.textSecondary;
 
-    final canAssign = widget.enabled &&
-        !busy &&
-        staffAssignment == null &&
-        _service.canAssignStaffInspection(lot);
     final canReview = widget.enabled &&
         !_dialogOpen &&
         !_executing &&
         !_synchronizing &&
         _service.canReviewStaffInspection(lot);
 
+    final showInspectionAction = pending && !accepted;
+    final inspectionAction = FilledButton.icon(
+      onPressed: eligible ? _openInspection : null,
+      style: FilledButton.styleFrom(
+        backgroundColor: LotDetailTokens.primary,
+        foregroundColor: Colors.white,
+      ),
+      icon: const Icon(Icons.fact_check_outlined, size: 18),
+      label: const Text('Kiểm tra chất lượng lô cua'),
+    );
     return Container(
       width: double.infinity,
       padding: const EdgeInsets.all(16),
@@ -1771,79 +1684,66 @@ class _CrabLotInspectionSectionState extends State<CrabLotInspectionSection> {
         crossAxisAlignment: CrossAxisAlignment.start,
         mainAxisSize: MainAxisSize.min,
         children: [
-          Row(
-            children: [
-              Container(
-                width: 38,
-                height: 38,
-                decoration: BoxDecoration(
-                  color: LotDetailTokens.activeTab,
-                  borderRadius: BorderRadius.circular(12),
-                ),
-                child: Icon(
-                  Icons.fact_check_outlined,
-                  color: accepted
-                      ? DashboardColors.healthy
-                      : LotDetailTokens.primary,
-                  size: 21,
-                ),
-              ),
-              const SizedBox(width: 10),
-              Expanded(
-                child: Text(
-                  'Kiểm tra lô cua',
-                  style: TextStyle(
-                    color: LotDetailTokens.textPrimary,
-                    fontSize: 15,
-                    fontWeight: FontWeight.w700,
-                  ),
-                ),
-              ),
-              if (busy)
-                const SizedBox(
-                  width: 16,
-                  height: 16,
-                  child: CircularProgressIndicator(
-                    strokeWidth: 2,
-                  ),
-                ),
-            ],
-          ),
+          if (busy && !_dialogOpen) const LinearProgressIndicator(),
           if (statusMessage.isNotEmpty) ...[
-            const SizedBox(height: 12),
-            Container(
-              padding: const EdgeInsets.symmetric(horizontal: 11, vertical: 10),
-              decoration: BoxDecoration(
-                color: LotDetailTokens.surface,
-                borderRadius: BorderRadius.circular(11),
-                border: Border.all(color: LotDetailTokens.border),
-              ),
-              child: Row(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  const Icon(
-                    Icons.info_outline_rounded,
-                    size: 17,
-                    color: LotDetailTokens.primary,
-                  ),
-                  const SizedBox(width: 8),
-                  Expanded(
-                    child: Text(
-                      statusMessage,
-                      style: TextStyle(
-                        color: LotDetailTokens.textSecondary,
-                        fontSize: 12,
-                        height: 1.35,
+            if (busy && !_dialogOpen) const SizedBox(height: 12),
+            LayoutBuilder(
+              builder: (context, constraints) {
+                final inlineAction = uninspected && showInspectionAction;
+                final message = Row(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Icon(
+                      uninspected
+                          ? Icons.error_outline_rounded
+                          : Icons.info_outline_rounded,
+                      size: 20,
+                      color:
+                          uninspected ? statusColor : LotDetailTokens.primary,
+                    ),
+                    const SizedBox(width: 8),
+                    Expanded(
+                      child: Text(
+                        statusMessage,
+                        style: TextStyle(
+                          color: statusColor,
+                          fontSize: 14,
+                          height: 1.35,
+                        ),
                       ),
                     ),
-                  ),
-                ],
-              ),
+                  ],
+                );
+
+                if (inlineAction && constraints.maxWidth >= 580) {
+                  return Row(
+                    children: [
+                      Expanded(child: message),
+                      const SizedBox(width: 16),
+                      inspectionAction,
+                    ],
+                  );
+                }
+                return Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    message,
+                    if (inlineAction) ...[
+                      const SizedBox(height: 12),
+                      inspectionAction,
+                    ],
+                  ],
+                );
+              },
             ),
           ],
           if (staffAssignment != null) _staffAssignmentSummary(state),
           _staffReviewAction(state, canReview),
-          if (accepted) _acceptedReport(lot, state),
+          if (accepted)
+            Material(
+              type: MaterialType.transparency,
+              child: _acceptedReport(lot, state),
+            ),
           if (accepted &&
               (state.error != null || _synchronizationRequired)) ...[
             const SizedBox(height: 6),
@@ -1853,37 +1753,9 @@ class _CrabLotInspectionSectionState extends State<CrabLotInspectionSection> {
               style: TextStyle(fontSize: 12),
             ),
           ],
-          if (pending && !accepted) ...[
+          if (showInspectionAction && !uninspected) ...[
             const SizedBox(height: 12),
-            SizedBox(
-              width: double.infinity,
-              child: FilledButton.icon(
-                onPressed: eligible ? _openInspection : null,
-                style: FilledButton.styleFrom(
-                  backgroundColor: DashboardColors.healthy,
-                  foregroundColor: Colors.white,
-                ),
-                icon: const Icon(
-                  Icons.fact_check_outlined,
-                  size: 18,
-                ),
-                label: const Text('Kiểm tra trực tiếp'),
-              ),
-            ),
-          ],
-          if (pending && !accepted && staffAssignment == null) ...[
-            const SizedBox(height: 8),
-            SizedBox(
-              width: double.infinity,
-              child: OutlinedButton.icon(
-                onPressed: canAssign ? _openStaffAssignment : null,
-                icon: const Icon(
-                  Icons.assignment_ind_outlined,
-                  size: 18,
-                ),
-                label: const Text('Phân công nhân viên'),
-              ),
-            ),
+            inspectionAction,
           ],
         ],
       ),

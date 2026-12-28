@@ -9,8 +9,8 @@ import 'package:flutter/material.dart';
 import '../../theme/lot_detail_design.dart';
 
 import '../../models/production_models.dart';
+import '../../models/crab_lot_status.dart';
 import '../../services/crab_lot_inbound_service.dart';
-import 'area_inspection_staff_picker.dart';
 
 class CrabLotAreaInspectionPanel extends StatefulWidget {
   const CrabLotAreaInspectionPanel(
@@ -141,39 +141,6 @@ class _AreaPanelState extends State<CrabLotAreaInspectionPanel> {
         'Accepted' => 'Đã duyệt',
         _ => 'Chưa phân công',
       };
-
-  Future<void> _assign(String area, Map<String, dynamic>? task) async {
-    setState(() {
-      _busy = true;
-      _error = null;
-    });
-    try {
-      final staff = await widget.service.fetchAreaInspectionStaff(area);
-      if (!mounted) return;
-      setState(() => _busy = false);
-      final selected = await showAreaInspectionStaffPicker(
-        context,
-        areaName: widget.service.inspectionAreaName(area),
-        staff: staff
-            .where((person) =>
-                person.id.toLowerCase() !=
-                widget.service.currentUserId.toLowerCase())
-            .toList(),
-        currentStaffId: task?['staffUserId'] as String?,
-      );
-      if (!mounted || selected == null) return;
-      setState(() => _busy = true);
-      await widget.service.assignAreaInspection(
-          widget.lot.id, area, selected.id, task?['version'] as int?);
-      await _load();
-    } catch (e) {
-      if (mounted)
-        setState(() {
-          _busy = false;
-          _error = e.toString();
-        });
-    }
-  }
 
   Future<void> _takeOverAndSubmit(
       String area, Map<String, dynamic>? task) async {
@@ -568,12 +535,9 @@ class _AreaPanelState extends State<CrabLotAreaInspectionPanel> {
                 onPressed: canAct ? () => _decide(entry.key, task!) : null,
                 child: const Text('Quyết định tiếp nhận')),
             OutlinedButton(
-                onPressed: canAct ? () => _assign(entry.key, task) : null,
-                child: const Text('Đổi nhân viên')),
-            OutlinedButton(
                 onPressed:
                     canAct ? () => _takeOverAndSubmit(entry.key, task) : null,
-                child: const Text('Tự kiểm tra')),
+                child: const Text('Kiểm tra')),
           ]),
         ],
         if (widget.enabled && status != 'Accepted') ...[
@@ -583,18 +547,6 @@ class _AreaPanelState extends State<CrabLotAreaInspectionPanel> {
               spacing: 8,
               runSpacing: 8,
               children: [
-                if (task == null)
-                  FilledButton.icon(
-                      onPressed: canAct ? () => _assign(entry.key, null) : null,
-                      icon:
-                          const Icon(Icons.person_add_alt_1_outlined, size: 18),
-                      label: const Text('Phân công kiểm tra')),
-                if (task != null &&
-                    (status == 'Assigned' || status == 'ChangesRequested'))
-                  OutlinedButton.icon(
-                      onPressed: canAct ? () => _assign(entry.key, task) : null,
-                      icon: const Icon(Icons.swap_horiz, size: 18),
-                      label: const Text('Đổi nhân viên')),
                 if (task == null ||
                     status == 'Assigned' ||
                     status == 'ChangesRequested')
@@ -602,7 +554,7 @@ class _AreaPanelState extends State<CrabLotAreaInspectionPanel> {
                       onPressed: canAct
                           ? () => _takeOverAndSubmit(entry.key, task)
                           : null,
-                      child: const Text('Tự kiểm tra')),
+                      child: const Text('Kiểm tra')),
                 if (status == 'Submitted') ...[
                   FilledButton(
                       onPressed:
@@ -743,7 +695,6 @@ class _AreaPanelState extends State<CrabLotAreaInspectionPanel> {
           widget.service.inspectionAreaName(a.key),
           widget.service.inspectionAreaName(b.key)));
     if (widget.compactTable &&
-        !_busy &&
         _error == null &&
         _tasks.isEmpty &&
         widget.emptyFallback != null) {
@@ -762,7 +713,7 @@ class _AreaPanelState extends State<CrabLotAreaInspectionPanel> {
                 child: Text(
                     widget.compactTable
                         ? 'Kiểm tra theo khu'
-                        : 'Phân công kiểm tra theo khu',
+                        : 'Kiểm tra theo khu',
                     style: Theme.of(context)
                         .textTheme
                         .titleLarge
@@ -787,8 +738,96 @@ class _AreaPanelState extends State<CrabLotAreaInspectionPanel> {
             _inspectionTable(areas)
           else
             for (final area in areas) _areaCard(context, area),
+          if (areas.isNotEmpty && accepted == areas.length &&
+              !widget.lot.isClosed &&
+              widget.lot.workflowStatus != CrabLotWorkflowStatus.cancelled) ...[
+            const SizedBox(height: 16),
+            const Divider(),
+            _InspectedAreaCapacity(
+              key: ValueKey((widget.service, widget.lot.id,
+                widget.service.inspectionScopeGeneration,
+                areas.map((area) => area.key).join(','))),
+              loadCapacity: () => widget.service.loadInspectedAreaCapacity(widget.lot),
+              areaNames: {
+                for (final area in areas)
+                  area.key: widget.service.inspectionAreaName(area.key),
+              },
+              acceptedQuantities: {
+                for (final area in areas)
+                  area.key: _task(area.key)?['acceptedLiveQuantity'] as int?,
+              },
+            ),
+          ],
         ]),
       ),
+    );
+  }
+}
+
+class _InspectedAreaCapacity extends StatefulWidget {
+  const _InspectedAreaCapacity({
+    super.key,
+    required this.loadCapacity,
+    required this.areaNames,
+    required this.acceptedQuantities,
+  });
+
+  final Future<Map<String, int>> Function() loadCapacity;
+  final Map<String, String> areaNames;
+  final Map<String, int?> acceptedQuantities;
+
+  @override
+  State<_InspectedAreaCapacity> createState() => _InspectedAreaCapacityState();
+}
+
+class _InspectedAreaCapacityState extends State<_InspectedAreaCapacity> {
+  late Future<Map<String, int>> _capacity = widget.loadCapacity();
+
+  @override
+  Widget build(BuildContext context) {
+    return FutureBuilder<Map<String, int>>(
+      future: _capacity,
+      builder: (context, snapshot) {
+        final loading = snapshot.connectionState == ConnectionState.waiting;
+        return Column(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            Row(
+              children: [
+                Expanded(
+                  child: Text(
+                    'Sức chứa từng khu',
+                    style: Theme.of(context).textTheme.titleMedium,
+                  ),
+                ),
+                IconButton(
+                  tooltip: 'Tải lại sức chứa',
+                  icon: const Icon(Icons.refresh, size: 20),
+                  onPressed: loading
+                      ? null
+                      : () => setState(() => _capacity = widget.loadCapacity()),
+                ),
+              ],
+            ),
+            if (loading) const LinearProgressIndicator(),
+            if (snapshot.hasError && !loading)
+              const Text('Không tải được sức chứa. Vui lòng tải lại.'),
+            if (!loading && snapshot.hasData)
+              for (final area in widget.areaNames.entries)
+                ListTile(
+                  contentPadding: EdgeInsets.zero,
+                  title: Text(area.value),
+                  trailing: Text(
+                    '${snapshot.data![area.key.toLowerCase()]} hộp khả dụng',
+                  ),
+                  subtitle: Text(switch (widget.acceptedQuantities[area.key]) {
+                    final count? => 'Tiếp nhận $count con',
+                    null => 'Chưa chốt tiếp nhận',
+                  }),
+                ),
+          ],
+        );
+      },
     );
   }
 }

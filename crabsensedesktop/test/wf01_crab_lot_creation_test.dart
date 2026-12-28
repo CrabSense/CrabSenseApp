@@ -8,6 +8,7 @@ import 'package:http/http.dart' as http;
 import 'package:http/testing.dart';
 
 import '../lib/models/auth_models.dart';
+import '../lib/models/crab_lot_status.dart';
 import '../lib/models/production_models.dart';
 import '../lib/services/cloud_api_client.dart';
 import '../lib/services/crab_service.dart';
@@ -32,7 +33,7 @@ const _session = AuthSession(
   isOrgAdmin: false,
 );
 
-final _date = DateTime.utc(2026, 12, 6, 1, 30);
+final _date = DateTime.utc(2026, 12, 5, 18, 30);
 
 Map<String, dynamic> _lot(
   String id,
@@ -277,6 +278,9 @@ void main() {
 
     expect(lot, isNotNull);
     expect(lot!.batchCode, 'LOT-20261206-007');
+    expect(lot.importedAt, _date);
+    expect(lot.startDate, DateTime(2026, 12, 6));
+    expect(lot.importTimeInVietnam, DateTime.utc(2026, 12, 6, 1, 30));
     expect(lot.farmingAreaIds, ['area-a', 'area-b']);
     expect(lot.stockedAt, isNull);
     expect(lot.closedAt, isNull);
@@ -406,6 +410,9 @@ void main() {
       allAreasSelected: true,
     );
     final api = CloudApiClient(client: MockClient((request) async {
+      if (request.url.path.endsWith('/both')) {
+        return _ok(_lot('both', ['area-a', 'area-b']));
+      }
       return _ok([
         _lot('a', ['area-a']),
         _lot('b', ['area-b']),
@@ -418,6 +425,11 @@ void main() {
     await inbound.load();
     expect(inbound.lots.map((lot) => lot.id), ['a', 'b', 'both']);
     expect(inbound.canManageLot(inbound.lots.last), isTrue);
+
+    await inbound.refreshOne('both');
+    expect(inbound.filtered.map((lot) => lot.id), ['a', 'b', 'both']);
+    await inbound.load();
+    expect(inbound.filtered.map((lot) => lot.id), ['a', 'b', 'both']);
 
     inbound.updateSession(const AuthSession(
       token: 'test-token',
@@ -434,4 +446,46 @@ void main() {
     expect(inbound.lots.map((lot) => lot.id), ['a', 'b', 'both']);
   });
 
+  test('workflow KPIs count each lot once, including legacy stages', () async {
+    const session = AuthSession(
+      token: 'test-token',
+      user: _manager,
+      farms: [_a],
+      selectedFarm: _a,
+      isOrgAdmin: false,
+    );
+    final api = CloudApiClient(client: MockClient((_) async {
+      return _ok([
+        for (final status in [
+          'PendingInspection',
+          'Inspecting',
+          'PendingStocking',
+          'Allocating',
+          'PendingApproval',
+          'Completed',
+          'Cancelled',
+        ])
+          {
+            ..._lot(status, ['area-a']),
+            'status': status,
+            'workflowStatus': status,
+          },
+        {
+          ..._lot('Completed', ['area-a']),
+          'status': 'Completed',
+          'workflowStatus': 'Completed',
+        },
+      ]);
+    }));
+    final inbound = CrabLotInboundService(session: session, api: api);
+    addTearDown(inbound.dispose);
+    await inbound.load();
+    expect(inbound.workflowCounts, {
+      CrabLotWorkflowStatus.pending: 2,
+      CrabLotWorkflowStatus.pendingStocking: 1,
+      CrabLotWorkflowStatus.allocating: 2,
+      CrabLotWorkflowStatus.completed: 1,
+      CrabLotWorkflowStatus.cancelled: 1,
+    });
+  });
 }

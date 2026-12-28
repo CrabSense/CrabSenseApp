@@ -734,6 +734,9 @@ String _requiredLotStatus(
 
   const canonicalStatuses = {
     'Pending',
+    'PendingInspection',
+    'Inspecting',
+    'PendingStocking',
     'Allocating',
     'PendingApproval',
     'Completed',
@@ -835,7 +838,7 @@ void _validateLotLifecycle({
   final expectedLotStatus = switch (assignmentStatus) {
     CrabLotStockingAssignmentStatus.assigned => 'Allocating',
     CrabLotStockingAssignmentStatus.inProgress => 'Allocating',
-    CrabLotStockingAssignmentStatus.summarySubmitted => 'PendingApproval',
+    CrabLotStockingAssignmentStatus.summarySubmitted => 'Allocating',
     CrabLotStockingAssignmentStatus.completed => 'Completed',
   };
 
