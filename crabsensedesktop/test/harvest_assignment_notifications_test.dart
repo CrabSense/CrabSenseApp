@@ -280,7 +280,8 @@ void main() {
     expect(find.widgetWithText(AlertDialog, 'HA-42'), findsNothing);
     expect(find.text('Người kiểm tra: Nhân viên A'), findsOneWidget);
     expect(find.text('Người giao việc: Quản lý B'), findsOneWidget);
-    expect(find.text('Người xử lý: Nhân viên A'), findsNWidgets(2));
+    expect(find.text('Người xử lý: Nhân viên A'), findsOneWidget);
+    expect(find.text('Lịch sử xử lý'), findsNothing);
     expect(find.text('Người xử lý: Nhân viên C'), findsNothing);
     final voucher = find.textContaining('HAR-KIEM-THU');
     await tester.ensureVisible(voucher);
