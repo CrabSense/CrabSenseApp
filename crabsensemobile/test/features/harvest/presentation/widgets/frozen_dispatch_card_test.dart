@@ -12,40 +12,98 @@ class _DispatchApi extends Fake implements ApiClient {
   bool completed = false;
 
   @override
-  Future<Response<T>> get<T>(String path, {
-    Map<String, dynamic>? queryParameters, Options? options,
+  Future<Response<T>> get<T>(
+    String path, {
+    Map<String, dynamic>? queryParameters,
+    Options? options,
   }) async {
-    expect(queryParameters, {'farmingAreaId': 'area'});
-    return Response<T>(requestOptions: RequestOptions(path: path), data: {
-      'data': [
-        {
-          'id': 'request', 'isSoftshell': true,
-          'status': cancelled ? 'Cancelled' : (completed ? 'Completed' : 'Approved'),
-          if (cancelled) 'cancellationReason': 'Khách dời lịch',
-          'lines': [
+    if (path == '/frozen-storage-transactions') {
+      expect(queryParameters?['type'], 'Outbound');
+      return Response<T>(
+        requestOptions: RequestOptions(path: path),
+        data:
             {
-              'transactionId': 'whole', 'lotCode': 'FZM-10',
-              'quantity': 1, 'weightKg': .2, 'wholeTypeGroup': true,
-              'items': [{'crabCode': 'CRAB-01', 'barcode': 'FC-01'}],
-            },
-            if (includePartial) {
-              'transactionId': 'partial', 'lotCode': 'FZM-11',
-              'quantity': 1, 'weightKg': .2, 'wholeTypeGroup': false,
-              'items': [{'crabCode': 'CRAB-02', 'barcode': 'FC-02'}],
-            },
-          ],
-        },
-      ],
-    } as T);
+                  'data': [
+                    {
+                      'id': 'whole',
+                      'dispatchRequestId': 'request',
+                      'farmingAreaId': 'area',
+                      'type': 'Outbound',
+                      'status': 'Completed',
+                      'transactionCode': 'OUT-01',
+                    },
+                    {
+                      'id': 'legacy',
+                      'farmingAreaId': 'area',
+                      'type': 'Outbound',
+                      'status': 'Cancelled',
+                      'transactionCode': 'OUT-LEGACY',
+                    },
+                  ],
+                }
+                as T,
+      );
+    }
+    expect(queryParameters, {'farmingAreaId': 'area'});
+    return Response<T>(
+      requestOptions: RequestOptions(path: path),
+      data:
+          {
+                'data': [
+                  {
+                    'id': 'request',
+                    'isSoftshell': true,
+                    'status': cancelled
+                        ? 'Cancelled'
+                        : (completed ? 'Completed' : 'Approved'),
+                    if (cancelled) 'cancellationReason': 'Khách dời lịch',
+                    'lines': [
+                      {
+                        'transactionId': 'whole',
+                        'lotCode': 'FZM-10',
+                        'transactionCode': 'OUT-01',
+                        'quantity': 1,
+                        'weightKg': .2,
+                        'wholeTypeGroup': true,
+                        'items': [
+                          {'crabCode': 'CRAB-01', 'barcode': 'FC-01'},
+                        ],
+                      },
+                      if (includePartial)
+                        {
+                          'transactionId': 'partial',
+                          'lotCode': 'FZM-11',
+                          'quantity': 1,
+                          'weightKg': .2,
+                          'wholeTypeGroup': false,
+                          'items': [
+                            {'crabCode': 'CRAB-02', 'barcode': 'FC-02'},
+                          ],
+                        },
+                    ],
+                  },
+                ],
+              }
+              as T,
+    );
   }
 
   @override
-  Future<Response<T>> post<T>(String path, {
-    Object? data, Map<String, dynamic>? queryParameters, Options? options,
+  Future<Response<T>> post<T>(
+    String path, {
+    Object? data,
+    Map<String, dynamic>? queryParameters,
+    Options? options,
   }) async {
     expect(path, '/frozen-dispatches/request/confirm');
     expect(data, {
-      'lines': [{'transactionId': 'whole', 'groupChecked': true, 'barcodes': <String>[]}],
+      'lines': [
+        {
+          'transactionId': 'whole',
+          'groupChecked': true,
+          'barcodes': <String>[],
+        },
+      ],
     });
     completed = true;
     return Response<T>(requestOptions: RequestOptions(path: path));
@@ -53,12 +111,45 @@ class _DispatchApi extends Fake implements ApiClient {
 }
 
 void main() {
-  testWidgets('Yêu cầu đã hủy chỉ xem, không quét hoặc xác nhận', (tester) async {
+  testWidgets('Lịch sử gộp hai lô và tìm theo mã phiếu con', (tester) async {
+    final api = _DispatchApi(true)..completed = true;
+    sl.registerSingleton<ApiClient>(api);
+    addTearDown(() => sl.unregister<ApiClient>());
+    await tester.pumpWidget(
+      const MaterialApp(
+        home: Scaffold(
+          body: SingleChildScrollView(
+            child: FrozenDispatchCard(areaId: 'area'),
+          ),
+        ),
+      ),
+    );
+    await tester.pumpAndSettle();
+    expect(find.text('Xuất cua lột'), findsNothing);
+    await tester.tap(find.widgetWithText(ChoiceChip, 'Lịch sử'));
+    await tester.pumpAndSettle();
+    expect(find.text('Xuất cua lột'), findsOneWidget);
+    expect(find.text('2 cua · 0.4 kg · 2 lô'), findsOneWidget);
+    expect(find.text('Phiếu xuất toàn lô'), findsOneWidget);
+    expect(find.text('Lọc theo ngày'), findsOneWidget);
+    await tester.enterText(find.byType(TextField), 'out-01');
+    await tester.pumpAndSettle();
+    expect(find.text('Xuất cua lột'), findsOneWidget);
+    expect(find.text('Phiếu xuất toàn lô'), findsNothing);
+  });
+
+  testWidgets('Yêu cầu đã hủy chỉ xem, không quét hoặc xác nhận', (
+    tester,
+  ) async {
     sl.registerSingleton<ApiClient>(_DispatchApi(false, cancelled: true));
     addTearDown(() => sl.unregister<ApiClient>());
-    await tester.pumpWidget(const MaterialApp(home: Scaffold(
-      body: FrozenDispatchCard(areaId: 'area', targetId: 'request'),
-    )));
+    await tester.pumpWidget(
+      const MaterialApp(
+        home: Scaffold(
+          body: FrozenDispatchCard(areaId: 'area', targetId: 'request'),
+        ),
+      ),
+    );
     await tester.pumpAndSettle();
     expect(find.text('Đã hủy'), findsOneWidget);
     await tester.tap(find.text('Xuất cua lột'));
@@ -70,13 +161,19 @@ void main() {
   });
 
   for (final partial in [false, true]) {
-    testWidgets('Xác nhận cả nhóm, dòng xuất lẻ cần quét: $partial', (tester) async {
+    testWidgets('Xác nhận cả nhóm, dòng xuất lẻ cần quét: $partial', (
+      tester,
+    ) async {
       final api = _DispatchApi(partial);
       sl.registerSingleton<ApiClient>(api);
       addTearDown(() => sl.unregister<ApiClient>());
-      await tester.pumpWidget(const MaterialApp(home: Scaffold(
-        body: FrozenDispatchCard(areaId: 'area', targetId: 'request'),
-      )));
+      await tester.pumpWidget(
+        const MaterialApp(
+          home: Scaffold(
+            body: FrozenDispatchCard(areaId: 'area', targetId: 'request'),
+          ),
+        ),
+      );
       await tester.pumpAndSettle();
       await tester.tap(find.text('Xuất cua lột'));
       await tester.pumpAndSettle();

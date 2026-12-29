@@ -49,7 +49,6 @@ class _HarvestAssignmentsScreenState extends State<HarvestAssignmentsScreen> {
   bool _busy = false;
   String? _error;
   String? _owner;
-  String? _area;
   final Map<String, String> _areaNames = {};
   String? _areaNameError;
   int _version = 0;
@@ -76,8 +75,7 @@ class _HarvestAssignmentsScreenState extends State<HarvestAssignmentsScreen> {
     return u != null &&
         u.id == _owner &&
         row['assignedToUserId']?.toString() == u.id &&
-        u.assignedFarmIds.contains(row['farmingAreaId']?.toString()) &&
-        (_area == null || row['farmingAreaId'] == _area);
+        u.assignedFarmIds.contains(row['farmingAreaId']?.toString());
   }
 
   dynamic _data(dynamic body) {
@@ -326,7 +324,6 @@ class _HarvestAssignmentsScreenState extends State<HarvestAssignmentsScreen> {
     final res = await _api.get<dynamic>(
       '/harvest-assignments',
       queryParameters: {
-        if (_area != null) 'farmingAreaId': _area,
         'page': nextPage,
         'pageSize': _taskPageSize,
         'finished': _showFinished,
@@ -721,29 +718,11 @@ class _HarvestAssignmentsScreenState extends State<HarvestAssignmentsScreen> {
               message: _error!,
             ),
           if (detail == null) ...[
-            DropdownButton<String>(
-              isExpanded: true,
-              value: _area ?? '',
-              items: [
-                const DropdownMenuItem(
-                  value: '',
-                  child: Text('Tất cả khu được giao'),
-                ),
-                for (final id in auth.user.assignedFarmIds.toSet())
-                  DropdownMenuItem(value: id, child: Text(_areaLabel(id))),
-              ],
-              onChanged: _busy
-                  ? null
-                  : (id) {
-                      setState(() {
-                        _area = id == '' ? null : id;
-                        _tasks = [];
-                        _taskPage = 0;
-                        _hasMoreTasks = false;
-                      });
-                      _refresh();
-                    },
-            ),
+            if (auth.user.assignedFarmIds.isNotEmpty)
+              Padding(
+                padding: const EdgeInsets.only(bottom: 12),
+                child: Text('Khu nuôi: ${_areaLabel(auth.user.assignedFarmIds.first)}'),
+              ),
             if (_areaNameError != null)
               Text(
                 _areaNameError!,

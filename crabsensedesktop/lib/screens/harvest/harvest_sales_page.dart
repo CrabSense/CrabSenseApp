@@ -42,6 +42,15 @@ class HarvestSalesPage extends StatefulWidget {
 class _HarvestSalesPageState extends State<HarvestSalesPage>
     with SingleTickerProviderStateMixin {
   late final TabController _tabs;
+  int _refreshRevision = 0;
+
+  void _refresh() {
+    if (_tabs.index == 0) {
+      unawaited(widget.service.reloadHarvests());
+    } else {
+      setState(() => _refreshRevision++);
+    }
+  }
 
   @override
   void initState() {
@@ -76,6 +85,7 @@ class _HarvestSalesPageState extends State<HarvestSalesPage>
           padding: const EdgeInsets.fromLTRB(24, 8, 24, 0),
           child: _HarvestHeader(
             onNavigate: widget.onNavigate,
+            onRefresh: service.harvestsLoading ? null : _refresh,
             onReviewWeights: service.session.user.role == UserRoles.farmManager
                 ? () => showDialog<void>(context: context, builder: (_) => HarvestWeightReviewDialog(service: service))
                 : null,
@@ -127,10 +137,11 @@ class _HarvestSalesPageState extends State<HarvestSalesPage>
             children: [
               HarvestTab(service: service),
               if (service.allAreasSelected)
-                FrozenAllAreasView(service: service, onSelect: widget.onScopeChanged)
+                FrozenAllAreasView(service: service, onSelect: widget.onScopeChanged,
+                  refreshRevision: _refreshRevision)
               else
                 FrozenManagerTab(key: ValueKey(service.areaId), service: service, initialTargetId: widget.initialTargetId,
-                  dispatchTargetId: widget.dispatchTargetId),
+                  dispatchTargetId: widget.dispatchTargetId, refreshRevision: _refreshRevision),
               // SalesTab(service: service),
             ],
           ),
@@ -141,9 +152,10 @@ class _HarvestSalesPageState extends State<HarvestSalesPage>
 }
 
 class _HarvestHeader extends StatelessWidget {
-  const _HarvestHeader({this.onNavigate, this.onReviewWeights});
+  const _HarvestHeader({this.onNavigate, this.onReviewWeights, this.onRefresh});
   final void Function(AppRoute route)? onNavigate;
   final VoidCallback? onReviewWeights;
+  final VoidCallback? onRefresh;
 
   @override
   Widget build(BuildContext context) {
@@ -197,6 +209,11 @@ class _HarvestHeader extends StatelessWidget {
                   ),
                 ],
               ),
+            ),
+            IconButton(
+              tooltip: 'Tải lại trang',
+              onPressed: onRefresh,
+              icon: const Icon(Icons.refresh),
             ),
             if (onReviewWeights != null)
               OutlinedButton.icon(

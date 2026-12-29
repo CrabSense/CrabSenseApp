@@ -14,9 +14,15 @@ import 'package:crabsensemobile/features/harvest/presentation/widgets/harvest_in
 import 'package:crabsensemobile/features/harvest/presentation/widgets/inbound_transaction_detail.dart';
 
 class _InboundApi extends Fake implements ApiClient {
-  _InboundApi({this.voucherUnavailable = false});
+  _InboundApi({
+    this.voucherUnavailable = false,
+    this.paged = false,
+    this.rejected = false,
+  });
 
   final bool voucherUnavailable;
+  final bool paged;
+  final bool rejected;
 
   @override
   Future<Response<T>> get<T>(
@@ -55,6 +61,27 @@ class _InboundApi extends Fake implements ApiClient {
           },
         ],
       },
+      '/harvest-vouchers' when paged =>
+        queryParameters?['page'] == 1
+            ? [
+                for (var i = 0; i < 20; i++)
+                  {
+                    'id': 'new-$i',
+                    'farmingAreaId': 'area',
+                    'status': 'Completed',
+                    'voucherCode': 'HAR-NEW-$i',
+                    'totalQuantity': 1,
+                  },
+              ]
+            : [
+                {
+                  'id': 'old',
+                  'farmingAreaId': 'area',
+                  'status': 'Completed',
+                  'voucherCode': 'HAR-OLD',
+                  'totalQuantity': 2,
+                },
+              ],
       '/harvest-vouchers' => [
         {
           'id': 'voucher',
@@ -73,7 +100,26 @@ class _InboundApi extends Fake implements ApiClient {
           'isOpenForInbound': true,
         },
       ],
-      '/frozen-storage-transactions' => [],
+      '/frozen-storage-transactions' => [
+        if (rejected)
+          {
+            'id': 'inbound-rejected',
+            'farmingAreaId': 'area',
+            'harvestVoucherId': 'voucher',
+            'type': 'Inbound',
+            'status': 'Rejected',
+            'rejectionReason': 'Sai tủ',
+          },
+        if (paged)
+          {
+            'id': 'inbound',
+            'farmingAreaId': 'area',
+            'harvestVoucherId': 'old',
+            'type': 'Inbound',
+            'status': 'Completed',
+            'performedAt': '2026-12-28T18:00:00Z',
+          },
+      ],
       '/frozen-lots/lot/crab-items' => [
         {
           'id': 'item',
@@ -94,6 +140,70 @@ class _InboundApi extends Fake implements ApiClient {
 }
 
 void main() {
+  testWidgets('phiếu bị từ chối hiển thị lý do và cho gửi lại', (tester) async {
+    sl.registerSingleton<ApiClient>(_InboundApi(rejected: true));
+    addTearDown(() => sl.unregister<ApiClient>());
+    await tester.pumpWidget(
+      const MaterialApp(
+        home: Scaffold(
+          body: SingleChildScrollView(
+            child: HarvestInboundConfirmationCard(areaId: 'area'),
+          ),
+        ),
+      ),
+    );
+    await tester.pumpAndSettle();
+    expect(find.textContaining('Đã từ chối'), findsOneWidget);
+    expect(find.textContaining('Chưa gửi yêu cầu'), findsNothing);
+    await tester.tap(find.text('HAR-TEST · 1 cua'));
+    await tester.pumpAndSettle();
+    expect(find.text('Lý do từ chối: Sai tủ'), findsOneWidget);
+    expect(find.text('Gửi lại yêu cầu nhập kho'), findsOneWidget);
+  });
+
+  testWidgets('tìm được phiếu đã nhập ở trang API tiếp theo', (tester) async {
+    sl.registerSingleton<ApiClient>(_InboundApi(paged: true));
+    addTearDown(() => sl.unregister<ApiClient>());
+    await tester.pumpWidget(
+      MaterialApp(
+        home: Builder(
+          builder: (context) => Scaffold(
+            appBar: buildHarvestAppBar(context, title: 'Xác nhận nhập kho'),
+            body: const SingleChildScrollView(
+              child: HarvestInboundConfirmationCard(areaId: 'area'),
+            ),
+          ),
+        ),
+      ),
+    );
+    await tester.pumpAndSettle();
+    expect(find.text('HAR-OLD · 2 cua'), findsNothing);
+    await tester.enterText(find.byType(TextFormField), 'har-old');
+    await tester.pumpAndSettle();
+    expect(find.text('Không có phiếu phù hợp.'), findsOneWidget);
+    await tester.tap(find.widgetWithText(ChoiceChip, 'Đã nhập kho'));
+    await tester.pumpAndSettle();
+    expect(find.text('Lọc ngày nhập kho'), findsOneWidget);
+    expect(find.text('HAR-OLD · 2 cua'), findsOneWidget);
+    expect(find.text('HAR-NEW-0 · 1 cua'), findsNothing);
+    await tester.tap(find.text('HAR-OLD · 2 cua'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.byTooltip('Back'));
+    await tester.pumpAndSettle();
+    expect(find.text('HAR-OLD · 2 cua'), findsOneWidget);
+    expect(find.text('har-old'), findsOneWidget);
+
+    await tester.tap(find.text('HAR-OLD · 2 cua'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Xem phiếu nhập kho'));
+    await tester.pumpAndSettle();
+    expect(find.text('Chi tiết phiếu nhập kho'), findsOneWidget);
+    await tester.tap(find.byTooltip('Back'));
+    await tester.pumpAndSettle();
+    expect(find.text('HAR-OLD · 2 cua'), findsOneWidget);
+    expect(find.text('Lọc ngày nhập kho'), findsOneWidget);
+  });
+
   for (final voucherUnavailable in [false, true]) {
     testWidgets(
       'inbound details retain the summary (voucher unavailable: $voucherUnavailable)',
@@ -181,12 +291,11 @@ void main() {
       ),
     );
     await tester.pumpAndSettle();
+    expect(find.byType(DropdownButtonFormField<String>), findsNothing);
+    await tester.tap(find.text('HAR-TEST · 1 cua'));
+    await tester.pumpAndSettle();
     expect(find.text('Lô cấp đông tháng 12/2026'), findsWidgets);
     expect(find.textContaining('FZM-202612-TEST-LONG-CODE'), findsNothing);
-    await tester.tap(find.byType(DropdownButtonFormField<String>).first);
-    await tester.pumpAndSettle();
-    await tester.tap(find.text('HAR-TEST · 1 cua').last);
-    await tester.pumpAndSettle();
     await tester.tap(find.text('Xem 1 cua chờ nhập'));
     await tester.pumpAndSettle();
     expect(find.text('CRAB-TEST-01'), findsOneWidget);

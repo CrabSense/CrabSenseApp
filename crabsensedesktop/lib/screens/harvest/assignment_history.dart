@@ -242,17 +242,6 @@ extension _AssignmentHistory on _HarvestAssignmentPageState {
     return '';
   }
 
-  String _auditActionLabel(Object? raw) =>
-      switch (raw?.toString().trim().toLowerCase()) {
-        'completed' => 'Hoàn tất nhiệm vụ',
-        'cancelled' => 'Hủy nhiệm vụ',
-        'reassigned' => 'Đổi người được giao',
-        'self-assigned' => 'Manager tự nhận nhiệm vụ',
-        'taken-over' => 'Manager tiếp nhận nhiệm vụ',
-        'line-skipped' => 'Bỏ qua cua',
-        _ => 'Cập nhật nhiệm vụ',
-      };
-
   String _voucherStatusLabel(Object? raw) =>
       switch (raw?.toString().trim().toLowerCase()) {
         'pendingapproval' => 'Chờ duyệt',
@@ -268,7 +257,6 @@ extension _AssignmentHistory on _HarvestAssignmentPageState {
   List<String> _lineTimes(Map line) => [
         if (_timeLabel(line, 'moltDeadlineUtc', 'Hạn thu hoạch') case final time?) time,
         if (_timeLabel(line, 'expiredAtUtc', 'Hết hạn lúc') case final time?) time,
-        if (_timeLabel(line, 'checkedAt', 'Kiểm tra lúc') case final time?) time,
         if ((_timeLabel(line, 'harvestedAt', 'Thu hoạch lúc') ??
                 _timeLabel(line, 'pendingHarvestedAt', 'Giờ ghi nhận'))
             case final time?)
@@ -572,7 +560,6 @@ extension _AssignmentHistory on _HarvestAssignmentPageState {
                       for (final (key, label) in const [
                         ('createdAt', 'Giao lúc'),
                         ('startedAt', 'Bắt đầu lúc'),
-                        ('submittedAt', 'Gửi lúc'),
                         ('reviewedAt', 'Duyệt lúc'),
                         ('completedAt', 'Hoàn tất lúc'),
                       ])
@@ -649,32 +636,6 @@ extension _AssignmentHistory on _HarvestAssignmentPageState {
                             ),
                           ),
                     ]),
-                    if (audit is List && audit.isNotEmpty)
-                      _detailSection(ctx, Icons.history, 'Lịch sử xử lý', [
-                        for (final event
-                            in audit.whereType<Map>().toList().reversed)
-                          ListTile(
-                            dense: true,
-                            title: Text(
-                              _auditActionLabel(_field(event, 'action')),
-                            ),
-                            subtitle: Column(
-                              crossAxisAlignment: CrossAxisAlignment.start,
-                              children: [
-                                if (_timeLabel(event, 'at', 'Thời điểm')
-                                    case final time?)
-                                  Text(time),
-                                _personLabel(
-                                  'Người xử lý',
-                                  _field(event, 'actorId'),
-                                  suppliedName: _field(event, 'actorName'),
-                                ),
-                                if (_field(event, 'reason') case final reason?)
-                                  Text(reason.toString()),
-                              ],
-                            ),
-                          ),
-                      ]),
                     if (vouchers is List && vouchers.isNotEmpty)
                       _detailSection(ctx, Icons.receipt_long_outlined,
                           'Phiếu thu hoạch liên quan', [
