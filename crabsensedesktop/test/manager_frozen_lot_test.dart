@@ -241,8 +241,22 @@ void main() {
                 'status': 'Completed',
                 'staffName': 'Staff Lan',
                 'createdAt': '2026-12-25T07:30:00Z',
+                'deliveredAt': '2026-12-25T08:30:00Z',
                 'lines': [
-                  {'quantity': 4}
+                  {
+                    'lotCode': 'FZM-202610-TEST',
+                    'quantity': 3,
+                    'weightKg': 0.6,
+                  },
+                  {
+                    'lotCode': 'FZM-202611-TEST',
+                    'quantity': 1,
+                    'weightKg': 0.25,
+                    'items': [
+                      {'crabCode': 'CRAB-RECEIPT', 'weightGram': 250,
+                        'barcode': 'FC-RECEIPT-01'}
+                    ],
+                  },
                 ],
               },
             ],
@@ -311,6 +325,17 @@ void main() {
     await tester.pumpAndSettle();
     expect(find.text('Cua vỏ cứng · 4 con'), findsOneWidget);
     expect(find.text('Cua lột · 3 con'), findsNothing);
+    await tester.tap(find.text('Cua vỏ cứng · 4 con'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Xem phiếu xuất kho'));
+    await tester.pumpAndSettle();
+    expect(find.text('Tổng thực xuất: 4 con · 0.85 kg'), findsOneWidget);
+    expect(find.text('3 con · 0.6 kg'), findsWidgets);
+    expect(find.textContaining('CRAB-RECEIPT · 250 g'), findsOneWidget);
+    expect(find.textContaining('FC-RECEIPT-01'), findsOneWidget);
+    expect(find.text('Xuất PDF'), findsOneWidget);
+    await tester.tap(find.widgetWithText(TextButton, 'Đóng'));
+    await tester.pumpAndSettle();
 
     await tester.tap(find.text('Tạo yêu cầu xuất'));
     await tester.pumpAndSettle();

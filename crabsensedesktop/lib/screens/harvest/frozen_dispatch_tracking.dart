@@ -5,6 +5,7 @@ import '../../services/harvest_sales_service.dart';
 import '../../utils/harvest_time.dart';
 import 'frozen_dispatch_dialog.dart';
 import 'frozen_dispatch_change_dialog.dart';
+import 'frozen_dispatch_receipt.dart';
 
 class FrozenDispatchTracking extends StatefulWidget {
   const FrozenDispatchTracking({
@@ -256,6 +257,15 @@ class _FrozenDispatchTrackingState extends State<FrozenDispatchTracking> {
           Text('${_type(row)} · ${_quantity(row)} con · ${_statusLabel(row)}'),
           Text('Người xử lý: ${_staff(row)}'),
           if (time.isNotEmpty) Text('Giao lúc: $time'),
+          if (_status(row) == 'completed')
+            Align(
+              alignment: Alignment.centerLeft,
+              child: OutlinedButton.icon(
+                onPressed: () => showFrozenDispatchReceipt(context, row),
+                icon: const Icon(Icons.receipt_long_outlined),
+                label: const Text('Xem phiếu xuất kho'),
+              ),
+            ),
           if (_status(row) == 'approved' && row['staffId'] != null) ...[
             const SizedBox(height: 12),
             Wrap(
