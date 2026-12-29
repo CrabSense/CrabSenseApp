@@ -47,6 +47,7 @@ class RasControlPage extends StatefulWidget {
 
 class _RasControlPageState extends State<RasControlPage> {
   final _pending = <String, String>{};
+  final _equipmentFeedback = <String, String>{};
   var _systemBusy = false;
   int _areaVersion = 0;
   bool _sameArea(int version) => mounted && version == _areaVersion;
@@ -636,12 +637,19 @@ class _RasControlPageState extends State<RasControlPage> {
 
   Future<void> _equipmentCommand(RasEquipmentLive item, String command) async {
     final version = _areaVersion;
-    setState(() => _pending[item.id] = command);
+    setState(() {
+      _pending[item.id] = command;
+      _equipmentFeedback[item.id] = 'Đang gửi lệnh ${command == 'on' ? 'Bật' : 'Tắt'}…';
+    });
     try {
       final ok = await _svc.sendEquipmentCommand(areaId: widget.areaId,
           equipment: item, command: command);
-      if (_sameArea(version)) _toast(ok ? 'Đã gửi lệnh; chờ Controller báo trạng thái.' :
-          (_svc.error ?? 'Không gửi được lệnh.'));
+      if (_sameArea(version)) {
+        final message = ok ? 'Đã gửi lệnh; chờ Controller báo trạng thái.' :
+            (_svc.error ?? 'Không gửi được lệnh.');
+        setState(() => _equipmentFeedback[item.id] = message);
+        _toast(message);
+      }
     } finally {
       if (_sameArea(version)) setState(() => _pending.remove(item.id));
     }
@@ -656,60 +664,109 @@ class _RasControlPageState extends State<RasControlPage> {
     return 'Kênh ${input.channel} · $value';
   }
 
-  Widget _physicalEquipmentPanel() {
-    final nodes = _nodes.where((node) => node.equipment.isNotEmpty ||
-        node.bottomFloatPortId != null || node.topFloatPortId != null).toList();
+  String _equipmentControlReason(RasEquipmentLive item, RasEquipmentState? state) {
+    if (item.controlPortId == null) return 'Chưa gán SSR trên Web quản trị.';
+    if (!_svc.canOperateEquipment) return 'Chọn đúng khu được phân công và làm mới dữ liệu để điều khiển.';
+    if (state == null) return 'Chưa nhận được trạng thái Controller.';
+    return switch (state.control) {
+      'locked' => 'Điều khiển đang bị khóa trên máy chủ.',
+      'unbound' => 'SSR chưa gắn đúng với thiết bị này.',
+      'unverified' => 'Cổng SSR chưa được xác minh.',
+      'auto' => 'Thiết bị đang ở chế độ tự động.',
+      'busy' => 'Đang chờ lệnh trước hoàn tất.',
+      _ => state.state == 'stale' ? 'Dữ liệu Controller đã cũ.' :
+          'Controller chưa sẵn sàng điều khiển.',
+    };
+  }
+
+  Widget _physicalComponentCard(RasFlowNodeLive node) {
+    final hasFloats = node.bottomFloatPortId != null || node.topFloatPortId != null;
+    final bottom = node.bottomFloatPortId == null ? null : _svc.inputStates[node.bottomFloatPortId];
+    final bottomFresh = bottom != null && bottom.fresh && bottom.reportedOn != null;
+    final lowWater = bottomFresh && bottom.reportedOn == false;
+    final hasFreshTop = node.topFloatPortId != null &&
+        (_svc.inputStates[node.topFloatPortId]?.fresh ?? false);
     return Container(
       padding: const EdgeInsets.all(16),
       decoration: mgmtCardDeco(radius: 16),
       child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-        Text('Bể và thiết bị trong hệ RAS', style: bvText(fontSize: 16, fontWeight: FontWeight.w800)),
-        const SizedBox(height: 4),
-        Text('Đọc cấu hình bể, SSR và phao đã lưu trên Web quản trị.',
-          style: bvText(fontSize: 12, color: DashboardColors.textMuted)),
-        const SizedBox(height: 12),
-        for (final node in nodes) ...[
-          Container(
-            margin: const EdgeInsets.only(bottom: 10),
-            padding: const EdgeInsets.all(12),
-            decoration: BoxDecoration(borderRadius: BorderRadius.circular(12),
-                border: Border.all(color: DashboardColors.brand.withValues(alpha: 0.2))),
-            child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-              Text(node.displayLabel, style: bvText(fontWeight: FontWeight.w800)),
-              if (node.bottomFloatPortId != null || node.topFloatPortId != null) ...[
-                const SizedBox(height: 6),
-                Text('Phao đáy: ${_floatStatus(node.bottomFloatPortId)} · Phao mặt: ${_floatStatus(node.topFloatPortId)}',
+        Row(children: [
+          Expanded(child: Text(node.displayLabel,
+              style: bvText(fontSize: 16, fontWeight: FontWeight.w800))),
+          if (hasFloats) Text(lowWater ? 'Cảnh báo cạn' :
+              bottomFresh || hasFreshTop ? 'Phao đang báo' : 'Chưa có dữ liệu phao',
+              style: bvText(fontSize: 12, fontWeight: FontWeight.w700,
+                  color: lowWater ? _kRed : DashboardColors.textMuted)),
+        ]),
+        if (hasFloats) ...[
+          const SizedBox(height: 10),
+          Text('Phao đáy: ${_floatStatus(node.bottomFloatPortId)}',
+              style: bvText(fontSize: 12, color: lowWater ? _kRed : DashboardColors.textMuted)),
+          const SizedBox(height: 3),
+          Text('Phao mặt: ${_floatStatus(node.topFloatPortId)}',
+              style: bvText(fontSize: 12, color: DashboardColors.textMuted)),
+        ],
+        if (node.equipment.isEmpty)
+          Padding(padding: const EdgeInsets.only(top: 12),
+              child: Text('Chưa có thiết bị trong thành phần này.',
+                  style: bvText(fontSize: 12, color: DashboardColors.textMuted))),
+        for (final item in node.equipment) ...[
+          const Divider(height: 22),
+          Builder(builder: (context) {
+            final state = _svc.equipmentStates[item.id];
+            final status = state == null ? 'Chưa có trạng thái' : switch (state.state) {
+              'on' => 'Đang chạy', 'off' => 'Đang tắt', 'offline' => 'Mất kết nối',
+              'stale' => 'Dữ liệu cũ', 'unmapped' => 'Chưa gán SSR',
+              'config_changed' => 'Cấu hình cổng đã đổi', _ => 'Chưa xác định',
+            };
+            final ready = _svc.canOperateEquipment && state?.control == 'ready' &&
+                !_pending.containsKey(item.id);
+            return Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+              Text(item.name, style: bvText(fontWeight: FontWeight.w700)),
+              const SizedBox(height: 4),
+              Text('${state?.channel == null ? "Chưa gán SSR" : "SSR ${state!.channel}"} · $status',
+                  style: bvText(fontSize: 12, color: state?.state == 'on' ? DashboardColors.brand :
+                      state?.state == 'offline' ? _kRed : DashboardColors.textMuted)),
+              if (item.controlPortId != null) ...[
+                const SizedBox(height: 7),
+                Wrap(spacing: 8, children: [
+                  OutlinedButton(onPressed: ready && state?.state != 'on' ?
+                      () => _equipmentCommand(item, 'on') : null, child: const Text('Bật')),
+                  OutlinedButton(onPressed: ready && state?.state != 'off' ?
+                      () => _equipmentCommand(item, 'off') : null, child: const Text('Tắt')),
+                ]),
+              ],
+              if (!ready) Text(_equipmentControlReason(item, state),
                   style: bvText(fontSize: 12, color: DashboardColors.textMuted)),
-              ],
-              for (final item in node.equipment) ...[
-                const Divider(height: 18),
-                Builder(builder: (context) {
-                  final state = _svc.equipmentStates[item.id];
-                  final status = state == null ? 'Chưa có trạng thái' : switch (state.state) {
-                    'on' => 'Đang chạy', 'off' => 'Đang tắt', 'offline' => 'Mất kết nối',
-                    'stale' => 'Dữ liệu cũ', 'unmapped' => 'Chưa gán SSR', _ => 'Chưa xác định',
-                  };
-                  final ready = _svc.canOperateEquipment && state?.control == 'ready' &&
-                      !_pending.containsKey(item.id);
-                  return Wrap(spacing: 10, runSpacing: 6, crossAxisAlignment: WrapCrossAlignment.center,
-                    children: [
-                      Text('${item.name} (${item.code})', style: bvText(fontWeight: FontWeight.w700)),
-                      Text('${state?.channel == null ? "Chưa gán SSR" : "SSR ${state!.channel}"} · $status',
-                        style: bvText(fontSize: 12, color: DashboardColors.textMuted)),
-                      if (item.controlPortId != null) ...[
-                        OutlinedButton(onPressed: ready && state?.state != 'on' ?
-                          () => _equipmentCommand(item, 'on') : null, child: const Text('Bật')),
-                        OutlinedButton(onPressed: ready && state?.state != 'off' ?
-                          () => _equipmentCommand(item, 'off') : null, child: const Text('Tắt')),
-                      ],
-                    ]);
-                }),
-              ],
-            ]),
-          ),
+              if (_equipmentFeedback[item.id] != null)
+                Text(_equipmentFeedback[item.id]!,
+                    style: bvText(fontSize: 12, color: DashboardColors.brand)),
+            ]);
+          }),
         ],
       ]),
     );
+  }
+
+  Widget _physicalEquipmentPanel() {
+    final nodes = _nodes.where((node) => node.equipment.isNotEmpty ||
+        node.bottomFloatPortId != null || node.topFloatPortId != null).toList();
+    return Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+        Text('Bể và thiết bị trong hệ RAS', style: bvText(fontSize: 16, fontWeight: FontWeight.w800)),
+        const SizedBox(height: 4),
+        Text('Trạng thái theo từng thành phần; vị trí SSR và phao được cấu hình trên Web quản trị.',
+          style: bvText(fontSize: 12, color: DashboardColors.textMuted)),
+        const SizedBox(height: 12),
+        LayoutBuilder(builder: (context, constraints) {
+          final columns = constraints.maxWidth > 1100 ? 3 :
+              constraints.maxWidth > 700 ? 2 : 1;
+          final width = (constraints.maxWidth - (columns - 1) * 12) / columns;
+          return Wrap(spacing: 12, runSpacing: 12, children: [
+            for (final node in nodes)
+              SizedBox(width: width, child: _physicalComponentCard(node)),
+          ]);
+        }),
+      ]);
   }
 
   Widget _deviceGrid() {
