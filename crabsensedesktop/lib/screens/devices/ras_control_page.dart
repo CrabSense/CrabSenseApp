@@ -47,6 +47,7 @@ class RasControlPage extends StatefulWidget {
 
 class _RasControlPageState extends State<RasControlPage> {
   final _pending = <String, String>{};
+  final _expandedPhysicalNodes = <String>{};
   final _equipmentFeedback = <String, String>{};
   var _systemBusy = false;
   int _areaVersion = 0;
@@ -71,6 +72,7 @@ class _RasControlPageState extends State<RasControlPage> {
     if (oldWidget.areaId != widget.areaId) {
       ++_areaVersion;
       _pending.clear();
+      _expandedPhysicalNodes.clear();
       _systemBusy = false;
       _svc.startLiveRefresh(widget.areaId);
       _env?.startLiveRefresh(widget.areaId);
@@ -655,15 +657,6 @@ class _RasControlPageState extends State<RasControlPage> {
     }
   }
 
-  String _floatStatus(String? portId) {
-    if (portId == null) return 'Chưa gán';
-    final input = _svc.inputStates[portId];
-    if (input == null) return 'Kênh đã đổi hoặc mất kết nối';
-    final value = !input.fresh || input.reportedOn == null ? 'Chưa có dữ liệu mới' :
-        input.reportedOn! ? 'Đang chạm' : 'Không chạm';
-    return 'Kênh ${input.channel} · $value';
-  }
-
   String _equipmentControlReason(RasEquipmentLive item, RasEquipmentState? state) {
     if (item.controlPortId == null) return 'Chưa gán SSR trên Web quản trị.';
     if (!_svc.canOperateEquipment) return 'Chọn đúng khu được phân công và làm mới dữ liệu để điều khiển.';
@@ -679,39 +672,95 @@ class _RasControlPageState extends State<RasControlPage> {
     };
   }
 
+  Widget _physicalMeta(String label, String value, {Color? color}) => Padding(
+    padding: const EdgeInsets.only(bottom: 3),
+    child: Row(children: [
+      SizedBox(width: 112, child: Text(label,
+          style: bvText(fontSize: 12, color: DashboardColors.textMuted))),
+      Expanded(child: Text(value, style: bvText(fontSize: 12,
+          fontWeight: FontWeight.w700, color: color))),
+    ]),
+  );
+
+  Widget _physicalBadge(String label, Color color) => Container(
+    padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
+    decoration: BoxDecoration(color: color.withValues(alpha: 0.12),
+        borderRadius: BorderRadius.circular(999)),
+    child: Text(label, style: bvText(fontSize: 11, fontWeight: FontWeight.w800, color: color)),
+  );
+
+  Widget _physicalFloatLine(String label, String? portId) {
+    if (portId == null) return const SizedBox.shrink();
+    final input = _svc.inputStates[portId];
+    final known = input?.reportedOn != null;
+    final fresh = known && input!.fresh;
+    final contact = known ? (input!.reportedOn! ? 'CHẠM' : 'KHÔNG CHẠM') : 'CHƯA CÓ MẪU';
+    final at = input?.lastReportedAt?.toLocal();
+    final time = at == null ? '' :
+        ' · ${at.day.toString().padLeft(2, '0')}/${at.month.toString().padLeft(2, '0')} ${at.hour.toString().padLeft(2, '0')}:${at.minute.toString().padLeft(2, '0')}';
+    final value = known ? '$contact${fresh ? '' : time}' : contact;
+    final color = !fresh ? _kAmber : input.reportedOn! ? DashboardColors.brand : DashboardColors.textMuted;
+    return Padding(padding: const EdgeInsets.only(bottom: 5), child: Row(children: [
+      Expanded(child: Text('$label · Kênh ${input?.channel ?? "?"}',
+          style: bvText(fontSize: 12, color: DashboardColors.textMuted))),
+      _physicalBadge(value, color),
+    ]));
+  }
+
+  Widget _physicalButton(String label, bool selected, VoidCallback? onTap) =>
+    OutlinedButton(
+      onPressed: onTap,
+      style: OutlinedButton.styleFrom(
+        backgroundColor: selected ? DashboardColors.brand : Colors.white,
+        foregroundColor: selected ? Colors.white : DashboardColors.textPrimary,
+        minimumSize: const Size(70, 32),
+        padding: const EdgeInsets.symmetric(horizontal: 10),
+        visualDensity: VisualDensity.compact,
+      ),
+      child: Text(label, style: bvText(fontSize: 12, fontWeight: FontWeight.w800,
+          color: selected ? Colors.white : DashboardColors.textPrimary)),
+    );
+
   Widget _physicalComponentCard(RasFlowNodeLive node) {
     final hasFloats = node.bottomFloatPortId != null || node.topFloatPortId != null;
+    final expanded = _expandedPhysicalNodes.contains(node.id);
+    final controlledEquipment = node.equipment.where((item) => !item.isPassiveValve).toList();
+    final visibleEquipment = expanded ? controlledEquipment : controlledEquipment.take(2);
     final bottom = node.bottomFloatPortId == null ? null : _svc.inputStates[node.bottomFloatPortId];
     final bottomFresh = bottom != null && bottom.fresh && bottom.reportedOn != null;
     final lowWater = bottomFresh && bottom.reportedOn == false;
     final hasFreshTop = node.topFloatPortId != null &&
         (_svc.inputStates[node.topFloatPortId]?.fresh ?? false);
-    return Container(
+    final hasKnownFloat = bottom?.reportedOn != null ||
+        (node.topFloatPortId != null && _svc.inputStates[node.topFloatPortId]?.reportedOn != null);
+    return SizedBox(height: expanded ? null : 315, child: Container(
       padding: const EdgeInsets.all(16),
       decoration: mgmtCardDeco(radius: 16),
       child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
         Row(children: [
+          Container(width: 38, height: 38,
+            decoration: BoxDecoration(color: DashboardColors.lightMint,
+                borderRadius: BorderRadius.circular(10)),
+            child: Icon(node.icon, color: DashboardColors.brand, size: 20)),
+          const SizedBox(width: 10),
           Expanded(child: Text(node.displayLabel,
               style: bvText(fontSize: 16, fontWeight: FontWeight.w800))),
-          if (hasFloats) Text(lowWater ? 'Cảnh báo cạn' :
-              bottomFresh || hasFreshTop ? 'Phao đang báo' : 'Chưa có dữ liệu phao',
-              style: bvText(fontSize: 12, fontWeight: FontWeight.w700,
-                  color: lowWater ? _kRed : DashboardColors.textMuted)),
+          if (hasFloats) _physicalBadge(lowWater ? 'Cạn' :
+              bottomFresh || hasFreshTop ? 'Phao đang báo' :
+              hasKnownFloat ? 'Dữ liệu lần cuối' : 'Chưa có mẫu',
+              lowWater ? _kRed : DashboardColors.textMuted),
         ]),
         if (hasFloats) ...[
           const SizedBox(height: 10),
-          Text('Phao đáy: ${_floatStatus(node.bottomFloatPortId)}',
-              style: bvText(fontSize: 12, color: lowWater ? _kRed : DashboardColors.textMuted)),
-          const SizedBox(height: 3),
-          Text('Phao mặt: ${_floatStatus(node.topFloatPortId)}',
-              style: bvText(fontSize: 12, color: DashboardColors.textMuted)),
+          _physicalFloatLine('Phao đáy', node.bottomFloatPortId),
+          _physicalFloatLine('Phao mặt', node.topFloatPortId),
         ],
-        if (node.equipment.isEmpty)
+        if (controlledEquipment.isEmpty && !hasFloats)
           Padding(padding: const EdgeInsets.only(top: 12),
               child: Text('Chưa có thiết bị trong thành phần này.',
                   style: bvText(fontSize: 12, color: DashboardColors.textMuted))),
-        for (final item in node.equipment) ...[
-          const Divider(height: 22),
+        for (final item in visibleEquipment) ...[
+          const Divider(height: 16),
           Builder(builder: (context) {
             final state = _svc.equipmentStates[item.id];
             final status = state == null ? 'Chưa có trạng thái' : switch (state.state) {
@@ -722,18 +771,20 @@ class _RasControlPageState extends State<RasControlPage> {
             final ready = _svc.canOperateEquipment && state?.control == 'ready' &&
                 !_pending.containsKey(item.id);
             return Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-              Text(item.name, style: bvText(fontWeight: FontWeight.w700)),
-              const SizedBox(height: 4),
-              Text('${state?.channel == null ? "Chưa gán SSR" : "SSR ${state!.channel}"} · $status',
-                  style: bvText(fontSize: 12, color: state?.state == 'on' ? DashboardColors.brand :
-                      state?.state == 'offline' ? _kRed : DashboardColors.textMuted)),
+              Row(children: [
+                Expanded(child: Text(item.name, style: bvText(fontWeight: FontWeight.w700))),
+                _physicalBadge(status.toUpperCase(), state?.state == 'on' ? DashboardColors.brand :
+                    state?.state == 'off' ? DashboardColors.textMuted : _kAmber),
+              ]),
+              const SizedBox(height: 5),
+              _physicalMeta('Kênh', state?.channel == null ? 'Chưa gán SSR' : 'SSR ${state!.channel}'),
               if (item.controlPortId != null) ...[
-                const SizedBox(height: 7),
+                const SizedBox(height: 5),
                 Wrap(spacing: 8, children: [
-                  OutlinedButton(onPressed: ready && state?.state != 'on' ?
-                      () => _equipmentCommand(item, 'on') : null, child: const Text('Bật')),
-                  OutlinedButton(onPressed: ready && state?.state != 'off' ?
-                      () => _equipmentCommand(item, 'off') : null, child: const Text('Tắt')),
+                  _physicalButton('Bật', state?.state == 'on', ready && state?.state != 'on' ?
+                      () => _equipmentCommand(item, 'on') : null),
+                  _physicalButton('Tắt', state?.state == 'off', ready && state?.state != 'off' ?
+                      () => _equipmentCommand(item, 'off') : null),
                 ]),
               ],
               if (!ready) Text(_equipmentControlReason(item, state),
@@ -744,12 +795,19 @@ class _RasControlPageState extends State<RasControlPage> {
             ]);
           }),
         ],
+        if (controlledEquipment.length > 2) TextButton(
+          onPressed: () => setState(() {
+            if (expanded) { _expandedPhysicalNodes.remove(node.id); }
+            else { _expandedPhysicalNodes.add(node.id); }
+          }),
+          child: Text(expanded ? 'Thu gọn' : 'Xem thêm ${controlledEquipment.length - 2} thiết bị'),
+        ),
       ]),
-    );
+    ));
   }
 
   Widget _physicalEquipmentPanel() {
-    final nodes = _nodes.where((node) => node.equipment.isNotEmpty ||
+    final nodes = _nodes.where((node) => node.equipment.any((item) => !item.isPassiveValve) ||
         node.bottomFloatPortId != null || node.topFloatPortId != null).toList();
     return Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
         Text('Bể và thiết bị trong hệ RAS', style: bvText(fontSize: 16, fontWeight: FontWeight.w800)),

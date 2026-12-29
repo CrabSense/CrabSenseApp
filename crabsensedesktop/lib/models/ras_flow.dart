@@ -5,11 +5,13 @@ import 'package:flutter/material.dart';
 import 'crab_box.dart';
 
 class RasEquipmentLive {
-  const RasEquipmentLive({required this.id, required this.name, required this.code,
+  const RasEquipmentLive({required this.id, required this.name, required this.code, required this.type,
     this.controlPortId, this.controllerDeviceId, this.controlConfigVersion});
   final String id;
   final String name;
   final String code;
+  final String type;
+  bool get isPassiveValve => const {'INLET_VALVE', 'DRAIN_VALVE', 'VALVE'}.contains(type.toUpperCase());
   final String? controlPortId;
   final String? controllerDeviceId;
   final int? controlConfigVersion;
@@ -18,6 +20,7 @@ class RasEquipmentLive {
     id: '${json['id'] ?? json['Id'] ?? ''}',
     name: '${json['name'] ?? json['Name'] ?? ''}',
     code: '${json['code'] ?? json['Code'] ?? ''}',
+    type: '${json['type'] ?? json['Type'] ?? ''}',
     controlPortId: (json['controlPortId'] ?? json['ControlPortId'])?.toString(),
     controllerDeviceId: (json['controllerDeviceId'] ?? json['ControllerDeviceId'])?.toString(),
     controlConfigVersion: (json['controlConfigVersion'] ?? json['ControlConfigVersion'] as num?)?.toInt(),
@@ -55,7 +58,7 @@ class RasInputState {
   final bool? reportedOn;
   final DateTime? lastReportedAt;
   bool get fresh => lastReportedAt != null &&
-      DateTime.now().toUtc().difference(lastReportedAt!.toUtc()).abs() <= const Duration(seconds: 30);
+      DateTime.now().toUtc().difference(lastReportedAt!.toUtc()).abs() <= const Duration(seconds: 90);
 
   factory RasInputState.fromJson(Map<String, dynamic> json) => RasInputState(
     id: '${json['id'] ?? json['Id'] ?? ''}',
