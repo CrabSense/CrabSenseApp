@@ -446,7 +446,9 @@ class RasFlowService extends ChangeNotifier {
       for (final raw in data) {
         if (raw is! Map) continue;
         final row = Map<String, dynamic>.from(raw);
-        final code = (row['sensorCode'] ?? row['SensorCode'] ?? '').toString();
+        final rawCode = (row['sensorCode'] ?? row['SensorCode'] ?? '').toString();
+        final code = RegExp(r'^(float_[1-4]|meter_[a-z]+)_sim\d+$')
+                .firstMatch(rawCode)?.group(1) ?? rawCode;
         if (!code.startsWith('meter_') && !code.startsWith('float_')) continue;
         final valueRaw = row['latestValue'] ?? row['LatestValue'];
         final atRaw = row['latestMeasuredAt'] ?? row['LatestMeasuredAt'];
