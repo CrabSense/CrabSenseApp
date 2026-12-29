@@ -102,6 +102,9 @@ class _RasControlPageState extends State<RasControlPage> {
   List<RasFlowNodeLive> get _devices => _nodes.where((n) => n.hasRelay).toList();
   List<RasFlowNodeLive> get _managed =>
       _nodes.where((n) => n.nodeType != 'source').toList();
+  bool get _hasTestChannels => _managed.any((n) =>
+      n.displayLabel.toLowerCase().startsWith('thử ssr') ||
+      n.displayLabel.toLowerCase().startsWith('bể thử phao'));
 
   bool get _systemAuto =>
       _devices.isNotEmpty && _devices.every((n) => n.isAuto);
@@ -341,11 +344,16 @@ class _RasControlPageState extends State<RasControlPage> {
                 power: _svc.power,
                 loadHistory: (id, range) => _svc.powerHistory(id, range: range),
               ),
-              const SizedBox(height: 16),
-              _flowCard(loading),
               const SizedBox(height: 18),
               _deviceHeader(),
               const SizedBox(height: 12),
+              if (_hasTestChannels) ...[
+                Text(
+                  'Các kênh SSR và phao dưới đây là điểm thử của Controller; chưa được gán vào bơm hoặc bể trong cấu hình RAS của khu. Cấu hình thiết bị và vị trí trên Web quản trị.',
+                  style: bvText(fontSize: 13, color: DashboardColors.textMuted),
+                ),
+                const SizedBox(height: 12),
+              ],
               if (loading)
                 _deviceSkeleton()
               else if (_managed.isEmpty)
