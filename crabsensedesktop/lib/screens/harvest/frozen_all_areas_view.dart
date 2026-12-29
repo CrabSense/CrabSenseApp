@@ -6,7 +6,9 @@ import '../../services/harvest_sales_service.dart';
 import 'frozen_stock_summary.dart';
 
 class FrozenAllAreasView extends StatefulWidget {
-  const FrozenAllAreasView({super.key, required this.service, this.onSelect});
+  const FrozenAllAreasView({super.key, required this.service, this.onSelect,
+    this.refreshRevision = 0});
+  final int refreshRevision;
   final HarvestSalesService service;
   final ValueChanged<FarmSummary>? onSelect;
 
@@ -22,6 +24,14 @@ class _FrozenAllAreasViewState extends State<FrozenAllAreasView> {
   void initState() {
     super.initState();
     _data = widget.service.loadAssignedFrozenOverview();
+  }
+
+  @override
+  void didUpdateWidget(covariant FrozenAllAreasView oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    if (oldWidget.refreshRevision != widget.refreshRevision) {
+      _data = widget.service.loadAssignedFrozenOverview();
+    }
   }
 
   String _text(Map<String, dynamic> row, String key) =>

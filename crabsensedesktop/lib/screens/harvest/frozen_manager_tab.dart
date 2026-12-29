@@ -12,7 +12,9 @@ import 'frozen_stock_summary.dart';
 import 'manager_harvest_feedback.dart';
 
 class FrozenManagerTab extends StatefulWidget {
-  const FrozenManagerTab({super.key, required this.service, this.initialTargetId, this.dispatchTargetId});
+  const FrozenManagerTab({super.key, required this.service, this.initialTargetId, this.dispatchTargetId,
+    this.refreshRevision = 0});
+  final int refreshRevision;
   final String? initialTargetId;
   final String? dispatchTargetId;
   final HarvestSalesService service;
@@ -71,6 +73,7 @@ class _FrozenManagerTabState extends State<FrozenManagerTab> {
   @override
   void didUpdateWidget(covariant FrozenManagerTab oldWidget) {
     super.didUpdateWidget(oldWidget);
+    if (oldWidget.refreshRevision != widget.refreshRevision) _reload();
     if (widget.dispatchTargetId != null &&
         widget.dispatchTargetId != oldWidget.dispatchTargetId) {
       _showDispatches = true;
@@ -538,10 +541,6 @@ class _FrozenManagerTabState extends State<FrozenManagerTab> {
                         const Text(
                           'Sau khi duyệt, lô được giữ để Staff xuất toàn bộ trên Mobile.',
                         ),
-                      if (approve && voucherInbound)
-                        const Text(
-                          'Khi duyệt, cua được nhập kho và tồn kho cập nhật ngay.',
-                        ),
                       if (_value(current, 'softshellStorageLocation').isNotEmpty)
                         Text('Vị trí cua lột: ${_value(current, 'softshellStorageLocation')}'),
                       if (_value(current, 'hardshellStorageLocation').isNotEmpty)
@@ -769,6 +768,7 @@ class _FrozenManagerTabState extends State<FrozenManagerTab> {
                               service: widget.service,
                               initialTargetId: widget.dispatchTargetId,
                               onChanged: _refreshDispatchCount,
+                              refreshRevision: widget.refreshRevision,
                             )),
                           ],
                         );

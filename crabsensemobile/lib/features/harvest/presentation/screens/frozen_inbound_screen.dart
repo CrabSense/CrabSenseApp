@@ -4,7 +4,7 @@ import '../widgets/harvest_app_bar.dart';
 import '../../../authentication/domain/entities/user.dart';
 import '../../../authentication/presentation/bloc/auth_bloc.dart';
 import '../../../authentication/presentation/bloc/auth_state.dart';
-import '../widgets/frozen_area_dropdown.dart';
+import '../widgets/staff_area_label.dart';
 import '../widgets/inbound_transaction_detail.dart';
 import '../widgets/harvest_inbound_confirmation_card.dart';
 
@@ -23,7 +23,16 @@ class FrozenInboundScreen extends StatefulWidget {
 }
 
 class _FrozenInboundScreenState extends State<FrozenInboundScreen> {
-  String? _areaId;
+  bool _showTarget = true;
+
+  @override
+  void didUpdateWidget(covariant FrozenInboundScreen oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    if (oldWidget.initialTargetId != widget.initialTargetId ||
+        oldWidget.targetAreaId != widget.targetAreaId) {
+      _showTarget = true;
+    }
+  }
 
   @override
   Widget build(BuildContext context) {
@@ -48,7 +57,7 @@ class _FrozenInboundScreenState extends State<FrozenInboundScreen> {
       );
     }
 
-    final targetId = widget.initialTargetId;
+    final targetId = _showTarget ? widget.initialTargetId : null;
     final targetAreaId = widget.targetAreaId;
     if (targetId != null && !areaIds.contains(targetAreaId)) {
       return Scaffold(
@@ -61,17 +70,14 @@ class _FrozenInboundScreenState extends State<FrozenInboundScreen> {
         ),
       );
     }
-    final selectedAreaId = targetId != null
-        ? targetAreaId!
-        : areaIds.contains(_areaId)
-        ? _areaId!
-        : areaIds.first;
+    final selectedAreaId = targetId != null ? targetAreaId! : areaIds.first;
 
     if (targetId != null) {
       return Scaffold(
         appBar: buildHarvestAppBar(
           context,
-          title: 'Xác nhận nhập kho đông lạnh',
+          title: 'Chi tiết phiếu nhập kho',
+          onBack: () => setState(() => _showTarget = false),
         ),
         body: InboundTransactionDetail(id: targetId, areaId: selectedAreaId),
       );
@@ -81,16 +87,7 @@ class _FrozenInboundScreenState extends State<FrozenInboundScreen> {
       body: ListView(
         padding: const EdgeInsets.all(16),
         children: [
-          Text(
-            'Chọn phiếu thu hoạch để đối chiếu số cua hoặc xem trạng thái nhập kho.',
-            style: Theme.of(context).textTheme.bodyMedium,
-          ),
-          const SizedBox(height: 12),
-          FrozenAreaDropdown(
-            areaIds: areaIds,
-            selectedAreaId: selectedAreaId,
-            onChanged: (areaId) => setState(() => _areaId = areaId),
-          ),
+          StaffAreaLabel(areaId: selectedAreaId),
           const SizedBox(height: 12),
           HarvestInboundConfirmationCard(
             key: ValueKey('frozen-inbound-$selectedAreaId'),

@@ -4,7 +4,7 @@ import 'package:flutter_bloc/flutter_bloc.dart';
 import '../../../authentication/domain/entities/user.dart';
 import '../../../authentication/presentation/bloc/auth_bloc.dart';
 import '../../../authentication/presentation/bloc/auth_state.dart';
-import '../widgets/frozen_area_dropdown.dart';
+import '../widgets/staff_area_label.dart';
 import '../widgets/harvest_app_bar.dart';
 import '../widgets/frozen_outbound_card.dart';
 import '../widgets/frozen_dispatch_card.dart';
@@ -26,8 +26,6 @@ class FrozenOutboundScreen extends StatefulWidget {
 }
 
 class _FrozenOutboundScreenState extends State<FrozenOutboundScreen> {
-  String? _areaId;
-
   @override
   Widget build(BuildContext context) {
     final authState = context.watch<AuthBloc>().state;
@@ -60,27 +58,14 @@ class _FrozenOutboundScreenState extends State<FrozenOutboundScreen> {
         ),
       );
     }
-    final selectedAreaId = targetId != null
-        ? targetAreaId!
-        : areaIds.contains(_areaId)
-        ? _areaId!
-        : areaIds.first;
+    final selectedAreaId = targetId != null ? targetAreaId! : areaIds.first;
 
     return Scaffold(
       appBar: buildHarvestAppBar(context, title: 'Xuất kho đông lạnh'),
       body: ListView(
         padding: const EdgeInsets.all(16),
         children: [
-          Text(
-            'Mở yêu cầu Manager giao và kiểm tra cua theo từng lô trước khi xác nhận giao.',
-            style: Theme.of(context).textTheme.bodyMedium,
-          ),
-          const SizedBox(height: 12),
-          FrozenAreaDropdown(
-            areaIds: areaIds,
-            selectedAreaId: selectedAreaId,
-            onChanged: (areaId) => setState(() => _areaId = areaId),
-          ),
+          StaffAreaLabel(areaId: selectedAreaId),
           const SizedBox(height: 12),
           if (targetId == null || widget.dispatchTarget)
             FrozenDispatchCard(
@@ -88,7 +73,7 @@ class _FrozenOutboundScreenState extends State<FrozenOutboundScreen> {
               areaId: selectedAreaId,
               targetId: targetId,
             ),
-          if (!widget.dispatchTarget)
+          if (targetId != null && !widget.dispatchTarget)
             FrozenOutboundCard(
               key: ValueKey('frozen-outbound-$selectedAreaId'),
               areaId: selectedAreaId,

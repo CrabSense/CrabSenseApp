@@ -13,11 +13,13 @@ class FrozenDispatchTracking extends StatefulWidget {
     required this.service,
     this.initialTargetId,
     this.onChanged,
+    this.refreshRevision = 0,
   });
 
   final HarvestSalesService service;
   final String? initialTargetId;
   final VoidCallback? onChanged;
+  final int refreshRevision;
 
   @override
   State<FrozenDispatchTracking> createState() => _FrozenDispatchTrackingState();
@@ -39,6 +41,8 @@ class _FrozenDispatchTrackingState extends State<FrozenDispatchTracking> {
     super.didUpdateWidget(oldWidget);
     if (widget.initialTargetId != oldWidget.initialTargetId) {
       _load(target: widget.initialTargetId);
+    } else if (widget.refreshRevision != oldWidget.refreshRevision) {
+      _load();
     }
   }
 

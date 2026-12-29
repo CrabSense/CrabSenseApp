@@ -6,6 +6,8 @@ import '../../../../core/di/injection.dart';
 import '../../../../core/network/api_client.dart';
 import 'harvest_feedback.dart';
 import 'harvest_app_bar.dart';
+import 'frozen_outbound_card.dart';
+import '../utils/harvest_time.dart';
 
 class FrozenDispatchCard extends StatefulWidget {
   const FrozenDispatchCard({super.key, required this.areaId, this.targetId});
@@ -17,54 +19,300 @@ class FrozenDispatchCard extends StatefulWidget {
 }
 
 class _FrozenDispatchCardState extends State<FrozenDispatchCard> {
-  late Future<List> data = _load();
+  late Future<List<_OutboundEntry>> data = _load();
+  bool history = false;
+  String search = '';
+  String? selectedStatus;
+  DateTimeRange? dates;
+  int limit = 20;
 
-  Future<List> _load() async {
-    final response = await sl<ApiClient>().get<dynamic>('/frozen-dispatches',
-        queryParameters: {'farmingAreaId': widget.areaId});
-    return (response.data as Map)['data'] as List;
+  List<Map<String, dynamic>> _rows(Object? value) => value is List
+      ? value.whereType<Map>().map(Map<String, dynamic>.from).toList()
+      : throw StateError('Phản hồi danh sách xuất kho không hợp lệ.');
+
+  Future<List<Map<String, dynamic>>> _read(
+    String path,
+    Map<String, dynamic> query,
+  ) async {
+    final response = await sl<ApiClient>().get<dynamic>(
+      path,
+      queryParameters: query,
+    );
+    return _rows((response.data as Map)['data']);
+  }
+
+  Future<List<_OutboundEntry>> _load() async {
+    final requests = await _read('/frozen-dispatches', {
+      'farmingAreaId': widget.areaId,
+    });
+    final entries = [
+      for (final row in requests)
+        if (widget.targetId == null || widget.targetId == row['id'])
+          _OutboundEntry(row, request: true),
+    ];
+    if (widget.targetId != null) return entries;
+    final linkedIds = entries
+        .expand((entry) => entry.lines)
+        .map((line) => line['transactionId'])
+        .toSet();
+    final seen = <Object?>{};
+    const pageSize = 100;
+    for (var page = 1; ; page++) {
+      final rows = await _read('/frozen-storage-transactions', {
+        'farmingAreaId': widget.areaId,
+        'type': 'Outbound',
+        'page': page,
+        'pageSize': pageSize,
+      });
+      final next = rows.where((row) => seen.add(row['id'])).toList();
+      for (final row in next) {
+        if (row['farmingAreaId'] == widget.areaId &&
+            row['type'] == 'Outbound' &&
+            row['dispatchRequestId'] == null &&
+            !linkedIds.contains(row['id'])) {
+          entries.add(_OutboundEntry(row, request: false));
+        }
+      }
+      if (rows.length < pageSize || next.isEmpty || !mounted) break;
+    }
+    entries.sort(
+      (a, b) => (b.time?.millisecondsSinceEpoch ?? 0).compareTo(
+        a.time?.millisecondsSinceEpoch ?? 0,
+      ),
+    );
+    return entries;
   }
 
   void _reload() {
     final next = _load();
-    setState(() { data = next; });
+    setState(() {
+      data = next;
+    });
+  }
+
+  Future<void> _open(_OutboundEntry entry) async {
+    await Navigator.of(context).push<bool>(
+      MaterialPageRoute(
+        builder: (context) => entry.request
+            ? _DispatchDetail(request: entry.row)
+            : Scaffold(
+                appBar: buildHarvestAppBar(
+                  context,
+                  title: 'Chi tiết phiếu xuất kho',
+                ),
+                body: ListView(
+                  padding: const EdgeInsets.all(16),
+                  children: [
+                    FrozenOutboundCard(
+                      areaId: widget.areaId,
+                      initialTargetId: entry.row['id'] as String,
+                      showLegacyCreation: false,
+                    ),
+                  ],
+                ),
+              ),
+      ),
+    );
+    if (mounted) _reload();
+  }
+
+  Future<void> _pickDates() async {
+    final value = await showDateRangePicker(
+      context: context,
+      firstDate: DateTime(2000),
+      lastDate: DateTime(2100),
+      initialDateRange: dates,
+      helpText: 'Chọn khoảng ngày xuất kho',
+    );
+    if (value != null && mounted)
+      setState(() {
+        dates = value;
+        limit = 20;
+      });
+  }
+
+  bool _matches(_OutboundEntry entry) {
+    if (entry.finished != history ||
+        (selectedStatus != null && entry.status != selectedStatus) ||
+        !entry.searchText.contains(search.trim().toLowerCase()))
+      return false;
+    final range = history ? dates : null;
+    if (range == null) return true;
+    final instant = entry.time;
+    if (instant == null) return false;
+    final local = harvestVietnamClock(instant);
+    final day = DateTime(local.year, local.month, local.day);
+    return !day.isBefore(range.start) && !day.isAfter(range.end);
   }
 
   @override
-  Widget build(BuildContext context) => FutureBuilder(
-        future: data,
-        builder: (context, snapshot) {
-          if (snapshot.connectionState != ConnectionState.done) {
-            return const LinearProgressIndicator();
-          }
-          if (snapshot.hasError) {
-            return TextButton(
+  Widget build(BuildContext context) => FutureBuilder<List<_OutboundEntry>>(
+    future: data,
+    builder: (context, snapshot) {
+      final loading = snapshot.connectionState != ConnectionState.done;
+      final entries = (snapshot.data ?? [])
+          .where((entry) => widget.targetId != null || _matches(entry))
+          .toList();
+      return Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          if (widget.targetId == null) ...[
+            Wrap(
+              spacing: 8,
+              children: [
+                for (final closed in [false, true])
+                  ChoiceChip(
+                    label: Text(closed ? 'Lịch sử' : 'Cần xử lý'),
+                    selected: history == closed,
+                    onSelected: (_) => setState(() {
+                      history = closed;
+                      selectedStatus = null;
+                      limit = 20;
+                    }),
+                  ),
+                IconButton(
+                  onPressed: loading ? null : _reload,
+                  tooltip: 'Tải lại',
+                  icon: const Icon(Icons.refresh),
+                ),
+              ],
+            ),
+            const SizedBox(height: 8),
+            TextField(
+              decoration: const InputDecoration(
+                labelText: 'Tìm theo mã phiếu xuất',
+                prefixIcon: Icon(Icons.search),
+              ),
+              onChanged: (value) => setState(() {
+                search = value;
+                limit = 20;
+              }),
+            ),
+            if (history) ...[
+              const SizedBox(height: 8),
+              DropdownButtonFormField<String>(
+                key: ValueKey(selectedStatus),
+                initialValue: selectedStatus ?? '',
+                decoration: const InputDecoration(labelText: 'Trạng thái'),
+                items: [
+                  const DropdownMenuItem(
+                    value: '',
+                    child: Text('Tất cả trạng thái'),
+                  ),
+                  for (final status in ['Completed', 'Cancelled', 'Rejected'])
+                    DropdownMenuItem(
+                      value: status,
+                      child: Text(_dispatchStatusLabel(status)),
+                    ),
+                ],
+                onChanged: (value) => setState(() {
+                  selectedStatus = value == '' ? null : value;
+                  limit = 20;
+                }),
+              ),
+              Wrap(
+                children: [
+                  TextButton.icon(
+                    onPressed: _pickDates,
+                    icon: const Icon(Icons.date_range_outlined),
+                    label: Text(
+                      dates == null
+                          ? 'Lọc theo ngày'
+                          : '${harvestCalendarDate(dates!.start)} – ${harvestCalendarDate(dates!.end)}',
+                    ),
+                  ),
+                  if (dates != null)
+                    TextButton(
+                      onPressed: () => setState(() {
+                        dates = null;
+                        limit = 20;
+                      }),
+                      child: const Text('Xóa lọc ngày'),
+                    ),
+                ],
+              ),
+            ],
+          ],
+          if (loading) const LinearProgressIndicator(),
+          if (snapshot.hasError)
+            TextButton(
               onPressed: _reload,
               child: const Text('Không tải được yêu cầu xuất. Thử lại'),
-            );
-          }
-          final requests = snapshot.data!.whereType<Map>().where(
-              (row) => widget.targetId == null || widget.targetId == row['id']);
-          return Column(
-            crossAxisAlignment: CrossAxisAlignment.stretch,
-            children: [
-              Text('Yêu cầu xuất kho được giao', style: Theme.of(context).textTheme.titleMedium),
-              if (requests.isEmpty) const Text('Không có yêu cầu xuất kho.'),
-              for (final row in requests)
-                Card(child: ListTile(
-                  title: Text(row['isSoftshell'] == true ? 'Xuất cua lột' : 'Xuất cua vỏ cứng'),
-                  subtitle: Text(_dispatchStatusLabel(row['status'])),
-                  onTap: () async {
-                    final refresh = await Navigator.of(context).push<bool>(
-                      MaterialPageRoute(builder: (_) => _DispatchDetail(request: row)),
-                    );
-                    if (mounted && refresh == true) _reload();
-                  },
-                )),
-            ],
-          );
-        },
+            )
+          else if (!loading && entries.isEmpty)
+            const Padding(
+              padding: EdgeInsets.symmetric(vertical: 12),
+              child: Text('Không có phiếu xuất phù hợp.'),
+            ),
+          if (!snapshot.hasError)
+            for (final entry in entries.take(limit))
+              Card(
+                child: ListTile(
+                  title: Text(entry.title),
+                  subtitle: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Text(_dispatchStatusLabel(entry.status)),
+                      Text(
+                        '${entry.quantity} cua · ${entry.weight.toStringAsFixed(3).replaceFirst(RegExp(r'\.?0+$'), '')} kg · ${entry.lotCount} lô',
+                      ),
+                      if (entry.time != null)
+                        Text(harvestTimeLabel(entry.time)),
+                    ],
+                  ),
+                  trailing: const Icon(Icons.chevron_right),
+                  onTap: loading ? null : () => _open(entry),
+                ),
+              ),
+          if (!snapshot.hasError && entries.length > limit)
+            TextButton(
+              onPressed: () => setState(() => limit += 20),
+              child: const Text('Hiện thêm phiếu xuất'),
+            ),
+        ],
       );
+    },
+  );
+}
+
+class _OutboundEntry {
+  const _OutboundEntry(this.row, {required this.request});
+  final Map<String, dynamic> row;
+  final bool request;
+
+  Iterable<Map> get lines => (row['lines'] as List? ?? []).whereType<Map>();
+  String get status => row['status']?.toString() ?? '';
+  bool get finished => !const {'PendingApproval', 'Approved'}.contains(status);
+  String get title => !request
+      ? 'Phiếu xuất toàn lô'
+      : (row['isSoftshell'] == true ? 'Xuất cua lột' : 'Xuất cua vỏ cứng');
+  int get lotCount => request ? lines.length : 1;
+  num _number(Object? value) => num.tryParse(value?.toString() ?? '') ?? 0;
+  num get quantity => request
+      ? lines.fold(0, (total, line) => total + _number(line['quantity']))
+      : _number(
+          row['actualQuantity'] ??
+              row['approvedQuantity'] ??
+              row['requestedQuantity'],
+        );
+  num get weight => request
+      ? lines.fold(0, (total, line) => total + _number(line['weightKg']))
+      : _number(
+          row['actualWeightKg'] ??
+              row['approvedWeightKg'] ??
+              row['requestedWeightKg'],
+        );
+  DateTime? get time => parseHarvestInstant(
+    row['deliveredAt'] ??
+        row['performedAt'] ??
+        row['cancelledAt'] ??
+        row['createdAt'],
+  );
+  String get searchText => [
+    row['id'],
+    row['transactionCode'],
+    for (final line in lines) line['transactionCode'],
+  ].whereType<String>().join(' ').toLowerCase();
 }
 
 String _dispatchStatusLabel(Object? status) => switch (status) {
@@ -72,6 +320,7 @@ String _dispatchStatusLabel(Object? status) => switch (status) {
   'Cancelled' => 'Đã hủy',
   'Rejected' => 'Đã từ chối',
   'Approved' => 'Chờ giao',
+  'PendingApproval' => 'Chờ duyệt',
   _ => 'Chưa rõ trạng thái',
 };
 
@@ -88,21 +337,27 @@ class _DispatchDetailState extends State<_DispatchDetail> {
   final scans = <String, Set<String>>{};
   bool busy = false;
   String? error;
-  late final lines = (widget.request['lines'] as List).whereType<Map>().toList();
+  late final lines = (widget.request['lines'] as List)
+      .whereType<Map>()
+      .toList();
 
   Future<void> _scan(String id, Set<String> expected) async {
     var accepted = false;
     final value = await Navigator.of(context).push<String>(
-      MaterialPageRoute(builder: (context) => Scaffold(
-        appBar: buildHarvestAppBar(context, title: 'Quét barcode cua'),
-        body: MobileScanner(onDetect: (capture) {
-          if (accepted) return;
-          final value = capture.barcodes.firstOrNull?.rawValue?.trim();
-          if (value == null || value.isEmpty) return;
-          accepted = true;
-          Navigator.pop(context, value);
-        }),
-      )),
+      MaterialPageRoute(
+        builder: (context) => Scaffold(
+          appBar: buildHarvestAppBar(context, title: 'Quét barcode cua'),
+          body: MobileScanner(
+            onDetect: (capture) {
+              if (accepted) return;
+              final value = capture.barcodes.firstOrNull?.rawValue?.trim();
+              if (value == null || value.isEmpty) return;
+              accepted = true;
+              Navigator.pop(context, value);
+            },
+          ),
+        ),
+      ),
     );
     if (!mounted || value == null) return;
     setState(() {
@@ -119,19 +374,25 @@ class _DispatchDetailState extends State<_DispatchDetail> {
   }
 
   Future<void> _confirm() async {
-    setState(() { busy = true; error = null; });
+    setState(() {
+      busy = true;
+      error = null;
+    });
     try {
-      await sl<ApiClient>().post<dynamic>('/frozen-dispatches/${widget.request['id']}/confirm',
+      await sl<ApiClient>().post<dynamic>(
+        '/frozen-dispatches/${widget.request['id']}/confirm',
         data: {
           'lines': [
             for (final line in lines)
               {
                 'transactionId': line['transactionId'],
                 'groupChecked': groups.contains(line['transactionId']),
-                'barcodes': (scans[line['transactionId']] ?? <String>{}).toList(),
+                'barcodes': (scans[line['transactionId']] ?? <String>{})
+                    .toList(),
               },
           ],
-        });
+        },
+      );
       if (mounted) Navigator.pop(context, true);
     } catch (e) {
       if (!mounted) return;
@@ -147,24 +408,43 @@ class _DispatchDetailState extends State<_DispatchDetail> {
   @override
   Widget build(BuildContext context) {
     final done = widget.request['status'] != 'Approved';
-    final ready = lines.isNotEmpty && lines.every((line) =>
-        groups.contains(line['transactionId']) ||
-        scans[line['transactionId']]?.length == line['quantity']);
+    final ready =
+        lines.isNotEmpty &&
+        lines.every(
+          (line) =>
+              groups.contains(line['transactionId']) ||
+              scans[line['transactionId']]?.length == line['quantity'],
+        );
     return Scaffold(
-      appBar: buildHarvestAppBar(context, title: widget.request['isSoftshell'] == true ? 'Xuất cua lột' : 'Xuất cua vỏ cứng'),
+      appBar: buildHarvestAppBar(
+        context,
+        title: widget.request['isSoftshell'] == true
+            ? 'Xuất cua lột'
+            : 'Xuất cua vỏ cứng',
+      ),
       body: ListView(
         padding: const EdgeInsets.all(16),
         children: [
+          Text(_dispatchStatusLabel(widget.request['status'])),
+          if (_OutboundEntry(
+                Map<String, dynamic>.from(widget.request),
+                request: true,
+              ).time
+              case final time?)
+            Text(harvestTimeLabel(time)),
           if (widget.request['status'] == 'Cancelled') ...[
             const Text('Yêu cầu xuất kho đã bị hủy.'),
             if (widget.request['cancellationReason'] case final String reason)
               Text(reason),
           ],
           for (final line in lines) _line(line, done),
-          if (error != null) HarvestFeedback(title: 'Không thể xác nhận', message: error!),
+          if (error != null)
+            HarvestFeedback(title: 'Không thể xác nhận', message: error!),
           if (!done)
-            FilledButton(onPressed: ready && !busy ? _confirm : null,
-                child: Text(busy ? 'Đang xác nhận…' : 'Xác nhận đã giao')),
+            FilledButton(
+              onPressed: ready && !busy ? _confirm : null,
+              child: Text(busy ? 'Đang xác nhận…' : 'Xác nhận đã giao'),
+            ),
         ],
       ),
     );
@@ -185,13 +465,23 @@ class _DispatchDetailState extends State<_DispatchDetail> {
     return Card(
       child: ExpansionTile(
         initiallyExpanded: !done,
-        title: Text('${frozenLotDisplayName(Map<String, dynamic>.from(line))} · ${line['quantity']} con'),
-        subtitle: Text('${line['weightKg']} kg${done ? '' : ' · Đã quét $count/${line['quantity']}'}'),
+        title: Text(
+          '${frozenLotDisplayName(Map<String, dynamic>.from(line))} · ${line['quantity']} con',
+        ),
+        subtitle: Text(
+          '${line['weightKg']} kg${done ? '' : ' · Đã quét $count/${line['quantity']}'}',
+        ),
         children: [
           if (line['lotCode'] case final String code when code.isNotEmpty)
             Padding(
               padding: const EdgeInsets.all(12),
               child: SelectableText('Mã lô: $code'),
+            ),
+          if (line['transactionCode'] case final String code
+              when code.isNotEmpty)
+            Padding(
+              padding: const EdgeInsets.symmetric(horizontal: 12),
+              child: SelectableText('Mã phiếu: $code'),
             ),
           // Khi giao trọn nhóm, Staff đối chiếu số cua tại từng vị trí đã ghi khi nhập.
           for (final position in positions.entries)
@@ -205,14 +495,16 @@ class _DispatchDetailState extends State<_DispatchDetail> {
             CheckboxListTile(
               title: const Text('Đã lấy riêng đủ cua tại từng vị trí đã ghi'),
               value: groups.contains(id),
-              onChanged: busy ? null : (checked) => setState(() {
-                if (checked == true) {
-                  groups.add(id);
-                  scans.remove(id);
-                } else {
-                  groups.remove(id);
-                }
-              }),
+              onChanged: busy
+                  ? null
+                  : (checked) => setState(() {
+                      if (checked == true) {
+                        groups.add(id);
+                        scans.remove(id);
+                      } else {
+                        groups.remove(id);
+                      }
+                    }),
             ),
           if (!done && !groups.contains(id))
             TextButton.icon(
@@ -221,8 +513,13 @@ class _DispatchDetailState extends State<_DispatchDetail> {
               label: const Text('Quét barcode từng con'),
             ),
           for (final item in items)
-            ListTile(dense: true, title: Text('${item['crabCode']}'),
-              trailing: scans[id]?.contains(item['barcode']) == true ? const Icon(Icons.check) : null),
+            ListTile(
+              dense: true,
+              title: Text('${item['crabCode']}'),
+              trailing: scans[id]?.contains(item['barcode']) == true
+                  ? const Icon(Icons.check)
+                  : null,
+            ),
         ],
       ),
     );

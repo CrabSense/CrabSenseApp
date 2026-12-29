@@ -244,55 +244,41 @@ extension _AssignmentSubmission on _HarvestAssignmentsScreenState {
         _status(row) != 'inprogress' ||
         !_readyToSubmit)
       return;
-    final notesController = TextEditingController();
-    String? voucherNotes;
-    try {
-      voucherNotes = await showDialog<String>(
-        context: context,
-        builder: (ctx) => AlertDialog(
-          title: const Text('Hoàn tất nhiệm vụ?'),
-          content: SizedBox(
-            width: 400,
-            child: Column(
-              mainAxisSize: MainAxisSize.min,
-              children: [
-                const Text(
-                  'Cua thu hoạch tạo phiếu; cua nuôi tiếp được cập nhật theo '
-                  'kết quả; cua chết được loại khỏi nhiệm vụ.',
-                ),
-                TextField(
-                  controller: notesController,
-                  maxLines: 3,
-                  decoration: const InputDecoration(
-                    labelText: 'Ghi chú phiếu thu hoạch (tùy chọn)',
-                  ),
-                ),
-              ],
+    var notes = '';
+    final confirmed = await showDialog<bool>(
+      context: context,
+      builder: (ctx) => AlertDialog(
+        title: const Text('Hoàn tất nhiệm vụ?'),
+        content: SizedBox(
+          width: 400,
+          child: TextField(
+            maxLines: 3,
+            decoration: const InputDecoration(
+              labelText: 'Ghi chú phiếu thu hoạch (tùy chọn)',
             ),
+            onChanged: (value) => notes = value,
           ),
-          actions: [
-            TextButton(
-              onPressed: () => Navigator.pop(ctx),
-              child: const Text('Kiểm tra lại'),
-            ),
-            FilledButton(
-              onPressed: () => Navigator.pop(ctx, notesController.text.trim()),
-              child: const Text('Hoàn tất'),
-            ),
-          ],
         ),
-      );
-    } finally {
-      notesController.dispose();
-    }
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.pop(ctx),
+            child: const Text('Kiểm tra lại'),
+          ),
+          FilledButton(
+            onPressed: () => Navigator.pop(ctx, true),
+            child: const Text('Hoàn tất'),
+          ),
+        ],
+      ),
+    );
     // BE thực hiện các thay đổi nghiệp vụ trong bước này: tạo voucher cho cua
     // Harvested, ghi MoltingRecord khi ContinueRaising đã xác nhận lột và
     // chuyển Assignment sang Completed.
-    if (voucherNotes != null &&
+    if (confirmed == true &&
         mounted &&
         identical(row, _detail) &&
         _allowed(row)) {
-      await _write('complete', {'voucherNotes': voucherNotes});
+      await _write('complete', {'voucherNotes': notes.trim()});
     }
   }
 
