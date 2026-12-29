@@ -4,6 +4,68 @@ import 'package:flutter/material.dart';
 
 import 'crab_box.dart';
 
+class RasEquipmentLive {
+  const RasEquipmentLive({required this.id, required this.name, required this.code,
+    this.controlPortId, this.controllerDeviceId, this.controlConfigVersion});
+  final String id;
+  final String name;
+  final String code;
+  final String? controlPortId;
+  final String? controllerDeviceId;
+  final int? controlConfigVersion;
+
+  factory RasEquipmentLive.fromJson(Map<String, dynamic> json) => RasEquipmentLive(
+    id: '${json['id'] ?? json['Id'] ?? ''}',
+    name: '${json['name'] ?? json['Name'] ?? ''}',
+    code: '${json['code'] ?? json['Code'] ?? ''}',
+    controlPortId: (json['controlPortId'] ?? json['ControlPortId'])?.toString(),
+    controllerDeviceId: (json['controllerDeviceId'] ?? json['ControllerDeviceId'])?.toString(),
+    controlConfigVersion: (json['controlConfigVersion'] ?? json['ControlConfigVersion'] as num?)?.toInt(),
+  );
+}
+
+class RasEquipmentState {
+  const RasEquipmentState({required this.equipmentId, required this.state, required this.control,
+    this.portId, this.controllerDeviceId, this.configVersion, this.channel});
+  final String equipmentId;
+  final String state;
+  final String control;
+  final String? portId;
+  final String? controllerDeviceId;
+  final int? configVersion;
+  final int? channel;
+
+  factory RasEquipmentState.fromJson(Map<String, dynamic> json) => RasEquipmentState(
+    equipmentId: '${json['equipmentId'] ?? json['EquipmentId'] ?? ''}',
+    state: '${json['state'] ?? json['State'] ?? 'unknown'}',
+    control: '${json['control'] ?? json['Control'] ?? 'unavailable'}',
+    portId: (json['portId'] ?? json['PortId'])?.toString(),
+    controllerDeviceId: (json['controllerDeviceId'] ?? json['ControllerDeviceId'])?.toString(),
+    configVersion: (json['configVersion'] ?? json['ConfigVersion'] as num?)?.toInt(),
+    channel: (json['channel'] ?? json['Channel'] as num?)?.toInt(),
+  );
+}
+
+class RasInputState {
+  const RasInputState({required this.id, required this.code, required this.channel,
+    this.reportedOn, this.lastReportedAt});
+  final String id;
+  final String code;
+  final int channel;
+  final bool? reportedOn;
+  final DateTime? lastReportedAt;
+  bool get fresh => lastReportedAt != null &&
+      DateTime.now().toUtc().difference(lastReportedAt!.toUtc()).abs() <= const Duration(seconds: 30);
+
+  factory RasInputState.fromJson(Map<String, dynamic> json) => RasInputState(
+    id: '${json['id'] ?? json['Id'] ?? ''}',
+    code: '${json['code'] ?? json['Code'] ?? ''}',
+    channel: (json['channel'] ?? json['Channel'] as num?)?.toInt() ?? 0,
+    reportedOn: json['reportedOn'] ?? json['ReportedOn'] as bool?,
+    lastReportedAt: DateTime.tryParse('${json['lastReportedAt'] ?? json['LastReportedAt'] ?? ''}'),
+  );
+}
+
 
 
 class RasFlowNodeLive {
@@ -67,6 +129,9 @@ class RasFlowNodeLive {
     this.lastReportedAt,
     this.portPresent,
     this.commissioningStatus,
+    this.equipment = const [],
+    this.bottomFloatPortId,
+    this.topFloatPortId,
 
     this.type = '',
 
@@ -133,6 +198,9 @@ class RasFlowNodeLive {
   final DateTime? lastReportedAt;
   final bool? portPresent;
   final String? commissioningStatus;
+  final List<RasEquipmentLive> equipment;
+  final String? bottomFloatPortId;
+  final String? topFloatPortId;
 
   bool get commandPending => const {'pending','delivered','acknowledged','awaiting_report'}.contains(commandStatus?.toLowerCase());
   bool? get observedOn => isOnline == true && lastReportedAt != null && portPresent != false ? isOn : null;
@@ -228,6 +296,12 @@ class RasFlowNodeLive {
       lastReportedAt: DateTime.tryParse('${json['lastReportedAt'] ?? json['LastReportedAt'] ?? ''}'),
       portPresent: json['portPresent'] ?? json['PortPresent'] as bool?,
       commissioningStatus: (json['commissioningStatus'] ?? json['CommissioningStatus'])?.toString(),
+      equipment: ((json['equipment'] ?? json['Equipment']) is List)
+          ? ((json['equipment'] ?? json['Equipment']) as List)
+              .whereType<Map>().map((e) => RasEquipmentLive.fromJson(Map<String, dynamic>.from(e))).toList()
+          : const [],
+      bottomFloatPortId: (json['bottomFloatPortId'] ?? json['BottomFloatPortId'])?.toString(),
+      topFloatPortId: (json['topFloatPortId'] ?? json['TopFloatPortId'])?.toString(),
       type: '${json['type'] ?? json['Type'] ?? ''}',
 
       status: '${json['status'] ?? json['Status'] ?? 'active'}',
@@ -363,6 +437,9 @@ class RasFlowDiagram {
 
   const RasFlowDiagram({
 
+    this.waterSystemId = '',
+    this.controllerDeviceId,
+
     required this.areaId,
 
     required this.areaCode,
@@ -393,6 +470,8 @@ class RasFlowDiagram {
 
 
   final String areaId;
+  final String waterSystemId;
+  final String? controllerDeviceId;
 
   final String areaCode;
 
@@ -424,6 +503,9 @@ class RasFlowDiagram {
     final list = json['nodes'] ?? json['Nodes'];
 
     return RasFlowDiagram(
+
+      waterSystemId: '${json['waterSystemId'] ?? json['WaterSystemId'] ?? ''}',
+      controllerDeviceId: (json['controllerDeviceId'] ?? json['ControllerDeviceId'])?.toString(),
 
       areaId: '${json['areaId'] ?? json['AreaId']}',
 

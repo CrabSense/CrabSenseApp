@@ -1,5 +1,6 @@
 import 'dart:async';
 import 'dart:convert';
+import 'dart:math';
 
 import 'package:flutter/foundation.dart';
 import 'package:http/http.dart' as http;
@@ -26,6 +27,10 @@ class RasFlowService extends ChangeNotifier {
       !hardwareDisabled && !_disposed && !_mutating && _diagram != null &&
       _assigned(_diagram!.areaId) && _diagram!.areaId == _session.selectedFarm.id &&
       _lastRefreshedAt != null && DateTime.now().difference(_lastRefreshedAt!) <= const Duration(seconds: 30);
+  bool get canOperateEquipment => !_session.allAreasSelected && _session.user.role == UserRoles.farmManager &&
+      !_disposed && !_mutating && _diagram != null && _assigned(_diagram!.areaId) &&
+      _diagram!.areaId == _session.selectedFarm.id && _lastRefreshedAt != null &&
+      DateTime.now().difference(_lastRefreshedAt!) <= const Duration(seconds: 30);
 
   /// Live view refresh. Backend /api/iot/live is heavy, so 5s matches the Edge
   /// telemetry cadence instead of hammering it every 2s.
@@ -55,6 +60,8 @@ class RasFlowService extends ChangeNotifier {
     _session = session;
     stopLiveRefresh(notify: false);
     _diagram = null;
+    _equipmentStates = {};
+    _inputStates = {};
     _power = const PowerSnapshot();
     _lastRefreshedAt = null;
     _error = null;
@@ -75,6 +82,10 @@ class RasFlowService extends ChangeNotifier {
   var _refreshInFlight = false;
   String? _error;
   RasFlowDiagram? _diagram;
+  Map<String, RasEquipmentState> _equipmentStates = {};
+  Map<String, RasEquipmentState> get equipmentStates => Map.unmodifiable(_equipmentStates);
+  Map<String, RasInputState> _inputStates = {};
+  Map<String, RasInputState> get inputStates => Map.unmodifiable(_inputStates);
   DateTime? _lastRefreshedAt;
 
   Timer? _liveTimer;
@@ -100,6 +111,8 @@ class RasFlowService extends ChangeNotifier {
 
     stopLiveRefresh(notify: false);
     _diagram = null;
+    _equipmentStates = {};
+    _inputStates = {};
     _power = const PowerSnapshot();
     _lastRefreshedAt = null;
     _error = null;
@@ -169,6 +182,48 @@ class RasFlowService extends ChangeNotifier {
       final next = RasFlowDiagram.fromJson(_requireData(res));
       if (next.areaId != areaId) throw StateError('Phản hồi RAS sai khu nuôi.');
       _diagram = next;
+      try {
+        if (next.waterSystemId.isNotEmpty && next.nodes.any((n) => n.equipment.isNotEmpty)) {
+          final statusUri = Uri.parse('${AppEnv.cloudApiUrl}/api/areas/$areaId/ras-flow/equipment-status')
+              .replace(queryParameters: {'waterSystemId': next.waterSystemId});
+          final statusRes = await _client.get(statusUri, headers: _headers()).timeout(const Duration(seconds: 10));
+          if (!active()) return;
+          final data = _requireData(statusRes);
+          final rows = data['equipment'] ?? data['Equipment'];
+          _equipmentStates = rows is List
+              ? {for (final row in rows.whereType<Map>())
+                  RasEquipmentState.fromJson(Map<String, dynamic>.from(row)).equipmentId:
+                  RasEquipmentState.fromJson(Map<String, dynamic>.from(row))}
+              : {};
+        } else {
+          _equipmentStates = {};
+        }
+      } catch (_) {
+        _equipmentStates = {};
+      }
+      try {
+        if (next.controllerDeviceId != null && next.controllerDeviceId!.isNotEmpty) {
+          final uri = Uri.parse('${AppEnv.cloudApiUrl}/api/areas/$areaId/ras-flow/controllers');
+          final inputRes = await _client.get(uri, headers: _headers()).timeout(const Duration(seconds: 10));
+          if (!active()) return;
+          final body = _decode(inputRes.body);
+          final boards = body['data'] ?? body['Data'];
+          final selected = boards is List ? boards.whereType<Map>().firstWhere(
+            (item) => '${item['id'] ?? item['Id']}' == next.controllerDeviceId,
+            orElse: () => {},
+          ) : {};
+          final rawInputs = selected['inputs'] ?? selected['Inputs'];
+          _inputStates = rawInputs is List
+              ? {for (final item in rawInputs.whereType<Map>())
+                  RasInputState.fromJson(Map<String, dynamic>.from(item)).id:
+                  RasInputState.fromJson(Map<String, dynamic>.from(item))}
+              : {};
+        } else {
+          _inputStates = {};
+        }
+      } catch (_) {
+        _inputStates = {};
+      }
       _error = null;
       _lastRefreshedAt = DateTime.now();
     } catch (e) {
@@ -421,6 +476,34 @@ class RasFlowService extends ChangeNotifier {
       ),
       areaId,
     );
+  }
+
+  Future<bool> sendEquipmentCommand({required String areaId, required RasEquipmentLive equipment,
+    required String command}) async {
+    final state = _equipmentStates[equipment.id];
+    if (!canOperateEquipment || _diagram?.areaId != areaId || _diagram?.waterSystemId.isEmpty != false ||
+        state?.control != 'ready' || state?.portId == null || state?.controllerDeviceId == null ||
+        state?.configVersion == null || equipment.controlPortId != state?.portId ||
+        !const {'on', 'off'}.contains(command)) {
+      _error = 'Thiết bị chưa sẵn sàng. Hãy kiểm tra kênh SSR và trạng thái Controller.';
+      _notifyDeferred();
+      return false;
+    }
+    final random = Random.secure();
+    final bytes = List<int>.generate(16, (_) => random.nextInt(256));
+    bytes[6] = (bytes[6] & 0x0f) | 0x40;
+    bytes[8] = (bytes[8] & 0x3f) | 0x80;
+    final hex = bytes.map((b) => b.toRadixString(16).padLeft(2, '0')).join();
+    final requestId = '${hex.substring(0, 8)}-${hex.substring(8, 12)}-${hex.substring(12, 16)}-'
+        '${hex.substring(16, 20)}-${hex.substring(20)}';
+    final binding = state!;
+    return _mutate(() => _client.post(
+      Uri.parse('${AppEnv.cloudApiUrl}/api/areas/$areaId/ras-flow/equipment/${equipment.id}/command'),
+      headers: _headers(),
+      body: jsonEncode({'waterSystemId': _diagram!.waterSystemId,
+        'controllerDeviceId': binding.controllerDeviceId, 'portId': binding.portId,
+        'configVersion': binding.configVersion, 'command': command, 'requestId': requestId}),
+    ), areaId, expectNoContent: true);
   }
 
   Future<void> refreshPower() async {

@@ -131,4 +131,50 @@ void main() {
     expect(svc.power['float_1']?.value, 1);
     expect(svc.power['meter_v']?.value, 231.7);
   });
+
+  test('manager sees tank floats and sends a command to the mapped equipment', () async {
+    final now = DateTime.now().toUtc().toIso8601String();
+    final posts = <Map<String, dynamic>>[];
+    final client = MockClient((request) async {
+      if (request.method == 'POST') {
+        expect(request.url.path, '/api/areas/area-a/ras-flow/equipment/equipment-1/command');
+        posts.add(Map<String, dynamic>.from(jsonDecode(request.body)));
+        return http.Response(jsonEncode({'success': true, 'data': {}}), 200);
+      }
+      if (request.url.path.endsWith('/equipment-status')) {
+        return http.Response(jsonEncode({'success': true, 'data': {'equipment': [
+          {'equipmentId': 'equipment-1', 'state': 'off', 'control': 'ready',
+            'portId': 'output-1', 'controllerDeviceId': 'board-1',
+            'configVersion': 2, 'channel': 1},
+        ]}}), 200);
+      }
+      if (request.url.path.endsWith('/controllers')) {
+        return http.Response(jsonEncode({'success': true, 'data': [
+          {'id': 'board-1', 'inputs': [
+            {'id': 'input-1', 'code': 'FLOAT-1', 'channel': 1,
+              'reportedOn': true, 'lastReportedAt': now},
+          ]},
+        ]}), 200);
+      }
+      return http.Response(jsonEncode({'success': true, 'data': {
+        'areaId': 'area-a', 'areaCode': 'A', 'areaName': 'A',
+        'waterSystemId': 'system-1', 'controllerDeviceId': 'board-1',
+        'nodes': [{'id': 'tank-1', 'nodeCode': 'source', 'displayLabel': 'Be nguon',
+          'hasRelay': false, 'bottomFloatPortId': 'input-1',
+          'equipment': [{'id': 'equipment-1', 'name': 'Bom nguon', 'code': 'PUMP-1',
+            'controlPortId': 'output-1', 'controllerDeviceId': 'board-1'}]}],
+      }}), 200);
+    });
+    final svc = RasFlowService(session: session, client: client);
+    addTearDown(svc.dispose);
+    await svc.loadDiagram('area-a');
+    expect(svc.diagram, isNotNull, reason: svc.error);
+    expect(svc.diagram!.nodes.single.equipment.single.name, 'Bom nguon');
+    expect(svc.equipmentStates['equipment-1']?.state, 'off');
+    expect(svc.inputStates['input-1']?.reportedOn, isTrue);
+    expect(await svc.sendEquipmentCommand(areaId: 'area-a',
+      equipment: svc.diagram!.nodes.single.equipment.single, command: 'on'), isTrue);
+    expect(posts.single['portId'], 'output-1');
+    expect(posts.single['waterSystemId'], 'system-1');
+  });
 }

@@ -99,29 +99,33 @@ class _RasControlPageState extends State<RasControlPage> {
       (n.relayChannel ?? '').isNotEmpty && n.portPresent != false && !n.commandPending;
 
   List<RasFlowNodeLive> get _nodes => _diagram?.nodes ?? const [];
+  bool get _hasPhysicalSystem => _nodes.any((n) => n.equipment.isNotEmpty);
   List<RasFlowNodeLive> get _devices => _nodes.where((n) => n.hasRelay).toList();
   List<RasFlowNodeLive> get _managed =>
       _nodes.where((n) => n.nodeType != 'source').toList();
-  bool get _hasTestChannels => _managed.any((n) =>
+  bool get _hasTestChannels => !_hasPhysicalSystem && _managed.any((n) =>
       n.displayLabel.toLowerCase().startsWith('thử ssr') ||
       n.displayLabel.toLowerCase().startsWith('bể thử phao'));
 
   bool get _systemAuto =>
       _devices.isNotEmpty && _devices.every((n) => n.isAuto);
 
-  bool get _controllerOnline =>
-      _devices.isEmpty
+  bool get _controllerOnline => _hasPhysicalSystem
+      ? _svc.equipmentStates.values.any((s) => s.state == 'on' || s.state == 'off')
+      : _devices.isEmpty
           ? _nodes.any((n) => n.isOnline == true)
           : _devices.any((n) => n.isOnline == true);
 
   bool _shownOn(RasFlowNodeLive n) => _liveOn(n) == true;
 
-  int get _running => _devices
+  int get _running => _hasPhysicalSystem ? _svc.equipmentStates.values.where((s) => s.state == 'on').length : _devices
       .where((n) => _shownOn(n) && !_isError(n) && n.isOnline == true)
       .length;
-  int get _off =>
+  int get _off => _hasPhysicalSystem ? _svc.equipmentStates.values.where((s) => s.state == 'off').length :
       _devices.where((n) => _liveOn(n) == false && !_isError(n)).length;
-  int get _errors => _nodes.where(_isError).length;
+  int get _errors => _hasPhysicalSystem ? _svc.equipmentStates.values.where((s) =>
+      s.state == 'unavailable' || s.state == 'offline' || s.state == 'config_changed').length :
+      _nodes.where(_isError).length;
   bool _isError(RasFlowNodeLive n) {
     final s = n.status.toLowerCase();
     return s == 'alarm' || s == 'error';
@@ -345,21 +349,23 @@ class _RasControlPageState extends State<RasControlPage> {
                 loadHistory: (id, range) => _svc.powerHistory(id, range: range),
               ),
               const SizedBox(height: 18),
-              _deviceHeader(),
-              const SizedBox(height: 12),
-              if (_hasTestChannels) ...[
+              if (_hasPhysicalSystem) _physicalEquipmentPanel() else ...[
+                _deviceHeader(),
+                const SizedBox(height: 12),
+                if (_hasTestChannels) ...[
                 Text(
                   'Các kênh SSR và phao dưới đây là điểm thử của Controller; chưa được gán vào bơm hoặc bể trong cấu hình RAS của khu. Cấu hình thiết bị và vị trí trên Web quản trị.',
                   style: bvText(fontSize: 13, color: DashboardColors.textMuted),
                 ),
                 const SizedBox(height: 12),
               ],
-              if (loading)
-                _deviceSkeleton()
-              else if (_managed.isEmpty)
-                _emptyDevices()
-              else
-                _deviceGrid(),
+                if (loading)
+                  _deviceSkeleton()
+                else if (_managed.isEmpty)
+                  _emptyDevices()
+                else
+                  _deviceGrid(),
+              ],
               const SizedBox(height: 18),
               _bottomPanels(),
             ],
@@ -399,7 +405,7 @@ class _RasControlPageState extends State<RasControlPage> {
             ],
           ),
         ),
-        Semantics(
+        if (!_hasPhysicalSystem) Semantics(
           button: true,
           label: _systemAuto ? 'Chế độ AUTO MODE' : 'Chế độ MANUAL MODE',
           child: _modeBadge(),
@@ -625,6 +631,84 @@ class _RasControlPageState extends State<RasControlPage> {
           ],
         ),
       ],
+    );
+  }
+
+  Future<void> _equipmentCommand(RasEquipmentLive item, String command) async {
+    final version = _areaVersion;
+    setState(() => _pending[item.id] = command);
+    try {
+      final ok = await _svc.sendEquipmentCommand(areaId: widget.areaId,
+          equipment: item, command: command);
+      if (_sameArea(version)) _toast(ok ? 'Đã gửi lệnh; chờ Controller báo trạng thái.' :
+          (_svc.error ?? 'Không gửi được lệnh.'));
+    } finally {
+      if (_sameArea(version)) setState(() => _pending.remove(item.id));
+    }
+  }
+
+  String _floatStatus(String? portId) {
+    if (portId == null) return 'Chưa gán';
+    final input = _svc.inputStates[portId];
+    if (input == null) return 'Kênh đã đổi hoặc mất kết nối';
+    final value = !input.fresh || input.reportedOn == null ? 'Chưa có dữ liệu mới' :
+        input.reportedOn! ? 'Đang chạm' : 'Không chạm';
+    return 'Kênh ${input.channel} · $value';
+  }
+
+  Widget _physicalEquipmentPanel() {
+    final nodes = _nodes.where((node) => node.equipment.isNotEmpty ||
+        node.bottomFloatPortId != null || node.topFloatPortId != null).toList();
+    return Container(
+      padding: const EdgeInsets.all(16),
+      decoration: mgmtCardDeco(radius: 16),
+      child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+        Text('Bể và thiết bị trong hệ RAS', style: bvText(fontSize: 16, fontWeight: FontWeight.w800)),
+        const SizedBox(height: 4),
+        Text('Đọc cấu hình bể, SSR và phao đã lưu trên Web quản trị.',
+          style: bvText(fontSize: 12, color: DashboardColors.textMuted)),
+        const SizedBox(height: 12),
+        for (final node in nodes) ...[
+          Container(
+            margin: const EdgeInsets.only(bottom: 10),
+            padding: const EdgeInsets.all(12),
+            decoration: BoxDecoration(borderRadius: BorderRadius.circular(12),
+                border: Border.all(color: DashboardColors.brand.withValues(alpha: 0.2))),
+            child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+              Text(node.displayLabel, style: bvText(fontWeight: FontWeight.w800)),
+              if (node.bottomFloatPortId != null || node.topFloatPortId != null) ...[
+                const SizedBox(height: 6),
+                Text('Phao đáy: ${_floatStatus(node.bottomFloatPortId)} · Phao mặt: ${_floatStatus(node.topFloatPortId)}',
+                  style: bvText(fontSize: 12, color: DashboardColors.textMuted)),
+              ],
+              for (final item in node.equipment) ...[
+                const Divider(height: 18),
+                Builder(builder: (context) {
+                  final state = _svc.equipmentStates[item.id];
+                  final status = state == null ? 'Chưa có trạng thái' : switch (state.state) {
+                    'on' => 'Đang chạy', 'off' => 'Đang tắt', 'offline' => 'Mất kết nối',
+                    'stale' => 'Dữ liệu cũ', 'unmapped' => 'Chưa gán SSR', _ => 'Chưa xác định',
+                  };
+                  final ready = _svc.canOperateEquipment && state?.control == 'ready' &&
+                      !_pending.containsKey(item.id);
+                  return Wrap(spacing: 10, runSpacing: 6, crossAxisAlignment: WrapCrossAlignment.center,
+                    children: [
+                      Text('${item.name} (${item.code})', style: bvText(fontWeight: FontWeight.w700)),
+                      Text('${state?.channel == null ? "Chưa gán SSR" : "SSR ${state!.channel}"} · $status',
+                        style: bvText(fontSize: 12, color: DashboardColors.textMuted)),
+                      if (item.controlPortId != null) ...[
+                        OutlinedButton(onPressed: ready && state?.state != 'on' ?
+                          () => _equipmentCommand(item, 'on') : null, child: const Text('Bật')),
+                        OutlinedButton(onPressed: ready && state?.state != 'off' ?
+                          () => _equipmentCommand(item, 'off') : null, child: const Text('Tắt')),
+                      ],
+                    ]);
+                }),
+              ],
+            ]),
+          ),
+        ],
+      ]),
     );
   }
 
