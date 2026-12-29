@@ -110,4 +110,25 @@ void main() {
       'displayLabel':'Pump','hasRelay':true,'commandStatus':'awaiting_report'});
     expect(pending.commandPending,isTrue);
   });
+
+  test('live power maps uniquely named simulator sensors to RAS channels', () async {
+    final now = DateTime.now().toUtc().toIso8601String();
+    final client = MockClient((request) async {
+      if (request.url.path == '/api/iot/live') {
+        return http.Response(jsonEncode({'success': true, 'data': [
+          {'sensorCode': 'float_1_sim011', 'latestValue': 1,
+            'latestMeasuredAt': now},
+          {'sensorCode': 'meter_v_sim011', 'latestValue': 231.7,
+            'latestMeasuredAt': now},
+        ]}), 200);
+      }
+      return diagram('area-a');
+    });
+    final svc = RasFlowService(session: session, client: client);
+    addTearDown(svc.dispose);
+    svc.startLiveRefresh('area-a');
+    await svc.refreshPower();
+    expect(svc.power['float_1']?.value, 1);
+    expect(svc.power['meter_v']?.value, 231.7);
+  });
 }
