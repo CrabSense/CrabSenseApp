@@ -154,9 +154,14 @@ class RegistrationBoxCandidate {
     required this.code,
     required this.farmingAreaId,
     required this.farmingRowId,
+    this.isProcessing = false,
   });
   final String id, code, farmingAreaId, farmingRowId;
-  factory RegistrationBoxCandidate.fromJson(Map<String, dynamic> j) {
+  final bool isProcessing;
+  factory RegistrationBoxCandidate.fromJson(
+    Map<String, dynamic> j, {
+    bool isProcessing = false,
+  }) {
     if (_string(j, 'status').trim().toLowerCase() != 'empty')
       throw const FormatException('Box is not empty');
     return RegistrationBoxCandidate(
@@ -164,6 +169,7 @@ class RegistrationBoxCandidate {
       code: _string(j, 'code'),
       farmingAreaId: _id(j, 'farmingAreaId'),
       farmingRowId: _id(j, 'farmingRowId'),
+      isProcessing: isProcessing,
     );
   }
 }

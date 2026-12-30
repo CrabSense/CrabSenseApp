@@ -629,11 +629,13 @@ class FarmingBatchRecord {
     this.rawWorkflowStatus,
     this.registrationTargetQuantity,
     this.inboundStage,
+    this.concurrencyVersion,
     this.stockingAreasTotal,
     this.stockingAreasCompleted,
     this.registeredQuantity,
     this.actualReceivedQuantity,
     this.inspectionDeadQuantity,
+    this.approvedStockingShortfallQuantity,
     this.remainingQuantity,
     this.boxCode,
     this.name,
@@ -667,6 +669,7 @@ class FarmingBatchRecord {
   final String batchCode;
   final String? boxCode;
   final int? actualReceivedQuantity, inspectionDeadQuantity;
+  final int? approvedStockingShortfallQuantity;
   final DateTime startDate;
   final DateTime? importedAt;
   DateTime? get importTimeInVietnam =>
@@ -683,6 +686,7 @@ class FarmingBatchRecord {
   /// Nullable server-authoritative registration progress.
   final int? registrationTargetQuantity;
   final String? inboundStage;
+  final int? concurrencyVersion;
   final int? stockingAreasTotal;
   final int? stockingAreasCompleted;
 
@@ -903,6 +907,9 @@ class FarmingBatchRecord {
       actualReceivedQuantity: _parseRegistrationQuantity(
         json['actualReceivedQuantity'] ?? json['ActualReceivedQuantity'],
       ),
+      approvedStockingShortfallQuantity: _parseRegistrationQuantity(
+        json['approvedStockingShortfallQuantity'] ?? json['ApprovedStockingShortfallQuantity'],
+      ),
       inspectionDeadQuantity: _parseRegistrationQuantity(
         json['inspectionDeadQuantity'] ?? json['InspectionDeadQuantity'],
       ),
@@ -911,6 +918,9 @@ class FarmingBatchRecord {
       rawWorkflowStatus:
           (json['workflowStatus'] ?? json['WorkflowStatus'])?.toString(),
       inboundStage: (json['inboundStage'] ?? json['InboundStage'])?.toString(),
+      concurrencyVersion: _parseRegistrationQuantity(
+        json['concurrencyVersion'] ?? json['ConcurrencyVersion'],
+      ),
       stockingAreasTotal: _parseRegistrationQuantity(json['stockingAreasTotal'] ?? json['StockingAreasTotal']),
       stockingAreasCompleted: _parseRegistrationQuantity(json['stockingAreasCompleted'] ?? json['StockingAreasCompleted']),
       registrationTargetQuantity: _parseRegistrationQuantity(

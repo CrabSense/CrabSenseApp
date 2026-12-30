@@ -13,6 +13,7 @@ import 'package:crabsensemobile/features/crab_lot_stocking/presentation/provider
 import 'package:crabsensemobile/features/water_quality/data/datasources/scoped_history_cache.dart';
 import 'package:crabsensemobile/features/water_quality/data/repositories/scoped_history_service.dart';
 import 'package:dio/dio.dart';
+import 'package:crabsensemobile/features/crab_lot_stocking/presentation/widgets/crab_lot_stocking_tasks_section.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:logger/logger.dart';
 
@@ -223,6 +224,19 @@ void main() {
     repo = CrabLotStockingRepository(api);
     addTearDown(() => api.dio.close(force: true));
   });
+  test('area labels distinguish assignment progress from the lot stage', () {
+    expect(stockingStatusLabel(CrabLotStockingAssignmentStatus.assigned,
+        remainingQuantity: 5), 'Chờ bắt đầu');
+    expect(stockingStatusLabel(CrabLotStockingAssignmentStatus.inProgress,
+        remainingQuantity: 2), 'Đang thả');
+    expect(stockingStatusLabel(CrabLotStockingAssignmentStatus.inProgress,
+        remainingQuantity: 0), 'Chờ xác nhận khu');
+    expect(stockingStatusLabel(CrabLotStockingAssignmentStatus.completed,
+        remainingQuantity: 0), 'Hoàn thành khu');
+    expect(inboundStageLabel('STOCKING_IN_PROGRESS'), 'Đang thả cua');
+    expect(inboundStageLabel('COMPLETED'), 'Đã hoàn tất');
+  });
+
   test('CT-03 strict task detail identity and envelope', () async {
     final identity = HistoryIdentity(_staff, auth.token);
     expect(

@@ -78,7 +78,6 @@ class _CrabHomeScreenState extends ConsumerState<CrabHomeScreen> {
       skipLoadingOnReload: false,
       loading: () => const BrandedLoadingScreen(
         message: 'Đang tải trang trại...',
-        subtitle: 'Đang đồng bộ dữ liệu hộp nuôi',
         background: FeWaveBackground(opacity: 0.62),
       ),
       error: (error, _) {
@@ -1250,7 +1249,7 @@ class _CrabHomeScreenState extends ConsumerState<CrabHomeScreen> {
                   SizedBox(width: 7),
                   Expanded(
                     child: Text(
-                      'Nhiệm vụ thả cua theo khu',
+                      'Nhiệm vụ thả cua',
                       style: TextStyle(fontSize: 10, fontWeight: FontWeight.w700),
                     )
                   ),

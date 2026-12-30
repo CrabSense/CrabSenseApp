@@ -16,8 +16,24 @@ import 'package:crabsensemobile/features/water_quality/data/repositories/scoped_
 import 'package:dio/dio.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:crabsensemobile/features/crab_lot_stocking/presentation/widgets/crab_lot_stocking_tasks_section.dart';
+import 'package:crabsensemobile/features/crab_lot_stocking/presentation/screens/assigned_crab_stocking_notification_screen.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:crabsensemobile/features/crab_lot_stocking/presentation/screens/crab_lot_stocking_detail_screen.dart';
 import 'package:crabsensemobile/features/crab_lot_stocking/presentation/widgets/crab_lot_registration_dialog.dart';
 import 'package:logger/logger.dart';
+import 'package:image_picker/image_picker.dart';
+import 'package:get_it/get_it.dart';
+import 'package:firebase_messaging/firebase_messaging.dart';
+import 'package:crabsensemobile/shared/services/notification_service.dart';
+import 'package:flutter_secure_storage/flutter_secure_storage.dart';
+
+class _Notifications extends Fake implements NotificationService {
+  final messages = StreamController<RemoteMessage>.broadcast();
+
+  @override
+  Stream<RemoteMessage> get foregroundMessages => messages.stream;
+}
 
 const _staff = '00000000-0000-0000-0000-000000000201';
 const _other = '00000000-0000-0000-0000-000000000202';
@@ -146,13 +162,19 @@ class _Adapter implements HttpClientAdapter {
   final requests = <RequestOptions>[];
   int registered = 0, operations = 0;
   int target = 95;
+  int initialTarget = 95;
   int shortfallApprovals = 0;
+  bool pendingShortfall = false;
+  bool candidateProcessing = false;
+  String imageProvider = 'Local';
+  String? imageUploadError;
   bool wrongArea = false, badResult = false, areaCompleted = false;
-  Completer<void>? entered, release;
+  Completer<void>? entered, release, releaseDetails, releaseTasks;
   int get posts => requests.where((r) => r.method == 'POST').length;
   Map<String, dynamic> details() => {
     ..._details(started: true),
     'registeredQuantity': registered,
+    'hasPendingShortfall': pendingShortfall,
     'remainingQuantity': target - registered,
     'lotConcurrencyVersion': 3 + operations + shortfallApprovals,
     if (areaCompleted) 'lotStatus': 'Completed',
@@ -174,6 +196,7 @@ class _Adapter implements HttpClientAdapter {
     final p = options.uri.path;
     Object data;
     if (options.method == 'GET' && p.endsWith('/stocking-tasks')) {
+      if (releaseTasks != null) await releaseTasks!.future;
       data = [
         {
           ..._task(started: true),
@@ -181,27 +204,47 @@ class _Adapter implements HttpClientAdapter {
           if (areaCompleted) 'assignmentStatus': 'Completed',
           if (areaCompleted) 'lotStatus': 'Completed',
           'registeredQuantity': registered,
-          'remainingQuantity': 95 - registered,
+          'targetQuantity': initialTarget,
+          'remainingQuantity': initialTarget - registered,
           'lotConcurrencyVersion': 3 + operations,
           'assignmentConcurrencyVersion': 1 + operations,
         },
       ];
     } else if (options.method == 'GET' && p.endsWith('/stocking')) {
+      if (releaseDetails != null) await releaseDetails!.future;
       data = details();
+    } else if (options.method == 'POST' && p.endsWith('/crabs/images')) {
+      expect(options.queryParameters.containsKey('forStocking'), isFalse);
+      if (imageUploadError case final message?) {
+        return ResponseBody.fromString(
+          jsonEncode({'message': message}),
+          400,
+          headers: {
+            Headers.contentTypeHeader: [Headers.jsonContentType],
+          },
+        );
+      }
+      data = [
+        {'url': '/api/media/$_box/content', 'provider': imageProvider},
+      ];
     } else if (options.method == 'GET' && p.endsWith('/boxes/available')) {
       expect(options.uri.queryParameters['farmingAreaId'], _area);
-      data = {
-        'emptyBoxCount': 1,
-        'emptyBoxes': [
-          {
-            'id': _box,
-            'code': 'BOX-1',
-            'status': 'Empty',
-            'farmingAreaId': wrongArea ? _other : _area,
-            'farmingRowId': _row,
-          },
-        ],
+      final box = {
+        'id': _box,
+        'code': 'BOX-1',
+        'status': 'Empty',
+        'farmingAreaId': wrongArea ? _other : _area,
+        'farmingRowId': _row,
       };
+      data = {
+        'emptyBoxCount': candidateProcessing ? 0 : 1,
+        'emptyBoxes': [if (!candidateProcessing) box],
+        if (candidateProcessing) 'processingBoxes': [box],
+      };
+    } else if (options.method == 'POST' && p.endsWith('/stocking/shortfall')) {
+      expect(options.data, {'missingQuantity': 1, 'reason': 'Cua chết'});
+      pendingShortfall = true;
+      data = true;
     } else if (options.method == 'POST' &&
         p.endsWith('/stocking/complete-area')) {
       if (areaCompleted) {
@@ -256,7 +299,11 @@ class _Adapter implements HttpClientAdapter {
         ],
       };
     } else {
-      throw StateError('Unexpected fixture route: $p');
+      if (options.method == 'GET' && p.endsWith('/crabs')) {
+        data = [];
+      } else {
+        throw StateError('Unexpected fixture route: $p');
+      }
     }
     return ResponseBody.fromString(
       jsonEncode({'success': true, 'data': data}),
@@ -289,188 +336,136 @@ RegistrationRequest request(
   items: items,
 );
 void main() {
-  testWidgets('manual box replacement and mode changes keep the crab form', (
-    tester,
-  ) async {
-    await tester.binding.setSurfaceSize(const Size(800, 1400));
-    addTearDown(() => tester.binding.setSurfaceSize(null));
-    final details = CrabLotStockingDetails.fromJson(_details(started: true));
-    final liveDetails = ValueNotifier(details);
-    addTearDown(liveDetails.dispose);
-    const candidates = [
-      RegistrationBoxCandidate(
-        id: 'box-a',
-        code: 'BOX-A',
-        farmingAreaId: _area,
-        farmingRowId: 'row-1',
-      ),
-      RegistrationBoxCandidate(
-        id: 'box-b',
-        code: 'BOX-B',
-        farmingAreaId: _area,
-        farmingRowId: 'row-1',
-      ),
-    ];
-    final holds = <(List<String>?, String?)>[];
-    final released = <String>[];
-    await tester.pumpWidget(
-      MaterialApp(
-        home: Scaffold(
-          body: Builder(
-            builder: (context) => TextButton(
-              onPressed: () => showDialog<void>(
-                context: context,
-                builder: (_) => CrabLotRegistrationDialog(
-                  details: details,
-                  areaName: 'Khu 1',
-                  loadBoxes: () async => candidates,
-                  holdBoxes: (quantity, {boxIds, replaceHoldId}) async {
-                    holds.add((boxIds, replaceHoldId));
-                    return StockingBoxHold(
-                      'hold-${holds.length}',
-                      DateTime.now().add(const Duration(minutes: 2)),
-                      boxIds == null
-                          ? [candidates.first]
-                          : candidates
-                                .where((box) => boxIds.contains(box.id))
-                                .toList(),
-                    );
-                  },
-                  releaseBoxes: (id) async {
-                    released.add(id);
-                  },
-                  submit: (_) async => null,
-                  detailsUpdates: liveDetails,
-                  currentDetails: () => liveDetails.value,
-                  submitError: () => '',
-                  isUncertain: () => false,
-                ),
-              ),
-              child: const Text('Mở form'),
+  testWidgets(
+    'active session locks, renews, replaces and releases shared boxes',
+    (tester) async {
+      await tester.binding.setSurfaceSize(const Size(1400, 1400));
+      addTearDown(() => tester.binding.setSurfaceSize(null));
+      final details = CrabLotStockingDetails.fromJson(_details(started: true));
+      final claims = <String, String>{};
+      var renewals = 0;
+      final candidates = [
+        RegistrationBoxCandidate(
+          id: 'box-1',
+          code: 'BOX-01',
+          farmingAreaId: _area,
+          farmingRowId: 'row-1',
+        ),
+        RegistrationBoxCandidate(
+          id: 'box-2',
+          code: 'BOX-02',
+          farmingAreaId: _area,
+          farmingRowId: 'row-1',
+        ),
+      ];
+
+      Widget form(String staff) => CrabLotRegistrationDialog(
+        key: ValueKey(staff),
+        details: details,
+        areaName: 'Khu 1',
+        loadBoxes: () async => [
+          for (final box in candidates)
+            RegistrationBoxCandidate(
+              id: box.id,
+              code: box.code,
+              farmingAreaId: box.farmingAreaId,
+              farmingRowId: box.farmingRowId,
+              isProcessing: claims.containsKey(box.id),
+            ),
+        ],
+        lockBoxes: (ids, sessionId) async {
+          for (final id in ids) {
+            if (claims[id] != null && claims[id] != staff) {
+              throw StateError('Box unavailable');
+            }
+          }
+          if (sessionId != null && ids.every((id) => claims[id] == staff))
+            renewals++;
+          claims.removeWhere((_, owner) => owner == staff);
+          for (final id in ids) {
+            claims[id] = staff;
+          }
+          return StockingBoxHold(
+            staff,
+            DateTime.now().add(const Duration(seconds: 75)),
+            candidates.where((box) => ids.contains(box.id)).toList(),
+          );
+        },
+        releaseBoxes: (sessionId) async =>
+            claims.removeWhere((_, owner) => owner == sessionId),
+        submit: (_) async => null,
+        currentDetails: () => details,
+        submitError: () => '',
+        isUncertain: () => false,
+      );
+
+      await tester.pumpWidget(
+        MaterialApp(
+          home: Scaffold(
+            body: Row(
+              children: [
+                Expanded(child: form('staff-a')),
+                Expanded(child: form('staff-b')),
+              ],
             ),
           ),
         ),
-      ),
-    );
-    await tester.tap(find.text('Mở form'));
-    await tester.pumpAndSettle();
-    await tester.enterText(find.byType(TextField).first, '230');
-    liveDetails.value = CrabLotStockingDetails.fromJson({
-      ..._details(started: true),
-      'registeredQuantity': 93,
-      'remainingQuantity': 2,
-    });
-    await tester.pump();
-    expect(find.text('Còn 2 cua · Tối đa 2 cua mỗi lần'), findsOneWidget);
-    expect(find.text('230'), findsOneWidget);
+      );
+      await tester.pumpAndSettle();
 
-    await tester.tap(find.text('Tự động chọn hộp'));
-    await tester.pumpAndSettle();
-    await tester.tap(find.text('Chọn hộp thủ công').last);
-    await tester.pumpAndSettle();
-    expect(released, ['hold-1']);
-
-    final selector = find.byType(DropdownButtonFormField<String>).last;
-    await tester.ensureVisible(selector);
-    await tester.tap(selector);
-    await tester.pumpAndSettle();
-    await tester.tap(find.text('BOX-A').last);
-    await tester.pumpAndSettle();
-    expect(holds[1].$1, ['box-a']);
-    expect(holds[1].$2, isNull);
-    expect(find.textContaining('Giữ hộp còn'), findsOneWidget);
-
-    await tester.tap(selector);
-    await tester.pumpAndSettle();
-    await tester.tap(find.text('BOX-B').last);
-    await tester.pumpAndSettle();
-    expect(holds[2].$1, ['box-b']);
-    expect(holds[2].$2, 'hold-2');
-    expect(find.text('230'), findsOneWidget);
-
-    await tester.tap(find.text('Chọn hộp thủ công'));
-    await tester.pumpAndSettle();
-    await tester.tap(find.text('Tự động chọn hộp').last);
-    await tester.pumpAndSettle();
-    expect(released, ['hold-1', 'hold-3']);
-    expect(find.text('230'), findsOneWidget);
-
-    await tester.tap(find.text('Hủy'));
-    await tester.pumpAndSettle();
-    expect(released, ['hold-1', 'hold-3', 'hold-4']);
-  });
-
-  testWidgets('expired box hold can be replaced without clearing the form', (
-    tester,
-  ) async {
-    await tester.binding.setSurfaceSize(const Size(800, 1400));
-    addTearDown(() => tester.binding.setSurfaceSize(null));
-    final details = CrabLotStockingDetails.fromJson(_details(started: true));
-    final expiresAt = DateTime.now().add(const Duration(seconds: 2));
-    var reserveCalls = 0;
-    final released = <String>[];
-    await tester.pumpWidget(
-      MaterialApp(
-        home: Scaffold(
-          body: CrabLotRegistrationDialog(
-            details: details,
-            areaName: 'Khu 1',
-            loadBoxes: () async => const [],
-            holdBoxes: (quantity, {boxIds, replaceHoldId}) async {
-              reserveCalls++;
-              return StockingBoxHold(
-                'hold-$reserveCalls',
-                reserveCalls == 1
-                    ? expiresAt
-                    : DateTime.now().add(const Duration(minutes: 5)),
-                [
-                  RegistrationBoxCandidate(
-                    id: 'box-$reserveCalls',
-                    code: 'BOX-0$reserveCalls',
-                    farmingAreaId: _area,
-                    farmingRowId: 'row-1',
-                  ),
-                ],
-              );
-            },
-            releaseBoxes: (id) async {
-              released.add(id);
-            },
-            submit: (_) async => null,
-            currentDetails: () => details,
-            submitError: () => '',
-            isUncertain: () => false,
-          ),
-        ),
-      ),
-    );
-    await tester.pumpAndSettle();
-    expect(find.textContaining('Giữ hộp còn 00:'), findsOneWidget);
-    expect(find.text('BOX-01'), findsOneWidget);
-    final weight = find.byType(TextField).first;
-    await tester.ensureVisible(weight);
-    await tester.enterText(weight, '230');
-
-    await tester.runAsync(() async {
-      final remaining = expiresAt.difference(DateTime.now());
-      if (!remaining.isNegative) {
-        await Future<void>.delayed(
-          remaining + const Duration(milliseconds: 30),
+      Future<void> openPicker(
+        String staff, [
+        String label = 'Chọn hộp trống',
+      ]) async {
+        final button = find.descendant(
+          of: find.byKey(ValueKey(staff)),
+          matching: find.widgetWithText(OutlinedButton, label),
         );
+        await tester.ensureVisible(button);
+        await tester.tap(button);
+        await tester.pumpAndSettle();
       }
-    });
-    await tester.pump(const Duration(seconds: 1));
-    expect(find.text('Đã hết thời gian giữ hộp'), findsOneWidget);
-    expect(find.text('BOX-01'), findsNothing);
 
-    await tester.tap(find.text('Chọn lại hộp'));
-    await tester.pumpAndSettle();
-    expect(released, ['hold-1']);
-    expect(find.text('BOX-02'), findsOneWidget);
-    expect(find.text('230'), findsOneWidget);
-    expect(find.textContaining('Giữ hộp còn '), findsOneWidget);
-    await tester.pumpWidget(const SizedBox.shrink());
-  });
+      await openPicker('staff-a');
+      await tester.tap(find.widgetWithText(ListTile, 'BOX-01'));
+      await tester.pumpAndSettle();
+      expect(find.widgetWithText(OutlinedButton, 'BOX-01'), findsOneWidget);
+
+      await openPicker('staff-b');
+      final firstBox = find.widgetWithText(ListTile, 'BOX-01');
+      expect(tester.widget<ListTile>(firstBox).enabled, isFalse);
+      expect(find.text('Đang xử lý'), findsOneWidget);
+      await tester.tap(find.text('Quay lại'));
+      await tester.pumpAndSettle();
+
+      await tester.pump(const Duration(seconds: 20));
+      await tester.pumpAndSettle();
+      expect(renewals, 1);
+      expect(claims['box-1'], 'staff-a');
+      expect(find.textContaining('Giữ hộp còn'), findsNothing);
+
+      await openPicker('staff-a', 'BOX-01');
+      await tester.tap(find.widgetWithText(ListTile, 'BOX-02'));
+      await tester.pumpAndSettle();
+      expect(claims.containsKey('box-1'), isFalse);
+      expect(claims['box-2'], 'staff-a');
+
+      await openPicker('staff-b');
+      expect(tester.widget<ListTile>(firstBox).enabled, isTrue);
+      expect(
+        tester
+            .widget<ListTile>(find.widgetWithText(ListTile, 'BOX-02'))
+            .enabled,
+        isFalse,
+      );
+      await tester.tap(firstBox);
+      await tester.pumpAndSettle();
+      expect(claims['box-1'], 'staff-b');
+      await tester.pumpWidget(const SizedBox.shrink());
+      await tester.pumpAndSettle();
+      expect(claims, isEmpty);
+    },
+  );
 
   TestWidgetsFlutterBinding.ensureInitialized();
   late _Auth auth;
@@ -565,6 +560,9 @@ void main() {
             currentDetails: d,
           );
       expect((await boxes()).single.id, _box);
+      adapter.candidateProcessing = true;
+      expect((await boxes()).single.isProcessing, isTrue);
+      adapter.candidateProcessing = false;
       adapter.wrongArea = true;
       await expectLater(boxes(), throwsFormatException);
       adapter.wrongArea = false;
@@ -788,32 +786,264 @@ void main() {
     },
   );
 
-  test('approved shortfall updates an open stocking task without loading', () async {
-    adapter.registered = 90;
-    final p = await provider(session());
-    final originalTask = p.tasks.single;
-    final observed = <int?>[];
-    p.addListener(() {
-      expect(p.loadingDetails, isFalse);
-      observed.add(p.details?.remainingQuantity);
-    });
-
-    adapter.target = 92;
-    adapter.shortfallApprovals = 1;
-    await p.refreshProgress(originalTask);
-
-    expect(p.tasks.single.targetQuantity, 92);
-    expect(p.details?.remainingQuantity, 2);
-    expect(p.canRegister(originalTask), isTrue);
-
-    adapter.target = 90;
-    adapter.shortfallApprovals = 2;
-    await p.refreshProgress(originalTask);
-
-    expect(p.tasks.single.targetQuantity, 90);
-    expect(observed, [2, 0]);
-    expect(p.canCompleteArea(originalTask), isTrue);
+  test('registration accepts inbound storage photo URLs', () async {
+    final identity = HistoryIdentity(_staff, auth.token);
+    final image = XFile.fromData(
+      Uint8List.fromList([0xff, 0xd8, 0xff]),
+      name: 'crab.jpg',
+    );
+    expect(await repo.uploadRegistrationPhotos(identity, [image]), [
+      '/api/media/$_box/content',
+    ]);
+    adapter.imageUploadError = 'Upload Drive webhook thất bại: Unauthorized';
+    await expectLater(
+      repo.uploadRegistrationPhotos(identity, [image]),
+      throwsA(
+        isA<RegistrationPhotoUploadException>().having(
+          (error) => error.message,
+          'message',
+          contains('Google Drive từ chối xác thực'),
+        ),
+      ),
+    );
+    adapter.imageUploadError = null;
   });
+
+  test(
+    'registration rechecks whether another employee used the selected box',
+    () async {
+      final p = await provider(session());
+      final task = p.tasks.single;
+      final details = p.details!;
+      final draft = request(details, [
+        item(box: _box),
+      ], mode: RegistrationAllocationMode.manual);
+      adapter.candidateProcessing = true;
+
+      expect(await p.register(task, details, draft, p.scopeGeneration), isNull);
+      expect(adapter.posts, 0);
+      expect(p.registrationError(task), contains('chọn hộp khác'));
+      expect(draft.items.single.boxId, _box);
+    },
+  );
+
+  testWidgets('stocking tasks show a message while the list loads', (
+    tester,
+  ) async {
+    final history = session();
+    await tester.runAsync(() => history.bindUser(auth.user));
+    final p = CrabLotStockingProvider(
+      repository: repo,
+      auth: auth,
+      session: history,
+    );
+    addTearDown(p.dispose);
+    adapter.releaseTasks = Completer<void>();
+    final loadingTasks = p.loadTasks();
+
+    await tester.pumpWidget(
+      MaterialApp(
+        home: Scaffold(
+          body: CrabLotStockingTasksSection(
+            provider: p,
+            selectedDate: null,
+            onOpenTask: (_) async {},
+          ),
+        ),
+      ),
+    );
+    final message = find.text('Đang tải dữ liệu nhiệm vụ…');
+    expect(message, findsOneWidget);
+    expect(find.byType(LinearProgressIndicator), findsNothing);
+
+    adapter.releaseTasks!.complete();
+    await tester.pumpAndSettle();
+    await loadingTasks;
+    expect(message, findsNothing);
+    expect(find.text(p.tasks.single.lotCode), findsOneWidget);
+    await tester.pumpWidget(const SizedBox.shrink());
+  });
+
+  testWidgets('stocking notification keeps the detail screen while loading', (
+    tester,
+  ) async {
+    GetIt.I.registerSingleton<ApiClient>(api);
+    addTearDown(() => GetIt.I.unregister<ApiClient>());
+    FlutterSecureStorage.setMockInitialValues({});
+    GetIt.I.registerSingleton<FlutterSecureStorage>(
+      const FlutterSecureStorage(),
+    );
+    addTearDown(() => GetIt.I.unregister<FlutterSecureStorage>());
+    final history = session();
+    await tester.runAsync(() => history.bindUser(auth.user));
+    adapter.releaseDetails = Completer<void>();
+    await tester.pumpWidget(
+      ProviderScope(
+        child: MaterialApp(
+          home: AssignedCrabStockingNotificationScreen(
+            assignmentId: _assignment,
+            createProvider: () => CrabLotStockingProvider(
+              repository: repo,
+              auth: auth,
+              session: history,
+            ),
+          ),
+        ),
+      ),
+    );
+    await tester.pump();
+
+    final detail = find.byType(CrabLotStockingDetailScreen);
+    final state = tester.state(detail);
+    expect(find.text('Chi tiết thả cua'), findsOneWidget);
+    expect(find.text('Chi tiết nhiệm vụ thả cua'), findsNothing);
+    expect(find.byType(LinearProgressIndicator), findsNothing);
+    final appBar = tester.widget<AppBar>(find.byType(AppBar));
+    expect(appBar.iconTheme?.color, Colors.white);
+    expect((appBar.title as Text).style?.color, Colors.white);
+    final loadingMessage = find.text('Đang tải dữ liệu nhiệm vụ…');
+    expect(loadingMessage, findsOneWidget);
+
+    adapter.releaseDetails!.complete();
+    await tester.pumpAndSettle();
+
+    expect(tester.state(detail), same(state));
+    expect(loadingMessage, findsNothing);
+    expect(find.text('Chi tiết thả cua'), findsOneWidget);
+    expect(find.text('Đăng ký cua và phân bổ hộp'), findsOneWidget);
+    await tester.pumpWidget(const SizedBox.shrink());
+  });
+
+  testWidgets('approval refreshes 4/5 to 4/4 and enables area completion', (
+    tester,
+  ) async {
+    await tester.binding.setSurfaceSize(const Size(900, 1400));
+    addTearDown(() => tester.binding.setSurfaceSize(null));
+    GetIt.I.registerSingleton<ApiClient>(api);
+    FlutterSecureStorage.setMockInitialValues({});
+    GetIt.I.registerSingleton<FlutterSecureStorage>(
+      const FlutterSecureStorage(),
+    );
+    addTearDown(() => GetIt.I.unregister<FlutterSecureStorage>());
+    addTearDown(() => GetIt.I.unregister<ApiClient>());
+    final notifications = _Notifications();
+    GetIt.I.registerSingleton<NotificationService>(notifications);
+    addTearDown(() async {
+      await GetIt.I.unregister<NotificationService>();
+      await notifications.messages.close();
+    });
+    adapter.initialTarget = 5;
+    adapter.target = 5;
+    adapter.registered = 4;
+    final p = (await tester.runAsync(() => provider(session())))!;
+    final task = p.tasks.single;
+    tester.binding.handleAppLifecycleStateChanged(AppLifecycleState.resumed);
+
+    await tester.pumpWidget(
+      ProviderScope(
+        child: MaterialApp(
+          home: CrabLotStockingDetailScreen(
+            provider: p,
+            task: task,
+            expectedScopeGeneration: p.scopeGeneration,
+          ),
+        ),
+      ),
+    );
+    await tester.pumpAndSettle();
+    expect(
+      find.text('4/5'),
+      findsOneWidget,
+      reason: tester
+          .widgetList<Text>(find.byType(Text))
+          .map((text) => text.data)
+          .join(' | '),
+    );
+    final completeLabel = find.text('Xác nhận hoàn thành khu');
+    final complete = find.ancestor(
+      of: completeLabel,
+      matching: find.byWidgetPredicate((widget) => widget is FilledButton),
+    );
+    expect(complete, findsNothing);
+    await tester.tap(find.text('Báo thiếu khi thả'));
+    await tester.pumpAndSettle();
+    for (final invalidQuantity in ['0', '-1', '1.5', '2', '0x1']) {
+      await tester.enterText(find.byType(TextField).first, invalidQuantity);
+      await tester.pumpAndSettle();
+      expect(
+        find.text('Số cua thiếu phải là số nguyên từ 1 đến 1 con.'),
+        findsOneWidget,
+      );
+    }
+    await tester.enterText(find.byType(TextField).first, '1');
+    await tester.enterText(find.byType(TextField).last, 'Cua chết');
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Gửi báo thiếu'));
+    await tester.pumpAndSettle();
+
+    expect(find.text('Chờ quản lý duyệt'), findsOneWidget);
+    expect(find.text('Báo thiếu khi thả'), findsNothing);
+    expect(find.text('4/5'), findsOneWidget);
+    expect(await p.reportShortfall(task, 1, 'Cua chết'), isFalse);
+    expect(adapter.posts, 1);
+    await tester.pump(const Duration(seconds: 5));
+    await tester.pumpAndSettle();
+    expect(p.details?.hasPendingShortfall, isTrue);
+
+    tester.binding.handleAppLifecycleStateChanged(AppLifecycleState.inactive);
+    adapter.pendingShortfall = false;
+    adapter.target = 4;
+    adapter.shortfallApprovals = 1;
+    notifications.messages.add(
+      const RemoteMessage(
+        data: {
+          'targetType': 'crab_lot_stocking_assignment',
+          'targetId': _assignment,
+        },
+      ),
+    );
+    await tester.pump();
+    await tester.pumpAndSettle();
+
+    expect(find.text('4/4'), findsOneWidget);
+    expect(adapter.requests.last.queryParameters['areaId'], _area);
+    expect(find.text('Chờ quản lý duyệt'), findsNothing);
+    final completeButton = tester.widget<FilledButton>(complete);
+    expect(completeButton.onPressed, isNotNull);
+    expect(completeButton.style?.foregroundColor?.resolve({}), Colors.white);
+    expect(find.text('Đăng ký cua và phân bổ hộp'), findsNothing);
+    await tester.pumpWidget(const SizedBox.shrink());
+  });
+
+  test(
+    'approved shortfall updates an open stocking task without loading',
+    () async {
+      adapter.registered = 90;
+      final p = await provider(session());
+      final originalTask = p.tasks.single;
+      final observed = <int?>[];
+      p.addListener(() {
+        expect(p.loadingDetails, isFalse);
+        observed.add(p.details?.remainingQuantity);
+      });
+
+      adapter.target = 92;
+      adapter.shortfallApprovals = 1;
+      await p.refreshProgress(originalTask);
+
+      expect(p.tasks.single.targetQuantity, 92);
+      expect(p.details?.remainingQuantity, 2);
+      expect(p.canRegister(originalTask), isTrue);
+
+      adapter.target = 90;
+      adapter.shortfallApprovals = 2;
+      await p.refreshProgress(originalTask);
+
+      expect(p.tasks.single.targetQuantity, 90);
+      expect(observed, [2, 0]);
+      expect(p.canCompleteArea(originalTask), isTrue);
+    },
+  );
 
   test(
     'concurrent progress refreshes versions and saves a batch that still fits',

@@ -12,6 +12,7 @@ class _StockingService extends Fake implements CrabLotStockingService {
   final tasks = Completer<List<CrabLotStockingTask>>();
   final staff = Completer<List<HarvestAssignmentStaff>>();
   bool tasksRequested = false;
+  List<CrabLotStockingTask>? refreshedTasks;
   bool staffRequested = false;
   int availableBoxes = 8;
   Map<String, int>? savedPlan;
@@ -53,7 +54,7 @@ class _StockingService extends Fake implements CrabLotStockingService {
   @override
   Future<List<CrabLotStockingTask>> loadAreaTasks(FarmingBatchRecord lot) {
     tasksRequested = true;
-    return tasks.future;
+    return refreshedTasks == null ? tasks.future : Future.value(refreshedTasks);
   }
 
   @override
@@ -79,61 +80,68 @@ void main() {
       'quantity': 5,
       'farmingAreaIds': ['area-1'],
     });
-    final task = CrabLotStockingTask(
-      assignmentId: 'assignment-1',
-      crabLotId: lot.id,
-      lotCode: 'LOT-1',
-      lotStatus: 'Allocating',
-      inspectionReportId: 'report-1',
-      farmingAreaId: 'area-1',
-      responsibleManagerId: 'manager-1',
-      assignedStaffUserId: 'staff-1',
-      activeStaffUserIds: const ['staff-1'],
-      targetQuantity: 5,
-      registeredQuantity: 2,
-      remainingQuantity: 3,
-      assignmentStatus: CrabLotStockingAssignmentStatus.inProgress,
-      assignedAt: DateTime(2026),
-      startedAt: DateTime(2026),
-      stockedAt: null,
-      closedAt: null,
-      lotConcurrencyVersion: 1,
-      assignmentConcurrencyVersion: 1,
-      updatedAt: null,
-      isResponsibleManager: true,
-      isAssignedStaff: false,
-    );
+    CrabLotStockingTask task({
+      CrabLotStockingAssignmentStatus status =
+          CrabLotStockingAssignmentStatus.inProgress,
+      int registered = 2,
+    }) =>
+        CrabLotStockingTask(
+          assignmentId: 'assignment-1',
+          crabLotId: lot.id,
+          lotCode: 'LOT-1',
+          lotStatus: 'Allocating',
+          inspectionReportId: 'report-1',
+          farmingAreaId: 'area-1',
+          responsibleManagerId: 'manager-1',
+          assignedStaffUserId: 'staff-1',
+          activeStaffUserIds: const ['staff-1'],
+          targetQuantity: 5,
+          registeredQuantity: registered,
+          remainingQuantity: 5 - registered,
+          assignmentStatus: status,
+          assignedAt: DateTime(2026),
+          startedAt: DateTime(2026),
+          stockedAt: null,
+          closedAt: null,
+          lotConcurrencyVersion: 1,
+          assignmentConcurrencyVersion: 1,
+          updatedAt: null,
+          isResponsibleManager: true,
+          isAssignedStaff: false,
+        );
 
-    await tester.pumpWidget(MaterialApp(
-      home: Scaffold(
-        body: SingleChildScrollView(
-          child: CrabLotMultiAreaSection(
-            service: service,
-            lot: lot,
-            areaNames: const {'area-1': 'Khu 1'},
-            enabled: false,
-            scopeCurrent: () => true,
-            onWorkflowRefresh: () async {},
-            loadInspections: (_) {
-              inspectionsRequested = true;
-              return inspections.future;
-            },
+    Widget page(FarmingBatchRecord lot) => MaterialApp(
+          home: Scaffold(
+            body: SingleChildScrollView(
+              child: CrabLotMultiAreaSection(
+                service: service,
+                lot: lot,
+                areaNames: const {'area-1': 'Khu 1'},
+                enabled: false,
+                scopeCurrent: () => true,
+                onWorkflowRefresh: () async {},
+                loadInspections: (_) {
+                  inspectionsRequested = true;
+                  return inspections.future;
+                },
+              ),
+            ),
           ),
-        ),
-      ),
-    ));
+        );
+    await tester.pumpWidget(page(lot));
     expect(service.tasksRequested, isTrue);
     expect(inspectionsRequested, isTrue);
     expect(service.staffRequested, isFalse);
 
-    service.tasks.complete([task]);
+    service.tasks.complete([task()]);
     await tester.pump();
     expect(service.staffRequested, isFalse);
 
     inspections.complete([]);
     await tester.pump();
     expect(service.staffRequested, isTrue);
-    expect(find.text('Đang thả cua'), findsOneWidget);
+    expect(find.text('Tiến độ khu'), findsOneWidget);
+    expect(find.text('Đang thả'), findsOneWidget);
     expect(find.text('staff-1'), findsOneWidget);
     expect(
         tester
@@ -148,14 +156,47 @@ void main() {
     await tester.pump();
     expect(find.text('Nhân viên A'), findsOneWidget);
     expect(find.text('staff-1'), findsNothing);
+
+    service.refreshedTasks = [
+      task(registered: 5),
+    ];
+    FarmingBatchRecord updatedLot(int version, String stage) =>
+        FarmingBatchRecord.fromJson({
+          'id': lot.id,
+          'status': stage == 'COMPLETED' ? 'Completed' : 'Allocating',
+          'inboundStage': stage,
+          'concurrencyVersion': version,
+          'quantity': 5,
+          'registeredQuantity': 5,
+          'farmingAreaIds': ['area-1'],
+        });
+    await tester.pumpWidget(page(updatedLot(2, 'STOCKING_IN_PROGRESS')));
+    await tester.pumpAndSettle();
+    expect(find.text('Chờ xác nhận khu'), findsOneWidget);
+
+    service.refreshedTasks = [
+      task(status: CrabLotStockingAssignmentStatus.completed, registered: 5),
+    ];
+    await tester.pumpWidget(page(updatedLot(3, 'COMPLETED')));
+    await tester.pumpAndSettle();
+    expect(find.text('Hoàn thành khu'), findsOneWidget);
+    expect(find.text('Chờ xác nhận khu'), findsNothing);
   });
 
-  for (final available in [8, 4]) {
-    testWidgets('single-area stocking with $available available boxes',
+  for (final (available, fromHeader) in [
+    (8, false),
+    (4, false),
+    (8, true),
+    (4, true)
+  ]) {
+    testWidgets(
+        'single-area stocking with $available boxes (header: $fromHeader)',
         (tester) async {
       await tester.binding.setSurfaceSize(const Size(1400, 850));
       addTearDown(() => tester.binding.setSurfaceSize(null));
       final service = _StockingService()..availableBoxes = available;
+      var requested = fromHeader;
+      var refreshedAfterPlan = false;
       service.tasks.complete([]);
       service.staff.complete([
         const HarvestAssignmentStaff(id: 'staff-1', fullName: 'Nhân viên A'),
@@ -176,17 +217,32 @@ void main() {
               lot: lot,
               areaNames: const {'area-1': 'Khu 1'},
               enabled: true,
+              takeHeaderAssignmentRequest: fromHeader
+                  ? () {
+                      final pending = requested;
+                      requested = false;
+                      return pending;
+                    }
+                  : null,
               scopeCurrent: () => true,
-              onWorkflowRefresh: () async {},
+              onWorkflowRefresh: () async {
+                refreshedAfterPlan = service.savedPlan != null;
+              },
               loadInspections: (_) async => [],
             ),
           ),
         ),
       ));
       await tester.pumpAndSettle();
+      if (!fromHeader) {
+        expect(find.text('Chưa có chỉ tiêu'), findsOneWidget);
+      }
       expect(find.text('Phân bổ cua theo sức chứa'), findsNothing);
-      await tester.tap(find.text('Phân công thả cua'));
-      await tester.pumpAndSettle();
+      if (!fromHeader) {
+        await tester.tap(find.text('Phân công thả cua'));
+        await tester.pumpAndSettle();
+      }
+      expect(requested, isFalse);
 
       if (available < 5) {
         expect(find.textContaining('Thiếu 1 hộp'), findsOneWidget);
@@ -194,6 +250,7 @@ void main() {
         expect(service.staffRequested, isFalse);
       } else {
         expect(service.savedPlan, {'area-1': 5});
+        expect(refreshedAfterPlan, isTrue);
         expect(find.text('Xác nhận phân bổ'), findsNothing);
         expect(find.text('Phân công thả cua · Khu 1'), findsOneWidget);
         await tester.tap(find.text('Nhân viên A'));

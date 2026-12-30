@@ -107,16 +107,9 @@ class CrabLotStockingProvider extends ChangeNotifier {
         d.remainingQuantity > 0;
   }
 
-  Future<StockingBoxHold> holdRegistrationBoxes(
-    CrabLotStockingTask task,
-    int quantity,
-    int generation, {
-    List<String>? boxIds,
-    String? replaceHoldId,
-  }) async {
-    if (!isScopeCurrent(generation) || !canRegister(task)) {
-      throw StateError('Registration is unavailable.');
-    }
+  Future<StockingBoxHold> lockRegistrationBoxes(
+    CrabLotStockingTask task, int generation, List<String> boxIds, String? sessionId,
+  ) async {
     final revision = _session.revision;
     final identity = await _readBoundIdentity(generation, revision);
     final fresh = await _repository.fetchDetails(
@@ -124,16 +117,15 @@ class CrabLotStockingProvider extends ChangeNotifier {
       staffUserId: identity.userId,
       lotId: task.crabLotId,
       assignmentId: task.assignmentId,
+      areaId: task.farmingAreaId,
     );
     await _readBoundIdentity(generation, revision);
-    return _repository.holdRegistrationBoxes(
-      identity, fresh, quantity, boxIds: boxIds, replaceHoldId: replaceHoldId,
-    );
+    return _repository.lockRegistrationBoxes(identity, fresh, boxIds, sessionId);
   }
 
-  Future<void> releaseRegistrationBoxes(String id, int generation) async {
+  Future<void> releaseRegistrationBoxes(String sessionId, int generation) async {
     final identity = await _readBoundIdentity(generation, _session.revision);
-    await _repository.releaseRegistrationBoxes(identity, id);
+    await _repository.releaseRegistrationBoxes(identity, sessionId);
   }
 
   Future<List<RegistrationBoxCandidate>> registrationBoxes(
@@ -205,6 +197,7 @@ class CrabLotStockingProvider extends ChangeNotifier {
         staffUserId: identity.userId,
         lotId: task.crabLotId,
         assignmentId: task.assignmentId,
+        areaId: task.farmingAreaId,
       );
       if (!current()) return null;
       if (!_matchesTask(fresh, _currentTask(task)!) ||
@@ -233,7 +226,7 @@ class CrabLotStockingProvider extends ChangeNotifier {
           currentDetails: fresh,
           farmingRowId: request.farmingRowId,
         );
-        final ids = boxes.map((b) => b.id.toLowerCase()).toSet();
+        final ids = boxes.where((box) => !box.isProcessing).map((box) => box.id.toLowerCase()).toSet();
         if (request.items.any((i) => !ids.contains(i.boxId!.toLowerCase()))) {
           _registrationErrors[key] = 'Một hoặc nhiều hộp đã được sử dụng. Hãy chọn hộp khác.';
           return null;
@@ -366,12 +359,20 @@ class CrabLotStockingProvider extends ChangeNotifier {
   }
 
   final Set<String> _areaActionLocks = {};
+  final Map<String, int> _recentShortfallTargets = {};
+
+  bool shortfallPending(CrabLotStockingTask task) {
+    final current = details;
+    return current != null && current.assignment.id == task.assignmentId &&
+        (current.hasPendingShortfall ||
+         _recentShortfallTargets[_startKey(task)] == current.assignment.targetQuantity);
+  }
   bool areaActionBusy(CrabLotStockingTask task) =>
       _areaActionLocks.contains(_startKey(task));
 
   Future<bool> reportShortfall(CrabLotStockingTask task, int missing, String reason) async {
     final current = details;
-    if (current == null || !canRegister(task) ||
+    if (current == null || !canRegister(task) || shortfallPending(task) ||
         missing <= 0 || missing > current.remainingQuantity) return false;
     final generation = scopeGeneration;
     final revision = _session.revision;
@@ -383,7 +384,9 @@ class CrabLotStockingProvider extends ChangeNotifier {
       if (!isScopeCurrent(generation) || _session.revision != revision ||
           !identical(current, details)) return false;
       await _repository.reportShortfall(identity, current, missing, reason);
-      return isScopeCurrent(generation);
+      if (!isScopeCurrent(generation)) return false;
+      _recentShortfallTargets[key] = current.assignment.targetQuantity;
+      return true;
     } catch (_) {
       return false;
     } finally {
@@ -437,6 +440,7 @@ class CrabLotStockingProvider extends ChangeNotifier {
         staffUserId: identity.userId,
         lotId: task.crabLotId,
         assignmentId: task.assignmentId,
+        areaId: task.farmingAreaId,
       );
       final verified = await _readBoundIdentity(generation, revision);
       if (current() && identity.matches(verified) &&
@@ -505,6 +509,7 @@ class CrabLotStockingProvider extends ChangeNotifier {
         staffUserId: identity.userId,
         lotId: task.crabLotId,
         assignmentId: task.assignmentId,
+        areaId: task.farmingAreaId,
       );
       if (!current()) return StockingStartOutcome.rejected;
       final a = fresh.assignment;
@@ -553,6 +558,7 @@ class CrabLotStockingProvider extends ChangeNotifier {
           staffUserId: identity.userId,
           lotId: task.crabLotId,
           assignmentId: task.assignmentId,
+          areaId: task.farmingAreaId,
         );
         final after = await _readBoundIdentity(generation, revision);
         if (current() &&
@@ -640,6 +646,7 @@ class CrabLotStockingProvider extends ChangeNotifier {
     _loadingTasks = false;
     _loadingDetails = false;
     _confirmedAreaCompletions.clear();
+    _recentShortfallTargets.clear();
     _taskError = 'Phiên đăng nhập đã thay đổi. Hãy tải lại.';
     _detailError = _taskError;
     _emit();
@@ -823,6 +830,7 @@ class CrabLotStockingProvider extends ChangeNotifier {
         staffUserId: identity.userId,
         lotId: task.crabLotId,
         assignmentId: task.assignmentId,
+        areaId: task.farmingAreaId,
       );
       if (!current()) return;
       final verified = await _readBoundIdentity(generation, revision);
@@ -834,7 +842,10 @@ class CrabLotStockingProvider extends ChangeNotifier {
           fresh.registeredQuantity < previous.registeredQuantity) {
         return;
       }
-      if (fresh.lotConcurrencyVersion == previous.lotConcurrencyVersion &&
+      final hadRecentShortfall = _recentShortfallTargets.remove(_startKey(task)) != null;
+      if (!hadRecentShortfall &&
+          fresh.hasPendingShortfall == previous.hasPendingShortfall &&
+          fresh.lotConcurrencyVersion == previous.lotConcurrencyVersion &&
           fresh.assignment.concurrencyVersion == previous.assignment.concurrencyVersion &&
           fresh.registeredQuantity == previous.registeredQuantity &&
           fresh.remainingQuantity == previous.remainingQuantity &&
@@ -874,6 +885,7 @@ class CrabLotStockingProvider extends ChangeNotifier {
         staffUserId: identity.userId,
         lotId: task.crabLotId,
         assignmentId: task.assignmentId,
+        areaId: task.farmingAreaId,
       );
       if (!current()) return null;
       final verified = await _readBoundIdentity(generation, revision);

@@ -18,12 +18,14 @@ class CrabLotStockingSection extends StatefulWidget {
     required this.crabs,
     required this.lot,
     this.enabled = true,
+    this.takeHeaderAssignmentRequest,
   });
 
   final CrabLotInboundService inbound;
   final CrabService crabs;
   final FarmingBatchRecord lot;
   final bool enabled;
+  final bool Function()? takeHeaderAssignmentRequest;
 
   @override
   State<CrabLotStockingSection> createState() => _CrabLotStockingSectionState();
@@ -266,13 +268,13 @@ class _CrabLotStockingSectionState extends State<CrabLotStockingSection> {
 
   String _status(CrabLotStockingAssignmentStatus value, bool targetReached) =>
       switch (value) {
-        CrabLotStockingAssignmentStatus.assigned => 'Đã phân công',
+        CrabLotStockingAssignmentStatus.assigned => 'Đã giao việc',
         CrabLotStockingAssignmentStatus.inProgress => targetReached
-            ? 'Đủ chỉ tiêu · Chờ xác nhận'
-            : 'Đang thả cua',
+            ? 'Chờ xác nhận khu'
+            : 'Đang thả',
         CrabLotStockingAssignmentStatus.summarySubmitted =>
           'Đã gửi tổng kết',
-        CrabLotStockingAssignmentStatus.completed => 'Đã hoàn thành',
+        CrabLotStockingAssignmentStatus.completed => 'Hoàn thành khu',
       };
 
   Color _statusColor(CrabLotStockingAssignmentStatus value) => switch (value) {
@@ -335,10 +337,11 @@ class _CrabLotStockingSectionState extends State<CrabLotStockingSection> {
     }
     if (widget.lot.plannedAreaQuantities.isNotEmpty || widget.lot.farmingAreaIds.isNotEmpty) {
       return CrabLotMultiAreaSection(
-        key: ValueKey('$_lotId:${widget.lot.plannedAreaQuantities.entries.join(",")}'),
+        key: ValueKey(_lotId),
         service: _service, lot: widget.lot, areaNames: _areaNames,
         loadInspections: _inbound.fetchAreaInspections,
         enabled: widget.enabled, scopeCurrent: () => _current,
+        takeHeaderAssignmentRequest: widget.takeHeaderAssignmentRequest,
         onWorkflowRefresh: () async {
           await _inbound.refreshOne(_lotId);
           if (_current) await _crabs.refreshLotsWithResult();

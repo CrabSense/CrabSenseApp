@@ -102,6 +102,12 @@ class CrabLotStockingRepository {
     if (message.contains('googledrive:privatefolderid')) {
       return 'Máy chủ chưa cấu hình thư mục Google Drive riêng để lưu ảnh.';
     }
+    if (message.contains('webhook') && message.contains('unauthorized')) {
+      return 'Google Drive từ chối xác thực. Báo quản lý kiểm tra cấu hình lưu ảnh.';
+    }
+    if (message.contains('google drive') || message.contains('drive webhook')) {
+      return 'Máy chủ không lưu được ảnh lên Google Drive. Vui lòng thử lại.';
+    }
     if (message.contains('10 mb') || message.contains('kích thước')) {
       return 'Ảnh vượt giới hạn dung lượng cho phép.';
     }
@@ -150,12 +156,15 @@ class CrabLotStockingRepository {
     required String staffUserId,
     required String lotId,
     required String assignmentId,
+    String? areaId,
   }) async {
     _requireIdentity(identity, staffUserId);
     _requireGuid(lotId);
     _requireGuid(assignmentId);
+    if (areaId != null) _requireGuid(areaId);
     final response = await _apiClient.get<dynamic>(
       ApiConstants.crabLotStockingDetails(lotId),
+      queryParameters: areaId == null ? null : {'areaId': areaId},
       options: _options(identity),
     );
     final details = CrabLotStockingDetails.fromJson(_object(_data(response)));
@@ -218,45 +227,37 @@ class CrabLotStockingRepository {
     return result;
   }
 
-  Future<StockingBoxHold> holdRegistrationBoxes(
+  Future<StockingBoxHold> lockRegistrationBoxes(
     HistoryIdentity identity,
     CrabLotStockingDetails details,
-    int quantity, {
-    List<String>? boxIds,
-    String? replaceHoldId,
-  }) async {
+    List<String> boxIds,
+    String? sessionId,
+  ) async {
+    _requireIdentity(identity, identity.userId);
     _verifyDetails(details, identity.userId, details.crabLotId, details.assignment.id);
-    Future<Response<dynamic>> reserve() => _apiClient.post<dynamic>(
+    final response = await _apiClient.post<dynamic>(
       '${ApiConstants.crabLotStockingDetails(details.crabLotId)}/box-hold',
       data: {
         'expectedLotVersion': details.lotConcurrencyVersion,
         'expectedAssignmentVersion': details.assignment.concurrencyVersion,
-        'quantity': quantity,
-        if (boxIds != null) 'boxIds': boxIds,
-        if (replaceHoldId != null) 'replaceHoldId': replaceHoldId,
+        'quantity': boxIds.length,
+        'boxIds': boxIds,
+        'activeSession': true,
+        if (sessionId != null) 'replaceHoldId': sessionId,
       },
       options: _options(identity),
     );
-    final Response<dynamic> response;
-    try {
-      response = await reserve();
-    } on DioException catch (error) {
-      if (error.response?.statusCode != 409) rethrow;
-      final retried = await reserve();
-      return StockingBoxHold.fromJson(_object(_data(retried)));
-    }
     return StockingBoxHold.fromJson(_object(_data(response)));
   }
 
-  Future<void> releaseRegistrationBoxes(HistoryIdentity identity, String holdId) async {
-    _requireGuid(holdId);
+  Future<void> releaseRegistrationBoxes(HistoryIdentity identity, String sessionId) async {
+    _requireGuid(sessionId);
     await _apiClient.delete<dynamic>(
-      '${ApiConstants.crabLots}/stocking/box-hold/$holdId',
+      '${ApiConstants.crabLots}/stocking/box-hold/$sessionId',
       options: _options(identity),
     );
   }
 
-  /// Candidate read only; the atomic registration endpoint revalidates eligibility.
   Future<List<RegistrationBoxCandidate>> fetchRegistrationBoxes({
     required HistoryIdentity identity,
     required String staffUserId,
@@ -275,11 +276,17 @@ class CrabLotStockingRepository {
     if (raw is! List || data['emptyBoxCount'] is! int || data['emptyBoxCount'] != raw.length) throw const FormatException('Invalid availability snapshot.');
     final ids = <String>{};
     final boxes = <RegistrationBoxCandidate>[];
-    for (final item in raw) {
-      final box = RegistrationBoxCandidate.fromJson(_object(item));
+    final processing = data['processingBoxes'] ?? const [];
+    if (processing is! List) throw const FormatException('Invalid processing boxes.');
+    for (final (item, isProcessing) in [
+      for (final item in raw) (item, false),
+      for (final item in processing) (item, true),
+    ]) {
+      final box = RegistrationBoxCandidate.fromJson(_object(item), isProcessing: isProcessing);
       if (!_same(box.farmingAreaId, a.farmingAreaId) || (farmingRowId != null && !_same(box.farmingRowId, farmingRowId)) || !ids.add(box.id.toLowerCase())) throw const FormatException('Invalid availability scope.');
       boxes.add(box);
     }
+    boxes.sort((a, b) => a.code.toLowerCase().compareTo(b.code.toLowerCase()));
     return List.unmodifiable(boxes);
   }
 

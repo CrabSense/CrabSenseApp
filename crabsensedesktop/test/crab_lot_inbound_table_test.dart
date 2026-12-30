@@ -11,7 +11,7 @@ void main() {
     addTearDown(tester.view.resetDevicePixelRatio);
     final lot = FarmingBatchRecord(id: 'lot', boxId: '', batchCode: 'LOT-001',
       name: 'Lô thử', startDate: DateTime(2026), initialQuantity: 5,
-      currentQuantity: 5, status: 'Pending');
+      currentQuantity: 5, status: 'Pending', approvedStockingShortfallQuantity: 1);
     final events = <String>[];
     await tester.pumpWidget(MaterialApp(home: Scaffold(body: CrabLotInboundTable(
       lots: [lot], selectedId: null, checkedIds: const {},
@@ -19,6 +19,10 @@ void main() {
       onOpenCode: (_) => events.add('detail'), onView: (_) => events.add('quick'),
       onMenu: (_, action) => events.add(action.name),
     ))));
+    expect(find.text('Thực nhận'), findsOneWidget);
+    expect(find.text('Chết khi kiểm tra'), findsOneWidget);
+    expect(find.text('Thiếu khi thả'), findsOneWidget);
+    expect(find.text('1'), findsOneWidget);
     await tester.tap(find.text('LOT-001'));
     await tester.pump();
     await tester.tap(find.text('Lô thử'));
@@ -29,8 +33,8 @@ void main() {
     await tester.pump();
     await tester.tap(find.byTooltip('Thao tác'));
     await tester.pumpAndSettle();
-    await tester.tap(find.text('Mở trang chi tiết'));
+    await tester.tap(find.text('In phiếu nhập'));
     await tester.pumpAndSettle();
-    expect(events, ['detail', 'detail', 'quick', 'select', 'detail']);
+    expect(events, ['detail', 'detail', 'quick', 'select', 'printSlip']);
   });
 }
