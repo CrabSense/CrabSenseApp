@@ -321,6 +321,7 @@ class _FrozenOutboundCardState extends State<FrozenOutboundCard> {
             child: const Text('Hủy'),
           ),
           FilledButton(
+            style: FilledButton.styleFrom(foregroundColor: Colors.white),
             onPressed: () => Navigator.pop(dialogContext, true),
             child: const Text('Lập phiếu'),
           ),
@@ -429,6 +430,7 @@ class _FrozenOutboundCardState extends State<FrozenOutboundCard> {
             child: const Text('Hủy'),
           ),
           FilledButton(
+            style: FilledButton.styleFrom(foregroundColor: Colors.white),
             onPressed: () => Navigator.pop(dialogContext, true),
             child: const Text('Xác nhận giao'),
           ),
@@ -569,6 +571,7 @@ class _FrozenOutboundCardState extends State<FrozenOutboundCard> {
         ),
         trailing: canCreate
             ? FilledButton(
+                style: FilledButton.styleFrom(foregroundColor: Colors.white),
                 onPressed: _busy ? null : () => _createOutbound(lot),
                 child: const Text('Lập phiếu xuất'),
               )
@@ -673,6 +676,7 @@ class _FrozenOutboundCardState extends State<FrozenOutboundCard> {
                         ),
                       if (canExecute)
                         FilledButton(
+                          style: FilledButton.styleFrom(foregroundColor: Colors.white),
                           onPressed:
                               _busy ||
                                   _loading ||

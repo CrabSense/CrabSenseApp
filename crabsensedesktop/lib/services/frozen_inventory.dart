@@ -20,13 +20,30 @@ extension FrozenInventory on HarvestSalesService {
     return _api.reassignFrozenDispatch(token, area, id, expectedStaffId, staffId);
   }
 
-  Future<void> assignDispatch(String area, String staffId, bool softshell,
+  String get dispatchActorId => _session.user.id;
+
+  Future<void> rescheduleDispatch(String id, String staffId,
+          Object? previousAt, DateTime scheduledAt) =>
+      _api.updateFrozenDispatch(token, areaId, id, 'reschedule', {
+        'expectedStaffId': staffId,
+        'expectedScheduledAt': previousAt,
+        'scheduledAt': scheduledAt.toUtc().toIso8601String(),
+      });
+
+  Future<void> confirmDispatch(String area, String id,
       List<Map<String, dynamic>> lines) {
+    _requireFrozenArea(area);
+    return _api.updateFrozenDispatch(token, area, id, 'confirm', {'lines': lines});
+  }
+
+  Future<void> assignDispatch(String area, String staffId, bool softshell,
+      List<Map<String, dynamic>> lines, {DateTime? scheduledAt}) {
     _requireFrozenArea(area);
     return _api.assignFrozenDispatch(token, area, {
       'farmingAreaId': area,
       'staffId': staffId,
       'isSoftshell': softshell,
+      if (scheduledAt != null) 'scheduledAt': scheduledAt.toUtc().toIso8601String(),
       'lines': lines,
     });
   }

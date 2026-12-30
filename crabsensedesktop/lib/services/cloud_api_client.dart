@@ -1024,6 +1024,10 @@ class CloudApiClient {
         'confirmedNotDispatched': confirmedNotDispatched,
       });
 
+  Future<void> updateFrozenDispatch(String token, String area, String id,
+      String action, Map<String, dynamic> body) =>
+      _writeFrozen(token, 'POST', '/api/frozen-dispatches/$id/$action', area, body);
+
   Future<void> reassignFrozenDispatch(String token, String area, String id,
       String expectedStaffId, String staffId) =>
       _writeFrozen(token, 'POST', '/api/frozen-dispatches/$id/reassign', area, {

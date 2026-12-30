@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import 'frozen_dispatch_schedule.dart';
 
 import '../../models/harvest_assignment.dart';
 import '../../utils/frozen_lot_name.dart';
@@ -27,6 +28,9 @@ class _DispatchDialogState extends State<_DispatchDialog> {
   final quantities = <String, int>{};
   Set<String>? selectedLotIds;
   String? staff;
+  DateTime? scheduledAt;
+  late final DateTime defaultTime =
+      DateTime.now().add(const Duration(hours: 24));
   bool softshell = true;
   bool saving = false;
   String? error;
@@ -48,14 +52,16 @@ class _DispatchDialogState extends State<_DispatchDialog> {
       error = null;
     });
     try {
-      await widget.service.assignDispatch(area, staff!, softshell, lines);
+      await widget.service.assignDispatch(area, staff!, softshell, lines,
+          scheduledAt: scheduledAt);
       if (mounted) Navigator.pop(context, true);
     } catch (e) {
-      if (mounted)
+      if (mounted) {
         setState(() {
           saving = false;
           error = '$e';
         });
+      }
     }
   }
 
@@ -139,9 +145,15 @@ class _DispatchDialogState extends State<_DispatchDialog> {
                       decoration:
                           const InputDecoration(labelText: 'Người xử lý'),
                       items: [
+                        if (widget.service.dispatchActorId.isNotEmpty)
+                          DropdownMenuItem(
+                            value: widget.service.dispatchActorId,
+                            child: const Text('Tự thực hiện'),
+                          ),
                         for (final person in staffList)
-                          DropdownMenuItem<String>(
-                              value: person.id, child: Text(person.fullName)),
+                          if (person.id != widget.service.dispatchActorId)
+                            DropdownMenuItem<String>(
+                                value: person.id, child: Text(person.fullName)),
                       ],
                       onChanged: saving
                           ? null
@@ -158,6 +170,24 @@ class _DispatchDialogState extends State<_DispatchDialog> {
                       onChanged: saving
                           ? null
                           : (value) => setState(() => softshell = value!),
+                    ),
+                    ListTile(
+                      contentPadding: EdgeInsets.zero,
+                      leading: const Icon(Icons.schedule),
+                      title: Text(scheduledAt == null
+                          ? 'Hẹn giao lúc: Sau 24 giờ'
+                          : frozenDispatchTimeLabel(scheduledAt)),
+                      onTap: saving
+                          ? null
+                          : () async {
+                              final selected = await pickFrozenDispatchTime(
+                                context,
+                                scheduledAt ?? defaultTime,
+                              );
+                              if (mounted && selected != null) {
+                                setState(() => scheduledAt = selected);
+                              }
+                            },
                     ),
                     if (lots.isNotEmpty)
                       ExpansionTile(

@@ -809,6 +809,7 @@ class _HarvestAssignmentsScreenState extends State<HarvestAssignmentsScreen> {
             ],
             if (_status(detail) == 'assigned')
               FilledButton(
+                style: FilledButton.styleFrom(foregroundColor: Colors.white),
                 onPressed: _busy ? null : () => _write('accept', {}),
                 child: const Text('Nhận nhiệm vụ'),
               ),
@@ -867,6 +868,7 @@ class _HarvestAssignmentsScreenState extends State<HarvestAssignmentsScreen> {
               ),
             if (_status(detail) == 'inprogress')
               FilledButton(
+                style: FilledButton.styleFrom(foregroundColor: Colors.white),
                 onPressed: _busy || !_readyToSubmit ? null : _complete,
                 child: const Text('Hoàn tất nhiệm vụ'),
               ),

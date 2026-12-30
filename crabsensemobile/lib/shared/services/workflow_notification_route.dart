@@ -147,17 +147,22 @@ String? workflowNotificationLocation(Map<dynamic, dynamic> data) {
   final areaId = value('targetAreaId', 'TargetAreaId');
   if (id.isEmpty || areaId.isEmpty) return null;
   final target = value('targetType', 'TargetType');
-  final path = switch (target) {
+  final dispatch = const {
+    'frozen_dispatch_assigned',
+    'frozen_dispatch_rescheduled',
+    'frozen_dispatch_upcoming',
+    'frozen_dispatch_overdue',
+  }.contains(target);
+  final path = dispatch ? '/work/frozen-outbound' : switch (target) {
     'harvest_assignment' => '/work/harvest-assignment',
     'frozen_inbound' => '/work/frozen-inbound',
     'frozen_outbound' => '/work/frozen-outbound',
-    'frozen_dispatch_assigned' => '/work/frozen-outbound',
     _ => null,
   };
   if (path == null) return null;
   return Uri(
     path: path,
     queryParameters: {'id': id, 'areaId': areaId,
-      if (target == 'frozen_dispatch_assigned') 'dispatch': '1'},
+      if (dispatch) 'dispatch': '1'},
   ).toString();
 }
