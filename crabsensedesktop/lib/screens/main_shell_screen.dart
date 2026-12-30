@@ -494,9 +494,16 @@ class _MainShellScreenState extends State<MainShellScreen>
         ? AppRoute.harvestAssignments
         : AppRoute.harvestSales);
     setState(() {
-      final completedDispatch = notification.targetType == 'frozen_dispatch_completed';
-      _dispatchTargetId = completedDispatch ? notification.targetId : null;
-      _openFrozenMonth = notification.targetType == 'frozen_month_close' || completedDispatch;
+      final dispatchNotification = const {
+        'frozen_dispatch_completed',
+        'frozen_dispatch_assigned',
+        'frozen_dispatch_rescheduled',
+        'frozen_dispatch_upcoming',
+        'frozen_dispatch_overdue',
+      }.contains(notification.targetType);
+      _dispatchTargetId = dispatchNotification ? notification.targetId : null;
+      _openFrozenMonth = notification.targetType == 'frozen_month_close' ||
+          notification.targetType == 'frozen_inbound_daily_reminder' || dispatchNotification;
       _workflowTargetId = candidate || _openFrozenMonth
           ? null : notification.targetId;
       _openRearingLimit = due;

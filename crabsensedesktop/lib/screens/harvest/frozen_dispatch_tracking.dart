@@ -6,6 +6,8 @@ import '../../utils/harvest_time.dart';
 import 'frozen_dispatch_dialog.dart';
 import 'frozen_dispatch_change_dialog.dart';
 import 'frozen_dispatch_receipt.dart';
+import 'frozen_dispatch_schedule.dart';
+import 'frozen_dispatch_confirmation.dart';
 
 class FrozenDispatchTracking extends StatefulWidget {
   const FrozenDispatchTracking({
@@ -135,6 +137,50 @@ class _FrozenDispatchTrackingState extends State<FrozenDispatchTracking> {
     ));
   }
 
+  Future<void> _reschedule(Map<String, dynamic> row) async {
+    final previous = row['scheduledAt'];
+    final area = widget.service.areaId;
+    final time = await pickFrozenDispatchTime(
+      context,
+      parseHarvestInstant(previous) ??
+          DateTime.now().add(const Duration(days: 1)),
+    );
+    if (!mounted || time == null || widget.service.areaId != area) return;
+    try {
+      await widget.service.rescheduleDispatch(
+        row['id'].toString(),
+        row['staffId'].toString(),
+        previous,
+        time,
+      );
+      if (!mounted) return;
+      setState(_load);
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(content: Text('Đã đổi giờ hẹn giao.')),
+      );
+    } catch (error) {
+      if (!mounted) return;
+      setState(_load);
+      ScaffoldMessenger.of(context)
+          .showSnackBar(SnackBar(content: Text('$error')));
+    }
+  }
+
+  Future<void> _confirm(Map<String, dynamic> row) async {
+    final saved = await showFrozenDispatchConfirmation(
+      context,
+      widget.service,
+      row['id'].toString(),
+      _rows(row['lines']),
+    );
+    if (!mounted || saved != true) return;
+    widget.onChanged?.call();
+    setState(() {
+      _showFinished = true;
+      _load();
+    });
+  }
+
   @override
   Widget build(BuildContext context) {
     return FutureBuilder<List<Map<String, dynamic>>>(
@@ -261,6 +307,27 @@ class _FrozenDispatchTrackingState extends State<FrozenDispatchTracking> {
           Text('${_type(row)} · ${_quantity(row)} con · ${_statusLabel(row)}'),
           Text('Người xử lý: ${_staff(row)}'),
           if (time.isNotEmpty) Text('Giao lúc: $time'),
+          if (parseHarvestInstant(row['scheduledAt']) != null)
+            Text(frozenDispatchTimeLabel(row['scheduledAt'])),
+          if (_rows(row['scheduleHistory']).isNotEmpty)
+            ExpansionTile(
+              tilePadding: EdgeInsets.zero,
+              title: const Text('Lịch sử đổi giờ hẹn'),
+              children: [
+                for (final change in _rows(row['scheduleHistory']).reversed)
+                  ListTile(
+                    contentPadding: EdgeInsets.zero,
+                    title: Text(
+                      '${formatHarvestInstant(change['previousAt']).isEmpty ? 'Chưa hẹn' : formatHarvestInstant(change['previousAt'])}'
+                      ' → ${formatHarvestInstant(change['scheduledAt'])}',
+                    ),
+                    subtitle: Text([
+                      formatHarvestInstant(change['changedAt']),
+                      change['changedByName'],
+                    ].whereType<String>().join(' · ')),
+                  ),
+              ],
+            ),
           if (_status(row) == 'completed')
             Align(
               alignment: Alignment.centerLeft,
@@ -276,6 +343,16 @@ class _FrozenDispatchTrackingState extends State<FrozenDispatchTracking> {
               spacing: 8,
               runSpacing: 6,
               children: [
+                if (row['staffId'] == widget.service.dispatchActorId)
+                  FilledButton(
+                    onPressed: () => _confirm(row),
+                    child: const Text('Xác nhận đã giao'),
+                  ),
+                OutlinedButton.icon(
+                  onPressed: () => _reschedule(row),
+                  icon: const Icon(Icons.schedule),
+                  label: const Text('Đổi giờ hẹn'),
+                ),
                 OutlinedButton.icon(
                   onPressed: () => _change(row, cancel: false),
                   icon: const Icon(Icons.swap_horiz),

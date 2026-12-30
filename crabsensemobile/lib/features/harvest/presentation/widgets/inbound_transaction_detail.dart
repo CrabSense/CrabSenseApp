@@ -126,6 +126,7 @@ class _InboundTransactionDetailState extends State<InboundTransactionDetail> {
         );
         final actual = _quantityWeight(row, 'actualQuantity', 'actualWeightKg');
         final createdAt = harvestTimeLabel(_value(row, 'createdAt'));
+        final deadline = harvestTimeLabel(_value(row, 'inboundDeadlineUtc'));
         final voucher = detail.voucher;
         final voucherCode = voucher == null
             ? ''
@@ -167,6 +168,9 @@ class _InboundTransactionDetailState extends State<InboundTransactionDetail> {
                         _text(row, 'storageLocation').isNotEmpty)
                       _field('Vị trí lưu kho', _text(row, 'storageLocation')),
                     if (createdAt.isNotEmpty) _field('Ngày gửi', createdAt),
+                    if (deadline.isNotEmpty)
+                      _field('Hạn nhập kho', '$deadline'
+                          '${_value(row, "inboundSubmittedLate") == true ? " · Quá hạn" : ""}'),
                     if (_text(row, 'rejectionReason').isNotEmpty)
                       _field('Lý do từ chối', _text(row, 'rejectionReason')),
                   ],

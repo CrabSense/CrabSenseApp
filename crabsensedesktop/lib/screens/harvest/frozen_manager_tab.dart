@@ -86,6 +86,15 @@ class _FrozenManagerTabState extends State<FrozenManagerTab> {
         _data = _fetch();
         _pendingDispatches = _loadPendingDispatches();
       });
+
+  void _showTransactions({required bool pendingOnly}) {
+    final wasFocused = _focusedId != null;
+    setState(() {
+      _focusedId = null;
+      _pendingOnly = pendingOnly;
+    });
+    if (wasFocused) _reload();
+  }
   Future<void> _createLot() async {
     if (_busy) return;
     final service = widget.service;
@@ -726,10 +735,7 @@ class _FrozenManagerTabState extends State<FrozenManagerTab> {
                           Align(
                             alignment: Alignment.centerLeft,
                             child: TextButton(
-                              onPressed: () {
-                                _focusedId = null;
-                                _reload();
-                              },
+                              onPressed: () => _showTransactions(pendingOnly: false),
                               child: const Text('Xem tất cả phiếu'),
                             ),
                           ),
@@ -848,13 +854,13 @@ class _FrozenManagerTabState extends State<FrozenManagerTab> {
                           Wrap(spacing: 8, children: [
                             ChoiceChip(
                               label: Text('Chờ duyệt (${pending.length})'),
-                              selected: _pendingOnly,
-                              onSelected: (_) => setState(() => _pendingOnly = true),
+                              selected: selectedId == null && _pendingOnly,
+                              onSelected: (_) => _showTransactions(pendingOnly: true),
                             ),
                             ChoiceChip(
                               label: const Text('Tất cả phiếu'),
-                              selected: !_pendingOnly,
-                              onSelected: (_) => setState(() => _pendingOnly = false),
+                              selected: selectedId == null && !_pendingOnly,
+                              onSelected: (_) => _showTransactions(pendingOnly: false),
                             ),
                           ]),
                           if (shownTransactions.isEmpty)
@@ -881,6 +887,10 @@ class _FrozenManagerTabState extends State<FrozenManagerTab> {
                                           'Yêu cầu: ${_value(row, 'requestedQuantity')} cua · ${_value(row, 'requestedWeightKg')} kg'),
                                       if (parseHarvestInstant(_value(row, 'createdAt')) != null)
                                         Text('Gửi: ${formatHarvestInstant(_value(row, 'createdAt'), relative: true)}'),
+                                      if (formatHarvestInstant(_value(row, 'inboundDeadlineUtc')) case final deadline
+                                          when deadline.isNotEmpty)
+                                        Text('Hạn nhập kho: $deadline'
+                                            '${_value(row, "inboundSubmittedLate").toLowerCase() == "true" ? " · Quá hạn" : ""}'),
                                       ExpansionTile(
                                         key: ValueKey(_value(row, "id")),
                                         initiallyExpanded: _value(row, "id") == selectedId,

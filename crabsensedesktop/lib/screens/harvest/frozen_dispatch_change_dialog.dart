@@ -165,18 +165,28 @@ class _DispatchChangeDialogState extends State<_DispatchChangeDialog> {
                                     person.id.isNotEmpty &&
                                     person.id != widget.staffId)
                                 .toList();
-                        if (candidates.isEmpty)
+                        final canAssignSelf = widget
+                                .service.dispatchActorId.isNotEmpty &&
+                            widget.service.dispatchActorId != widget.staffId;
+                        if (candidates.isEmpty && !canAssignSelf) {
                           return const Text(
-                              'Chưa có nhân viên khác trong khu.');
+                              'Chưa có người xử lý khác trong khu.');
+                        }
                         return DropdownButtonFormField<String>(
                           isExpanded: true,
-                          decoration:
-                              const InputDecoration(labelText: 'Nhân viên mới'),
+                          decoration: const InputDecoration(
+                              labelText: 'Người xử lý mới'),
                           items: [
-                            for (final person in candidates)
+                            if (canAssignSelf)
                               DropdownMenuItem(
-                                  value: person.id,
-                                  child: Text(person.fullName)),
+                                value: widget.service.dispatchActorId,
+                                child: const Text('Tự thực hiện'),
+                              ),
+                            for (final person in candidates)
+                              if (person.id != widget.service.dispatchActorId)
+                                DropdownMenuItem(
+                                    value: person.id,
+                                    child: Text(person.fullName)),
                           ],
                           onChanged: _saving
                               ? null

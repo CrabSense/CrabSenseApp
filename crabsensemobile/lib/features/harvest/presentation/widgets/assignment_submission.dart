@@ -78,6 +78,7 @@ extension _AssignmentSubmission on _HarvestAssignmentsScreenState {
               child: const Text('Quay lại'),
             ),
             FilledButton(
+              style: FilledButton.styleFrom(foregroundColor: Colors.white),
               onPressed: () => Navigator.pop(context, true),
               child: const Text('Xác nhận'),
             ),
@@ -219,6 +220,7 @@ extension _AssignmentSubmission on _HarvestAssignmentsScreenState {
                   child: const Text('Hủy'),
                 ),
                 FilledButton(
+                  style: FilledButton.styleFrom(foregroundColor: Colors.white),
                   onPressed: () => Navigator.pop(dialogContext, true),
                   child: const Text('Gửi kết quả'),
                 ),
@@ -265,6 +267,7 @@ extension _AssignmentSubmission on _HarvestAssignmentsScreenState {
             child: const Text('Kiểm tra lại'),
           ),
           FilledButton(
+            style: FilledButton.styleFrom(foregroundColor: Colors.white),
             onPressed: () => Navigator.pop(ctx, true),
             child: const Text('Hoàn tất'),
           ),

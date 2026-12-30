@@ -612,6 +612,18 @@ void main() {
                   'farmingAreaId': 'area-a',
                   'frozenLotId': 'lot-a',
                 }
+              : request.url.path == '/api/frozen-storage-transactions'
+              ? [
+                  for (final number in [42, 43])
+                    {
+                      'id': 'tx-$number',
+                      'type': type,
+                      'status': 'Completed',
+                      'transactionCode': 'TX-$number',
+                      'farmingAreaId': 'area-a',
+                      'frozenLotId': 'lot-a',
+                    },
+                ]
               : <Object>[];
           return http.Response(
               jsonEncode({'success': true, 'data': data}), 200);
@@ -632,6 +644,11 @@ void main() {
                   find.widgetWithText(ExpansionTile, 'Chi tiết phiếu'))
               .initiallyExpanded,
           isTrue);
+      await tester.tap(find.widgetWithText(ChoiceChip, 'Tất cả phiếu'));
+      await tester.pumpAndSettle();
+      expect(paths, contains('/api/frozen-storage-transactions'));
+      expect(find.textContaining('TX-42'), findsOneWidget);
+      expect(find.textContaining('TX-43'), findsOneWidget);
     });
   }
 
