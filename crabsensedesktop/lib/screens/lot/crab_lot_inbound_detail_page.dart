@@ -267,7 +267,7 @@ class _CrabLotInboundDetailPageState extends State<CrabLotInboundDetailPage>
         : null;
     final crabs =
         widget.crabService.crabsInLot(lotId: lot.id, lotCode: lot.batchCode);
-    final action = _primaryAction(lot.displayWorkflowStatus,
+    final action = _primaryAction(lot.inboundDisplayStatus,
         canManage: widget.service.canManageLot(lot), closed: lot.isClosed);
     return CustomScrollView(
       controller: _scrollController,
@@ -314,7 +314,7 @@ class _CrabLotInboundDetailPageState extends State<CrabLotInboundDetailPage>
                               color: LotDetailTokens.textPrimary))),
                   const SizedBox(width: 8),
                   CrabLotStatusBadge(
-                      status: lot.displayWorkflowStatus,
+                      status: lot.inboundDisplayStatus,
                       isClosed: lot.isClosed),
                   if (_loading && !compact) ...[
                     const SizedBox(width: 8),
@@ -371,7 +371,9 @@ class _CrabLotInboundDetailPageState extends State<CrabLotInboundDetailPage>
                 placed,
                 target,
                 progress,
-                lot.displayWorkflowStatus,
+                lot.inboundDisplayStatus,
+                completedAreas: lot.stockingAreasCompleted,
+                totalAreas: lot.stockingAreasTotal,
               ),
             ),
           ),
@@ -599,7 +601,9 @@ class _CrabLotInboundDetailPageState extends State<CrabLotInboundDetailPage>
 
   (String, int)? _primaryAction(CrabLotWorkflowStatus status,
       {required bool canManage, required bool closed}) {
-    if (closed || status == CrabLotWorkflowStatus.cancelled) {
+    if (closed ||
+        status == CrabLotWorkflowStatus.cancelled ||
+        status == CrabLotWorkflowStatus.rejected) {
       return ('Xem lịch sử', 5);
     }
     return switch (status) {
@@ -611,6 +615,9 @@ class _CrabLotInboundDetailPageState extends State<CrabLotInboundDetailPage>
           canManage ? 'Phân bổ và phân công' : 'Xem phân bổ',
           2
         ),
+      CrabLotWorkflowStatus.pendingAssignment =>
+        (canManage ? 'Phân công thả cua' : 'Xem phân công', 2),
+      CrabLotWorkflowStatus.waitingStocking ||
       CrabLotWorkflowStatus.allocating ||
       CrabLotWorkflowStatus.pendingApproval =>
         (canManage ? 'Quản lý phân công' : 'Xem phân công', 2),
@@ -620,22 +627,12 @@ class _CrabLotInboundDetailPageState extends State<CrabLotInboundDetailPage>
   }
 
   Widget _compactSummary(int? declared, LotInspectionStatistics stats,
-      int placed, int? target, double? progress, CrabLotWorkflowStatus status) {
-    final steps = [
-      CrabLotWorkflowStatus.pending,
-      if (status != CrabLotWorkflowStatus.cancelled || stats.received != null)
-        CrabLotWorkflowStatus.inspecting,
-      if (status == CrabLotWorkflowStatus.cancelled)
-        CrabLotWorkflowStatus.cancelled
-      else ...[
-        CrabLotWorkflowStatus.pendingStocking,
-        CrabLotWorkflowStatus.allocating,
-        if (status == CrabLotWorkflowStatus.pendingApproval)
-          CrabLotWorkflowStatus.pendingApproval,
-        CrabLotWorkflowStatus.completed,
-      ],
-    ];
+      int placed, int? target, double? progress, CrabLotWorkflowStatus status,
+      {int? completedAreas, int? totalAreas}) {
+    final steps = status.detailProgressSteps;
     final stage = steps.indexOf(status);
+    final stopped = status == CrabLotWorkflowStatus.cancelled ||
+        status == CrabLotWorkflowStatus.rejected;
     final labels = steps.map((step) => step.label).toList();
     final metrics = [
       ('Khai báo', declared),
@@ -696,9 +693,7 @@ class _CrabLotInboundDetailPageState extends State<CrabLotInboundDetailPage>
                                   backgroundColor: index < stage
                                       ? LotDetailTokens.primary
                                       : index == stage
-                                          ? (status ==
-                                                  CrabLotWorkflowStatus
-                                                      .cancelled
+                                          ? (stopped
                                               ? LotDetailTokens.danger
                                               : kLotAmber)
                                           : LotDetailTokens.border,
@@ -708,9 +703,7 @@ class _CrabLotInboundDetailPageState extends State<CrabLotInboundDetailPage>
                                   child: index < stage
                                       ? const Icon(Icons.check, size: 15)
                                       : index == stage &&
-                                              status ==
-                                                  CrabLotWorkflowStatus
-                                                      .cancelled
+                                              stopped
                                           ? const Icon(Icons.close, size: 15)
                                           : Text('${index + 1}'),
                                 ),
@@ -767,6 +760,8 @@ class _CrabLotInboundDetailPageState extends State<CrabLotInboundDetailPage>
                   Text(target == null
                       ? 'Chưa chốt chỉ tiêu'
                       : '$placed / $target con'),
+                  if (totalAreas != null && totalAreas > 0 && completedAreas != null)
+                    Text('$completedAreas / $totalAreas khu đã hoàn thành'),
                 ],
               ),
               const SizedBox(height: 8),

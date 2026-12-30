@@ -311,6 +311,11 @@ class CrabLotStockingProvider extends ChangeNotifier {
       crabLotId: result.crabLotId,
       lotCode: snapshot.lotCode,
       lotStatus: result.lotStatus,
+      inboundStage: result.lotStatus == 'Completed'
+          ? 'COMPLETED'
+          : result.stockedAt != null
+              ? 'STOCKING_IN_PROGRESS'
+              : snapshot.inboundStage,
       stockedAt: result.stockedAt,
       closedAt: snapshot.closedAt,
       lotConcurrencyVersion: result.lotConcurrencyVersion,
@@ -336,6 +341,7 @@ class CrabLotStockingProvider extends ChangeNotifier {
           crabLotId: currentTask.crabLotId,
           lotCode: currentTask.lotCode,
           lotStatus: updated.lotStatus,
+          inboundStage: updated.inboundStage,
           inspectionReportId: currentTask.inspectionReportId,
           farmingAreaId: currentTask.farmingAreaId,
           responsibleManagerId: currentTask.responsibleManagerId,

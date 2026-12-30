@@ -1,3 +1,5 @@
+import 'dart:async';
+
 // ignore: deprecated_member_use
 import 'package:flutter/material.dart';
 
@@ -5,6 +7,7 @@ import '../../theme/lot_detail_design.dart';
 import '../../models/crab_lot_stocking_models.dart';
 import '../../models/production_models.dart';
 import '../../models/crab_lot_status.dart';
+import '../../models/harvest_assignment.dart';
 import '../../services/crab_lot_stocking_service.dart';
 import '../../services/cloud_api_client.dart';
 import '../../utils/stocking_area_decisions.dart';
@@ -54,32 +57,72 @@ class _MultiAreaState extends State<CrabLotMultiAreaSection> {
 
   Future<void> _load() async {
     if (!_current || _busy) return;
-    setState(() { _busy = true; _error = null; _decisions = null; });
-    var source = 'danh sách phân công theo khu';
+    final service = widget.service;
+    final lot = widget.lot;
+    final generation = service.scopeGeneration;
+    bool current() => _current &&
+        identical(widget.service, service) &&
+        widget.lot.id == lot.id &&
+        service.isScopeCurrent(generation);
+
+    setState(() {
+      _busy = true;
+      _error = null;
+      _decisions = null;
+    });
     try {
-      final tasks = await widget.service.loadAreaTasks(widget.lot);
-      source = 'kết quả kiểm tra theo khu';
-      final decisions = StockingAreaDecisions.fromRows(await widget.loadInspections(widget.lot.id), expectedAreas: widget.lot.farmingAreaIds);
-      final names = <String, String>{};
-      for (final task in tasks) {
-        try {
-          final staff = await widget.service.loadTeamCandidates(widget.lot,
-            task.farmingAreaId, widget.service.scopeGeneration);
-          for (final person in staff) {
-            names[person.id.toLowerCase()] = person.fullName;
-          }
-        } catch (_) {
-          // Keep identifiers visible when the staff directory is unavailable.
-        }
-        if (!_current) return;
+      final (tasks, rows) = await (
+        Future.sync(() => service.loadAreaTasks(lot)),
+        Future.sync(() => widget.loadInspections(lot.id)),
+      ).wait;
+      if (!current()) return;
+      final decisions = StockingAreaDecisions.fromRows(
+        rows,
+        expectedAreas: lot.farmingAreaIds,
+      );
+      setState(() {
+        _tasks = tasks;
+        _decisions = decisions;
+        _revision++;
+      });
+
+      final revision = _revision;
+      for (final area in tasks.map((task) => task.farmingAreaId).toSet()) {
+        unawaited(_loadStaffNames(
+          Future.sync(() => service.loadTeamCandidates(lot, area, generation)),
+          () => current() && revision == _revision,
+        ));
       }
-      if (_current) setState(() { _tasks = tasks; _decisions = decisions; _staffNames = names; _revision++; });
-    } catch (error) {
-      if (_current) {
-        setState(() => _error = 'Không tải được $source. ${_errorDetail(error)}');
-      }
+    } on ParallelWaitError catch (failure) {
+      if (!current()) return;
+      final (taskError, inspectionError) =
+          failure.errors as (AsyncError?, AsyncError?);
+      final source = taskError != null
+          ? 'danh sách phân công theo khu'
+          : 'kết quả kiểm tra theo khu';
+      setState(() {
+        _error = 'Không tải được $source. '
+            '${_errorDetail((taskError ?? inspectionError!).error)}';
+      });
     } finally {
-      if (_current) setState(() => _busy = false);
+      if (current()) setState(() => _busy = false);
+    }
+  }
+
+  Future<void> _loadStaffNames(
+    Future<List<HarvestAssignmentStaff>> request,
+    bool Function() current,
+  ) async {
+    try {
+      final staff = await request;
+      if (!current()) return;
+      setState(() {
+        for (final person in staff) {
+          _staffNames[person.id.toLowerCase()] = person.fullName;
+        }
+      });
+    } catch (_) {
+      // The table can still display staff IDs.
     }
   }
 
@@ -90,6 +133,8 @@ class _MultiAreaState extends State<CrabLotMultiAreaSection> {
   bool get _canPlanStocking => widget.enabled && !widget.lot.isClosed &&
       widget.lot.displayWorkflowStatus == CrabLotWorkflowStatus.pendingStocking &&
       _tasks?.isEmpty == true && _decisions?.hasInspections == false;
+
+  bool get _singleArea => widget.lot.farmingAreaIds.length == 1;
 
   Future<void> _planStocking() async {
     if (!_current || _busy || !_canPlanStocking) return;
@@ -116,7 +161,8 @@ class _MultiAreaState extends State<CrabLotMultiAreaSection> {
     if (!_current || _busy || !widget.enabled || _decisions == null) return;
     final planned = widget.lot.plannedAreaQuantities[area.toLowerCase()] ??
         widget.lot.registrationTargetQuantity ?? widget.lot.initialQuantity;
-    if (_decisions!.target(area, planned) <= 0) return;
+    final autoPlan = task == null && _singleArea && _canPlanStocking;
+    if (!autoPlan && _decisions!.target(area, planned) <= 0) return;
     setState(() {
       _busy = true;
       _error = null;
@@ -124,9 +170,36 @@ class _MultiAreaState extends State<CrabLotMultiAreaSection> {
     final generation = widget.service.scopeGeneration;
     var refresh = false;
     var saved = false;
+    var preparingPlan = autoPlan;
+    var planWriteAttempted = false;
+    var lot = widget.lot;
     String? assignmentError;
     try {
-      final staff = await widget.service.loadTeamCandidates(widget.lot, area, generation);
+      if (autoPlan) {
+        final (fresh, capacity, version) =
+            await widget.service.loadStockingPlan(lot);
+        if (!_current || !widget.service.isScopeCurrent(generation)) return;
+        final areaKey = area.toLowerCase();
+        final target = fresh.registrationTargetQuantity ?? 0;
+        if (fresh.farmingAreaIds.length != 1 ||
+            fresh.farmingAreaIds.single.toLowerCase() != areaKey ||
+            target <= 0 ||
+            !capacity.containsKey(areaKey)) {
+          throw StateError('Thông tin khu hoặc số cua tiếp nhận đã thay đổi.');
+        }
+        final missing = target - capacity[areaKey]!;
+        if (missing > 0) {
+          throw StateError('Thiếu $missing hộp để phân bổ $target con.');
+        }
+        if (fresh.plannedAreaQuantities[areaKey] != target) {
+          planWriteAttempted = true;
+          await widget.service.saveStockingPlan(fresh, version, {areaKey: target});
+          if (!_current || !widget.service.isScopeCurrent(generation)) return;
+        }
+        lot = fresh;
+        preparingPlan = false;
+      }
+      final staff = await widget.service.loadTeamCandidates(lot, area, generation);
       if (!mounted || !_current) return;
       final choice = await showStockingStaffTeamPicker(context, staff: staff,
         selected: task?.activeStaffUserIds ?? [], areaName: widget.areaNames[area] ?? area,
@@ -145,7 +218,7 @@ class _MultiAreaState extends State<CrabLotMultiAreaSection> {
       setState(() { _busy = true; _error = null; });
       refresh = true;
       if (task == null) {
-        await widget.service.assignAreaTask(widget.lot, area, choice);
+        await widget.service.assignAreaTask(lot, area, choice);
       } else {
         await widget.service.updateAreaTeam(task, choice);
       }
@@ -156,13 +229,25 @@ class _MultiAreaState extends State<CrabLotMultiAreaSection> {
           ? 'Đã lưu phân công nhưng chưa cập nhật được chi tiết lô.'
           : refresh
               ? 'Chưa xác nhận được kết quả phân công.'
-              : 'Không tải được danh sách nhân viên.';
+              : preparingPlan
+                  ? 'Không thể tự phân bổ cua.'
+                  : 'Không tải được danh sách nhân viên.';
       assignmentError = '$action ${_errorDetail(error)}';
     } finally {
       if (_current) {
-        setState(() => _busy = false);
         try {
-          if (refresh) await _load();
+          if (planWriteAttempted && !saved) {
+            try {
+              await widget.onWorkflowRefresh();
+            } catch (error) {
+              assignmentError ??=
+                  'Không tải lại được thông tin phân bổ. ${_errorDetail(error)}';
+            }
+          }
+          if (_current) {
+            setState(() => _busy = false);
+            if (refresh || planWriteAttempted) await _load();
+          }
         } finally {
           if (_current) {
             setState(() {
@@ -201,10 +286,10 @@ class _MultiAreaState extends State<CrabLotMultiAreaSection> {
               style: TextStyle(color: LotDetailTokens.textSecondary),
             ),
           ),
-        if (_canPlanStocking ||
+        if (!_singleArea && (_canPlanStocking ||
             (tasks == null && _error == null && widget.enabled &&
                 !widget.lot.isClosed &&
-                widget.lot.displayWorkflowStatus == CrabLotWorkflowStatus.pendingStocking))
+                widget.lot.displayWorkflowStatus == CrabLotWorkflowStatus.pendingStocking)))
           Align(
             alignment: Alignment.centerLeft,
             child: FilledButton.icon(
@@ -246,7 +331,7 @@ class _MultiAreaState extends State<CrabLotMultiAreaSection> {
     });
     const fractions = <int>[10, 12, 19, 11, 10, 12, 13];
     const actionsColumn = 7;
-    const headers = ['Khu vực', 'Chỉ tiêu thả', 'Phụ trách', 'Đã phân hộp', 'Còn lại', 'Tiến độ', 'Trạng thái', 'Thao tác'];
+    const headers = ['Khu vực', 'Chỉ tiêu thả', 'Phụ trách', 'Đã phân hộp', 'Còn lại', 'Tiến độ phân hộp', 'Trạng thái', 'Thao tác'];
     return LayoutBuilder(builder: (context, constraints) {
       final actionWidth = MediaQuery.textScalerOf(context).scale(150) + 40;
       final minimumWidth = 730 + actionWidth;
@@ -290,11 +375,11 @@ class _MultiAreaState extends State<CrabLotMultiAreaSection> {
     final status = switch (task?.assignmentStatus) {
       CrabLotStockingAssignmentStatus.assigned => 'Đã phân công',
       CrabLotStockingAssignmentStatus.inProgress => remaining == 0
-          ? 'Đủ chỉ tiêu'
-          : 'Đang thả',
+          ? 'Đủ chỉ tiêu · Chờ xác nhận'
+          : 'Đang thả cua',
       CrabLotStockingAssignmentStatus.summarySubmitted => 'Đã gửi tổng kết',
-      CrabLotStockingAssignmentStatus.completed => 'Hoàn thành',
-      null when rejected => 'Không tiếp nhận',
+      CrabLotStockingAssignmentStatus.completed => 'Đã hoàn thành',
+      null when rejected || widget.lot.inboundDisplayStatus == CrabLotWorkflowStatus.rejected => 'Không tiếp nhận',
       null when widget.lot.displayWorkflowStatus == CrabLotWorkflowStatus.cancelled => 'Lô đã hủy',
       null when _awaitingLotInspection || (_tasks == null && _error == null) => '—',
       null when decisions == null => 'Chưa có dữ liệu',
@@ -307,7 +392,8 @@ class _MultiAreaState extends State<CrabLotMultiAreaSection> {
     final names = task?.activeStaffUserIds.map((id) => _staffNames[id.toLowerCase()] ?? id).join(', ');
     final details = _areaCard(area, planned, task);
     final expanded = details != null && _expanded.contains(area);
-    final assigning = task == null && canAssign;
+    final assigning = task == null &&
+        (canAssign || (_singleArea && _canPlanStocking));
     final progressTarget = task?.targetQuantity ?? target;
     final fraction = progressTarget != null && progressTarget > 0 && registered != null
         ? (registered / progressTarget).clamp(0.0, 1.0).toDouble() : null;

@@ -4,12 +4,29 @@ import '../../../../core/theme/app_colors.dart';
 import '../../domain/models/crab_lot_stocking_models.dart';
 import '../providers/crab_lot_stocking_provider.dart';
 
-String stockingStatusLabel(CrabLotStockingAssignmentStatus status) =>
+String stockingStatusLabel(
+  CrabLotStockingAssignmentStatus status, {
+  required int remainingQuantity,
+}) =>
     switch (status) {
       CrabLotStockingAssignmentStatus.assigned => 'Chờ bắt đầu',
-      CrabLotStockingAssignmentStatus.inProgress => 'Đang thả cua',
+      CrabLotStockingAssignmentStatus.inProgress => remainingQuantity == 0
+          ? 'Đủ chỉ tiêu · Chờ xác nhận'
+          : 'Đang thả cua',
       CrabLotStockingAssignmentStatus.summarySubmitted => 'Đã gửi tổng kết',
       CrabLotStockingAssignmentStatus.completed => 'Đã hoàn thành',
+    };
+
+String? inboundStageLabel(String? stage) => switch (stage) {
+      'PENDING_INSPECTION' => 'Chờ kiểm tra',
+      'PENDING_ALLOCATION' => 'Chờ phân bổ',
+      'PENDING_ASSIGNMENT' => 'Chờ phân công',
+      'PENDING_STOCKING' => 'Chờ thả cua',
+      'STOCKING_IN_PROGRESS' => 'Đang thả cua',
+      'COMPLETED' => 'Đã hoàn tất',
+      'REJECTED' => 'Không tiếp nhận',
+      'CANCELLED' => 'Đã hủy',
+      _ => null,
     };
 
 class CrabLotStockingTasksSection extends StatelessWidget {
@@ -194,11 +211,10 @@ class _StockingTaskCard extends StatelessWidget {
                       borderRadius: BorderRadius.circular(20),
                     ),
                     child: Text(
-                      task.assignmentStatus ==
-                                  CrabLotStockingAssignmentStatus.inProgress &&
-                              task.remainingQuantity == 0
-                          ? 'Đủ chỉ tiêu · Chờ xác nhận'
-                          : stockingStatusLabel(task.assignmentStatus),
+                      stockingStatusLabel(
+                        task.assignmentStatus,
+                        remainingQuantity: task.remainingQuantity,
+                      ),
                       style: theme.textTheme.labelMedium?.copyWith(
                         color: foreground,
                         fontWeight: FontWeight.w700,
@@ -207,6 +223,12 @@ class _StockingTaskCard extends StatelessWidget {
                   ),
                 ],
               ),
+              if (inboundStageLabel(task.inboundStage) case final label?)
+                Padding(
+                  padding: const EdgeInsets.only(top: 6),
+                  child: Text('Trạng thái lô: $label',
+                      style: theme.textTheme.bodySmall),
+                ),
               const SizedBox(height: 9),
               Row(
                 children: [
@@ -241,7 +263,7 @@ class _StockingTaskCard extends StatelessWidget {
                       children: [
                         Expanded(
                           child: Text(
-                            'Tiến độ đăng ký',
+                            'Tiến độ phân hộp',
                             style: theme.textTheme.bodySmall?.copyWith(
                               color: CrabSenseColors.textSecondary,
                             ),

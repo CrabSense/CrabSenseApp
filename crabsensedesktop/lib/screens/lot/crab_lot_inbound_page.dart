@@ -590,7 +590,7 @@ class _CrabLotInboundPageState extends State<CrabLotInboundPage> {
         l.initialQuantity,
         l.placedCount,
         '${l.allocationPercent}%',
-        csv(l.isClosed ? 'Đã kết thúc' : l.displayWorkflowStatus.label),
+        csv(l.isClosed ? 'Đã kết thúc' : l.inboundDisplayStatus.label),
       ].join(','));
     }
     final now = DateTime.now();
@@ -936,11 +936,8 @@ class _CrabLotInboundPageState extends State<CrabLotInboundPage> {
     return LayoutBuilder(
       builder: (context, c) {
         final counts = _svc.workflowCounts;
-        // Keep the five summary cards together on a normal desktop viewport.
-        // On medium screens use a centered 3+2 layout so the last row does not
-        // leave a single card awkwardly aligned to the left.
-        final cols = c.maxWidth >= 1180
-            ? 5
+        final cols = c.maxWidth >= 900
+            ? 4
             : c.maxWidth >= 640
                 ? 3
                 : 2;
@@ -950,8 +947,11 @@ class _CrabLotInboundPageState extends State<CrabLotInboundPage> {
           for (final (status, icon) in const [
             (CrabLotWorkflowStatus.pending, Icons.fact_check_outlined),
             (CrabLotWorkflowStatus.pendingStocking, Icons.inventory_2_outlined),
+            (CrabLotWorkflowStatus.pendingAssignment, Icons.assignment_ind_outlined),
+            (CrabLotWorkflowStatus.waitingStocking, Icons.schedule),
             (CrabLotWorkflowStatus.allocating, Icons.pending_actions_outlined),
             (CrabLotWorkflowStatus.completed, Icons.task_alt_rounded),
+            (CrabLotWorkflowStatus.rejected, Icons.block),
             (CrabLotWorkflowStatus.cancelled, Icons.cancel_outlined),
           ])
             _Kpi(

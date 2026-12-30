@@ -17,12 +17,15 @@ class CrabLotStatusBadge extends StatelessWidget {
       color: LotDetailDesignScope.contains(context)
           ? (isClosed ? LotDetailTokens.textSecondary : switch (status) {
               CrabLotWorkflowStatus.pending ||
-              CrabLotWorkflowStatus.pendingStocking => LotDetailTokens.warning,
+              CrabLotWorkflowStatus.pendingStocking ||
+              CrabLotWorkflowStatus.pendingAssignment ||
+              CrabLotWorkflowStatus.waitingStocking => LotDetailTokens.warning,
               CrabLotWorkflowStatus.inspecting => LotDetailTokens.information,
               CrabLotWorkflowStatus.allocating => LotDetailTokens.information,
               CrabLotWorkflowStatus.pendingApproval => LotDetailTokens.warning,
               CrabLotWorkflowStatus.completed => LotDetailTokens.success,
-              CrabLotWorkflowStatus.cancelled => LotDetailTokens.danger,
+              CrabLotWorkflowStatus.cancelled ||
+              CrabLotWorkflowStatus.rejected => LotDetailTokens.danger,
               CrabLotWorkflowStatus.unknown => LotDetailTokens.textSecondary,
             })
           : isClosed ? kLotSlate : status.color,

@@ -267,6 +267,7 @@ class CrabLotStockingDetails {
     required this.crabLotId,
     required this.lotCode,
     required this.lotStatus,
+    this.inboundStage,
     required this.stockedAt,
     this.registrationCompletedAt,
     this.stockingApprovedAt,
@@ -282,6 +283,7 @@ class CrabLotStockingDetails {
   final String crabLotId;
   final String lotCode;
   final String lotStatus;
+  final String? inboundStage;
   final DateTime? stockedAt;
   final DateTime? registrationCompletedAt;
   final DateTime? stockingApprovedAt;
@@ -298,6 +300,7 @@ class CrabLotStockingDetails {
       crabLotId: _requiredGuid(json, 'crabLotId'),
       lotCode: _requiredString(json, 'lotCode'),
       lotStatus: _requiredLotStatus(json),
+      inboundStage: (json['inboundStage'] ?? json['InboundStage'])?.toString(),
       stockedAt: _optionalDate(json, 'stockedAt'),
       registrationCompletedAt: _optionalDate(json, 'registrationCompletedAt'),
       stockingApprovedAt: _optionalDate(json, 'stockingApprovedAt'),
@@ -346,6 +349,7 @@ class CrabLotStockingTask {
     required this.crabLotId,
     required this.lotCode,
     required this.lotStatus,
+    this.inboundStage,
     required this.inspectionReportId,
     required this.farmingAreaId,
     required this.responsibleManagerId,
@@ -370,6 +374,7 @@ class CrabLotStockingTask {
   final String crabLotId;
   final String lotCode;
   final String lotStatus;
+  final String? inboundStage;
   final String inspectionReportId;
   final String farmingAreaId;
   final String responsibleManagerId;
@@ -396,6 +401,7 @@ class CrabLotStockingTask {
       crabLotId: _requiredGuid(json, 'crabLotId'),
       lotCode: _requiredString(json, 'lotCode'),
       lotStatus: _requiredLotStatus(json),
+      inboundStage: (json['inboundStage'] ?? json['InboundStage'])?.toString(),
       inspectionReportId: _requiredGuid(json, 'inspectionReportId'),
       farmingAreaId: _requiredGuid(json, 'farmingAreaId'),
       responsibleManagerId: _requiredGuid(json, 'responsibleManagerId'),

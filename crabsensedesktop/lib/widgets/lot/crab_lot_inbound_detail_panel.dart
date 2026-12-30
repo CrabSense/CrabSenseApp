@@ -50,7 +50,7 @@ class CrabLotInboundDetailPanel extends StatelessWidget {
             Text(lot.batchCode, style: bvText(fontSize: 13, color: DashboardColors.textMuted)),
             const SizedBox(height: 12),
             Align(alignment: Alignment.centerLeft, child: CrabLotStatusBadge(
-              status: lot.displayWorkflowStatus, isClosed: lot.isClosed)),
+              status: lot.inboundDisplayStatus, isClosed: lot.isClosed)),
             const SizedBox(height: 20),
             _field('Ngày nhập', formatDate(lot.startDate)),
             _field('Nhà cung cấp', lot.supplierName?.trim().isNotEmpty == true ? lot.supplierName! : '—'),

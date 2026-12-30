@@ -48,6 +48,7 @@ Map<String, dynamic> _lotFields({bool started = false}) => {
   'crabLotId': _lot,
   'lotCode': 'WF01-06',
   'lotStatus': 'Allocating',
+  'inboundStage': started ? 'STOCKING_IN_PROGRESS' : 'PENDING_STOCKING',
   'stockedAt': started ? _started : null,
   'closedAt': null,
   'lotConcurrencyVersion': started ? 3 : 2,
@@ -237,6 +238,7 @@ void main() {
       lotId: _lot,
       assignmentId: _assignment,
     );
+    expect(detail.inboundStage, 'PENDING_STOCKING');
     expect(CrabLotStockingValidator.canStart(detail), isTrue);
     adapter.wrongStaff = true;
     await expectLater(

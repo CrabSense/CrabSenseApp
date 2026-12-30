@@ -1,0 +1,207 @@
+import 'dart:async';
+
+import 'package:crab_farm_monitor_desktop/models/crab_lot_stocking_models.dart';
+import 'package:crab_farm_monitor_desktop/models/harvest_assignment.dart';
+import 'package:crab_farm_monitor_desktop/models/production_models.dart';
+import 'package:crab_farm_monitor_desktop/services/crab_lot_stocking_service.dart';
+import 'package:crab_farm_monitor_desktop/widgets/lot/crab_lot_multi_area_section.dart';
+import 'package:flutter/material.dart';
+import 'package:flutter_test/flutter_test.dart';
+
+class _StockingService extends Fake implements CrabLotStockingService {
+  final tasks = Completer<List<CrabLotStockingTask>>();
+  final staff = Completer<List<HarvestAssignmentStaff>>();
+  bool tasksRequested = false;
+  bool staffRequested = false;
+  int availableBoxes = 8;
+  Map<String, int>? savedPlan;
+  List<String>? assignedStaff;
+
+  @override
+  Future<(FarmingBatchRecord, Map<String, int>, int)> loadStockingPlan(
+    FarmingBatchRecord lot,
+  ) async =>
+      (lot, {'area-1': availableBoxes}, 1);
+
+  @override
+  Future<void> saveStockingPlan(
+    FarmingBatchRecord lot,
+    int version,
+    Map<String, int> plan,
+  ) async {
+    savedPlan = plan;
+  }
+
+  @override
+  Future<void> assignAreaTask(
+    FarmingBatchRecord lot,
+    String area,
+    List<String> staffIds,
+  ) async {
+    assignedStaff = staffIds;
+  }
+
+  @override
+  int get scopeGeneration => 0;
+
+  @override
+  bool isScopeCurrent(int generation) => generation == scopeGeneration;
+
+  @override
+  bool canManageLot(FarmingBatchRecord lot) => false;
+
+  @override
+  Future<List<CrabLotStockingTask>> loadAreaTasks(FarmingBatchRecord lot) {
+    tasksRequested = true;
+    return tasks.future;
+  }
+
+  @override
+  Future<List<HarvestAssignmentStaff>> loadTeamCandidates(
+    FarmingBatchRecord lot,
+    String area,
+    int generation,
+  ) {
+    staffRequested = true;
+    return staff.future;
+  }
+}
+
+void main() {
+  testWidgets('loads the table in parallel and fills in staff names later',
+      (tester) async {
+    final service = _StockingService();
+    final inspections = Completer<List<Map<String, dynamic>>>();
+    var inspectionsRequested = false;
+    final lot = FarmingBatchRecord.fromJson({
+      'id': 'lot-1',
+      'status': 'Allocating',
+      'quantity': 5,
+      'farmingAreaIds': ['area-1'],
+    });
+    final task = CrabLotStockingTask(
+      assignmentId: 'assignment-1',
+      crabLotId: lot.id,
+      lotCode: 'LOT-1',
+      lotStatus: 'Allocating',
+      inspectionReportId: 'report-1',
+      farmingAreaId: 'area-1',
+      responsibleManagerId: 'manager-1',
+      assignedStaffUserId: 'staff-1',
+      activeStaffUserIds: const ['staff-1'],
+      targetQuantity: 5,
+      registeredQuantity: 2,
+      remainingQuantity: 3,
+      assignmentStatus: CrabLotStockingAssignmentStatus.inProgress,
+      assignedAt: DateTime(2026),
+      startedAt: DateTime(2026),
+      stockedAt: null,
+      closedAt: null,
+      lotConcurrencyVersion: 1,
+      assignmentConcurrencyVersion: 1,
+      updatedAt: null,
+      isResponsibleManager: true,
+      isAssignedStaff: false,
+    );
+
+    await tester.pumpWidget(MaterialApp(
+      home: Scaffold(
+        body: SingleChildScrollView(
+          child: CrabLotMultiAreaSection(
+            service: service,
+            lot: lot,
+            areaNames: const {'area-1': 'Khu 1'},
+            enabled: false,
+            scopeCurrent: () => true,
+            onWorkflowRefresh: () async {},
+            loadInspections: (_) {
+              inspectionsRequested = true;
+              return inspections.future;
+            },
+          ),
+        ),
+      ),
+    ));
+    expect(service.tasksRequested, isTrue);
+    expect(inspectionsRequested, isTrue);
+    expect(service.staffRequested, isFalse);
+
+    service.tasks.complete([task]);
+    await tester.pump();
+    expect(service.staffRequested, isFalse);
+
+    inspections.complete([]);
+    await tester.pump();
+    expect(service.staffRequested, isTrue);
+    expect(find.text('Đang thả cua'), findsOneWidget);
+    expect(find.text('staff-1'), findsOneWidget);
+    expect(
+        tester
+            .widget<IconButton>(find.byWidgetPredicate((widget) =>
+                widget is IconButton && widget.tooltip == 'Tải lại'))
+            .onPressed,
+        isNotNull);
+
+    service.staff.complete([
+      const HarvestAssignmentStaff(id: 'staff-1', fullName: 'Nhân viên A'),
+    ]);
+    await tester.pump();
+    expect(find.text('Nhân viên A'), findsOneWidget);
+    expect(find.text('staff-1'), findsNothing);
+  });
+
+  for (final available in [8, 4]) {
+    testWidgets('single-area stocking with $available available boxes',
+        (tester) async {
+      await tester.binding.setSurfaceSize(const Size(1400, 850));
+      addTearDown(() => tester.binding.setSurfaceSize(null));
+      final service = _StockingService()..availableBoxes = available;
+      service.tasks.complete([]);
+      service.staff.complete([
+        const HarvestAssignmentStaff(id: 'staff-1', fullName: 'Nhân viên A'),
+      ]);
+      final lot = FarmingBatchRecord.fromJson({
+        'id': 'lot-1',
+        'status': 'PendingStocking',
+        'quantity': 5,
+        'registrationTargetQuantity': 5,
+        'farmingAreaIds': ['area-1'],
+      });
+
+      await tester.pumpWidget(MaterialApp(
+        home: Scaffold(
+          body: SingleChildScrollView(
+            child: CrabLotMultiAreaSection(
+              service: service,
+              lot: lot,
+              areaNames: const {'area-1': 'Khu 1'},
+              enabled: true,
+              scopeCurrent: () => true,
+              onWorkflowRefresh: () async {},
+              loadInspections: (_) async => [],
+            ),
+          ),
+        ),
+      ));
+      await tester.pumpAndSettle();
+      expect(find.text('Phân bổ cua theo sức chứa'), findsNothing);
+      await tester.tap(find.text('Phân công thả cua'));
+      await tester.pumpAndSettle();
+
+      if (available < 5) {
+        expect(find.textContaining('Thiếu 1 hộp'), findsOneWidget);
+        expect(service.savedPlan, isNull);
+        expect(service.staffRequested, isFalse);
+      } else {
+        expect(service.savedPlan, {'area-1': 5});
+        expect(find.text('Xác nhận phân bổ'), findsNothing);
+        expect(find.text('Phân công thả cua · Khu 1'), findsOneWidget);
+        await tester.tap(find.text('Nhân viên A'));
+        await tester.pumpAndSettle();
+        await tester.tap(find.text('Xác nhận'));
+        await tester.pumpAndSettle();
+        expect(service.assignedStaff, ['staff-1']);
+      }
+    });
+  }
+}
