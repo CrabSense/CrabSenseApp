@@ -37,6 +37,40 @@ void main() {
     );
   });
 
+  test('direct inspection stepper skips the unused inspection stage', () {
+    const steps = [
+      CrabLotWorkflowStatus.pending,
+      CrabLotWorkflowStatus.pendingStocking,
+      CrabLotWorkflowStatus.pendingAssignment,
+      CrabLotWorkflowStatus.waitingStocking,
+      CrabLotWorkflowStatus.allocating,
+      CrabLotWorkflowStatus.completed,
+    ];
+    for (final status in steps) {
+      expect(status.detailProgressSteps, steps);
+    }
+    expect(CrabLotWorkflowStatus.cancelled.detailProgressSteps, [
+      CrabLotWorkflowStatus.pending,
+      CrabLotWorkflowStatus.cancelled,
+    ]);
+  });
+
+  test('a legacy lot still in inspection shows the active inspection stage', () {
+    final status = lot({'status': 'Inspecting'}).displayWorkflowStatus;
+    expect(status, CrabLotWorkflowStatus.inspecting);
+    expect(status.detailProgressSteps.indexOf(status), 1);
+    expect(status.detailProgressSteps[1].label, 'Đang kiểm tra');
+  });
+
+  test('inbound stages label the lot without changing operation eligibility', () {
+    final item = lot({'status': 'Allocating', 'inboundStage': 'PENDING_ASSIGNMENT'});
+    expect(item.inboundDisplayStatus.label, 'Chờ phân công');
+    expect(item.workflowStatus, CrabLotWorkflowStatus.allocating);
+    final rejected = lot({'status': 'Cancelled', 'inboundStage': 'REJECTED'});
+    expect(rejected.inboundDisplayStatus.label, 'Không tiếp nhận');
+    expect(rejected.workflowStatus, CrabLotWorkflowStatus.cancelled);
+  });
+
   // CT-01
   test('canonical workflow states and supported aliases normalize correctly',
       () {

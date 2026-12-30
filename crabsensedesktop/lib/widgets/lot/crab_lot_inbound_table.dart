@@ -211,7 +211,7 @@ class CrabLotInboundTable extends StatelessWidget {
         _quantityCell(lot.actualReceivedQuantity),
         _quantityCell(lot.inspectionDeadQuantity, highlight: true),
         DataCell(CrabLotStatusBadge(
-            status: lot.displayWorkflowStatus, isClosed: lot.isClosed)),
+            status: lot.inboundDisplayStatus, isClosed: lot.isClosed)),
         DataCell(
           Row(
             mainAxisSize: MainAxisSize.min,

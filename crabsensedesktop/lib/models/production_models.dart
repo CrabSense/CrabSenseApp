@@ -628,6 +628,9 @@ class FarmingBatchRecord {
     required this.status,
     this.rawWorkflowStatus,
     this.registrationTargetQuantity,
+    this.inboundStage,
+    this.stockingAreasTotal,
+    this.stockingAreasCompleted,
     this.registeredQuantity,
     this.actualReceivedQuantity,
     this.inspectionDeadQuantity,
@@ -679,6 +682,21 @@ class FarmingBatchRecord {
 
   /// Nullable server-authoritative registration progress.
   final int? registrationTargetQuantity;
+  final String? inboundStage;
+  final int? stockingAreasTotal;
+  final int? stockingAreasCompleted;
+
+  CrabLotWorkflowStatus get inboundDisplayStatus => switch (inboundStage) {
+        'PENDING_INSPECTION' => CrabLotWorkflowStatus.pending,
+        'PENDING_ALLOCATION' => CrabLotWorkflowStatus.pendingStocking,
+        'PENDING_ASSIGNMENT' => CrabLotWorkflowStatus.pendingAssignment,
+        'PENDING_STOCKING' => CrabLotWorkflowStatus.waitingStocking,
+        'STOCKING_IN_PROGRESS' => CrabLotWorkflowStatus.allocating,
+        'COMPLETED' => CrabLotWorkflowStatus.completed,
+        'REJECTED' => CrabLotWorkflowStatus.rejected,
+        'CANCELLED' => CrabLotWorkflowStatus.cancelled,
+        _ => displayWorkflowStatus,
+      };
   final int? registeredQuantity;
   final int? remainingQuantity;
   final String? name;
@@ -892,6 +910,9 @@ class FarmingBatchRecord {
       status: (json['status'] ?? json['Status'] ?? '').toString(),
       rawWorkflowStatus:
           (json['workflowStatus'] ?? json['WorkflowStatus'])?.toString(),
+      inboundStage: (json['inboundStage'] ?? json['InboundStage'])?.toString(),
+      stockingAreasTotal: _parseRegistrationQuantity(json['stockingAreasTotal'] ?? json['StockingAreasTotal']),
+      stockingAreasCompleted: _parseRegistrationQuantity(json['stockingAreasCompleted'] ?? json['StockingAreasCompleted']),
       registrationTargetQuantity: _parseRegistrationQuantity(
         json['registrationTargetQuantity'] ??
             json['RegistrationTargetQuantity'],

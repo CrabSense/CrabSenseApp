@@ -15,6 +15,9 @@ enum CrabLotWorkflowStatus {
   // Progress stages derived by the lot API.
   inspecting,
   pendingStocking,
+  pendingAssignment,
+  waitingStocking,
+  rejected,
 
   allocating,
   pendingApproval,
@@ -37,6 +40,9 @@ extension CrabLotWorkflowStatusX on CrabLotWorkflowStatus {
         CrabLotWorkflowStatus.inspecting => 'Inspecting',
         CrabLotWorkflowStatus.pendingStocking => 'PendingStocking',
         CrabLotWorkflowStatus.allocating => 'Allocating',
+        CrabLotWorkflowStatus.pendingAssignment => 'PENDING_ASSIGNMENT',
+        CrabLotWorkflowStatus.waitingStocking => 'PENDING_STOCKING',
+        CrabLotWorkflowStatus.rejected => 'REJECTED',
         CrabLotWorkflowStatus.pendingApproval => 'PendingApproval',
         CrabLotWorkflowStatus.completed => 'Completed',
         CrabLotWorkflowStatus.cancelled => 'Cancelled',
@@ -46,18 +52,42 @@ extension CrabLotWorkflowStatusX on CrabLotWorkflowStatus {
   String get label => switch (this) {
         CrabLotWorkflowStatus.pending => 'Chờ kiểm tra',
         CrabLotWorkflowStatus.inspecting => 'Đang kiểm tra',
-        CrabLotWorkflowStatus.pendingStocking => 'Chờ phân hộp',
-        CrabLotWorkflowStatus.allocating => 'Đang phân hộp',
+        CrabLotWorkflowStatus.pendingStocking => 'Chờ phân bổ',
+        CrabLotWorkflowStatus.pendingAssignment => 'Chờ phân công',
+        CrabLotWorkflowStatus.waitingStocking => 'Chờ thả cua',
+        CrabLotWorkflowStatus.rejected => 'Không tiếp nhận',
+        CrabLotWorkflowStatus.allocating => 'Đang thả cua',
         CrabLotWorkflowStatus.pendingApproval => 'Chờ phê duyệt',
         CrabLotWorkflowStatus.completed => 'Đã hoàn tất',
         CrabLotWorkflowStatus.cancelled => 'Đã hủy',
         CrabLotWorkflowStatus.unknown => 'Không xác định',
       };
 
+  List<CrabLotWorkflowStatus> get detailProgressSteps => [
+        CrabLotWorkflowStatus.pending,
+        if (this == CrabLotWorkflowStatus.inspecting)
+          CrabLotWorkflowStatus.inspecting,
+        if (this == CrabLotWorkflowStatus.cancelled ||
+            this == CrabLotWorkflowStatus.rejected)
+          this
+        else ...[
+          CrabLotWorkflowStatus.pendingStocking,
+          CrabLotWorkflowStatus.pendingAssignment,
+          CrabLotWorkflowStatus.waitingStocking,
+          CrabLotWorkflowStatus.allocating,
+          if (this == CrabLotWorkflowStatus.pendingApproval)
+            CrabLotWorkflowStatus.pendingApproval,
+          CrabLotWorkflowStatus.completed,
+        ],
+      ];
+
   Color get color => switch (this) {
         CrabLotWorkflowStatus.pending => kLotAmber,
         CrabLotWorkflowStatus.inspecting => kLotCyan,
-        CrabLotWorkflowStatus.pendingStocking => kLotAmber,
+        CrabLotWorkflowStatus.pendingStocking ||
+        CrabLotWorkflowStatus.pendingAssignment ||
+        CrabLotWorkflowStatus.waitingStocking => kLotAmber,
+        CrabLotWorkflowStatus.rejected => DashboardColors.risk,
         CrabLotWorkflowStatus.allocating => kLotBlue,
         CrabLotWorkflowStatus.pendingApproval => kLotTeal,
         CrabLotWorkflowStatus.completed => DashboardColors.brandGreen,
@@ -75,7 +105,10 @@ extension CrabLotWorkflowStatusX on CrabLotWorkflowStatus {
   bool get isFilterable =>
       (isCanonical && this != CrabLotWorkflowStatus.pendingApproval) ||
       this == CrabLotWorkflowStatus.inspecting ||
-      this == CrabLotWorkflowStatus.pendingStocking;
+      this == CrabLotWorkflowStatus.pendingStocking ||
+      this == CrabLotWorkflowStatus.pendingAssignment ||
+      this == CrabLotWorkflowStatus.waitingStocking ||
+      this == CrabLotWorkflowStatus.rejected;
 
   bool get isTerminal =>
       this == CrabLotWorkflowStatus.completed ||

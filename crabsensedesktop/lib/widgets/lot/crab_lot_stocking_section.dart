@@ -264,11 +264,14 @@ class _CrabLotStockingSectionState extends State<CrabLotStockingSection> {
         '${two(local.hour)}:${two(local.minute)}';
   }
 
-  String _status(CrabLotStockingAssignmentStatus value) => switch (value) {
-        CrabLotStockingAssignmentStatus.assigned => 'Chờ nhân viên bắt đầu',
-        CrabLotStockingAssignmentStatus.inProgress => 'Đang thả cua',
+  String _status(CrabLotStockingAssignmentStatus value, bool targetReached) =>
+      switch (value) {
+        CrabLotStockingAssignmentStatus.assigned => 'Đã phân công',
+        CrabLotStockingAssignmentStatus.inProgress => targetReached
+            ? 'Đủ chỉ tiêu · Chờ xác nhận'
+            : 'Đang thả cua',
         CrabLotStockingAssignmentStatus.summarySubmitted =>
-          'Đã gửi báo cáo thả cua',
+          'Đã gửi tổng kết',
         CrabLotStockingAssignmentStatus.completed => 'Đã hoàn thành',
       };
 
@@ -393,7 +396,8 @@ class _CrabLotStockingSectionState extends State<CrabLotStockingSection> {
                   const SizedBox(width: 9),
                   Expanded(
                     child: Text(
-                      _status(assignment.status),
+                      _status(assignment.status,
+                          details.registeredQuantity >= assignment.targetQuantity),
                       style: TextStyle(
                         color: _statusColor(assignment.status),
                         fontWeight: FontWeight.w700,
@@ -456,7 +460,7 @@ class _CrabLotStockingSectionState extends State<CrabLotStockingSection> {
                   children: [
                     Expanded(
                       child: Text(
-                        'Tiến độ đăng ký',
+                        'Tiến độ phân hộp',
                         style: Theme.of(context).textTheme.titleSmall,
                       ),
                     ),

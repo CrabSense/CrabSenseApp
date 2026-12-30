@@ -399,7 +399,7 @@ class CrabLotInboundService extends ChangeNotifier {
     final counted = <String>{};
     for (final lot in _lots) {
       if (!counted.add(lot.id)) continue;
-      final status = switch (lot.displayWorkflowStatus) {
+      final status = switch (lot.inboundDisplayStatus) {
         CrabLotWorkflowStatus.inspecting => CrabLotWorkflowStatus.pending,
         CrabLotWorkflowStatus.pendingApproval => CrabLotWorkflowStatus.allocating,
         final status => status,
@@ -457,7 +457,7 @@ class CrabLotInboundService extends ChangeNotifier {
     final q = _search.trim().toLowerCase();
     final list = _lots.where((lot) {
       if (_statusFilter != null &&
-          (lot.isClosed || lot.displayWorkflowStatus != _statusFilter)) {
+          (lot.isClosed || lot.inboundDisplayStatus != _statusFilter)) {
         return false;
       }
       if (_supplierFilter.isNotEmpty &&

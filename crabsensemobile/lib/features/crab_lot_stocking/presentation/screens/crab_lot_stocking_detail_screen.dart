@@ -474,6 +474,9 @@ class _CrabLotStockingDetailScreenState
             }
             final starting = provider.starting(task);
             final details = provider.startingDetails(task) ?? provider.details;
+            final status = provider.areaCompletionConfirmed(task)
+                ? CrabLotStockingAssignmentStatus.completed
+                : details?.assignment.status ?? task.assignmentStatus;
             return RefreshIndicator(
               onRefresh: () async {
                 if (provider.starting(task)) return;
@@ -615,6 +618,12 @@ class _CrabLotStockingDetailScreenState
                                 ),
                               ],
                             ),
+                            if (inboundStageLabel(details.inboundStage)
+                                case final label?)
+                              Padding(
+                                padding: const EdgeInsets.only(top: 8),
+                                child: Text('Trạng thái lô: $label'),
+                              ),
                             const SizedBox(height: 14),
                             Align(
                               alignment: Alignment.centerLeft,
@@ -625,17 +634,18 @@ class _CrabLotStockingDetailScreenState
                                 ),
                                 decoration: BoxDecoration(
                                   color: _statusBackground(
-                                    details.assignment.status,
+                                    status,
                                   ),
                                   borderRadius: BorderRadius.circular(30),
                                 ),
                                 child: Text(
                                   stockingStatusLabel(
-                                    details.assignment.status,
+                                    status,
+                                    remainingQuantity: details.remainingQuantity,
                                   ),
                                   style: TextStyle(
                                     color: _statusColor(
-                                      details.assignment.status,
+                                      status,
                                     ),
                                     fontSize: 12,
                                     fontWeight: FontWeight.w700,
@@ -683,7 +693,7 @@ class _CrabLotStockingDetailScreenState
                               children: [
                                 const Expanded(
                                   child: Text(
-                                    'Tiến độ đăng ký',
+                                    'Tiến độ phân hộp',
                                     style: TextStyle(
                                       color: CrabSenseColors.textPrimary,
                                       fontWeight: FontWeight.w700,
@@ -809,9 +819,6 @@ class _CrabLotStockingDetailScreenState
             }
             final completed = provider.areaCompletionConfirmed(task);
             final completing = provider.areaActionBusy(task);
-            if (completed && details.assignment.isInProgress) {
-              actions.add(const Text('Đã hoàn thành khu'));
-            }
             if (details.assignment.isInProgress && !completed) {
               if (details.remainingQuantity > 0)
                 actions.add(OutlinedButton(
@@ -819,8 +826,6 @@ class _CrabLotStockingDetailScreenState
                       ? () => _reportShortfall(context, details.remainingQuantity) : null,
                   child: const Text('Báo thiếu cua'),
                 ));
-              if (details.remainingQuantity == 0 && !completing)
-                actions.add(const Text('Đủ chỉ tiêu · Chờ xác nhận'));
               if (details.remainingQuantity == 0)
                 actions.add(FilledButton.icon(
                   onPressed: provider.canCompleteArea(task) ? () async {

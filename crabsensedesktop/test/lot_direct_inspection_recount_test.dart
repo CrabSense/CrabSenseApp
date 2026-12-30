@@ -155,7 +155,7 @@ void main() {
     await enter('Số cua tiếp nhận', '0');
     await tester.tap(confirm);
     await tester.pumpAndSettle();
-    expect(find.textContaining('lô sẽ chuyển sang Đã hủy'), findsOneWidget);
+    expect(find.textContaining('lô sẽ chuyển sang Không tiếp nhận'), findsOneWidget);
     expect(result, isNull);
     await tester.tap(find.widgetWithText(TextButton, 'Quay lại'));
     await tester.pumpAndSettle();
@@ -217,7 +217,7 @@ void main() {
         findsOneWidget);
     expect(find.textContaining('Kết quả kiểm tra sẽ được lưu'), findsOneWidget);
     expect(result, isNull);
-    await tester.tap(find.widgetWithText(FilledButton, 'Xác nhận hủy lô'));
+    await tester.tap(find.widgetWithText(FilledButton, 'Xác nhận không tiếp nhận'));
     await tester.pumpAndSettle();
     expect(result?.actualQuantity, 99);
     expect(result?.acceptedQuantity, 0);

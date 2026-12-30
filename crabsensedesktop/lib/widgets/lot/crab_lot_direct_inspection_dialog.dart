@@ -289,7 +289,7 @@ class _CrabLotDirectInspectionDialogState
         context: context,
         barrierDismissible: false,
         builder: (dialogContext) => AlertDialog(
-          title: const Text('Xác nhận hủy lô'),
+          title: const Text('Xác nhận không tiếp nhận'),
           content: ConstrainedBox(
             constraints: const BoxConstraints(maxWidth: 360),
             child: Column(
@@ -303,7 +303,7 @@ class _CrabLotDirectInspectionDialogState
                 ),
                 const SizedBox(height: 8),
                 const Text(
-                  'Kết quả kiểm tra sẽ được lưu và lô sẽ chuyển sang Đã hủy.',
+                  'Kết quả kiểm tra sẽ được lưu và lô sẽ chuyển sang Không tiếp nhận.',
                 ),
               ],
             ),
@@ -319,7 +319,7 @@ class _CrabLotDirectInspectionDialogState
                 foregroundColor: Theme.of(dialogContext).colorScheme.onError,
               ),
               onPressed: () => Navigator.of(dialogContext).pop(true),
-              child: const Text('Xác nhận hủy lô'),
+              child: const Text('Xác nhận không tiếp nhận'),
             ),
           ],
         ),
