@@ -57,15 +57,92 @@ void main() {
       'flutter/assets',
       (message) async {
         final asset = const StringCodec().decodeMessage(message);
-        return asset != null && asset.startsWith('BeVietnamPro-')
-            ? font
-            : null;
+        return asset != null && asset.startsWith('BeVietnamPro-') ? font : null;
       },
     );
   });
   tearDown(() {
-    binding.defaultBinaryMessenger.setMockMessageHandler('flutter/assets', null);
+    binding.defaultBinaryMessenger
+        .setMockMessageHandler('flutter/assets', null);
     google_fonts.assetManifest = null;
+  });
+
+  testWidgets('Manager giao nhiều loại và size theo từng ngăn', (tester) async {
+    Map<String, dynamic>? submitted;
+    final service = HarvestSalesService(
+      session: session,
+      api: CloudApiClient(client: MockClient((request) async {
+        if (request.method == 'POST') {
+          expect(request.url.path, '/api/frozen-dispatches');
+          submitted = jsonDecode(request.body) as Map<String, dynamic>;
+          return http.Response('{"success":true}', 200);
+        }
+        final data = switch (request.url.path) {
+          '/api/harvest-assignments/staff' => [
+              {'id': 'staff-a', 'fullName': 'Staff A'}
+            ],
+          '/api/frozen-cabinets' => {
+              'cabinets': [
+                {'id': 'cabinet-a'}
+              ],
+              'stock': [
+                {
+                  'binId': 'bin-a',
+                  'binLabel': 'Tủ A · A1',
+                  'lotId': 'lot-a',
+                  'isSoftshell': true,
+                  'grade': 'XL',
+                  'available': 4
+                },
+                {
+                  'binId': 'bin-b',
+                  'binLabel': 'Tủ A · A2',
+                  'lotId': 'lot-a',
+                  'isSoftshell': false,
+                  'grade': 'L',
+                  'available': 3
+                },
+              ],
+            },
+          _ => <Object>[],
+        };
+        return http.Response(jsonEncode({'success': true, 'data': data}), 200,
+            headers: {'content-type': 'application/json; charset=utf-8'});
+      })),
+    );
+    addTearDown(service.dispose);
+    await tester.pumpWidget(MaterialApp(
+        home: Builder(
+      builder: (context) => TextButton(
+          onPressed: () => showFrozenDispatches(context, service),
+          child: const Text('Tạo phiếu')),
+    )));
+    await tester.tap(find.text('Tạo phiếu'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.byType(DropdownButtonFormField<String>));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Staff A').last);
+    await tester.pumpAndSettle();
+    await tester.enterText(find.byKey(const ValueKey('bin-a')), '4');
+    await tester.enterText(find.byKey(const ValueKey('bin-b')), '2');
+    await tester.tap(find.text('Giao yêu cầu xuất'));
+    await tester.pumpAndSettle();
+    expect(submitted?['lines'], [
+      {
+        'frozenLotId': 'lot-a',
+        'binId': 'bin-a',
+        'isSoftshell': true,
+        'grade': 'XL',
+        'quantity': 4
+      },
+      {
+        'frozenLotId': 'lot-a',
+        'binId': 'bin-b',
+        'isSoftshell': false,
+        'grade': 'L',
+        'quantity': 2
+      },
+    ]);
   });
 
   testWidgets('Manager giao 100 cua lột từ hai lô', (tester) async {
@@ -79,14 +156,26 @@ void main() {
           return http.Response('{"success":true}', 200);
         }
         final data = switch (request.url.path) {
+          '/api/frozen-cabinets' => {'cabinets': [], 'stock': []},
           '/api/harvest-assignments/staff' => [
               {'id': 'staff-a', 'fullName': 'Staff A'},
             ],
           '/api/frozen-lots' => [
-              {...lot, 'id': 'lot-b', 'lotCode': 'FZM-11', 'quantity': 50,
-                'frozenDate': '2026-11-01', 'expiryDate': '2027-05-01'},
-              {...lot, 'lotCode': 'FZM-10', 'quantity': 70,
-                'frozenDate': '2026-10-01', 'expiryDate': '2027-04-01'},
+              {
+                ...lot,
+                'id': 'lot-b',
+                'lotCode': 'FZM-11',
+                'quantity': 50,
+                'frozenDate': '2026-11-01',
+                'expiryDate': '2027-05-01'
+              },
+              {
+                ...lot,
+                'lotCode': 'FZM-10',
+                'quantity': 70,
+                'frozenDate': '2026-10-01',
+                'expiryDate': '2027-04-01'
+              },
             ],
           _ => <Object>[],
         };
@@ -105,7 +194,8 @@ void main() {
     )));
     await tester.tap(find.text('Mở yêu cầu'));
     await tester.pumpAndSettle();
-    await tester.tap(find.widgetWithText(DropdownButtonFormField<String>, 'Người xử lý'));
+    await tester.tap(
+        find.widgetWithText(DropdownButtonFormField<String>, 'Người xử lý'));
     await tester.pumpAndSettle();
     await tester.tap(find.text('Staff A').last);
     await tester.pumpAndSettle();
@@ -253,8 +343,11 @@ void main() {
                     'quantity': 1,
                     'weightKg': 0.25,
                     'items': [
-                      {'crabCode': 'CRAB-RECEIPT', 'weightGram': 250,
-                        'barcode': 'FC-RECEIPT-01'}
+                      {
+                        'crabCode': 'CRAB-RECEIPT',
+                        'weightGram': 250,
+                        'barcode': 'FC-RECEIPT-01'
+                      }
                     ],
                   },
                 ],
@@ -613,18 +706,18 @@ void main() {
                   'frozenLotId': 'lot-a',
                 }
               : request.url.path == '/api/frozen-storage-transactions'
-              ? [
-                  for (final number in [42, 43])
-                    {
-                      'id': 'tx-$number',
-                      'type': type,
-                      'status': 'Completed',
-                      'transactionCode': 'TX-$number',
-                      'farmingAreaId': 'area-a',
-                      'frozenLotId': 'lot-a',
-                    },
-                ]
-              : <Object>[];
+                  ? [
+                      for (final number in [42, 43])
+                        {
+                          'id': 'tx-$number',
+                          'type': type,
+                          'status': 'Completed',
+                          'transactionCode': 'TX-$number',
+                          'farmingAreaId': 'area-a',
+                          'frozenLotId': 'lot-a',
+                        },
+                    ]
+                  : <Object>[];
           return http.Response(
               jsonEncode({'success': true, 'data': data}), 200);
         })),
@@ -691,7 +784,7 @@ void main() {
       expectedArea: 'area-a',
       location: ' Tủ 2 ',
     );
-    expect(created, (id: 'lot-a', lotCode: 'FZ-SERVER'));
+    expect(created, (id: 'lot-a', lotCode: 'FZ-SERVER', capacityWarning: ''));
     expect(
       await service.loadFrozenLotBarcodePng(created.id, expectedArea: 'area-a'),
       png,
@@ -720,8 +813,9 @@ void main() {
             'isOpenForInbound': true,
           });
           return http.Response(
-            '{"success":true,"data":{"id":"lot-new","lotCode":"FZ-SERVER"}}',
+            '{"success":true,"data":{"id":"lot-new","lotCode":"FZ-SERVER","capacityWarning":"Kho hết ngăn XL. Đã gửi thông báo cho Farm Admin."}}',
             201,
+            headers: {'content-type': 'application/json; charset=utf-8'},
           );
         }
         return http.Response.bytes(png, 200,
@@ -781,6 +875,7 @@ void main() {
       'GET /api/frozen-lots/lot-new/barcode.png',
     ]);
     expect(find.text('Đã tạo lô cấp đông FZ-SERVER'), findsOneWidget);
+    expect(find.text('Kho hết ngăn XL. Đã gửi thông báo cho Farm Admin.'), findsOneWidget);
     expect(find.byType(Image), findsOneWidget);
     expect(find.text('Lưu ảnh'), findsOneWidget);
     expect(tester.takeException(), isNull);

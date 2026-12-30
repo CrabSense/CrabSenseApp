@@ -81,8 +81,9 @@ class _FrozenDispatchTrackingState extends State<FrozenDispatchTracking> {
           ? ''
           : formatHarvestInstant(row['createdAt']);
 
-  String _type(Map<String, dynamic> row) =>
-      row['isSoftshell'] == true ? 'Cua lột' : 'Cua vỏ cứng';
+  String _type(Map<String, dynamic> row) => row['mixedTypes'] == true
+      ? 'Nhiều loại cua'
+      : (row['isSoftshell'] == true ? 'Cua lột' : 'Cua vỏ cứng');
 
   String _staff(Map<String, dynamic> row) =>
       row['staffName']?.toString().trim().isNotEmpty == true
@@ -379,6 +380,9 @@ class _FrozenDispatchTrackingState extends State<FrozenDispatchTracking> {
             ),
             if (line['lotCode'] case final String code when code.isNotEmpty)
               SelectableText('Mã lô: $code'),
+            if (line['binId'] != null)
+              Text(
+                  '${line['binLabel']} · Size ${line['grade']} · ${line['isSoftshell'] == true ? 'Cua lột' : 'Cua vỏ cứng'}'),
             Text('${line['quantity']} con · ${line['weightKg']} kg'),
             if (!_finished(row))
               Text(line['wholeTypeGroup'] == true

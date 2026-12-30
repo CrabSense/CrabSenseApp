@@ -554,6 +554,10 @@ class _FrozenManagerTabState extends State<FrozenManagerTab> {
                         Text('Vị trí cua lột: ${_value(current, 'softshellStorageLocation')}'),
                       if (_value(current, 'hardshellStorageLocation').isNotEmpty)
                         Text('Vị trí cua thịt: ${_value(current, 'hardshellStorageLocation')}'),
+                      if (_value(current, 'softshellStorageLocation').isEmpty &&
+                          _value(current, 'hardshellStorageLocation').isEmpty &&
+                          _value(current, 'storageLocation').isNotEmpty)
+                        Text('Vị trí: ' + _value(current, 'storageLocation')),
                       if (!approve)
                         TextField(
                           enabled: !working,
@@ -645,6 +649,75 @@ class _FrozenManagerTabState extends State<FrozenManagerTab> {
     }
   }
 
+  Future<void> _showCabinets() async {
+    var overview = widget.service.loadCabinets();
+    await showDialog<void>(
+      context: context,
+      builder: (_) => StatefulBuilder(
+        builder: (context, setDialogState) => AlertDialog(
+          title: const Text('Tủ đông trong khu'),
+          content: SizedBox(
+            width: 520,
+            child: FutureBuilder<Map<String, dynamic>>(
+              future: overview,
+              builder: (context, snapshot) {
+                if (snapshot.connectionState != ConnectionState.done) {
+                  return const LinearProgressIndicator();
+                }
+                if (snapshot.hasError) {
+                  return TextButton(
+                    onPressed: () => setDialogState(
+                        () => overview = widget.service.loadCabinets()),
+                    child: const Text('Không tải được tủ đông. Thử lại'),
+                  );
+                }
+                final data = snapshot.data!;
+                final cabinets = (data['cabinets'] as List).whereType<Map>();
+                final stock = (data['stock'] as List).whereType<Map>();
+                if (cabinets.isEmpty) {
+                  return const Text('Khu này chưa có tủ đông.');
+                }
+                return SingleChildScrollView(
+                  child: Column(
+                    mainAxisSize: MainAxisSize.min,
+                    children: [
+                      for (final cabinet in cabinets)
+                        ExpansionTile(
+                          title: Text('${cabinet['name']}'),
+                          subtitle: Text(cabinet['active'] == true
+                              ? 'Đang sử dụng'
+                              : 'Đã ngừng sử dụng'),
+                          children: [
+                            if ((cabinet['bins'] as List).isEmpty)
+                              const ListTile(title: Text('Tủ này chưa có ngăn.')),
+                            for (final bin in (cabinet['bins'] as List).whereType<Map>())
+                              ListTile(
+                                title: Text('${bin['name']} · Size ${bin['grade']}'),
+                                subtitle: Text([
+                                  '${bin['occupied']}/${bin['capacity']} chỗ đã chiếm',
+                                  if (bin['active'] != true) 'Đã ngừng sử dụng',
+                                  for (final row in stock.where((row) => row['binId'] == bin['id']))
+                                    '${frozenLotDisplayName(Map<String, dynamic>.from(row))} · '
+                                    '${row['isSoftshell'] == true ? 'Cua lột' : 'Cua vỏ cứng'} · '
+                                    '${row['available']} con có thể xuất',
+                                ].join('\n')),
+                              ),
+                          ],
+                        ),
+                    ],
+                  ),
+                );
+              },
+            ),
+          ),
+          actions: [
+            TextButton(onPressed: () => Navigator.of(context).pop(), child: const Text('Đóng')),
+          ],
+        ),
+      ),
+    );
+  }
+
   @override
   Widget build(BuildContext context) {
     if (!widget.service.canManageFrozen)
@@ -658,6 +731,10 @@ class _FrozenManagerTabState extends State<FrozenManagerTab> {
               Expanded(
                   child: Text('Kho đông lạnh — ${widget.service.areaName}',
                       style: Theme.of(context).textTheme.titleLarge)),
+              IconButton(
+                  tooltip: 'Xem tủ đông',
+                  onPressed: _showCabinets,
+                  icon: const Icon(Icons.storage_outlined)),
               FilledButton.icon(
                   onPressed: _busy ? null : _createLot,
                   icon: const Icon(Icons.add),

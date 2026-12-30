@@ -45,6 +45,8 @@ class _HarvestInboundConfirmationCardState
   String? _error;
   bool _loading = false;
   bool _sending = false;
+  bool _hasActiveBins = false;
+  List<Map<String, dynamic>> _placement = [];
 
   String _text(Map row, String key) {
     final pascal = '${key[0].toUpperCase()}${key.substring(1)}';
@@ -101,7 +103,7 @@ class _HarvestInboundConfirmationCardState
     });
 
     try {
-      final (vouchers, lots, transactions) = await (
+      final (vouchers, lots, transactions, cabinets) = await (
         _loadForInbound('danh sách phiếu thu hoạch', _loadAllVouchers),
         _loadForInbound(
           'danh sách lô đang nhận cua',
@@ -113,10 +115,26 @@ class _HarvestInboundConfirmationCardState
           );
           return _rows(_data(response.data));
         }),
+        _loadForInbound('cấu hình tủ đông', () async {
+          final response = await _api.get<dynamic>(
+            '/frozen-cabinets',
+            queryParameters: {'farmingAreaId': widget.areaId},
+          );
+          final data = _data(response.data) as Map;
+          return _rows(data['cabinets']);
+        }),
       ).wait;
       if (!mounted) return;
       setState(() {
         _loaded = true;
+        _hasActiveBins = cabinets.any(
+          (cabinet) =>
+              cabinet['active'] == true &&
+              (cabinet['bins'] as List? ?? []).whereType<Map>().any(
+                (bin) => bin['active'] == true,
+              ),
+        );
+        _placement = [];
         _transactions
           ..clear()
           ..addEntries(
@@ -141,7 +159,6 @@ class _HarvestInboundConfirmationCardState
         _openLots = lots.items;
         _lotPage = 1;
         _hasMoreLots = lots.hasMore;
-        _locations.clear();
         _voucherId = null;
         _lotId = _openLots.length == 1 && !_hasMoreLots
             ? _text(_openLots.first, 'id')
@@ -149,8 +166,8 @@ class _HarvestInboundConfirmationCardState
         _lotItems = [];
       });
     } on ParallelWaitError catch (e) {
-      final (voucherError, lotError, transactionError) = e.errors;
-      final failures = [voucherError, lotError, transactionError]
+      final (voucherError, lotError, transactionError, cabinetError) = e.errors;
+      final failures = [voucherError, lotError, transactionError, cabinetError]
           .whereType<AsyncError>()
           .map((failure) => harvestErrorMessage(failure.error))
           .join('\n');
@@ -265,6 +282,15 @@ class _HarvestInboundConfirmationCardState
       final items = _rows(_data(response.data));
       setState(() {
         _lotItems = items;
+        _placement = [
+          for (final item in _pendingVoucherItems)
+            if (_text(item, 'frozenBinId').isNotEmpty)
+              {
+                'location': _text(item, 'storageLocation'),
+                'crabCode': _text(item, 'crabCode'),
+                'grade': _text(item, 'grade'),
+              },
+        ];
         _itemsLoaded = true;
       });
     } catch (e) {
@@ -306,8 +332,6 @@ class _HarvestInboundConfirmationCardState
         _pendingWeightGrams(items).round() == (weightKg * 1000).round();
   }
 
-  final _locations = <bool, String>{};
-
   bool? _crabType(Map<String, dynamic> item) =>
       switch (_text(item, 'isSoftshell').toLowerCase()) {
         'true' => true,
@@ -317,29 +341,11 @@ class _HarvestInboundConfirmationCardState
 
   String _typeLabel(bool softshell) => softshell ? 'Cua lột' : 'Cua thịt';
 
-  String _locationKey(String value) =>
-      value.trim().toLowerCase().replaceAll(RegExp(r'\s+'), ' ');
-
-  bool _validLocations(List<Map<String, dynamic>> items) {
-    final types = items.map(_crabType).toSet();
-    if (types.isEmpty || types.contains(null)) return false;
-    final positions = <String>{};
-    for (final type in types) {
-      final location = _locations[type]?.trim() ?? '';
-      if (location.isEmpty ||
-          location.length > 200 ||
-          !positions.add(_locationKey(location)))
-        return false;
-    }
-    return true;
-  }
-
-  bool get _canSend {
+  bool get _canPreparePlacement {
     final pendingItems = _pendingVoucherItems;
     final voucher = _selectedVoucher;
     return !_loading &&
         !_sending &&
-        _validLocations(pendingItems) &&
         _canPrepareInbound &&
         _lotId != null &&
         _itemsLoaded &&
@@ -347,6 +353,63 @@ class _HarvestInboundConfirmationCardState
         pendingItems.isNotEmpty &&
         pendingItems.length == _number(voucher, 'totalQuantity') &&
         _matchesVoucherWeight(pendingItems, voucher);
+  }
+
+  bool get _canSend =>
+      _canPreparePlacement &&
+      _hasActiveBins &&
+      _placement.length == _pendingVoucherItems.length;
+
+  Future<void> _updatePlacement({bool release = false}) async {
+    if (release) {
+      final confirmed = await showDialog<bool>(
+        context: context,
+        builder: (context) => AlertDialog(
+          title: const Text('Trả chỗ ngăn đông?'),
+          content: const Text(
+            'Chỉ xác nhận sau khi đã lấy toàn bộ cua của phiếu này ra khỏi các ngăn được cấp.',
+          ),
+          actions: [
+            TextButton(
+              onPressed: () => Navigator.pop(context),
+              child: const Text('Đóng'),
+            ),
+            FilledButton(
+              onPressed: () => Navigator.pop(context, true),
+              child: const Text('Đã lấy cua ra'),
+            ),
+          ],
+        ),
+      );
+      if (!mounted || confirmed != true) return;
+    }
+    setState(() {
+      _sending = true;
+      _error = null;
+    });
+    try {
+      final response = await _api.post<dynamic>(
+        release
+            ? '/frozen-storage-transactions/release-placement'
+            : '/frozen-storage-transactions/confirm-harvest-voucher',
+        data: {
+          'harvestVoucherId': _voucherId,
+          'frozenLotId': _lotId,
+          if (!release) 'preparePlacement': true,
+          if (release) 'confirmedRemoved': true,
+        },
+      );
+      if (!mounted) return;
+      setState(
+        () => _placement = release
+            ? []
+            : _rows((_data(response.data) as Map)['placement']),
+      );
+    } catch (e) {
+      if (mounted) setState(() => _error = harvestErrorMessage(e));
+    } finally {
+      if (mounted) setState(() => _sending = false);
+    }
   }
 
   Future<void> _confirmInbound() async {
@@ -364,10 +427,6 @@ class _HarvestInboundConfirmationCardState
         data: {
           'harvestVoucherId': voucherId,
           'frozenLotId': _lotId,
-          if (_pendingVoucherItems.any((item) => _crabType(item) == true))
-            'softshellStorageLocation': _locations[true]!.trim(),
-          if (_pendingVoucherItems.any((item) => _crabType(item) == false))
-            'hardshellStorageLocation': _locations[false]!.trim(),
           'notes': 'Staff xác nhận đã đưa cua vào kho cấp đông.',
         },
       );
@@ -513,10 +572,10 @@ class _HarvestInboundConfirmationCardState
       }
     }
     setState(() {
-      _locations.clear();
       _voucherId = id;
       _error = null;
       _lotItems = [];
+      _placement = [];
       _itemsLoaded = false;
     });
     if (id != null) _loadSelectedLot();
@@ -775,7 +834,6 @@ class _HarvestInboundConfirmationCardState
                     ? null
                     : (value) {
                         setState(() {
-                          _locations.clear();
                           _lotId = value;
                           _error = null;
                           _lotItems = [];
@@ -854,40 +912,51 @@ class _HarvestInboundConfirmationCardState
                   _lotId != null &&
                   (_itemsLoaded || _sending)) ...[
                 const SizedBox(height: 8),
-                for (final type in [true, false])
-                  if (pendingItems.any((item) => _crabType(item) == type)) ...[
-                    Text(
-                      '${_typeLabel(type)} · '
-                      '${pendingItems.where((item) => _crabType(item) == type).length} con',
-                      style: theme.textTheme.titleSmall,
+                if (_hasActiveBins) ...[
+                  if (_placement.isEmpty)
+                    OutlinedButton(
+                      onPressed: _canPreparePlacement
+                          ? () => _updatePlacement()
+                          : null,
+                      child: const Text('Phân ngăn và giữ chỗ'),
                     ),
-                    TextFormField(
-                      key: ValueKey((widget.areaId, _voucherId, _lotId, type)),
-                      initialValue: _locations[type],
-                      enabled: !_sending,
-                      maxLength: 200,
-                      decoration: InputDecoration(
-                        labelText:
-                            'Vị trí lưu ${_typeLabel(type).toLowerCase()}',
-                        hintText: 'Ví dụ: Tủ A, ngăn 1',
+                  if (_placement.isNotEmpty) ...[
+                    for (final location
+                        in _placement.map((row) => row['location']).toSet())
+                      ListTile(
+                        title: Text(location.toString()),
+                        subtitle: Text(
+                          _placement
+                              .where((row) => row['location'] == location)
+                              .map((row) => row['crabCode'])
+                              .join(', '),
+                        ),
                       ),
-                      onChanged: (value) =>
-                          setState(() => _locations[type] = value),
+                    TextButton(
+                      onPressed: _sending
+                          ? null
+                          : () => _updatePlacement(release: true),
+                      child: const Text('Trả chỗ ngăn đông'),
                     ),
                   ],
+                ],
+                if (!_hasActiveBins) ...[
+                  const HarvestFeedback(
+                    title: 'Chưa có ngăn đông đang hoạt động',
+                    message:
+                        'Liên hệ Farm Admin để cấu hình ngăn phù hợp trước khi nhập kho.',
+                    warning: true,
+                  ),
+                  TextButton(
+                    onPressed: _sending ? null : _loadVoucherAndLots,
+                    child: const Text('Kiểm tra lại cấu hình kho'),
+                  ),
+                ],
                 if (pendingItems.any((item) => _crabType(item) == null))
                   const HarvestFeedback(
                     title: 'Chưa xác định loại cua',
                     message:
                         'Hãy kiểm tra lại phiếu thu hoạch trước khi nhập kho.',
-                  ),
-                if (_locationKey(_locations[true] ?? '').isNotEmpty &&
-                    _locationKey(_locations[true] ?? '') ==
-                        _locationKey(_locations[false] ?? ''))
-                  const HarvestFeedback(
-                    title: 'Cần vị trí riêng',
-                    message:
-                        'Cua lột và cua thịt phải để tại hai vị trí khác nhau.',
                   ),
                 const SizedBox(height: 8),
                 if (_canSend)

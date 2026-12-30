@@ -10,12 +10,38 @@ Future<bool?> showFrozenDispatchConfirmation(
   List<Map<String, dynamic>> lines,
 ) {
   final area = service.areaId;
+  final serverScans = {
+    for (final line in lines.where((row) => row['binId'] != null))
+      line['transactionId'].toString(): (line['items'] as List? ?? [])
+          .whereType<Map>()
+          .map((item) => item['barcode'] as String)
+          .toSet(),
+  };
   return showDialog<bool>(
     context: context,
     barrierDismissible: false,
     builder: (context) => _Confirmation(
       lines: lines,
-      confirm: (checks) => service.confirmDispatch(area, id, checks),
+      confirm: (checks) async {
+        for (final line in lines.where((row) => row['binId'] != null)) {
+          final key = line['transactionId'].toString();
+          final barcodes = (checks.firstWhere((row) =>
+                      row['transactionId'] == line['transactionId'])['barcodes']
+                  as List)
+              .cast<String>();
+          final held = serverScans[key]!;
+          for (final barcode in held.difference(barcodes.toSet())) {
+            await service.scanDispatch(area, id, key, barcode, remove: true);
+            held.remove(barcode);
+          }
+          for (final barcode
+              in barcodes.where((value) => !held.contains(value))) {
+            await service.scanDispatch(area, id, key, barcode);
+            held.add(barcode);
+          }
+        }
+        await service.confirmDispatch(area, id, checks);
+      },
     ),
   );
 }
@@ -32,7 +58,13 @@ class _Confirmation extends StatefulWidget {
 
 class _ConfirmationState extends State<_Confirmation> {
   final groups = <Object?>{};
-  final inputs = <Object?, String>{};
+  late final inputs = <Object?, String>{
+    for (final line in widget.lines.where((row) => row['binId'] != null))
+      line['transactionId']: (line['items'] as List? ?? [])
+          .whereType<Map>()
+          .map((item) => item['barcode'])
+          .join('\n'),
+  };
   bool saving = false;
   String? error;
 
@@ -83,6 +115,9 @@ class _ConfirmationState extends State<_Confirmation> {
                 children: [
                   for (final line in widget.lines) ...[
                     Text(frozenLotDisplayName(line)),
+                    if (line['binId'] != null)
+                      Text(
+                          '${line['binLabel']} · Size ${line['grade']} · ${line['isSoftshell'] == true ? 'Cua lột' : 'Cua vỏ cứng'}'),
                     if (line['wholeTypeGroup'] == true)
                       CheckboxListTile(
                         title: const Text('Đã kiểm tra cả nhóm cua'),

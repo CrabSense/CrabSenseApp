@@ -1012,6 +1012,9 @@ class CloudApiClient {
       String token, String area) =>
       _getDataList(token, '/api/frozen-dispatches', farmingAreaId: area);
 
+  Future<Map<String, dynamic>> fetchFrozenCabinets(String token, String area) =>
+      _getDataMap(token, '/api/frozen-cabinets', farmingAreaId: area);
+
   Future<void> assignFrozenDispatch(
       String token, String area, Map<String, dynamic> body) =>
       _writeFrozen(token, 'POST', '/api/frozen-dispatches', area, body);
