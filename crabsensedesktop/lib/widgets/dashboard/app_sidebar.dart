@@ -42,7 +42,6 @@ class _AppSidebarState extends State<AppSidebar> {
     AppRoute.inboundLots,
     AppRoute.harvestSales,
     AppRoute.devices,
-    AppRoute.controllers,
     AppRoute.environment,
     AppRoute.waterAnalysis,
     AppRoute.alerts,
