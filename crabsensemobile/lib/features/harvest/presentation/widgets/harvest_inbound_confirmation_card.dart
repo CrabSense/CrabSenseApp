@@ -390,6 +390,21 @@ class _HarvestInboundConfirmationCardState
     }
   }
 
+  String? _deadlineLabel(
+    Map<String, dynamic>? voucher, {
+    Map<String, dynamic>? transaction,
+  }) {
+    final deadline = parseHarvestInstant(
+      voucher?['inboundDeadlineUtc'] ?? voucher?['InboundDeadlineUtc'],
+    );
+    if (deadline == null) return null;
+    final submittedAt = parseHarvestInstant(
+      _text(transaction ?? {}, 'createdAt'),
+    );
+    final late = (submittedAt ?? DateTime.now()).isAfter(deadline);
+    return 'Hạn nhập kho: ${harvestTimeLabel(deadline)}${late ? ' · Quá hạn' : ''}';
+  }
+
   Widget _statusCard(Map<String, dynamic> transaction) {
     final theme = Theme.of(context);
     final status = _text(transaction, 'status').toLowerCase();
@@ -447,6 +462,9 @@ class _HarvestInboundConfirmationCardState
               Text('Vị trí lưu kho: ${_text(transaction, 'storageLocation')}'),
             if (createdAt != null)
               Text('Gửi lúc ${harvestTimeLabel(createdAt)}'),
+            if (_deadlineLabel(_selectedVoucher, transaction: transaction)
+                case final deadline?)
+              Text(deadline),
             if (id.isNotEmpty)
               TextButton.icon(
                 onPressed: () async {
@@ -542,10 +560,6 @@ class _HarvestInboundConfirmationCardState
       return ListTile(
         contentPadding: EdgeInsets.zero,
         title: Text(_text(selected, 'voucherCode')),
-        trailing: TextButton(
-          onPressed: _loading || _sending ? null : () => _selectVoucher(null),
-          child: const Text('Danh sách phiếu'),
-        ),
       );
     }
     final vouchers = _vouchers.where((voucher) {
@@ -659,6 +673,12 @@ class _HarvestInboundConfirmationCardState
                   'rejected' => 'Đã từ chối',
                   _ => 'Chưa gửi yêu cầu',
                 },
+                if (_deadlineLabel(
+                      voucher,
+                      transaction: _transactions[_text(voucher, 'id')],
+                    )
+                    case final deadline?)
+                  deadline,
               ].where((text) => text.isNotEmpty).join(' · '),
             ),
             trailing: const Icon(Icons.chevron_right),
@@ -701,6 +721,40 @@ class _HarvestInboundConfirmationCardState
             ],
             if (_voucherId != null && _canPrepareInbound) ...[
               const SizedBox(height: 12),
+              if (_deadlineLabel(_selectedVoucher) case final deadline?)
+                Padding(
+                  padding: const EdgeInsets.only(bottom: 8),
+                  child: Text(deadline, style: theme.textTheme.titleSmall),
+                ),
+              if (transaction != null) ...[
+                Container(
+                  padding: const EdgeInsets.all(12),
+                  decoration: BoxDecoration(
+                    color: theme.colorScheme.errorContainer,
+                    borderRadius: BorderRadius.circular(12),
+                  ),
+                  child: Row(
+                    children: [
+                      Icon(
+                        Icons.warning_amber_rounded,
+                        color: theme.colorScheme.onErrorContainer,
+                        size: 20,
+                      ),
+                      const SizedBox(width: 8),
+                      Expanded(
+                        child: Text(
+                          'Vui lòng nhập lại phiếu.',
+                          style: theme.textTheme.titleSmall?.copyWith(
+                            color: theme.colorScheme.onErrorContainer,
+                            fontWeight: FontWeight.w700,
+                          ),
+                        ),
+                      ),
+                    ],
+                  ),
+                ),
+                const SizedBox(height: 8),
+              ],
               DropdownButtonFormField<String>(
                 isExpanded: true,
                 initialValue: _lotId,
@@ -842,9 +896,7 @@ class _HarvestInboundConfirmationCardState
                   ),
                 const SizedBox(height: 8),
                 FilledButton(
-                  style: FilledButton.styleFrom(
-                    foregroundColor: theme.colorScheme.onPrimary,
-                  ),
+                  style: FilledButton.styleFrom(foregroundColor: Colors.white),
                   onPressed: _canSend ? _confirmInbound : null,
                   child: Text(
                     _sending

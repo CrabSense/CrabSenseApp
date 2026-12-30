@@ -689,6 +689,7 @@ class _LineEditorState extends State<_LineEditor> {
         child: const Text('Hủy'),
       ),
       FilledButton(
+        style: FilledButton.styleFrom(foregroundColor: Colors.white),
         onPressed: _saving ? null : _save,
         child: Text(_saving ? 'Đang lưu...' : 'Lưu kết quả'),
       ),

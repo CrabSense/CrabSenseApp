@@ -53,6 +53,7 @@ class _DispatchApi extends Fake implements ApiClient {
                   {
                     'id': 'request',
                     'isSoftshell': true,
+                    'scheduledAt': '2026-12-30T08:00:00Z',
                     'status': cancelled
                         ? 'Cancelled'
                         : (completed ? 'Completed' : 'Approved'),
@@ -177,6 +178,7 @@ void main() {
       await tester.pumpAndSettle();
       await tester.tap(find.text('Xuất cua lột'));
       await tester.pumpAndSettle();
+      expect(find.text('Hẹn giao lúc: 30/12/2026, 15:00'), findsOneWidget);
       await tester.tap(find.byType(CheckboxListTile));
       await tester.pumpAndSettle();
       final confirm = find.widgetWithText(FilledButton, 'Xác nhận đã giao');

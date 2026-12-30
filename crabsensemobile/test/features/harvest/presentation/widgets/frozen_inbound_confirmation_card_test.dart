@@ -158,6 +158,8 @@ void main() {
     await tester.tap(find.text('HAR-TEST · 1 cua'));
     await tester.pumpAndSettle();
     expect(find.text('Lý do từ chối: Sai tủ'), findsOneWidget);
+    expect(find.text('Vui lòng nhập lại phiếu.'), findsOneWidget);
+    expect(find.text('Danh sách phiếu'), findsNothing);
     expect(find.text('Gửi lại yêu cầu nhập kho'), findsOneWidget);
   });
 

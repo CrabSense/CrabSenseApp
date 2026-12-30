@@ -256,6 +256,8 @@ class _FrozenDispatchCardState extends State<FrozenDispatchCard> {
                       Text(
                         '${entry.quantity} cua · ${entry.weight.toStringAsFixed(3).replaceFirst(RegExp(r'\.?0+$'), '')} kg · ${entry.lotCount} lô',
                       ),
+                      if (parseHarvestInstant(entry.row['scheduledAt']) case final DateTime scheduled)
+                        Text('Hẹn giao lúc: ${harvestTimeLabel(scheduled)}'),
                       if (entry.time != null)
                         Text(harvestTimeLabel(entry.time)),
                     ],
@@ -426,6 +428,8 @@ class _DispatchDetailState extends State<_DispatchDetail> {
         padding: const EdgeInsets.all(16),
         children: [
           Text(_dispatchStatusLabel(widget.request['status'])),
+          if (parseHarvestInstant(widget.request['scheduledAt']) case final DateTime scheduled)
+            Text('Hẹn giao lúc: ${harvestTimeLabel(scheduled)}'),
           if (_OutboundEntry(
                 Map<String, dynamic>.from(widget.request),
                 request: true,
@@ -442,6 +446,7 @@ class _DispatchDetailState extends State<_DispatchDetail> {
             HarvestFeedback(title: 'Không thể xác nhận', message: error!),
           if (!done)
             FilledButton(
+              style: FilledButton.styleFrom(foregroundColor: Colors.white),
               onPressed: ready && !busy ? _confirm : null,
               child: Text(busy ? 'Đang xác nhận…' : 'Xác nhận đã giao'),
             ),
