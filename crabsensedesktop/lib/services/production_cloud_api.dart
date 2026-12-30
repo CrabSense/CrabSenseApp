@@ -2280,7 +2280,7 @@ extension Wf01StockingCloudApi on CloudApiClient {
     }).toList();
   }
 
-  Future<List<({String? reason, int before, int after, String? approver, DateTime approvedAt})>>
+  Future<List<({String? reason, int before, int after, String? approver, DateTime approvedAt, String? reporter, DateTime? reportedAt})>>
       fetchStockingShortfallHistory(String token, CrabLotStockingTask task) async {
     final data = await _sendStockingRequest(token, 'GET',
         '/api/crab-lots/${task.crabLotId}/stocking/shortfalls/${task.farmingAreaId}/history');
@@ -2293,6 +2293,8 @@ extension Wf01StockingCloudApi on CloudApiClient {
         after: row['targetQuantity'] as int,
         approver: row['approvedByName'] as String?,
         approvedAt: DateTime.parse(row['approvedAt'] as String),
+        reporter: row['reportedByName'] as String?,
+        reportedAt: DateTime.tryParse(row['reportedAt'] as String? ?? ''),
       );
     }).toList();
   }

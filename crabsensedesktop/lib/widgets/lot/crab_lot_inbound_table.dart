@@ -124,15 +124,19 @@ class CrabLotInboundTable extends StatelessWidget {
                   DataColumn(
                     label: ConstrainedBox(
                       constraints: const BoxConstraints(minWidth: 116),
-                      child: const Text('Số lượng thực tế', softWrap: false),
+                      child: const Text('Thực nhận', softWrap: false),
                     ),
                     numeric: true,
                   ),
                   DataColumn(
                     label: ConstrainedBox(
                       constraints: const BoxConstraints(minWidth: 100),
-                      child: const Text('Số lượng chết', softWrap: false),
+                      child: const Text('Chết khi kiểm tra', softWrap: false),
                     ),
+                    numeric: true,
+                  ),
+                  const DataColumn(
+                    label: Text('Thiếu khi thả', softWrap: false),
                     numeric: true,
                   ),
                   const DataColumn(label: Text('TRẠNG THÁI')),
@@ -210,6 +214,7 @@ class CrabLotInboundTable extends StatelessWidget {
         )),
         _quantityCell(lot.actualReceivedQuantity),
         _quantityCell(lot.inspectionDeadQuantity, highlight: true),
+        _quantityCell(lot.approvedStockingShortfallQuantity, highlight: true),
         DataCell(CrabLotStatusBadge(
             status: lot.inboundDisplayStatus, isClosed: lot.isClosed)),
         DataCell(

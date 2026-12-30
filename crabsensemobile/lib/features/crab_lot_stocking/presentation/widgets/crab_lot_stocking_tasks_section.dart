@@ -7,27 +7,25 @@ import '../providers/crab_lot_stocking_provider.dart';
 String stockingStatusLabel(
   CrabLotStockingAssignmentStatus status, {
   required int remainingQuantity,
-}) =>
-    switch (status) {
-      CrabLotStockingAssignmentStatus.assigned => 'Chờ bắt đầu',
-      CrabLotStockingAssignmentStatus.inProgress => remainingQuantity == 0
-          ? 'Đủ chỉ tiêu · Chờ xác nhận'
-          : 'Đang thả cua',
-      CrabLotStockingAssignmentStatus.summarySubmitted => 'Đã gửi tổng kết',
-      CrabLotStockingAssignmentStatus.completed => 'Đã hoàn thành',
-    };
+}) => switch (status) {
+  CrabLotStockingAssignmentStatus.assigned => 'Chờ bắt đầu',
+  CrabLotStockingAssignmentStatus.inProgress =>
+    remainingQuantity == 0 ? 'Chờ xác nhận khu' : 'Đang thả',
+  CrabLotStockingAssignmentStatus.summarySubmitted => 'Đã gửi tổng kết',
+  CrabLotStockingAssignmentStatus.completed => 'Hoàn thành khu',
+};
 
 String? inboundStageLabel(String? stage) => switch (stage) {
-      'PENDING_INSPECTION' => 'Chờ kiểm tra',
-      'PENDING_ALLOCATION' => 'Chờ phân bổ',
-      'PENDING_ASSIGNMENT' => 'Chờ phân công',
-      'PENDING_STOCKING' => 'Chờ thả cua',
-      'STOCKING_IN_PROGRESS' => 'Đang thả cua',
-      'COMPLETED' => 'Đã hoàn tất',
-      'REJECTED' => 'Không tiếp nhận',
-      'CANCELLED' => 'Đã hủy',
-      _ => null,
-    };
+  'PENDING_INSPECTION' => 'Chờ kiểm tra',
+  'PENDING_ALLOCATION' => 'Chờ phân bổ',
+  'PENDING_ASSIGNMENT' => 'Chờ phân công',
+  'PENDING_STOCKING' => 'Chờ thả cua',
+  'STOCKING_IN_PROGRESS' => 'Đang thả cua',
+  'COMPLETED' => 'Đã hoàn tất',
+  'REJECTED' => 'Không tiếp nhận',
+  'CANCELLED' => 'Đã hủy',
+  _ => null,
+};
 
 class CrabLotStockingTasksSection extends StatelessWidget {
   const CrabLotStockingTasksSection({
@@ -68,13 +66,12 @@ class CrabLotStockingTasksSection extends StatelessWidget {
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.stretch,
           children: [
-            if (provider.loadingTasks || provider.loadingDetails) ...[
-              const LinearProgressIndicator(
-                minHeight: 3,
-                color: CrabSenseColors.primary,
-                backgroundColor: CrabSenseColors.primaryLight,
+            if (provider.loadingTasks)
+              const Text(
+                'Đang tải dữ liệu nhiệm vụ…',
+                textAlign: TextAlign.center,
+                style: TextStyle(color: CrabSenseColors.textSecondary),
               ),
-            ],
             if (provider.taskError != null) ...[
               _Notice(
                 icon: Icons.cloud_off_outlined,
@@ -92,7 +89,7 @@ class CrabLotStockingTasksSection extends StatelessWidget {
                 color: CrabSenseColors.textSecondary,
                 background: CrabSenseColors.surfaceAlt,
               ),
-            ] else ...[
+            ] else if (tasks.isNotEmpty) ...[
               const SizedBox(height: 14),
               for (var i = 0; i < visibleTasks.length; i++) ...[
                 if (i > 0) const SizedBox(height: 10),
@@ -226,8 +223,10 @@ class _StockingTaskCard extends StatelessWidget {
               if (inboundStageLabel(task.inboundStage) case final label?)
                 Padding(
                   padding: const EdgeInsets.only(top: 6),
-                  child: Text('Trạng thái lô: $label',
-                      style: theme.textTheme.bodySmall),
+                  child: Text(
+                    'Trạng thái lô: $label',
+                    style: theme.textTheme.bodySmall,
+                  ),
                 ),
               const SizedBox(height: 9),
               Row(

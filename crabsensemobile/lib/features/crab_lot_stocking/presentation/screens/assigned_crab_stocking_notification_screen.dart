@@ -2,7 +2,6 @@ import 'package:flutter/material.dart';
 import 'package:go_router/go_router.dart';
 
 import '../../../../app/routes.dart';
-import '../../../../core/theme/app_colors.dart';
 import '../../domain/models/crab_lot_stocking_models.dart';
 import '../providers/crab_lot_stocking_provider.dart';
 import 'crab_lot_stocking_detail_screen.dart';
@@ -13,12 +12,14 @@ class AssignedCrabStockingNotificationScreen extends StatefulWidget {
     this.assignmentId,
     this.lotId,
     this.lotCode,
+    this.createProvider,
     super.key,
   });
 
   final String? assignmentId;
   final String? lotId;
   final String? lotCode;
+  final CrabLotStockingProvider Function()? createProvider;
 
   @override
   State<AssignedCrabStockingNotificationScreen> createState() =>
@@ -36,7 +37,8 @@ class _AssignedCrabStockingNotificationScreenState
   @override
   void initState() {
     super.initState();
-    _provider = CrabLotStockingProvider.fromServices();
+    _provider =
+        (widget.createProvider ?? CrabLotStockingProvider.fromServices)();
     _resolveTask();
   }
 
@@ -46,6 +48,7 @@ class _AssignedCrabStockingNotificationScreenState
       _loading = true;
       _error = null;
       _task = null;
+      _generation = null;
     });
     try {
       await _provider.loadTasks();
@@ -105,7 +108,7 @@ class _AssignedCrabStockingNotificationScreenState
       onPopInvokedWithResult: (didPop, _) {
         if (!didPop) _returnToTasks();
       },
-      child: _buildContent(context),
+      child: _buildContent(),
     );
   }
 
@@ -121,52 +124,36 @@ class _AssignedCrabStockingNotificationScreenState
     context.go(RoutePaths.inboundTasks);
   }
 
-  Widget _buildContent(BuildContext context) {
-    final task = _task;
-    final generation = _generation;
-    if (task != null && generation != null) {
-      return CrabLotStockingDetailScreen(
-        provider: _provider,
-        task: task,
-        expectedScopeGeneration: generation,
-        onBack: _returnToTasks,
-      );
-    }
-    return Scaffold(
-      backgroundColor: CrabSenseColors.background,
-      appBar: AppBar(
-        leading: BackButton(onPressed: _returnToTasks),
-        title: const Text('Chi tiết nhiệm vụ thả cua'),
-      ),
-      body: Center(
-        child: Padding(
-          padding: const EdgeInsets.all(24),
-          child: _loading
-              ? const Column(
-                  mainAxisSize: MainAxisSize.min,
-                  children: [
-                    CircularProgressIndicator(),
-                    SizedBox(height: 16),
-                    Text('Đang mở nhiệm vụ thả cua…'),
-                  ],
-                )
-              : Column(
-                  mainAxisSize: MainAxisSize.min,
-                  children: [
-                    Text(
-                      _error ?? 'Không thể mở nhiệm vụ thả cua.',
-                      textAlign: TextAlign.center,
+  Widget _buildContent() {
+    return CrabLotStockingDetailScreen(
+      provider: _provider,
+      task: _task,
+      expectedScopeGeneration: _generation,
+      onBack: _returnToTasks,
+      pendingContent: _task == null
+          ? Align(
+              child: _loading
+                  ? const Text('Đang tải dữ liệu nhiệm vụ…')
+                  : Padding(
+                      padding: const EdgeInsets.all(24),
+                      child: Column(
+                        mainAxisSize: MainAxisSize.min,
+                        children: [
+                          Text(
+                            _error ?? 'Không thể mở nhiệm vụ thả cua.',
+                            textAlign: TextAlign.center,
+                          ),
+                          const SizedBox(height: 12),
+                          FilledButton.icon(
+                            onPressed: _resolveTask,
+                            icon: const Icon(Icons.refresh_rounded),
+                            label: const Text('Tải lại'),
+                          ),
+                        ],
+                      ),
                     ),
-                    const SizedBox(height: 12),
-                    FilledButton.icon(
-                      onPressed: _resolveTask,
-                      icon: const Icon(Icons.refresh_rounded),
-                      label: const Text('Tải lại'),
-                    ),
-                  ],
-                ),
-        ),
-      ),
+            )
+          : null,
     );
   }
 }

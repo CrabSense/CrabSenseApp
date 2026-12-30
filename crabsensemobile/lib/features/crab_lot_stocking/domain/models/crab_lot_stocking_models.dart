@@ -275,6 +275,7 @@ class CrabLotStockingDetails {
     required this.lotConcurrencyVersion,
     required this.registeredQuantity,
     required this.remainingQuantity,
+    this.hasPendingShortfall = false,
     required this.assignment,
     required this.isResponsibleManager,
     required this.isAssignedStaff,
@@ -291,6 +292,7 @@ class CrabLotStockingDetails {
   final int lotConcurrencyVersion;
   final int registeredQuantity;
   final int remainingQuantity;
+  final bool hasPendingShortfall;
   final CrabLotStockingAssignment assignment;
   final bool isResponsibleManager;
   final bool isAssignedStaff;
@@ -308,6 +310,7 @@ class CrabLotStockingDetails {
       lotConcurrencyVersion: _lotVersion(json, 'lotConcurrencyVersion'),
       registeredQuantity: _quantity(json, 'registeredQuantity'),
       remainingQuantity: _quantity(json, 'remainingQuantity'),
+      hasPendingShortfall: (json['hasPendingShortfall'] ?? json['HasPendingShortfall']) == true,
       assignment: CrabLotStockingAssignment.fromJson(
         _requiredObject(json, 'assignment'),
       ),

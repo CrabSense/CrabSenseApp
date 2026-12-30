@@ -2,6 +2,10 @@ import 'dart:async';
 
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:firebase_messaging/firebase_messaging.dart';
+import 'package:get_it/get_it.dart';
+
+import '../../../../shared/services/notification_service.dart';
 
 import '../../../../core/providers/selected_farm_provider.dart';
 import '../../../../core/theme/app_colors.dart';
@@ -21,13 +25,16 @@ class CrabLotStockingDetailScreen extends ConsumerStatefulWidget {
     required this.task,
     required this.expectedScopeGeneration,
     this.registrationBoxId,
+    this.pendingContent,
     this.onBack,
-  });
+  }) : assert((task == null) == (expectedScopeGeneration == null)),
+       assert((task == null) == (pendingContent != null));
   final String? registrationBoxId;
   final VoidCallback? onBack;
   final CrabLotStockingProvider provider;
-  final CrabLotStockingTask task;
-  final int expectedScopeGeneration;
+  final CrabLotStockingTask? task;
+  final Widget? pendingContent;
+  final int? expectedScopeGeneration;
 
   @override
   ConsumerState<CrabLotStockingDetailScreen> createState() =>
@@ -37,21 +44,38 @@ class CrabLotStockingDetailScreen extends ConsumerStatefulWidget {
 class _CrabLotStockingDetailScreenState
     extends ConsumerState<CrabLotStockingDetailScreen> with WidgetsBindingObserver {
   CrabLotStockingProvider get provider => widget.provider;
-  CrabLotStockingTask get task => widget.task;
-  int get expectedScopeGeneration => widget.expectedScopeGeneration;
+  CrabLotStockingTask get task => widget.task!;
+  int get expectedScopeGeneration => widget.expectedScopeGeneration!;
   String? get registrationBoxId => widget.registrationBoxId;
   VoidCallback? get onBack => widget.onBack;
   late final Timer _progressTimer;
+  StreamSubscription<RemoteMessage>? _stockingUpdates;
 
   @override
   void initState() {
     super.initState();
     WidgetsBinding.instance.addObserver(this);
+    if (GetIt.I.isRegistered<NotificationService>()) {
+      _stockingUpdates = GetIt.I<NotificationService>().foregroundMessages.listen(
+        (message) {
+          final assignment = widget.task?.assignmentId;
+          if (assignment != null &&
+              message.data['targetType'] == 'crab_lot_stocking_assignment' &&
+              message.data['targetId']?.toString().toLowerCase() ==
+                  assignment.toLowerCase()) {
+            _refreshProgress();
+          }
+        },
+      );
+    }
     _progressTimer = Timer.periodic(const Duration(seconds: 5), (_) => _refreshProgress());
   }
 
   void _refreshProgress() {
-    if (WidgetsBinding.instance.lifecycleState == AppLifecycleState.resumed &&
+    final lifecycle = WidgetsBinding.instance.lifecycleState;
+    if (widget.task != null &&
+        (lifecycle == AppLifecycleState.resumed ||
+            lifecycle == AppLifecycleState.inactive) &&
         provider.isScopeCurrent(expectedScopeGeneration)) {
       unawaited(provider.refreshProgress(task));
     }
@@ -66,6 +90,7 @@ class _CrabLotStockingDetailScreenState
   void dispose() {
     WidgetsBinding.instance.removeObserver(this);
     _progressTimer.cancel();
+    unawaited(_stockingUpdates?.cancel());
     super.dispose();
   }
 
@@ -230,26 +255,96 @@ class _CrabLotStockingDetailScreenState
       context: context,
       builder: (dialogContext) => StatefulBuilder(
         builder: (context, update) {
-          final count = int.tryParse(quantity);
+          final count = int.tryParse(quantity, radix: 10);
+          final validCount = count != null && count > 0 && count <= remaining;
           return AlertDialog(
-            title: const Text('Báo thiếu cua sau duyệt'),
-            content: Column(mainAxisSize: MainAxisSize.min, children: [
-              TextField(
-                keyboardType: TextInputType.number,
-                decoration: InputDecoration(labelText: 'Số thiếu (tối đa $remaining)'),
-                onChanged: (value) => update(() => quantity = value.trim()),
+            scrollable: true,
+            insetPadding: const EdgeInsets.symmetric(horizontal: 20, vertical: 24),
+            title: const Text('Báo thiếu khi thả'),
+            content: SizedBox(
+              width: 340,
+              child: Column(
+                mainAxisSize: MainAxisSize.min,
+                crossAxisAlignment: CrossAxisAlignment.stretch,
+                children: [
+                  DecoratedBox(
+                    decoration: BoxDecoration(
+                      color: CrabSenseColors.primaryLight,
+                      borderRadius: BorderRadius.circular(12),
+                    ),
+                    child: Padding(
+                      padding: const EdgeInsets.all(12),
+                      child: Text(
+                        'Còn $remaining con cần phân hộp',
+                        style: const TextStyle(
+                          color: CrabSenseColors.primaryDark,
+                          fontWeight: FontWeight.w600,
+                        ),
+                      ),
+                    ),
+                  ),
+                  const SizedBox(height: 16),
+                  TextField(
+                    keyboardType: TextInputType.number,
+                    textInputAction: TextInputAction.next,
+                    decoration: InputDecoration(
+                      label: const Text.rich(
+                        TextSpan(
+                          text: 'Số cua thiếu',
+                          children: [
+                            TextSpan(
+                              text: ' *',
+                              style: TextStyle(color: CrabSenseColors.danger),
+                            ),
+                          ],
+                        ),
+                      ),
+                      suffixText: 'con',
+                      errorText: quantity.isNotEmpty && !validCount
+                          ? 'Số cua thiếu phải là số nguyên từ 1 đến $remaining con.'
+                          : null,
+                    ),
+                    onChanged: (value) => update(() => quantity = value.trim()),
+                  ),
+                  const SizedBox(height: 16),
+                  TextField(
+                    minLines: 2,
+                    maxLines: 3,
+                    maxLength: 1000,
+                    decoration: InputDecoration(
+                      label: const Text.rich(
+                        TextSpan(
+                          text: 'Lý do thiếu',
+                          children: [
+                            TextSpan(
+                              text: ' *',
+                              style: TextStyle(color: CrabSenseColors.danger),
+                            ),
+                          ],
+                        ),
+                      ),
+                      counterText: '',
+                      alignLabelWithHint: true,
+                    ),
+                    onChanged: (value) => update(() => reason = value.trim()),
+                  ),
+                ],
               ),
-              TextField(
-                maxLength: 1000,
-                decoration: const InputDecoration(labelText: 'Lý do thiếu cua'),
-                onChanged: (value) => update(() => reason = value.trim()),
-              ),
-            ]),
+            ),
             actions: [
-              TextButton(onPressed: () => Navigator.pop(dialogContext), child: const Text('Hủy')),
+              TextButton(
+                onPressed: () => Navigator.pop(dialogContext),
+                child: const Text('Hủy'),
+              ),
               FilledButton(
-                onPressed: count != null && count > 0 && count <= remaining && reason.isNotEmpty
-                    ? () => Navigator.pop(dialogContext, (count, reason)) : null,
+                style: FilledButton.styleFrom(
+                  minimumSize: const Size(0, 44),
+                  backgroundColor: CrabSenseColors.primary,
+                  foregroundColor: Colors.white,
+                ),
+                onPressed: validCount && reason.isNotEmpty
+                    ? () => Navigator.pop(dialogContext, (count, reason))
+                    : null,
                 child: const Text('Gửi báo thiếu'),
               ),
             ],
@@ -262,7 +357,7 @@ class _CrabLotStockingDetailScreenState
     final sent = await provider.reportShortfall(task, request.$1, request.$2);
     if (!context.mounted || !provider.isScopeCurrent(expectedScopeGeneration)) return;
     ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(sent
-        ? 'Đã ghi nhận báo thiếu cua.' : 'Chưa xác nhận được kết quả gửi báo thiếu.')));
+        ? 'Đã gửi báo thiếu khi thả.' : 'Chưa xác nhận được kết quả gửi báo thiếu khi thả.')));
   }
 
   Future<void> _register(
@@ -294,13 +389,10 @@ class _CrabLotStockingDetailScreenState
           if (current == null) return null;
           return provider.register(task, current, request, expectedScopeGeneration);
         },
-        holdBoxes: (quantity, {boxIds, replaceHoldId}) =>
-            provider.holdRegistrationBoxes(task, quantity, expectedScopeGeneration,
-              boxIds: boxIds, replaceHoldId: replaceHoldId,
-            ),
-        releaseBoxes: (id) => provider.releaseRegistrationBoxes(
-          id, expectedScopeGeneration,
-        ),
+        lockBoxes: (ids, sessionId) =>
+            provider.lockRegistrationBoxes(task, expectedScopeGeneration, ids, sessionId),
+        releaseBoxes: (sessionId) =>
+            provider.releaseRegistrationBoxes(sessionId, expectedScopeGeneration),
         loadBoxes: () {
           final current = provider.details;
           if (current == null) throw StateError('Registration details unavailable.');
@@ -457,14 +549,22 @@ class _CrabLotStockingDetailScreenState
   Widget build(BuildContext context) => ListenableBuilder(
     listenable: provider,
     builder: (context, _) => PopScope(
-      canPop: !provider.starting(task) && !provider.registering(task) && !provider.areaActionBusy(task),
+      canPop: widget.task == null ||
+          (!provider.starting(task) &&
+              !provider.registering(task) &&
+              !provider.areaActionBusy(task)),
       child: Scaffold(
         backgroundColor: CrabSenseColors.background,
         appBar: AppBar(
           leading: onBack == null ? null : BackButton(onPressed: onBack),
-          title: const Text('Chi tiết thả cua'),
+          foregroundColor: Colors.white,
+          iconTheme: const IconThemeData(color: Colors.white),
+          title: const Text(
+            'Chi tiết thả cua',
+            style: TextStyle(color: Colors.white),
+          ),
         ),
-        body: ListenableBuilder(
+        body: widget.pendingContent ?? ListenableBuilder(
           listenable: provider,
           builder: (context, _) {
             if (!provider.isScopeCurrent(expectedScopeGeneration)) {
@@ -790,7 +890,7 @@ class _CrabLotStockingDetailScreenState
             );
           },
         ),
-        bottomNavigationBar: ListenableBuilder(
+        bottomNavigationBar: widget.task == null ? null : ListenableBuilder(
           listenable: provider,
           builder: (context, _) {
             final starting = provider.starting(task);
@@ -820,12 +920,6 @@ class _CrabLotStockingDetailScreenState
             final completed = provider.areaCompletionConfirmed(task);
             final completing = provider.areaActionBusy(task);
             if (details.assignment.isInProgress && !completed) {
-              if (details.remainingQuantity > 0)
-                actions.add(OutlinedButton(
-                  onPressed: provider.canRegister(task)
-                      ? () => _reportShortfall(context, details.remainingQuantity) : null,
-                  child: const Text('Báo thiếu cua'),
-                ));
               if (details.remainingQuantity == 0)
                 actions.add(FilledButton.icon(
                   onPressed: provider.canCompleteArea(task) ? () async {
@@ -837,23 +931,53 @@ class _CrabLotStockingDetailScreenState
                           : 'Chưa xác nhận được. Hãy kiểm tra lại trạng thái nhiệm vụ.'),
                     ));
                   } : null,
+                  style: FilledButton.styleFrom(
+                    minimumSize: const Size(0, 48),
+                    foregroundColor: Colors.white,
+                    backgroundColor: CrabSenseColors.primary,
+                  ),
                   icon: completing
                       ? const SizedBox.square(
                           dimension: 16,
-                          child: CircularProgressIndicator(strokeWidth: 2),
+                          child: CircularProgressIndicator(strokeWidth: 2, color: Colors.white),
                         )
                       : const Icon(Icons.check_circle_outline),
                   label: Text(completing ? 'Đang xác nhận…' : 'Xác nhận hoàn thành khu'),
                 ));
-              actions.add(
+              else
+                actions.add(
                 FilledButton.icon(
                   onPressed: provider.canRegister(task)
                       ? () => _register(context, ref, details)
                       : null,
-                  icon: const Icon(Icons.add_box_outlined),
+                  style: FilledButton.styleFrom(
+                    minimumSize: const Size(0, 48),
+                    foregroundColor: Colors.white,
+                    backgroundColor: CrabSenseColors.primary,
+                  ),
+                  icon: const Icon(Icons.add_box_outlined, size: 20),
                   label: const Text('Đăng ký cua và phân bổ hộp'),
                 ),
               );
+              if (details.remainingQuantity > 0) {
+                if (provider.shortfallPending(task)) {
+                  actions.add(const Text('Chờ quản lý duyệt'));
+                } else {
+                  actions.add(
+                    OutlinedButton.icon(
+                      onPressed: provider.canRegister(task)
+                          ? () => _reportShortfall(context, details.remainingQuantity)
+                          : null,
+                      style: OutlinedButton.styleFrom(
+                        minimumSize: const Size(0, 48),
+                        foregroundColor: CrabSenseColors.primary,
+                      ),
+                      icon: const Icon(Icons.report_problem_outlined, size: 20),
+                      label: const Text('Báo thiếu khi thả'),
+                    ),
+                  );
+                }
+              }
             }
             if (actions.isEmpty) return const SizedBox.shrink();
             return SafeArea(

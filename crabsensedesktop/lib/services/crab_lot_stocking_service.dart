@@ -825,7 +825,7 @@ class CrabLotStockingService extends ChangeNotifier {
   Future<List<({String id, int missing, String reason, String? reporter, DateTime? reportedAt})>> loadShortfalls(CrabLotStockingTask task) =>
       _api.fetchStockingShortfalls(token, task);
 
-  Future<List<({String? reason, int before, int after, String? approver, DateTime approvedAt})>>
+  Future<List<({String? reason, int before, int after, String? approver, DateTime approvedAt, String? reporter, DateTime? reportedAt})>>
       loadShortfallHistory(CrabLotStockingTask task) => _api.fetchStockingShortfallHistory(token, task);
 
   Future<void> approveShortfall(CrabLotStockingTask task, String reportId) =>

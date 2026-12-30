@@ -18,11 +18,13 @@ import 'stocking_staff_team_picker.dart';
 class CrabLotMultiAreaSection extends StatefulWidget {
   const CrabLotMultiAreaSection({super.key, required this.service, required this.lot,
     required this.areaNames, required this.enabled, required this.scopeCurrent,
-    required this.onWorkflowRefresh, required this.loadInspections});
+    required this.onWorkflowRefresh, required this.loadInspections,
+    this.takeHeaderAssignmentRequest});
   final CrabLotStockingService service;
   final FarmingBatchRecord lot;
   final Map<String, String> areaNames;
   final bool enabled;
+  final bool Function()? takeHeaderAssignmentRequest;
   final bool Function() scopeCurrent;
   final Future<void> Function() onWorkflowRefresh;
   final Future<List<Map<String, dynamic>>> Function(String) loadInspections;
@@ -36,6 +38,7 @@ class _MultiAreaState extends State<CrabLotMultiAreaSection> {
   String? _error;
   Map<String, String> _staffNames = {};
   bool _busy = false;
+  bool _reloadQueued = false;
   int _revision = 0;
   final Set<String> _expanded = {};
   bool get _current => mounted && widget.scopeCurrent();
@@ -44,6 +47,40 @@ class _MultiAreaState extends State<CrabLotMultiAreaSection> {
   void initState() {
     super.initState();
     WidgetsBinding.instance.addPostFrameCallback((_) => _load());
+  }
+
+  @override
+  void didUpdateWidget(covariant CrabLotMultiAreaSection oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    final previous = oldWidget.lot;
+    final current = widget.lot;
+    if (previous.concurrencyVersion != current.concurrencyVersion ||
+        previous.inboundDisplayStatus != current.inboundDisplayStatus ||
+        previous.registeredQuantity != current.registeredQuantity ||
+        previous.registrationTargetQuantity != current.registrationTargetQuantity ||
+        previous.stockingAreasCompleted != current.stockingAreasCompleted) {
+      _reloadQueued = true;
+      WidgetsBinding.instance.addPostFrameCallback((_) {
+        if (_reloadQueued) unawaited(_load());
+      });
+    }
+    if (widget.takeHeaderAssignmentRequest != null) {
+      WidgetsBinding.instance.addPostFrameCallback((_) => _openHeaderAssignment());
+    }
+  }
+
+  void _openHeaderAssignment() {
+    if (!_current || (_decisions == null && _error == null)) return;
+    if (widget.takeHeaderAssignmentRequest?.call() != true) return;
+    if (!_singleArea || _busy || _decisions == null) return;
+    final area = widget.lot.farmingAreaIds.single.toLowerCase();
+    final task = _tasks?.where((task) =>
+        task.farmingAreaId.toLowerCase() == area).firstOrNull;
+    if (_canPlanStocking ||
+        (task?.assignmentStatus == CrabLotStockingAssignmentStatus.assigned &&
+            task!.activeStaffUserIds.isEmpty)) {
+      unawaited(_assign(area, task));
+    }
   }
 
   String _errorDetail(Object error) => switch (error) {
@@ -57,6 +94,7 @@ class _MultiAreaState extends State<CrabLotMultiAreaSection> {
 
   Future<void> _load() async {
     if (!_current || _busy) return;
+    _reloadQueued = false;
     final service = widget.service;
     final lot = widget.lot;
     final generation = service.scopeGeneration;
@@ -68,7 +106,6 @@ class _MultiAreaState extends State<CrabLotMultiAreaSection> {
     setState(() {
       _busy = true;
       _error = null;
-      _decisions = null;
     });
     try {
       final (tasks, rows) = await (
@@ -105,7 +142,14 @@ class _MultiAreaState extends State<CrabLotMultiAreaSection> {
             '${_errorDetail((taskError ?? inspectionError!).error)}';
       });
     } finally {
-      if (current()) setState(() => _busy = false);
+      if (current()) {
+        setState(() => _busy = false);
+        if (_reloadQueued) {
+          await _load();
+        } else {
+          _openHeaderAssignment();
+        }
+      }
     }
   }
 
@@ -153,7 +197,10 @@ class _MultiAreaState extends State<CrabLotMultiAreaSection> {
     } catch (error) {
       if (_current) setState(() => _error = 'Không lưu được phân bổ. ${_errorDetail(error)}');
     } finally {
-      if (_current) setState(() => _busy = false);
+      if (_current) {
+        setState(() => _busy = false);
+        if (_reloadQueued) await _load();
+      }
     }
   }
 
@@ -194,6 +241,7 @@ class _MultiAreaState extends State<CrabLotMultiAreaSection> {
         if (fresh.plannedAreaQuantities[areaKey] != target) {
           planWriteAttempted = true;
           await widget.service.saveStockingPlan(fresh, version, {areaKey: target});
+          await widget.onWorkflowRefresh();
           if (!_current || !widget.service.isScopeCurrent(generation)) return;
         }
         lot = fresh;
@@ -246,7 +294,7 @@ class _MultiAreaState extends State<CrabLotMultiAreaSection> {
           }
           if (_current) {
             setState(() => _busy = false);
-            if (refresh || planWriteAttempted) await _load();
+            if (refresh || planWriteAttempted || _reloadQueued) await _load();
           }
         } finally {
           if (_current) {
@@ -331,7 +379,7 @@ class _MultiAreaState extends State<CrabLotMultiAreaSection> {
     });
     const fractions = <int>[10, 12, 19, 11, 10, 12, 13];
     const actionsColumn = 7;
-    const headers = ['Khu vực', 'Chỉ tiêu thả', 'Phụ trách', 'Đã phân hộp', 'Còn lại', 'Tiến độ phân hộp', 'Trạng thái', 'Thao tác'];
+    const headers = ['Khu vực', 'Chỉ tiêu thả', 'Phụ trách', 'Đã phân hộp', 'Còn lại', 'Tiến độ phân hộp', 'Tiến độ khu', 'Thao tác'];
     return LayoutBuilder(builder: (context, constraints) {
       final actionWidth = MediaQuery.textScalerOf(context).scale(150) + 40;
       final minimumWidth = 730 + actionWidth;
@@ -373,19 +421,17 @@ class _MultiAreaState extends State<CrabLotMultiAreaSection> {
     final complete = task?.assignmentStatus == CrabLotStockingAssignmentStatus.completed;
     final canAssign = ready && target != null && target > 0 && !rejected && (widget.lot.displayWorkflowStatus == CrabLotWorkflowStatus.pendingStocking || widget.lot.displayWorkflowStatus == CrabLotWorkflowStatus.allocating);
     final status = switch (task?.assignmentStatus) {
-      CrabLotStockingAssignmentStatus.assigned => 'Đã phân công',
+      CrabLotStockingAssignmentStatus.assigned => 'Đã giao việc',
       CrabLotStockingAssignmentStatus.inProgress => remaining == 0
-          ? 'Đủ chỉ tiêu · Chờ xác nhận'
-          : 'Đang thả cua',
+          ? 'Chờ xác nhận khu'
+          : 'Đang thả',
       CrabLotStockingAssignmentStatus.summarySubmitted => 'Đã gửi tổng kết',
-      CrabLotStockingAssignmentStatus.completed => 'Đã hoàn thành',
+      CrabLotStockingAssignmentStatus.completed => 'Hoàn thành khu',
       null when rejected || widget.lot.inboundDisplayStatus == CrabLotWorkflowStatus.rejected => 'Không tiếp nhận',
       null when widget.lot.displayWorkflowStatus == CrabLotWorkflowStatus.cancelled => 'Lô đã hủy',
       null when _awaitingLotInspection || (_tasks == null && _error == null) => '—',
       null when decisions == null => 'Chưa có dữ liệu',
-      null when !ready => widget.lot.displayWorkflowStatus == CrabLotWorkflowStatus.pendingStocking
-          ? 'Chưa phân bổ'
-          : 'Chưa có chỉ tiêu',
+      null when !ready => 'Chưa có chỉ tiêu',
       null when target == 0 => 'Không phân bổ',
       null => 'Chưa giao việc',
     };
@@ -452,7 +498,7 @@ class _MultiAreaState extends State<CrabLotMultiAreaSection> {
           final localizations = MaterialLocalizations.of(dialogContext);
           final area = widget.areaNames[task.farmingAreaId.toLowerCase()] ?? 'Khu nuôi';
           return AlertDialog(
-            title: const Text('Duyệt báo thiếu cua'),
+            title: const Text('Duyệt báo thiếu khi thả'),
             content: SizedBox(
               width: 520,
               child: SingleChildScrollView(
@@ -466,56 +512,72 @@ class _MultiAreaState extends State<CrabLotMultiAreaSection> {
                       spacing: 16,
                       runSpacing: 4,
                       children: [
-                        Text('Chỉ tiêu ${task.targetQuantity} con'),
-                        Text('Còn phải thả ${task.remainingQuantity} con'),
+                        Text('Chỉ tiêu hiện tại: ${task.targetQuantity} con'),
+                        Text('Còn phải thả: ${task.remainingQuantity} con'),
                       ],
                     ),
                     const SizedBox(height: 16),
                     if (reports.isEmpty)
                       const Text('Khu này không có báo thiếu chờ duyệt.'),
                     for (final report in reports) ...[
-                      const Divider(height: 24),
-                      Row(
-                        crossAxisAlignment: CrossAxisAlignment.start,
-                        children: [
-                          const Icon(Icons.person_outline, size: 20),
-                          const SizedBox(width: 8),
-                          Expanded(
-                            child: Text(
-                              report.reporter?.trim().isNotEmpty == true
-                                  ? report.reporter!
-                                  : 'Chưa xác định người gửi',
-                              style: theme.textTheme.titleSmall,
-                            ),
+                      Card.outlined(
+                        margin: const EdgeInsets.only(bottom: 12),
+                        child: Padding(
+                          padding: const EdgeInsets.all(16),
+                          child: Column(
+                            crossAxisAlignment: CrossAxisAlignment.stretch,
+                            children: [
+                              Text('Báo thiếu ${report.missing} con',
+                                  style: theme.textTheme.titleMedium),
+                              const SizedBox(height: 8),
+                              Wrap(
+                                spacing: 12,
+                                runSpacing: 4,
+                                children: [
+                                  Text(report.reporter?.trim().isNotEmpty == true
+                                      ? report.reporter!
+                                      : 'Chưa xác định người gửi'),
+                                  if (report.reportedAt?.toLocal() case final sentAt?)
+                                    Text(
+                                      '${localizations.formatCompactDate(sentAt)} · '
+                                      '${localizations.formatTimeOfDay(TimeOfDay.fromDateTime(sentAt))}',
+                                      style: theme.textTheme.bodySmall,
+                                    ),
+                                ],
+                              ),
+                              const SizedBox(height: 12),
+                              Text('Lý do thiếu', style: theme.textTheme.labelLarge),
+                              const SizedBox(height: 4),
+                              Text(report.reason),
+                              const Divider(height: 24),
+                              if (report.missing > 0 && report.missing <= task.remainingQuantity) ...[
+                                Text('Sau khi duyệt', style: theme.textTheme.titleSmall),
+                                const SizedBox(height: 6),
+                                Wrap(
+                                  spacing: 20,
+                                  runSpacing: 4,
+                                  children: [
+                                    Text('Chỉ tiêu: ${task.targetQuantity - report.missing} con'),
+                                    Text('Còn phải thả: ${task.remainingQuantity - report.missing} con'),
+                                  ],
+                                ),
+                              ] else
+                                Text(
+                                  'Số báo thiếu vượt số cua còn phải thả.',
+                                  style: TextStyle(color: theme.colorScheme.error),
+                                ),
+                              const SizedBox(height: 14),
+                              Align(
+                                alignment: Alignment.centerRight,
+                                child: FilledButton(
+                                  onPressed: report.missing > 0 && report.missing <= task.remainingQuantity
+                                      ? () => Navigator.pop(dialogContext, report.id)
+                                      : null,
+                                  child: const Text('Duyệt báo thiếu khi thả'),
+                                ),
+                              ),
+                            ],
                           ),
-                        ],
-                      ),
-                      if (report.reportedAt?.toLocal() case final sentAt?)
-                        Text(
-                          '${localizations.formatCompactDate(sentAt)} · '
-                          '${localizations.formatTimeOfDay(TimeOfDay.fromDateTime(sentAt))}',
-                          style: theme.textTheme.bodySmall,
-                        ),
-                      const SizedBox(height: 12),
-                      Text('Báo thiếu ${report.missing} con', style: theme.textTheme.titleSmall),
-                      const SizedBox(height: 4),
-                      Text(report.reason),
-                      const SizedBox(height: 12),
-                      if (report.missing > 0 && report.missing <= task.remainingQuantity)
-                        Text(
-                          'Chỉ tiêu sau duyệt ${task.targetQuantity - report.missing} con'
-                          ' · Còn phải thả ${task.remainingQuantity - report.missing} con',
-                        )
-                      else
-                        const Text('Số báo thiếu vượt số cua còn phải thả.'),
-                      const SizedBox(height: 8),
-                      Align(
-                        alignment: Alignment.centerRight,
-                        child: FilledButton(
-                          onPressed: report.missing > 0 && report.missing <= task.remainingQuantity
-                              ? () => Navigator.pop(dialogContext, report.id)
-                              : null,
-                          child: const Text('Duyệt báo thiếu'),
                         ),
                       ),
                     ],
@@ -550,52 +612,15 @@ class _MultiAreaState extends State<CrabLotMultiAreaSection> {
     }
   }
 
-  Future<void> _showShortfallHistory(CrabLotStockingTask task) async {
-    final history = widget.service.loadShortfallHistory(task);
-    await showDialog<void>(
-      context: context,
-      builder: (dialogContext) => AlertDialog(
-        title: Text('Lịch sử duyệt báo thiếu · ${widget.areaNames[task.farmingAreaId.toLowerCase()] ?? 'Khu nuôi'}'),
-        content: SizedBox(
-          width: 520,
-          child: FutureBuilder(
-            future: history,
-            builder: (context, snapshot) {
-              if (!_current) return const Text('Phạm vi quản lý đã thay đổi.');
-              if (snapshot.connectionState == ConnectionState.waiting) {
-                return const LinearProgressIndicator();
-              }
-              if (snapshot.hasError) return const Text('Không tải được lịch sử duyệt báo thiếu.');
-              final entries = snapshot.data ?? [];
-              if (entries.isEmpty) return const Text('Khu này chưa có lần duyệt báo thiếu.');
-              final localizations = MaterialLocalizations.of(context);
-              return SingleChildScrollView(child: Column(
-                mainAxisSize: MainAxisSize.min,
-                children: [
-                  for (final entry in entries)
-                    ListTile(
-                      title: Text('${entry.before} con → ${entry.after} con'),
-                      subtitle: Column(
-                        crossAxisAlignment: CrossAxisAlignment.start,
-                        children: [
-                          Text(entry.reason ?? 'Chưa ghi nhận lý do'),
-                          Text(entry.approver?.trim().isNotEmpty == true
-                              ? entry.approver! : 'Không rõ người duyệt'),
-                          Text(
-                            '${localizations.formatCompactDate(entry.approvedAt.toLocal())} · ${localizations.formatTimeOfDay(TimeOfDay.fromDateTime(entry.approvedAt.toLocal()))}',
-                          ),
-                        ],
-                      ),
-                    ),
-                ],
-              ));
-            },
-          ),
-        ),
-        actions: [
-          TextButton(onPressed: () => Navigator.pop(dialogContext), child: const Text('Đóng')),
-        ],
+  Future<void> _showShortfallHistory(CrabLotStockingTask task) {
+    final area = widget.areaNames[task.farmingAreaId.toLowerCase()] ?? 'Khu nuôi';
+    return showShortfallHistoryDialog(
+      context,
+      title: 'Lịch sử duyệt báo thiếu · $area',
+      history: widget.service.loadShortfallHistory(task).then(
+        (entries) => [(area: null, entries: entries)],
       ),
+      scopeCurrent: () => mounted && _current,
     );
   }
 
@@ -616,7 +641,7 @@ class _MultiAreaState extends State<CrabLotMultiAreaSection> {
             task.remainingQuantity > 0)
           TextButton(
             onPressed: widget.enabled && !_busy ? () => _reviewShortfall(task) : null,
-            child: const Text('Duyệt báo thiếu cua'),
+            child: const Text('Duyệt báo thiếu khi thả'),
           ),
         if (effective > 0 && task.isResponsibleManager &&
             (task.assignmentStatus == CrabLotStockingAssignmentStatus.assigned ||
@@ -857,3 +882,126 @@ class _StockingPlanDialogState extends State<_StockingPlanDialog> {
     );
   }
 }
+
+typedef ShortfallHistoryGroup = ({
+  String? area,
+  List<({
+    String? reason,
+    int before,
+    int after,
+    String? approver,
+    DateTime approvedAt,
+    String? reporter,
+    DateTime? reportedAt,
+  })> entries,
+});
+
+Future<void> showShortfallHistoryDialog(
+  BuildContext context, {
+  required String title,
+  required Future<List<ShortfallHistoryGroup>> history,
+  required bool Function() scopeCurrent,
+}) {
+  return showDialog<void>(
+      context: context,
+      builder: (dialogContext) => AlertDialog(
+        title: Text(title),
+        content: SizedBox(
+          width: 520,
+          child: FutureBuilder(
+            future: history,
+            builder: (context, snapshot) {
+              if (!scopeCurrent()) return const Text('Phạm vi quản lý đã thay đổi.');
+              if (snapshot.connectionState == ConnectionState.waiting) {
+                return const LinearProgressIndicator();
+              }
+              if (snapshot.hasError) return const Text('Không tải được lịch sử duyệt báo thiếu.');
+              final groups = snapshot.data ?? [];
+              if (groups.every((group) => group.entries.isEmpty)) return const Text('Khu này chưa có lần duyệt báo thiếu.');
+              final theme = Theme.of(context);
+              return SingleChildScrollView(
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.stretch,
+                  children: [
+                    for (final group in groups)
+                    if (group.entries.isNotEmpty) ...[
+                      if (group.area != null)
+                        Padding(
+                          padding: const EdgeInsets.only(bottom: 8),
+                          child: Text(group.area!, style: theme.textTheme.titleSmall),
+                        ),
+                      for (final entry in group.entries)
+                      Card.outlined(
+                        margin: const EdgeInsets.only(bottom: 10),
+                        child: Padding(
+                          padding: const EdgeInsets.all(16),
+                          child: Column(
+                            crossAxisAlignment: CrossAxisAlignment.start,
+                            children: [
+                              Text(
+                                'Giảm chỉ tiêu ${entry.before - entry.after} con',
+                                style: theme.textTheme.titleMedium?.copyWith(
+                                  fontWeight: FontWeight.w700,
+                                  color: theme.colorScheme.primary,
+                                ),
+                              ),
+                              const SizedBox(height: 8),
+                              Wrap(
+                                spacing: 24,
+                                runSpacing: 6,
+                                children: [
+                                  Text('Trước duyệt: ${entry.before} con'),
+                                  Text(
+                                    'Sau duyệt: ${entry.after} con',
+                                    style: const TextStyle(fontWeight: FontWeight.w700),
+                                  ),
+                                ],
+                              ),
+                              const Divider(height: 24),
+                              Text('Lý do thiếu', style: theme.textTheme.labelLarge),
+                              const SizedBox(height: 4),
+                              Text(entry.reason?.trim().isNotEmpty == true
+                                  ? entry.reason!
+                                  : 'Chưa ghi nhận lý do'),
+                              const SizedBox(height: 12),
+                              Wrap(
+                                spacing: 16,
+                                runSpacing: 4,
+                                children: [
+                                  Text('Người gửi: ${entry.reporter?.trim().isNotEmpty == true ? entry.reporter! : 'Chưa ghi nhận'}'),
+                                  Text('Thời điểm gửi: ${entry.reportedAt == null ? 'Chưa ghi nhận' : _formatShortfallTime(entry.reportedAt!)}'),
+                                ],
+                              ),
+                              const SizedBox(height: 6),
+                              Wrap(
+                                spacing: 16,
+                                runSpacing: 4,
+                                children: [
+                                  Text('Người duyệt: ${entry.approver?.trim().isNotEmpty == true ? entry.approver! : 'Chưa ghi nhận'}'),
+                                  Text('Thời điểm duyệt: ${_formatShortfallTime(entry.approvedAt)}'),
+                                ],
+                              ),
+                            ],
+                          ),
+                        ),
+                      ),
+                    ],
+                  ],
+                ),
+              );
+            },
+          ),
+        ),
+        actions: [
+          TextButton(onPressed: () => Navigator.pop(dialogContext), child: const Text('Đóng')),
+        ],
+      ),
+    );
+  }
+
+  String _formatShortfallTime(DateTime timestamp) {
+    final date = timestamp.toLocal();
+    String pad(int value) => value.toString().padLeft(2, '0');
+    return '${pad(date.day)}/${pad(date.month)}/${date.year} · '
+        '${pad(date.hour)}:${pad(date.minute)}';
+  }
