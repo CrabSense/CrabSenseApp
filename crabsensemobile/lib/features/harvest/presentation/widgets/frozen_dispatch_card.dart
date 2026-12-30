@@ -256,7 +256,8 @@ class _FrozenDispatchCardState extends State<FrozenDispatchCard> {
                       Text(
                         '${entry.quantity} cua · ${entry.weight.toStringAsFixed(3).replaceFirst(RegExp(r'\.?0+$'), '')} kg · ${entry.lotCount} lô',
                       ),
-                      if (parseHarvestInstant(entry.row['scheduledAt']) case final DateTime scheduled)
+                      if (parseHarvestInstant(entry.row['scheduledAt'])
+                          case final DateTime scheduled)
                         Text('Hẹn giao lúc: ${harvestTimeLabel(scheduled)}'),
                       if (entry.time != null)
                         Text(harvestTimeLabel(entry.time)),
@@ -287,8 +288,18 @@ class _OutboundEntry {
   bool get finished => !const {'PendingApproval', 'Approved'}.contains(status);
   String get title => !request
       ? 'Phiếu xuất toàn lô'
+      : row['mixedTypes'] == true
+      ? 'Xuất nhiều loại cua'
       : (row['isSoftshell'] == true ? 'Xuất cua lột' : 'Xuất cua vỏ cứng');
-  int get lotCount => request ? lines.length : 1;
+  int get lotCount => request
+      ? lines
+            .map(
+              (line) =>
+                  line['lotId'] ?? line['lotCode'] ?? line['transactionId'],
+            )
+            .toSet()
+            .length
+      : 1;
   num _number(Object? value) => num.tryParse(value?.toString() ?? '') ?? 0;
   num get quantity => request
       ? lines.fold(0, (total, line) => total + _number(line['quantity']))
@@ -343,7 +354,52 @@ class _DispatchDetailState extends State<_DispatchDetail> {
       .whereType<Map>()
       .toList();
 
-  Future<void> _scan(String id, Set<String> expected) async {
+  @override
+  void initState() {
+    super.initState();
+    for (final line in lines.where((line) => line['binId'] != null)) {
+      scans[line['transactionId'] as String] = (line['items'] as List)
+          .whereType<Map>()
+          .map((item) => item['barcode'] as String)
+          .toSet();
+    }
+  }
+
+  Future<void> _writeScan(
+    String id,
+    String barcode, {
+    bool remove = false,
+  }) async {
+    setState(() {
+      busy = true;
+      error = null;
+    });
+    try {
+      await sl<ApiClient>().post<dynamic>(
+        '/frozen-dispatches/${widget.request['id']}/scan',
+        data: {'transactionId': id, 'barcode': barcode, 'remove': remove},
+      );
+      if (!mounted) return;
+      setState(() {
+        final values = scans.putIfAbsent(id, () => <String>{});
+        if (remove) {
+          values.remove(barcode);
+        } else {
+          values.add(barcode);
+        }
+      });
+    } catch (e) {
+      if (mounted) setState(() => error = harvestErrorMessage(e));
+    } finally {
+      if (mounted) setState(() => busy = false);
+    }
+  }
+
+  Future<void> _scan(
+    String id,
+    Set<String> expected, {
+    required bool byBin,
+  }) async {
     var accepted = false;
     final value = await Navigator.of(context).push<String>(
       MaterialPageRoute(
@@ -362,6 +418,14 @@ class _DispatchDetailState extends State<_DispatchDetail> {
       ),
     );
     if (!mounted || value == null) return;
+    if (byBin) {
+      if (scans[id]?.contains(value) == true) {
+        setState(() => error = 'Barcode này đã được quét.');
+        return;
+      }
+      await _writeScan(id, value);
+      return;
+    }
     setState(() {
       final scanned = scans.putIfAbsent(id, () => <String>{});
       if (!expected.contains(value)) {
@@ -420,7 +484,9 @@ class _DispatchDetailState extends State<_DispatchDetail> {
     return Scaffold(
       appBar: buildHarvestAppBar(
         context,
-        title: widget.request['isSoftshell'] == true
+        title: widget.request['mixedTypes'] == true
+            ? 'Xuất nhiều loại cua'
+            : widget.request['isSoftshell'] == true
             ? 'Xuất cua lột'
             : 'Xuất cua vỏ cứng',
       ),
@@ -428,7 +494,8 @@ class _DispatchDetailState extends State<_DispatchDetail> {
         padding: const EdgeInsets.all(16),
         children: [
           Text(_dispatchStatusLabel(widget.request['status'])),
-          if (parseHarvestInstant(widget.request['scheduledAt']) case final DateTime scheduled)
+          if (parseHarvestInstant(widget.request['scheduledAt'])
+              case final DateTime scheduled)
             Text('Hẹn giao lúc: ${harvestTimeLabel(scheduled)}'),
           if (_OutboundEntry(
                 Map<String, dynamic>.from(widget.request),
@@ -513,18 +580,37 @@ class _DispatchDetailState extends State<_DispatchDetail> {
             ),
           if (!done && !groups.contains(id))
             TextButton.icon(
-              onPressed: busy ? null : () => _scan(id, expected),
+              onPressed: busy
+                  ? null
+                  : () => _scan(id, expected, byBin: line['binId'] != null),
               icon: const Icon(Icons.qr_code_scanner),
               label: const Text('Quét barcode từng con'),
             ),
-          for (final item in items)
-            ListTile(
-              dense: true,
-              title: Text('${item['crabCode']}'),
-              trailing: scans[id]?.contains(item['barcode']) == true
-                  ? const Icon(Icons.check)
-                  : null,
+          if (line['binId'] != null && !done) ...[
+            Text(
+              '${line['binLabel']} · Size ${line['grade']} · ${line['isSoftshell'] == true ? 'Cua lột' : 'Cua vỏ cứng'}',
             ),
+            for (final barcode in scans[id] ?? <String>{})
+              ListTile(
+                title: Text(barcode),
+                trailing: IconButton(
+                  tooltip: 'Bỏ barcode',
+                  icon: const Icon(Icons.close),
+                  onPressed: busy
+                      ? null
+                      : () => _writeScan(id, barcode, remove: true),
+                ),
+              ),
+          ],
+          for (final item in items)
+            if (line['binId'] == null || done)
+              ListTile(
+                dense: true,
+                title: Text('${item['crabCode']}'),
+                trailing: scans[id]?.contains(item['barcode']) == true
+                    ? const Icon(Icons.check)
+                    : null,
+              ),
         ],
       ),
     );

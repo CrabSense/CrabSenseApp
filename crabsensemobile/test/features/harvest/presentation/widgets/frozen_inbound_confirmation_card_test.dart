@@ -18,11 +18,46 @@ class _InboundApi extends Fake implements ApiClient {
     this.voucherUnavailable = false,
     this.paged = false,
     this.rejected = false,
+    this.managed = false,
   });
 
   final bool voucherUnavailable;
   final bool paged;
   final bool rejected;
+  final bool managed;
+  final posted = <Map>[];
+
+  @override
+  Future<Response<T>> post<T>(
+    String path, {
+    dynamic data,
+    Map<String, dynamic>? queryParameters,
+    Options? options,
+  }) async {
+    posted.add(data as Map);
+    return Response<T>(
+      requestOptions: RequestOptions(path: path),
+      data:
+          {
+                'success': true,
+                'data': ifManagedPlacement(data['preparePlacement'] == true),
+              }
+              as T,
+    );
+  }
+
+  Map<String, dynamic> ifManagedPlacement(bool prepare) => prepare
+      ? {
+          'placement': [
+            {
+              'binId': 'bin',
+              'location': 'Tủ A · A1',
+              'crabCode': 'CRAB-TEST-01',
+              'grade': 'XL',
+            },
+          ],
+        }
+      : {'id': 'inbound', 'status': 'PendingApproval'};
 
   @override
   Future<Response<T>> get<T>(
@@ -37,6 +72,19 @@ class _InboundApi extends Fake implements ApiClient {
       );
     }
     final data = switch (path) {
+      '/frozen-cabinets' => {
+        'cabinets': [
+          if (managed)
+            {
+              'id': 'cabinet',
+              'active': true,
+              'bins': [
+                {'id': 'bin', 'active': true},
+              ],
+            },
+        ],
+        'stock': [],
+      },
       '/frozen-storage-transactions/inbound' => {
         'id': 'inbound',
         'farmingAreaId': 'area',
@@ -140,6 +188,36 @@ class _InboundApi extends Fake implements ApiClient {
 }
 
 void main() {
+  testWidgets('Staff phải giữ ngăn trước khi gửi phiếu nhập', (tester) async {
+    final api = _InboundApi(managed: true);
+    sl.registerSingleton<ApiClient>(api);
+    addTearDown(() => sl.unregister<ApiClient>());
+    await tester.pumpWidget(
+      const MaterialApp(
+        home: Scaffold(
+          body: SingleChildScrollView(
+            child: HarvestInboundConfirmationCard(areaId: 'area'),
+          ),
+        ),
+      ),
+    );
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('HAR-TEST · 1 cua'));
+    await tester.pumpAndSettle();
+    final send = find.widgetWithText(FilledButton, 'Gửi yêu cầu nhập kho');
+    expect(tester.widget<FilledButton>(send).onPressed, isNull);
+    await tester.tap(find.text('Phân ngăn và giữ chỗ'));
+    await tester.pumpAndSettle();
+    expect(find.text('Tủ A · A1'), findsOneWidget);
+    expect(tester.widget<FilledButton>(send).onPressed, isNotNull);
+    await tester.ensureVisible(send);
+    await tester.tap(send);
+    await tester.pumpAndSettle();
+    expect(api.posted.first['preparePlacement'], true);
+    expect(api.posted.last.containsKey('softshellStorageLocation'), false);
+    expect(api.posted, hasLength(2));
+  });
+
   testWidgets('phiếu bị từ chối hiển thị lý do và cho gửi lại', (tester) async {
     sl.registerSingleton<ApiClient>(_InboundApi(rejected: true));
     addTearDown(() => sl.unregister<ApiClient>());
@@ -160,7 +238,12 @@ void main() {
     expect(find.text('Lý do từ chối: Sai tủ'), findsOneWidget);
     expect(find.text('Vui lòng nhập lại phiếu.'), findsOneWidget);
     expect(find.text('Danh sách phiếu'), findsNothing);
-    expect(find.text('Gửi lại yêu cầu nhập kho'), findsOneWidget);
+    final resend = find.widgetWithText(
+      FilledButton,
+      'Gửi lại yêu cầu nhập kho',
+    );
+    expect(tester.widget<FilledButton>(resend).onPressed, isNull);
+    expect(find.text('Chưa có ngăn đông đang hoạt động'), findsOneWidget);
   });
 
   testWidgets('tìm được phiếu đã nhập ở trang API tiếp theo', (tester) async {

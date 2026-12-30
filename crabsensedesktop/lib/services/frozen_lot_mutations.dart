@@ -19,7 +19,7 @@ extension FrozenLotMutations on HarvestSalesService {
     }
   }
 
-  Future<({String id, String lotCode})> createFrozenLot({
+  Future<({String id, String lotCode, String capacityWarning})> createFrozenLot({
     required String expectedArea,
     String? location,
     bool isOpenForInbound = true,
@@ -49,7 +49,7 @@ extension FrozenLotMutations on HarvestSalesService {
         'Lô đã được tạo nhưng phản hồi thiếu ID hoặc mã lô. Hãy hủy và tải lại danh sách.',
       );
     }
-    return (id: id, lotCode: lotCode);
+    return (id: id, lotCode: lotCode, capacityWarning: HarvestSalesService.frozenField(response, 'capacityWarning')?.toString() ?? '');
   }
 
   Future<void> editFrozenLot(

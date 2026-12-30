@@ -111,6 +111,7 @@ Future<void> _showLotBarcode(
   required String lotId,
   required String lotCode,
   bool justCreated = false,
+  String capacityWarning = '',
   String? crabCode,
   String? crabBarcode,
 }) async {
@@ -129,7 +130,16 @@ Future<void> _showLotBarcode(
               : justCreated ? 'Đã tạo lô cấp đông $lotCode' : 'Barcode lô $lotCode'),
           content: SizedBox(
             width: 480,
-            child: switch (snapshot.connectionState) {
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: [
+                if (capacityWarning.isNotEmpty)
+                  Padding(
+                    padding: const EdgeInsets.only(bottom: 12),
+                    child: Text(capacityWarning, key: const ValueKey('frozen-capacity-warning')),
+                  ),
+                switch (snapshot.connectionState) {
               ConnectionState.waiting => const SizedBox(
                   height: 152,
                   child: Center(child: CircularProgressIndicator()),
@@ -156,7 +166,9 @@ Future<void> _showLotBarcode(
                       const Center(child: Text('Không đọc được ảnh barcode.')),
                 ),
               _ => const Text('Không nhận được ảnh barcode.'),
-            },
+                },
+              ],
+            ),
           ),
           actions: [
             if (!justCreated && crabBarcode == null)
@@ -254,7 +266,7 @@ Future<void> createFrozenLotDialog(
         ),
       );
 
-  final created = await showDialog<({String id, String lotCode})>(
+  final created = await showDialog<({String id, String lotCode, String capacityWarning})>(
     context: context,
     barrierDismissible: false,
     builder: (dialog) => StatefulBuilder(
@@ -347,6 +359,7 @@ Future<void> createFrozenLotDialog(
   await _showLotBarcode(
     context, service, area: area, lotId: created.id,
     lotCode: created.lotCode, justCreated: true,
+    capacityWarning: created.capacityWarning,
   );
 }
 

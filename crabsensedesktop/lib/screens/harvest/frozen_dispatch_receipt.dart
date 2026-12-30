@@ -27,7 +27,9 @@ class FrozenDispatchReceipt {
       : id = _text(row, 'id'),
         staff = _text(row, 'staffName'),
         deliveredAt = formatHarvestInstant(row['deliveredAt']),
-        crabType = row['isSoftshell'] == true ? 'Cua lột' : 'Cua vỏ cứng',
+        crabType = row['mixedTypes'] == true
+            ? 'Nhiều loại cua'
+            : (row['isSoftshell'] == true ? 'Cua lột' : 'Cua vỏ cứng'),
         lines = _rows(row['lines']);
 
   final String id;
@@ -40,6 +42,12 @@ class FrozenDispatchReceipt {
       lines.fold(0, (sum, line) => sum + _number(line, 'quantity').toInt());
   num get weightKg =>
       lines.fold(0, (sum, line) => sum + _number(line, 'weightKg'));
+  String binDetail(Map<String, dynamic> line) => [
+        _text(line, 'binLabel'),
+        'Size ' + _text(line, 'grade'),
+        line['isSoftshell'] == true ? 'Cua lột' : 'Cua vỏ cứng',
+      ].join(' · ');
+
   String get total => '$quantity con · ${_weight(weightKg)} kg';
 
   List<String> get details => [
@@ -87,6 +95,7 @@ class FrozenDispatchReceipt {
           pw.Text('${frozenLotDisplayName(line)} · ${lotTotal(line)}'),
           if (_text(line, 'lotCode').isNotEmpty)
             pw.Text('Mã lô: ${_text(line, "lotCode")}'),
+          if (line['binId'] != null) pw.Text(binDetail(line)),
           pw.TableHelper.fromTextArray(
             headers: const ['Mã cua', 'Cân nặng (g)', 'Barcode'],
             data: crabRows(line),
@@ -179,6 +188,7 @@ class _ReceiptDialogState extends State<_ReceiptDialog> {
                 Text(frozenLotDisplayName(line),
                     style: theme.textTheme.titleMedium),
                 Text(receipt.lotTotal(line)),
+                if (line['binId'] != null) Text(receipt.binDetail(line)),
                 if (_text(line, 'lotCode').isNotEmpty)
                   SelectableText('Mã lô: ${_text(line, "lotCode")}'),
                 for (final crab in receipt.crabRows(line))

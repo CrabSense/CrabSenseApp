@@ -32,27 +32,63 @@ class _DispatchDialogState extends State<_DispatchDialog> {
   late final DateTime defaultTime =
       DateTime.now().add(const Duration(hours: 24));
   bool softshell = true;
+  bool managed = false;
+  bool hasCabinets = false;
+  Set<String> legacyLots = {};
+  final bins = <String, Map<String, dynamic>>{};
   bool saving = false;
   String? error;
 
-  Future<List<Object>> _load() => Future.wait<Object>([
-        widget.service.loadDispatchStaff(),
-        widget.service.loadFrozenLots(),
-      ]);
+  Future<List<Object>> _load() async {
+    final data = await Future.wait<Object>([
+      widget.service.loadDispatchStaff(),
+      widget.service.loadFrozenLots(),
+      widget.service.loadCabinets(),
+    ]);
+    final overview = data[2] as Map<String, dynamic>;
+    hasCabinets = (overview['cabinets'] as List? ?? []).isNotEmpty;
+    managed = hasCabinets;
+    legacyLots =
+        (overview['legacyLotIds'] as List? ?? []).whereType<String>().toSet();
+    bins
+      ..clear()
+      ..addEntries((overview['stock'] as List? ?? [])
+          .whereType<Map<String, dynamic>>()
+          .where((row) => (row['available'] as num? ?? 0) > 0)
+          .map((row) => MapEntry(row['binId'].toString(), row)));
+    return data;
+  }
 
   Future<void> _submit() async {
     final lines = [
       for (final entry in quantities.entries)
         if (entry.value > 0)
-          {'frozenLotId': entry.key, 'quantity': entry.value},
+          if (managed)
+            {
+              'frozenLotId': bins[entry.key]!['lotId'],
+              'binId': entry.key,
+              'isSoftshell': bins[entry.key]!['isSoftshell'],
+              'grade': bins[entry.key]!['grade'],
+              'quantity': entry.value,
+            }
+          else
+            {'frozenLotId': entry.key, 'quantity': entry.value},
     ];
     if (staff == null || lines.isEmpty) return;
+    if (managed &&
+        lines.any((line) =>
+            (line['quantity'] as int) >
+            (bins[line['binId']]!['available'] as num))) {
+      setState(() => error = 'Số lượng cần xuất vượt tồn khả dụng trong ngăn.');
+      return;
+    }
     setState(() {
       saving = true;
       error = null;
     });
     try {
-      await widget.service.assignDispatch(area, staff!, softshell, lines,
+      await widget.service.assignDispatch(
+          area, staff!, managed ? null : softshell, lines,
           scheduledAt: scheduledAt);
       if (mounted) Navigator.pop(context, true);
     } catch (e) {
@@ -63,6 +99,22 @@ class _DispatchDialogState extends State<_DispatchDialog> {
         });
       }
     }
+  }
+
+  String _binLabel(Map<String, dynamic> row) => [
+        row['binLabel'],
+        frozenLotDisplayName(row),
+        row['isSoftshell'] == true ? 'Cua lột' : 'Cua vỏ cứng',
+        'Size ' + row['grade'].toString(),
+      ].join(' · ');
+
+  String _binDates(Map<String, dynamic> row) {
+    final first = formatHarvestInstant(row['firstStockedAt']);
+    final last = formatHarvestInstant(row['lastStockedAt']);
+    return [
+      if (first.isNotEmpty) 'Nhập kho: $first – $last',
+      'Thu hoạch sớm nhất: ' + formatHarvestInstant(row['oldestHarvest']),
+    ].join(' · ');
   }
 
   String _lotLabel(Map<String, dynamic> lot, int index) {
@@ -115,6 +167,7 @@ class _DispatchDialogState extends State<_DispatchDialog> {
                       .where((person) => person.id.isNotEmpty);
               final lots = (snapshot.data![1] as List<Map<String, dynamic>>)
                   .where((lot) =>
+                      (!hasCabinets || legacyLots.contains(lot['id'])) &&
                       (HarvestSalesService.frozenNumber(lot, 'quantity') ?? 0) >
                           0 &&
                       HarvestSalesService.frozenText(lot, 'status')
@@ -159,18 +212,32 @@ class _DispatchDialogState extends State<_DispatchDialog> {
                           ? null
                           : (value) => setState(() => staff = value),
                     ),
-                    DropdownButtonFormField<bool>(
-                      initialValue: softshell,
-                      decoration: const InputDecoration(labelText: 'Loại cua'),
-                      items: const [
-                        DropdownMenuItem(value: true, child: Text('Cua lột')),
-                        DropdownMenuItem(
-                            value: false, child: Text('Cua vỏ cứng')),
-                      ],
-                      onChanged: saving
-                          ? null
-                          : (value) => setState(() => softshell = value!),
-                    ),
+                    if (hasCabinets && legacyLots.isNotEmpty)
+                      SwitchListTile(
+                        title: const Text('Xuất hàng đang lưu theo ngăn'),
+                        value: managed,
+                        onChanged: saving
+                            ? null
+                            : (value) => setState(() {
+                                  managed = value;
+                                  selectedLotIds = null;
+                                  quantities.clear();
+                                }),
+                      ),
+                    if (!managed)
+                      DropdownButtonFormField<bool>(
+                        initialValue: softshell,
+                        decoration:
+                            const InputDecoration(labelText: 'Loại cua'),
+                        items: const [
+                          DropdownMenuItem(value: true, child: Text('Cua lột')),
+                          DropdownMenuItem(
+                              value: false, child: Text('Cua vỏ cứng')),
+                        ],
+                        onChanged: saving
+                            ? null
+                            : (value) => setState(() => softshell = value!),
+                      ),
                     ListTile(
                       contentPadding: EdgeInsets.zero,
                       leading: const Icon(Icons.schedule),
@@ -189,7 +256,35 @@ class _DispatchDialogState extends State<_DispatchDialog> {
                               }
                             },
                     ),
-                    if (lots.isNotEmpty)
+                    if (managed) ...[
+                      if (bins.isEmpty)
+                        const Text('Chưa có cua khả dụng theo ngăn.'),
+                      for (final entry in bins.entries)
+                        Padding(
+                          padding: const EdgeInsets.symmetric(vertical: 8),
+                          child: Column(
+                            crossAxisAlignment: CrossAxisAlignment.stretch,
+                            children: [
+                              Text(_binLabel(entry.value)),
+                              Text(_binDates(entry.value)),
+                              TextFormField(
+                                key: ValueKey(entry.key),
+                                enabled: !saving,
+                                keyboardType: TextInputType.number,
+                                decoration: InputDecoration(
+                                  labelText: 'Số lượng cần xuất · tối đa ' +
+                                      entry.value['available'].toString(),
+                                ),
+                                onChanged: (value) => setState(() {
+                                  quantities[entry.key] =
+                                      int.tryParse(value.trim()) ?? 0;
+                                }),
+                              ),
+                            ],
+                          ),
+                        ),
+                    ],
+                    if (!managed && lots.isNotEmpty)
                       ExpansionTile(
                         enabled: !saving,
                         tilePadding: EdgeInsets.zero,
@@ -223,7 +318,7 @@ class _DispatchDialogState extends State<_DispatchDialog> {
                         ],
                       ),
                     for (final (index, lot) in lots.indexed)
-                      if (selectedLots.contains(lot['id'])) ...[
+                      if (!managed && selectedLots.contains(lot['id'])) ...[
                         Padding(
                           padding: const EdgeInsets.only(top: 8),
                           child: Text(_lotOption(lot, index)),
@@ -244,8 +339,10 @@ class _DispatchDialogState extends State<_DispatchDialog> {
                       Text(error!,
                           style: TextStyle(
                               color: Theme.of(context).colorScheme.error)),
-                    if (lots.isEmpty) const Text('Chưa có lô sẵn sàng xuất.'),
-                    if (lots.length > 1 &&
+                    if (!managed && lots.isEmpty)
+                      const Text('Chưa có lô sẵn sàng xuất.'),
+                    if (!managed &&
+                        lots.length > 1 &&
                         quantities.values.where((n) => n > 0).length > 1)
                       Padding(
                         padding: const EdgeInsets.only(top: 12),
