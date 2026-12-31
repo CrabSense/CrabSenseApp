@@ -111,25 +111,78 @@ void main() {
     expect(pending.commandPending,isTrue);
   });
 
-  test('live power maps uniquely named simulator sensors to RAS channels', () async {
+  test('live power uses the selected controller even when sensor codes keep old names', () async {
     final now = DateTime.now().toUtc().toIso8601String();
     final client = MockClient((request) async {
       if (request.url.path == '/api/iot/live') {
         return http.Response(jsonEncode({'success': true, 'data': [
-          {'sensorCode': 'float_1_sim011', 'latestValue': 1,
+          {'deviceId': 'board-1', 'sensorCode': 'old_float_1', 'latestValue': 1,
             'latestMeasuredAt': now},
-          {'sensorCode': 'meter_v_sim011', 'latestValue': 231.7,
+          {'deviceId': 'board-1', 'sensorCode': 'old_meter_v', 'latestValue': 231.7,
+            'latestMeasuredAt': now},
+          {'deviceId': 'another-board', 'sensorCode': 'float_1', 'latestValue': 0,
             'latestMeasuredAt': now},
         ]}), 200);
       }
-      return diagram('area-a');
+      return http.Response(jsonEncode({'success': true, 'data': {
+        'areaId': 'area-a', 'areaCode': 'A', 'areaName': 'A',
+        'controllerDeviceId': 'board-1', 'nodes': [],
+      }}), 200);
     });
     final svc = RasFlowService(session: session, client: client);
     addTearDown(svc.dispose);
     svc.startLiveRefresh('area-a');
+    await svc.loadDiagram('area-a');
     await svc.refreshPower();
     expect(svc.power['float_1']?.value, 1);
     expect(svc.power['meter_v']?.value, 231.7);
+  });
+
+  test('switching controller clears old float readings before the next response', () async {
+    final now = DateTime.now().toUtc().toIso8601String();
+    var selected = 'board-1';
+    var holdNextLive = false;
+    final nextLive = Completer<http.Response>();
+    http.Response live() => http.Response(jsonEncode({'success': true, 'data': [
+      {'deviceId': 'board-1', 'sensorCode': 'float_1', 'latestValue': 0,
+        'latestMeasuredAt': now},
+      {'deviceId': 'board-2', 'sensorCode': 'float_1', 'latestValue': 1,
+        'latestMeasuredAt': now},
+    ]}), 200);
+    final svc = RasFlowService(session: session, client: MockClient((request) async {
+      if (request.url.path == '/api/iot/live') {
+        if (holdNextLive) return await nextLive.future;
+        return live();
+      }
+      if (request.url.path.endsWith('/controllers')) {
+        return http.Response(jsonEncode({'success': true, 'data': [
+          {'id': selected, 'inputs': [
+            {'id': 'input-$selected', 'code': 'IN-01', 'channel': 1,
+              'reportedOn': false},
+          ]},
+        ]}), 200);
+      }
+      return http.Response(jsonEncode({'success': true, 'data': {
+        'areaId': 'area-a', 'areaCode': 'A', 'areaName': 'A',
+        'controllerDeviceId': selected, 'nodes': [],
+      }}), 200);
+    }));
+    addTearDown(svc.dispose);
+    svc.startLiveRefresh('area-a');
+    await svc.loadDiagram('area-a');
+    await svc.refreshPower();
+    expect(svc.power['float_1']?.value, 0);
+
+    selected = 'board-2';
+    holdNextLive = true;
+    await svc.loadDiagram('area-a');
+    expect(svc.power.hasData, isFalse);
+    expect(svc.inputStates['input-board-2']?.reportedOn, isNull);
+    holdNextLive = false;
+    nextLive.complete(live());
+    await svc.refreshPower();
+    expect(svc.power['float_1']?.value, 1);
+    expect(svc.inputStates['input-board-2']?.reportedOn, isTrue);
   });
 
   test('manager sees tank floats and sends a command to the mapped equipment', () async {
