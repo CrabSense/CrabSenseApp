@@ -254,7 +254,9 @@ class _FrozenDispatchCardState extends State<FrozenDispatchCard> {
                     children: [
                       Text(_dispatchStatusLabel(entry.status)),
                       Text(
-                        '${entry.quantity} cua · ${entry.weight.toStringAsFixed(3).replaceFirst(RegExp(r'\.?0+$'), '')} kg · ${entry.lotCount} lô',
+                        entry.lines.any(_unknownBinWeight)
+                            ? '${entry.quantity} cua · Chưa xác định khối lượng · ${entry.lotCount} lô'
+                            : '${entry.quantity} cua · ${entry.weight.toStringAsFixed(3).replaceFirst(RegExp(r'\.?0+$'), '')} kg · ${entry.lotCount} lô',
                       ),
                       if (parseHarvestInstant(entry.row['scheduledAt'])
                           case final DateTime scheduled)
@@ -277,6 +279,10 @@ class _FrozenDispatchCardState extends State<FrozenDispatchCard> {
     },
   );
 }
+
+// Không cộng thành tổng nếu vẫn còn ngăn chưa có khối lượng thực tế.
+bool _unknownBinWeight(Map line) =>
+    line['binId'] != null && (num.tryParse('${line['weightKg']}') ?? 0) <= 0;
 
 class _OutboundEntry {
   const _OutboundEntry(this.row, {required this.request});
@@ -369,6 +375,7 @@ class _DispatchDetailState extends State<_DispatchDetail> {
     String id,
     String barcode, {
     bool remove = false,
+    String? crabCode,
   }) async {
     setState(() {
       busy = true;
@@ -377,7 +384,15 @@ class _DispatchDetailState extends State<_DispatchDetail> {
     try {
       await sl<ApiClient>().post<dynamic>(
         '/frozen-dispatches/${widget.request['id']}/scan',
-        data: {'transactionId': id, 'barcode': barcode, 'remove': remove},
+        data: {
+          'transactionId': id,
+          'barcode': barcode,
+          'remove': remove,
+          if (crabCode != null) ...{
+            'confirmationMethod': 'Manual',
+            'crabCode': crabCode,
+          },
+        },
       );
       if (!mounted) return;
       setState(() {
@@ -393,6 +408,62 @@ class _DispatchDetailState extends State<_DispatchDetail> {
     } finally {
       if (mounted) setState(() => busy = false);
     }
+  }
+
+  Future<void> _manual(String id) async {
+    // Không điền sẵn mã cua, nhân viên phải đọc cả hai thông tin trên tem.
+    var barcode = '';
+    var code = '';
+    final key = GlobalKey<FormState>();
+    final accepted = await showDialog<bool>(
+      context: context,
+      builder: (ctx) => AlertDialog(
+        title: const Text('Nhập barcode thủ công'),
+        content: SingleChildScrollView(
+          child: Form(
+            key: key,
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                TextFormField(
+                  autofocus: true,
+                  decoration: const InputDecoration(labelText: 'Barcode'),
+                  onChanged: (v) => barcode = v.trim().toUpperCase(),
+                  validator: (_) => barcode.isEmpty
+                      ? 'Vui lòng nhập barcode'
+                      : scans.values.any((set) => set.contains(barcode))
+                      ? 'Barcode đã được xác nhận'
+                      : null,
+                ),
+                const SizedBox(height: 12),
+                TextFormField(
+                  decoration: const InputDecoration(
+                    labelText: 'Mã cua trên tem',
+                  ),
+                  onChanged: (v) => code = v.trim().toUpperCase(),
+                  validator: (_) =>
+                      code.isEmpty ? 'Vui lòng nhập mã cua' : null,
+                ),
+              ],
+            ),
+          ),
+        ),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.pop(ctx),
+            child: const Text('Hủy'),
+          ),
+          FilledButton(
+            onPressed: () {
+              if (key.currentState!.validate()) Navigator.pop(ctx, true);
+            },
+            child: const Text('Xác nhận'),
+          ),
+        ],
+      ),
+    );
+    if (mounted && accepted == true)
+      await _writeScan(id, barcode, crabCode: code);
   }
 
   Future<void> _scan(
@@ -541,7 +612,9 @@ class _DispatchDetailState extends State<_DispatchDetail> {
           '${frozenLotDisplayName(Map<String, dynamic>.from(line))} · ${line['quantity']} con',
         ),
         subtitle: Text(
-          '${line['weightKg']} kg${done ? '' : ' · Đã quét $count/${line['quantity']}'}',
+          _unknownBinWeight(line)
+              ? 'Chưa xác định khối lượng${done ? '' : ' · Đã quét $count/${line['quantity']}'}'
+              : '${line['weightKg']} kg${done ? '' : ' · Đã quét $count/${line['quantity']}'}',
         ),
         children: [
           if (line['lotCode'] case final String code when code.isNotEmpty)
@@ -590,6 +663,12 @@ class _DispatchDetailState extends State<_DispatchDetail> {
             Text(
               '${line['binLabel']} · Size ${line['grade']} · ${line['isSoftshell'] == true ? 'Cua lột' : 'Cua vỏ cứng'}',
             ),
+            if (count < line['quantity'])
+              TextButton.icon(
+                onPressed: busy ? null : () => _manual(id),
+                icon: const Icon(Icons.keyboard_outlined),
+                label: const Text('Nhập mã thủ công'),
+              ),
             for (final barcode in scans[id] ?? <String>{})
               ListTile(
                 title: Text(barcode),
