@@ -88,6 +88,9 @@ void main() {
               'stock': [
                 {
                   'binId': 'bin-a',
+                  'quantity': 6,
+                  'firstStockedAt': '2026-11-30T18:00:00Z',
+                  'lastStockedAt': '2026-12-10T03:00:00Z',
                   'binLabel': 'Tủ A · A1',
                   'lotId': 'lot-a',
                   'isSoftshell': true,
@@ -96,6 +99,9 @@ void main() {
                 },
                 {
                   'binId': 'bin-b',
+                  'quantity': 3,
+                  'firstStockedAt': '2026-12-11T01:00:00Z',
+                  'lastStockedAt': '2026-12-11T09:00:00Z',
                   'binLabel': 'Tủ A · A2',
                   'lotId': 'lot-a',
                   'isSoftshell': false,
@@ -123,6 +129,9 @@ void main() {
     await tester.pumpAndSettle();
     await tester.tap(find.text('Staff A').last);
     await tester.pumpAndSettle();
+    expect(find.text('Trong ngăn: 6 con · Đã giữ: 2 con · Có thể xuất: 4 con'), findsOneWidget);
+    expect(find.text('Nhập kho: 01/12/2026 – 10/12/2026'), findsOneWidget);
+    expect(find.text('Nhập kho: 11/12/2026'), findsOneWidget);
     await tester.enterText(find.byKey(const ValueKey('bin-a')), '4');
     await tester.enterText(find.byKey(const ValueKey('bin-b')), '2');
     await tester.tap(find.text('Giao yêu cầu xuất'));
