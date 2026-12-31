@@ -807,7 +807,8 @@ class CrabLotStockingProvider extends ChangeNotifier {
   Future<void> refreshProgress(CrabLotStockingTask task) async {
     final previous = details;
     if (_refreshingProgress || _loadingDetails || _loadingTasks ||
-        previous == null || !previous.assignment.isInProgress ||
+        previous == null ||
+        !(previous.assignment.isAssigned || previous.assignment.isInProgress) ||
         !canOpenTask(task) || !_matchesTask(previous, _currentTask(task)!) ||
         _startLocks.isNotEmpty || _registrationLocks.isNotEmpty || _areaActionLocks.isNotEmpty) {
       return;

@@ -14,6 +14,7 @@ import '../../utils/stocking_area_decisions.dart';
 import '../dashboard/glass_card.dart';
 import 'crab_lot_stocking_summary_monitor.dart';
 import 'stocking_staff_team_picker.dart';
+import 'manager_stocking_dialog.dart';
 
 class CrabLotMultiAreaSection extends StatefulWidget {
   const CrabLotMultiAreaSection({super.key, required this.service, required this.lot,
@@ -39,6 +40,7 @@ class _MultiAreaState extends State<CrabLotMultiAreaSection> {
   Map<String, String> _staffNames = {};
   bool _busy = false;
   bool _reloadQueued = false;
+  Timer? _takeoverTimer;
   int _revision = 0;
   final Set<String> _expanded = {};
   bool get _current => mounted && widget.scopeCurrent();
@@ -47,6 +49,15 @@ class _MultiAreaState extends State<CrabLotMultiAreaSection> {
   void initState() {
     super.initState();
     WidgetsBinding.instance.addPostFrameCallback((_) => _load());
+    _takeoverTimer = Timer.periodic(const Duration(seconds: 10), (_) {
+      if (_current && _expanded.isNotEmpty) setState(() {});
+    });
+  }
+
+  @override
+  void dispose() {
+    _takeoverTimer?.cancel();
+    super.dispose();
   }
 
   @override
@@ -204,7 +215,18 @@ class _MultiAreaState extends State<CrabLotMultiAreaSection> {
     }
   }
 
-  Future<void> _assign(String area, [CrabLotStockingTask? task]) async {
+  Future<void> _executeAsManager(String area) async {
+    if (!_current) return;
+    await showDialog<void>(
+      context: context,
+      barrierDismissible: false,
+      builder: (_) => ManagerStockingDialog(
+        service: widget.service, lotId: widget.lot.id, areaId: area,
+      ),
+    );
+  }
+
+  Future<void> _assign(String area, [CrabLotStockingTask? task, bool self = false]) async {
     if (!_current || _busy || !widget.enabled || _decisions == null) return;
     final planned = widget.lot.plannedAreaQuantities[area.toLowerCase()] ??
         widget.lot.registrationTargetQuantity ?? widget.lot.initialQuantity;
@@ -249,7 +271,8 @@ class _MultiAreaState extends State<CrabLotMultiAreaSection> {
       }
       final staff = await widget.service.loadTeamCandidates(lot, area, generation);
       if (!mounted || !_current) return;
-      final choice = await showStockingStaffTeamPicker(context, staff: staff,
+      final choice = self ? [widget.service.currentManagerId] : await showStockingStaffTeamPicker(context,
+        staff: staff,
         selected: task?.activeStaffUserIds ?? [], areaName: widget.areaNames[area] ?? area,
         editing: task != null);
       if (!mounted || !_current || choice == null) return;
@@ -266,11 +289,23 @@ class _MultiAreaState extends State<CrabLotMultiAreaSection> {
       setState(() { _busy = true; _error = null; });
       refresh = true;
       if (task == null) {
-        await widget.service.assignAreaTask(lot, area, choice);
+        final assigned = await widget.service.assignAreaTask(lot, area, choice);
+        saved = true;
+        if (!_current || !widget.service.isScopeCurrent(generation)) return;
+        setState(() {
+          _tasks = [
+            ...?_tasks?.where((task) => task.farmingAreaId.toLowerCase() != area.toLowerCase()),
+            assigned,
+          ];
+          for (final person in staff) {
+            _staffNames[person.id.toLowerCase()] = person.fullName;
+          }
+        });
       } else {
         await widget.service.updateAreaTeam(task, choice);
       }
       saved = true;
+      if (self && _current) await _executeAsManager(area);
       await widget.onWorkflowRefresh();
     } catch (error) {
       final action = saved
@@ -409,10 +444,17 @@ class _MultiAreaState extends State<CrabLotMultiAreaSection> {
   Widget _workRow(String area, int planned, CrabLotStockingTask? task,
       bool rejected, Widget Function(int, Widget) cell, double width) {
     final decisions = _decisions;
+    final adjustedTarget = widget.lot.registrationTargetQuantity;
+    // The saved plan predates any area-specific shortfall approvals.
+    final originalTarget = adjustedTarget == null
+        ? null
+        : adjustedTarget + (widget.lot.approvedStockingShortfallQuantity ?? 0);
+    final savedPlan = widget.lot.plannedAreaQuantities;
     final plannedAfterInspection = decisions?.hasInspections == false &&
-        widget.lot.plannedAreaQuantities.values.any((quantity) => quantity > 0) &&
-        widget.lot.plannedAreaQuantities.entries.fold<int>(0, (sum, item) => sum + item.value) ==
-            widget.lot.registrationTargetQuantity;
+        originalTarget != null &&
+        originalTarget > 0 &&
+        savedPlan.values.fold<int>(0, (sum, quantity) => sum + quantity) ==
+            originalTarget;
     final ready = decisions != null && (plannedAfterInspection ||
         (decisions.allDecided && decisions.hasInspections));
     final target = task?.targetQuantity ?? (ready ? decisions.target(area, planned) : null);
@@ -459,7 +501,12 @@ class _MultiAreaState extends State<CrabLotMultiAreaSection> {
           ])),
         cell(6, Text(status, style: TextStyle(fontWeight: FontWeight.w600,
           color: rejected ? LotDetailTokens.danger : complete ? LotDetailTokens.success : null))),
-        cell(7, !assigning && details == null ? const SizedBox.shrink() : TextButton.icon(
+        cell(7, Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+          if (assigning) TextButton(
+            onPressed: widget.enabled && !_busy ? () => _assign(area, null, true) : null,
+            child: const Text('Tự thả cua'),
+          ),
+          if (assigning || details != null) TextButton.icon(
           style: TextButton.styleFrom(
             padding: const EdgeInsets.symmetric(horizontal: 8),
           ),
@@ -478,7 +525,8 @@ class _MultiAreaState extends State<CrabLotMultiAreaSection> {
             maxLines: 1,
             softWrap: false,
           ),
-        )),
+        ),
+        ])),
       ]),
       if (expanded) SizedBox(width: width, child: details),
       const Divider(height: 1),
@@ -637,6 +685,21 @@ class _MultiAreaState extends State<CrabLotMultiAreaSection> {
             label: const Text('Lịch sử duyệt báo thiếu'),
           ),
         if (task.isResponsibleManager &&
+            (task.assignmentStatus == CrabLotStockingAssignmentStatus.assigned ||
+             task.assignmentStatus == CrabLotStockingAssignmentStatus.inProgress))
+          TextButton.icon(
+            onPressed: widget.enabled && !_busy
+                ? task.isAssignedStaff
+                    ? () async { await _executeAsManager(area); if (_current) await _load(); }
+                    : task.assignmentStatus == CrabLotStockingAssignmentStatus.assigned &&
+                      DateTime.now().difference(task.assignedAt) >= const Duration(minutes: 10)
+                        ? () => _assign(area, task, true)
+                        : null
+                : null,
+            icon: const Icon(Icons.play_circle_outline),
+            label: const Text('Tự thả cua'),
+          ),
+        if (task.isResponsibleManager && !task.isAssignedStaff &&
             task.assignmentStatus == CrabLotStockingAssignmentStatus.inProgress &&
             task.remainingQuantity > 0)
           TextButton(
@@ -649,7 +712,7 @@ class _MultiAreaState extends State<CrabLotMultiAreaSection> {
           TextButton.icon(
             onPressed: widget.enabled && !_busy ? () => _assign(area, task) : null,
             icon: const Icon(Icons.manage_accounts_outlined),
-            label: const Text('Thay đổi phân công'),
+            label: const Text('Đổi nhân viên'),
           ),
       ],
     ];

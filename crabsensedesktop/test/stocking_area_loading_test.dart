@@ -34,12 +34,39 @@ class _StockingService extends Fake implements CrabLotStockingService {
   }
 
   @override
-  Future<void> assignAreaTask(
+  Future<CrabLotStockingTask> assignAreaTask(
     FarmingBatchRecord lot,
     String area,
     List<String> staffIds,
   ) async {
     assignedStaff = staffIds;
+    final target = lot.plannedAreaQuantities[area] ?? lot.registrationTargetQuantity!;
+    final task = CrabLotStockingTask(
+      assignmentId: 'assignment-$area',
+      crabLotId: lot.id,
+      lotCode: lot.batchCode,
+      lotStatus: 'Allocating',
+      inspectionReportId: 'report-1',
+      farmingAreaId: area,
+      responsibleManagerId: 'manager-1',
+      assignedStaffUserId: staffIds.first,
+      activeStaffUserIds: staffIds,
+      targetQuantity: target,
+      registeredQuantity: 0,
+      remainingQuantity: target,
+      assignmentStatus: CrabLotStockingAssignmentStatus.assigned,
+      assignedAt: DateTime(2026),
+      startedAt: null,
+      stockedAt: lot.stockedAt,
+      closedAt: null,
+      lotConcurrencyVersion: 2,
+      assignmentConcurrencyVersion: 0,
+      updatedAt: null,
+      isResponsibleManager: true,
+      isAssignedStaff: false,
+    );
+    refreshedTasks = [...?refreshedTasks, task];
+    return task;
   }
 
   @override
@@ -261,4 +288,98 @@ void main() {
       }
     });
   }
+
+  testWidgets('approved shortage preserves unassigned area quotas',
+      (tester) async {
+    await tester.binding.setSurfaceSize(const Size(1600, 900));
+    addTearDown(() => tester.binding.setSurfaceSize(null));
+    final service = _StockingService();
+    final refresh = Completer<void>();
+    service.staff.complete([
+      const HarvestAssignmentStaff(id: 'staff-1', fullName: 'Nhân viên A'),
+    ]);
+    final lot = FarmingBatchRecord(
+      id: 'lot-1',
+      boxId: '',
+      batchCode: 'LOT-1',
+      startDate: DateTime(2026),
+      initialQuantity: 15,
+      currentQuantity: 1,
+      status: 'Allocating',
+      inboundStage: 'STOCKING_IN_PROGRESS',
+      farmingAreaIds: const ['area-1', 'area-2', 'area-3'],
+      plannedAreaQuantities: const {'area-1': 4, 'area-2': 5, 'area-3': 5},
+      registrationTargetQuantity: 11,
+      approvedStockingShortfallQuantity: 3,
+    );
+    service.tasks.complete([
+      CrabLotStockingTask(
+        assignmentId: 'assignment-1',
+        crabLotId: lot.id,
+        lotCode: lot.batchCode,
+        lotStatus: 'Allocating',
+        inspectionReportId: 'report-1',
+        farmingAreaId: 'area-1',
+        responsibleManagerId: 'manager-1',
+        assignedStaffUserId: 'staff-1',
+        activeStaffUserIds: const ['staff-1'],
+        targetQuantity: 1,
+        registeredQuantity: 1,
+        remainingQuantity: 0,
+        assignmentStatus: CrabLotStockingAssignmentStatus.completed,
+        assignedAt: DateTime(2026),
+        startedAt: DateTime(2026),
+        stockedAt: DateTime(2026),
+        closedAt: null,
+        lotConcurrencyVersion: 6,
+        assignmentConcurrencyVersion: 5,
+        updatedAt: null,
+        isResponsibleManager: true,
+        isAssignedStaff: false,
+      ),
+    ]);
+
+    await tester.pumpWidget(MaterialApp(
+      home: Scaffold(
+        body: SingleChildScrollView(
+          child: CrabLotMultiAreaSection(
+            service: service,
+            lot: lot,
+            areaNames: const {'area-1': 'Khu 1', 'area-2': 'Khu 2', 'area-3': 'Khu 3'},
+            enabled: true,
+            scopeCurrent: () => true,
+            onWorkflowRefresh: () => refresh.future,
+            loadInspections: (_) async => [],
+          ),
+        ),
+      ),
+    ));
+    await tester.pumpAndSettle();
+
+    expect(find.text('Hoàn thành khu'), findsOneWidget);
+    expect(find.text('Chưa có chỉ tiêu'), findsNothing);
+    for (final name in ['Khu 2', 'Khu 3']) {
+      final row = find.ancestor(of: find.text(name), matching: find.byType(Row)).first;
+      expect(find.descendant(of: row, matching: find.text('5 con')), findsNWidgets(2));
+      expect(find.descendant(of: row, matching: find.text('Chưa giao việc')), findsOneWidget);
+      final assign = find.descendant(of: row, matching: find.text('Phân công thả cua'));
+      expect(assign, findsOneWidget);
+      await tester.tap(assign);
+      await tester.pumpAndSettle();
+      expect(find.text('Phân công thả cua · $name'), findsOneWidget);
+      await tester.tap(find.text('Hủy'));
+      await tester.pumpAndSettle();
+    }
+    await tester.tap(find.text('Phân công thả cua').first);
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Nhân viên A').last);
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Xác nhận'));
+    await tester.pumpAndSettle();
+    expect(refresh.isCompleted, isFalse);
+    expect(find.text('Đã giao việc'), findsOneWidget);
+    expect(find.text('Chưa giao việc'), findsOneWidget);
+    refresh.complete();
+    await tester.pumpAndSettle();
+  });
 }

@@ -292,20 +292,10 @@ class _CrabLotDirectInspectionDialogState
           title: const Text('Xác nhận không tiếp nhận'),
           content: ConstrainedBox(
             constraints: const BoxConstraints(maxWidth: 360),
-            child: Column(
-              mainAxisSize: MainAxisSize.min,
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                Text(
-                  doa == quantity
-                      ? 'Toàn bộ $quantity con thực nhận đều đã chết.'
-                      : 'Số cua tiếp nhận: 0 con.',
-                ),
-                const SizedBox(height: 8),
-                const Text(
-                  'Kết quả kiểm tra sẽ được lưu và lô sẽ chuyển sang Không tiếp nhận.',
-                ),
-              ],
+            child: Text(
+              doa == quantity
+                  ? 'Toàn bộ $quantity con thực nhận đều đã chết.'
+                  : 'Số cua tiếp nhận: 0 con.',
             ),
           ),
           actions: [

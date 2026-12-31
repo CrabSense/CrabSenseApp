@@ -276,9 +276,9 @@ class _Adapter implements HttpClientAdapter {
         'crabLotId': _lot,
         'assignmentId': _assignment,
         'farmingAreaId': _area,
-        'targetQuantity': 95,
+        'targetQuantity': target,
         'registeredQuantity': registered,
-        'remainingQuantity': 95 - registered,
+        'remainingQuantity': target - registered,
         'registeredInOperation': items.length,
         'lotStatus': badResult ? 'Completed' : 'Allocating',
         'assignmentStatus': 'InProgress',
@@ -344,6 +344,8 @@ void main() {
       final details = CrabLotStockingDetails.fromJson(_details(started: true));
       final claims = <String, String>{};
       var renewals = 0;
+      Completer<void>? delayedLock;
+      Completer<void>? delayedStaffBRefresh;
       final candidates = [
         RegistrationBoxCandidate(
           id: 'box-1',
@@ -363,17 +365,25 @@ void main() {
         key: ValueKey(staff),
         details: details,
         areaName: 'Khu 1',
-        loadBoxes: () async => [
-          for (final box in candidates)
-            RegistrationBoxCandidate(
-              id: box.id,
-              code: box.code,
-              farmingAreaId: box.farmingAreaId,
-              farmingRowId: box.farmingRowId,
-              isProcessing: claims.containsKey(box.id),
-            ),
-        ],
+        loadBoxes: () async {
+          if (staff == 'staff-b' && delayedStaffBRefresh != null) {
+            await delayedStaffBRefresh!.future;
+          }
+          return [
+            for (final box in candidates)
+              RegistrationBoxCandidate(
+                id: box.id,
+                code: box.code,
+                farmingAreaId: box.farmingAreaId,
+                farmingRowId: box.farmingRowId,
+                isProcessing: claims.containsKey(box.id),
+              ),
+          ];
+        },
         lockBoxes: (ids, sessionId) async {
+          if (staff == 'staff-a' && delayedLock != null) {
+            await delayedLock!.future;
+          }
           for (final id in ids) {
             if (claims[id] != null && claims[id] != staff) {
               throw StateError('Box unavailable');
@@ -427,12 +437,53 @@ void main() {
       }
 
       await openPicker('staff-a');
+      delayedLock = Completer<void>();
       await tester.tap(find.widgetWithText(ListTile, 'BOX-01'));
+      await tester.pump();
+      await tester.pump(const Duration(milliseconds: 300));
+      final spinner = find.byType(CircularProgressIndicator);
+      expect(spinner, findsOneWidget);
+      expect(
+        find.ancestor(
+          of: spinner,
+          matching: find.widgetWithText(OutlinedButton, 'BOX-01'),
+        ),
+        findsOneWidget,
+      );
+      expect(
+        tester
+            .widget<OutlinedButton>(
+              find.descendant(
+                of: find.byKey(const ValueKey('staff-a')),
+                matching: find.widgetWithText(
+                  OutlinedButton,
+                  'Thêm cua vào đợt đăng ký',
+                ),
+              ),
+            )
+            .onPressed,
+        isNotNull,
+      );
+      expect(claims, isEmpty);
+      delayedLock!.complete();
+      delayedLock = null;
       await tester.pumpAndSettle();
       expect(find.widgetWithText(OutlinedButton, 'BOX-01'), findsOneWidget);
 
+      delayedStaffBRefresh = Completer<void>();
       await openPicker('staff-b');
       final firstBox = find.widgetWithText(ListTile, 'BOX-01');
+      expect(firstBox, findsOneWidget);
+      expect(find.text('Đang tải hộp trống…'), findsNothing);
+      expect(tester.widget<ListTile>(firstBox).enabled, isTrue);
+      await tester.tap(firstBox);
+      await tester.pumpAndSettle();
+      expect(claims['box-1'], 'staff-a');
+      expect(find.textContaining('Không thể chọn hộp này'), findsOneWidget);
+      delayedStaffBRefresh!.complete();
+      delayedStaffBRefresh = null;
+      await tester.pumpAndSettle();
+      await openPicker('staff-b');
       expect(tester.widget<ListTile>(firstBox).enabled, isFalse);
       expect(find.text('Đang xử lý'), findsOneWidget);
       await tester.tap(find.text('Quay lại'));
@@ -1084,4 +1135,223 @@ void main() {
       expect(draft.items.length, 5);
     },
   );
+
+  for (final approveShortfall in [false, true]) {
+    testWidgets(
+      approveShortfall
+          ? 'teammate draft survives one registration and shortfall approval'
+          : 'teammate draft updates immediately after two registrations',
+      (tester) async {
+        await tester.binding.setSurfaceSize(const Size(900, 1400));
+        addTearDown(() => tester.binding.setSurfaceSize(null));
+        FlutterSecureStorage.setMockInitialValues({});
+        GetIt.I.registerSingleton<ApiClient>(api);
+        GetIt.I.registerSingleton<FlutterSecureStorage>(
+          const FlutterSecureStorage(),
+        );
+        final notifications = _Notifications();
+        GetIt.I.registerSingleton<NotificationService>(notifications);
+        addTearDown(() async {
+          await GetIt.I.unregister<ApiClient>();
+          await GetIt.I.unregister<FlutterSecureStorage>();
+          await GetIt.I.unregister<NotificationService>();
+          await notifications.messages.close();
+        });
+
+        adapter.initialTarget = adapter.target = 5;
+        final a = (await tester.runAsync(() => provider(session())))!;
+        final authB = _Auth()
+          ..user = _user(_other)
+          ..token = _token(_other);
+        final apiB = ApiClient(
+          logger: Logger(level: Level.off),
+          authLocalDataSource: authB,
+        );
+        apiB.dio.httpClientAdapter = adapter;
+        addTearDown(() => apiB.dio.close(force: true));
+        final sessionB = ScopedHistoryService(
+          cache: _Cache(),
+          identity: () => readHistoryIdentity(authB),
+          persist: false,
+          loadPage: (query, page, asOf, identity) async =>
+              throw StateError('Unexpected history read'),
+        );
+        final b = CrabLotStockingProvider(
+          repository: CrabLotStockingRepository(apiB),
+          auth: authB,
+          session: sessionB,
+        );
+        addTearDown(b.dispose);
+        await tester.runAsync(() async {
+          await sessionB.bindUser(authB.user);
+          await b.loadTasks();
+          await b.loadDetails(b.tasks.single);
+        });
+
+        tester.binding.handleAppLifecycleStateChanged(
+          AppLifecycleState.resumed,
+        );
+        await tester.pumpWidget(
+          ProviderScope(
+            child: MaterialApp(
+              home: CrabLotStockingDetailScreen(
+                provider: b,
+                task: b.tasks.single,
+                expectedScopeGeneration: b.scopeGeneration,
+              ),
+            ),
+          ),
+        );
+        await tester.pumpAndSettle();
+        await tester.tap(find.text('Đăng ký cua và phân bổ hộp'));
+        await tester.pumpAndSettle();
+        final form = find.byType(CrabLotRegistrationDialog);
+        final weight = find
+            .descendant(of: form, matching: find.byType(TextField))
+            .first;
+        await tester.enterText(weight, '210');
+        await tester.pump();
+        expect(find.textContaining('Còn 5 cua'), findsOneWidget);
+
+        final count = approveShortfall ? 1 : 2;
+        final aTask = a.tasks.single;
+        final reviewed = a.details!;
+        final result = await tester.runAsync(
+          () => a.register(
+            aTask,
+            reviewed,
+            request(reviewed, List.generate(count, (_) => item())),
+            a.scopeGeneration,
+          ),
+        );
+        expect(result?.remainingQuantity, 5 - count);
+        expect(find.textContaining('Còn 5 cua'), findsOneWidget);
+
+        Future<void> notify({required bool syncOnly}) async {
+          notifications.messages.add(
+            RemoteMessage(
+              data: {
+                'targetType': 'crab_lot_stocking_assignment',
+                'targetId': _assignment,
+                if (syncOnly) 'syncOnly': 'true',
+              },
+            ),
+          );
+          await tester.pump();
+          await tester.pumpAndSettle();
+          expect(form, findsOneWidget);
+          expect(tester.widget<TextField>(weight).controller!.text, '210');
+          expect(
+            adapter.requests.last.headers['Authorization'],
+            'Bearer ${authB.token}',
+          );
+        }
+
+        await notify(syncOnly: true);
+        expect(find.textContaining('Còn ${5 - count} cua'), findsOneWidget);
+        if (approveShortfall) {
+          expect(
+            await tester.runAsync(
+              () => a.reportShortfall(aTask, 1, 'Cua chết'),
+            ),
+            isTrue,
+          );
+          adapter.pendingShortfall = false;
+          adapter.target = 4;
+          adapter.shortfallApprovals++;
+          await notify(syncOnly: false);
+          expect(find.textContaining('Còn 3 cua'), findsOneWidget);
+        }
+        await tester.pumpWidget(const SizedBox.shrink());
+      },
+    );
+  }
+
+  for (final quotaUpdateFirst in [true, false]) {
+    testWidgets(
+      'quota completion hides the box error (update first: $quotaUpdateFirst)',
+      (tester) async {
+        await tester.binding.setSurfaceSize(const Size(900, 1400));
+        addTearDown(() => tester.binding.setSurfaceSize(null));
+        final adapter = _Adapter()
+          ..initialTarget = 4
+          ..target = 4
+          ..registered = 1;
+        final progress = ValueNotifier(
+          CrabLotStockingDetails.fromJson(adapter.details()),
+        );
+        addTearDown(progress.dispose);
+        final pendingHold = Completer<StockingBoxHold>();
+        final candidate = RegistrationBoxCandidate(
+          id: _box,
+          code: 'BOX-01',
+          farmingAreaId: _area,
+          farmingRowId: _row,
+        );
+        await tester.pumpWidget(
+          MaterialApp(
+            home: Scaffold(
+              body: CrabLotRegistrationDialog(
+                details: progress.value,
+                areaName: 'Khu 1',
+                loadBoxes: () async => [candidate],
+                lockBoxes: (_, _) => pendingHold.future,
+                releaseBoxes: (_) async {},
+                submit: (_) async => null,
+                currentDetails: () => progress.value,
+                detailsUpdates: progress,
+                submitError: () => '',
+                isUncertain: () => false,
+              ),
+            ),
+          ),
+        );
+        await tester.pumpAndSettle();
+        final weight = find.byType(TextField).first;
+        await tester.enterText(weight, '210');
+        await tester.tap(find.widgetWithText(OutlinedButton, 'Chọn hộp trống'));
+        await tester.pumpAndSettle();
+        await tester.tap(find.widgetWithText(ListTile, 'BOX-01'));
+        await tester.pump();
+        await tester.pump(const Duration(milliseconds: 300));
+        expect(find.byType(CircularProgressIndicator), findsOneWidget);
+        expect(find.textContaining('Còn 3 cua'), findsOneWidget);
+
+        void approve() {
+          adapter.target = 1;
+          adapter.shortfallApprovals++;
+          progress.value = CrabLotStockingDetails.fromJson(adapter.details());
+        }
+
+        if (quotaUpdateFirst) {
+          approve();
+          await tester.pump();
+          expect(find.byType(CircularProgressIndicator), findsNothing);
+        }
+        pendingHold.completeError(StateError('Updated quota rejects lock'));
+        await tester.pumpAndSettle();
+        if (!quotaUpdateFirst) {
+          expect(find.textContaining('Không thể chọn hộp này'), findsOneWidget);
+          approve();
+          await tester.pumpAndSettle();
+        }
+        expect(
+          find.text('Khu đã đủ chỉ tiêu. Bạn có thể đóng form.'),
+          findsOneWidget,
+        );
+        expect(find.textContaining('Không thể chọn hộp này'), findsNothing);
+        expect(find.byType(CircularProgressIndicator), findsNothing);
+        expect(
+          tester
+              .widget<OutlinedButton>(
+                find.widgetWithText(OutlinedButton, 'Chọn hộp trống'),
+              )
+              .onPressed,
+          isNull,
+        );
+        expect(tester.widget<TextField>(weight).controller!.text, '210');
+        await tester.pumpWidget(const SizedBox.shrink());
+      },
+    );
+  }
 }

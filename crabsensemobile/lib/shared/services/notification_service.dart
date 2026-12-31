@@ -35,6 +35,7 @@ import '../../features/notifications/data/models/notification_history_item_model
 /// Requirements: 14.4, 14.5
 @pragma('vm:entry-point')
 Future<void> firebaseMessagingBackgroundHandler(RemoteMessage message) async {
+  if (message.data['syncOnly'] == 'true') return;
   // Firebase must be initialised before using any Firebase plugin in an
   // isolate.  If already initialised this is a no-op.
   await Firebase.initializeApp();
@@ -653,6 +654,7 @@ class NotificationServiceImpl implements NotificationService {
 
           // Emit to the UI stream for in-app banner display.
           _foregroundController.add(message);
+          if (message.data['syncOnly'] == 'true') return;
 
           // Also surface a local notification so the content is
           // visible in the system tray when the user is on a different
