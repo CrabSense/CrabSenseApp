@@ -692,7 +692,17 @@ class _FrozenManagerTabState extends State<FrozenManagerTab> {
                               const ListTile(title: Text('Tủ này chưa có ngăn.')),
                             for (final bin in (cabinet['bins'] as List).whereType<Map>())
                               ListTile(
-                                title: Text('${bin['name']} · Size ${bin['grade']}'),
+                                title: Text([
+                                  bin['name'],
+                                  if (bin['occupied'] == 0)
+                                    'Trống'
+                                  else ...[
+                                    if (bin['isSoftshell'] != null)
+                                      bin['isSoftshell'] == true ? 'Cua lột' : 'Cua thịt',
+                                    if ((bin['grade'] ?? '').toString().isNotEmpty)
+                                      'Size ${bin['grade']}',
+                                  ],
+                                ].join(' · ')),
                                 subtitle: Text([
                                   '${bin['occupied']}/${bin['capacity']} chỗ đã chiếm',
                                   if (bin['active'] != true) 'Đã ngừng sử dụng',

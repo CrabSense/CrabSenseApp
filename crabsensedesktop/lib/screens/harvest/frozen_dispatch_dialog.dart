@@ -108,12 +108,26 @@ class _DispatchDialogState extends State<_DispatchDialog> {
         'Size ' + row['grade'].toString(),
       ].join(' · ');
 
-  String _binDates(Map<String, dynamic> row) {
-    final first = formatHarvestInstant(row['firstStockedAt']);
-    final last = formatHarvestInstant(row['lastStockedAt']);
+  String _binStock(Map<String, dynamic> row) {
+    final total = row['quantity'] as num?;
+    final available = row['available'] as num;
     return [
-      if (first.isNotEmpty) 'Nhập kho: $first – $last',
-      'Thu hoạch sớm nhất: ' + formatHarvestInstant(row['oldestHarvest']),
+      if (total != null) 'Trong ngăn: $total con',
+      if (total != null && total > available) 'Đã giữ: ${total - available} con',
+      'Có thể xuất: $available con',
+    ].join(' · ');
+  }
+
+  String _binDates(Map<String, dynamic> row) {
+    // Gộp các lần nhập cùng ngày theo giờ Việt Nam.
+    final dates = [
+      for (final key in ['firstStockedAt', 'lastStockedAt'])
+        formatHarvestInstant(row[key]).split(',').first,
+    ].where((date) => date.isNotEmpty).toSet();
+    final harvest = formatHarvestInstant(row['oldestHarvest']);
+    return [
+      dates.isEmpty ? 'Chưa rõ ngày nhập kho' : 'Nhập kho: ${dates.join(' – ')}',
+      if (harvest.isNotEmpty) 'Thu hoạch sớm nhất: $harvest',
     ].join(' · ');
   }
 
@@ -265,7 +279,8 @@ class _DispatchDialogState extends State<_DispatchDialog> {
                           child: Column(
                             crossAxisAlignment: CrossAxisAlignment.stretch,
                             children: [
-                              Text(_binLabel(entry.value)),
+                              Text(_binLabel(entry.value), style: const TextStyle(fontWeight: FontWeight.bold)),
+                              Text(_binStock(entry.value)),
                               Text(_binDates(entry.value)),
                               TextFormField(
                                 key: ValueKey(entry.key),
