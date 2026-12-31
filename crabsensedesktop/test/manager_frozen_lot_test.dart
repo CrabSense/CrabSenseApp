@@ -355,6 +355,7 @@ void main() {
                       {
                         'crabCode': 'CRAB-RECEIPT',
                         'weightGram': 250,
+                        'confirmationMethod': 'Manual',
                         'barcode': 'FC-RECEIPT-01'
                       }
                     ],
@@ -429,6 +430,7 @@ void main() {
     expect(find.text('Cua lột · 3 con'), findsNothing);
     await tester.tap(find.text('Cua vỏ cứng · 4 con'));
     await tester.pumpAndSettle();
+    expect(find.textContaining('CRAB-RECEIPT · Nhập thủ công'), findsOneWidget);
     await tester.tap(find.text('Xem phiếu xuất kho'));
     await tester.pumpAndSettle();
     expect(find.text('Tổng thực xuất: 4 con · 0.85 kg'), findsOneWidget);

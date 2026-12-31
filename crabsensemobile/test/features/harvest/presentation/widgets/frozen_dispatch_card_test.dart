@@ -10,6 +10,8 @@ class _DispatchApi extends Fake implements ApiClient {
   final bool includePartial;
   final bool cancelled;
   bool completed = false;
+  bool byBin = false;
+  Object? submitted;
 
   @override
   Future<Response<T>> get<T>(
@@ -65,9 +67,11 @@ class _DispatchApi extends Fake implements ApiClient {
                         'transactionCode': 'OUT-01',
                         'quantity': 1,
                         'weightKg': .2,
-                        'wholeTypeGroup': true,
+                        'wholeTypeGroup': !byBin,
+                        if (byBin) 'binId': 'bin-a',
                         'items': [
-                          {'crabCode': 'CRAB-01', 'barcode': 'FC-01'},
+                          if (!byBin)
+                            {'crabCode': 'CRAB-01', 'barcode': 'FC-01'},
                         ],
                       },
                       if (includePartial)
@@ -96,6 +100,11 @@ class _DispatchApi extends Fake implements ApiClient {
     Map<String, dynamic>? queryParameters,
     Options? options,
   }) async {
+    if (byBin) {
+      expect(path, '/frozen-dispatches/request/scan');
+      submitted = data;
+      return Response<T>(requestOptions: RequestOptions(path: path));
+    }
     expect(path, '/frozen-dispatches/request/confirm');
     expect(data, {
       'lines': [
@@ -112,6 +121,41 @@ class _DispatchApi extends Fake implements ApiClient {
 }
 
 void main() {
+  testWidgets('Nhập tay bắt buộc đối chiếu mã cua và gửi đúng dòng', (
+    tester,
+  ) async {
+    final api = _DispatchApi(false)..byBin = true;
+    sl.registerSingleton<ApiClient>(api);
+    addTearDown(() => sl.unregister<ApiClient>());
+    await tester.pumpWidget(
+      const MaterialApp(
+        home: Scaffold(
+          body: FrozenDispatchCard(areaId: 'area', targetId: 'request'),
+        ),
+      ),
+    );
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Xuất cua lột'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Nhập mã thủ công'));
+    await tester.pumpAndSettle();
+    await tester.enterText(find.byType(TextFormField).first, ' fc-01 ');
+    await tester.tap(find.text('Xác nhận'));
+    await tester.pumpAndSettle();
+    expect(find.text('Vui lòng nhập mã cua'), findsOneWidget);
+    expect(api.submitted, isNull);
+    await tester.enterText(find.byType(TextFormField).last, 'crab-01');
+    await tester.tap(find.text('Xác nhận'));
+    await tester.pumpAndSettle();
+    expect(api.submitted, {
+      'transactionId': 'whole',
+      'barcode': 'FC-01',
+      'remove': false,
+      'confirmationMethod': 'Manual',
+      'crabCode': 'CRAB-01',
+    });
+    expect(find.text('Nhập mã thủ công'), findsNothing);
+  });
   testWidgets('Lịch sử gộp hai lô và tìm theo mã phiếu con', (tester) async {
     final api = _DispatchApi(true)..completed = true;
     sl.registerSingleton<ApiClient>(api);

@@ -383,7 +383,11 @@ class _FrozenDispatchTrackingState extends State<FrozenDispatchTracking> {
             if (line['binId'] != null)
               Text(
                   '${line['binLabel']} · Size ${line['grade']} · ${line['isSoftshell'] == true ? 'Cua lột' : 'Cua vỏ cứng'}'),
-            Text('${line['quantity']} con · ${line['weightKg']} kg'),
+            // Xuất theo ngăn chỉ có cân nặng thực tế sau khi xác nhận giao.
+            if (line['binId'] != null && (num.tryParse('${line['weightKg']}') ?? 0) <= 0)
+              Text('${line['quantity']} con · Chưa xác định khối lượng')
+            else
+              Text('${line['quantity']} con · ${line['weightKg']} kg'),
             if (!_finished(row))
               Text(line['wholeTypeGroup'] == true
                   ? 'Có thể xác nhận cả nhóm'
@@ -392,6 +396,12 @@ class _FrozenDispatchTrackingState extends State<FrozenDispatchTracking> {
               Text([
                 item['crabCode'],
                 item['storageLocation'],
+                switch (item['confirmationMethod']) {
+                  'Manual' => 'Nhập thủ công',
+                  'Scan' => 'Quét barcode',
+                  'Group' => 'Xác nhận cả nhóm',
+                  _ => null,
+                },
               ]
                   .where((value) =>
                       value != null && value.toString().trim().isNotEmpty)
