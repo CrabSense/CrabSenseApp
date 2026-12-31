@@ -221,10 +221,11 @@ class _HarvestAssignmentsScreenState extends State<HarvestAssignmentsScreen> {
     final end = _deadline(line);
     if (end == null || !_activeLine(line) || _outcome(line).isNotEmpty) return '';
     final left = end.difference(DateTime.now());
-    if (left <= Duration.zero) return '\nĐã hết hạn thu hoạch';
+    final deadlineLabel = '\nHạn thu hoạch: ${harvestTimeLabel(end)}';
+    if (left <= Duration.zero) return '$deadlineLabel\nĐã hết hạn thu hoạch';
     final label = left <= const Duration(minutes: 30) ? 'Khẩn cấp' :
         left <= const Duration(hours: 1) ? 'Ưu tiên' : 'Thu hoạch';
-    return '\n$label · Còn ${left.inHours} giờ '
+    return '$deadlineLabel\n$label · Còn ${left.inHours} giờ '
         '${left.inMinutes % 60} phút ${left.inSeconds % 60} giây';
   }
 
