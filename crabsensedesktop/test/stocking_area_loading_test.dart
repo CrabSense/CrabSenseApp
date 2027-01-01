@@ -9,6 +9,11 @@ import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 
 class _StockingService extends Fake implements CrabLotStockingService {
+  @override
+  String get currentManagerId => 'manager';
+
+  @override
+  String get currentManagerName => 'Quản lý A';
   final tasks = Completer<List<CrabLotStockingTask>>();
   final staff = Completer<List<HarvestAssignmentStaff>>();
   bool tasksRequested = false;
@@ -169,7 +174,7 @@ void main() {
     expect(service.staffRequested, isTrue);
     expect(find.text('Tiến độ khu'), findsOneWidget);
     expect(find.text('Đang thả'), findsOneWidget);
-    expect(find.text('staff-1'), findsOneWidget);
+    expect(find.text('staff-1'), findsNothing);
     expect(
         tester
             .widget<IconButton>(find.byWidgetPredicate((widget) =>

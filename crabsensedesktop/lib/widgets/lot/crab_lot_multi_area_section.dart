@@ -477,7 +477,13 @@ class _MultiAreaState extends State<CrabLotMultiAreaSection> {
       null when target == 0 => 'Không phân bổ',
       null => 'Chưa giao việc',
     };
-    final names = task?.activeStaffUserIds.map((id) => _staffNames[id.toLowerCase()] ?? id).join(', ');
+    final names = task?.activeStaffUserIds.map((id) {
+      final key = id.toLowerCase();
+      final name = key == widget.service.currentManagerId.toLowerCase()
+          ? widget.service.currentManagerName
+          : _staffNames[key];
+      return name?.trim().isNotEmpty == true ? name! : '—';
+    }).join(', ');
     final details = _areaCard(area, planned, task);
     final expanded = details != null && _expanded.contains(area);
     final assigning = task == null &&

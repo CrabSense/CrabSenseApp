@@ -861,6 +861,7 @@ class CrabLotStockingService extends ChangeNotifier {
   }
 
   String get currentManagerId => _session.user.id;
+  String get currentManagerName => _session.user.displayName;
 
   Future<CrabLotStockingDetails> loadManagerExecution(String lotId, String area) =>
       _api.fetchCrabLotStockingDetails(token, lotId, managerUserId: currentManagerId, areaId: area);
@@ -868,29 +869,39 @@ class CrabLotStockingService extends ChangeNotifier {
   Future<List<({String id, String code})>> loadExecutionBoxes(String area) =>
       _api.managerStockingBoxes(token, area);
 
+  Future<String> holdExecutionBoxes(CrabLotStockingDetails details, List<String> boxes, String? previous) =>
+      _api.holdManagerStockingBoxes(token, details, boxes, previous);
+
+  Future<void> releaseExecutionBoxes(String holdId) =>
+      _api.releaseManagerStockingBoxes(token, holdId);
+
   Future<void> executeManagerStocking(CrabLotStockingDetails details, String action,
-      {Map<String, dynamic> fields = const {}, List<StockingRegistrationPhoto> photos = const []}) async {
+      {Map<String, dynamic> fields = const {}, List<List<StockingRegistrationPhoto>> photoSets = const []}) async {
     final generation = scopeGeneration;
     final accessToken = token;
     if (!_isManager || !details.isAssignedStaff ||
         !_same(details.assignment.assignedByUserId, currentManagerId)) {
       throw StateError('Bạn chưa tự phân công tại khu này.');
     }
-    if (photos.isNotEmpty) {
-      if (photos.length > 5) throw ArgumentError('Chỉ được chọn tối đa 5 ảnh.');
-      final urls = <String>[];
-      for (final photo in photos) {
-        if (!isScopeCurrent(generation) || accessToken != token) {
-          throw StateError('Phiên quản lý đã thay đổi.');
+    if (action == 'register') {
+      final items = (fields['items'] as List).cast<Map<String, dynamic>>();
+      if (items.length != photoSets.length) throw ArgumentError('Thiếu dữ liệu ảnh.');
+      final uploaded = <Map<String, dynamic>>[];
+      for (var i = 0; i < items.length; i++) {
+        final photos = photoSets[i];
+        if (photos.isEmpty || photos.length > 5) throw ArgumentError('Chọn từ 1 đến 5 ảnh mỗi con.');
+        final urls = <String>[];
+        for (final photo in photos) {
+          if (!isScopeCurrent(generation) || accessToken != token) {
+            throw StateError('Phiên quản lý đã thay đổi.');
+          }
+          urls.add(await _api.uploadStockingRegistrationPhoto(accessToken, photo));
         }
-        urls.add(await _api.uploadStockingRegistrationPhoto(accessToken, photo));
+        uploaded.add({...items[i], 'imageUrls': urls});
       }
-      fields = {
-        ...fields,
-        'items': [
-          {...(fields['items'] as List).single as Map<String, dynamic>, 'imageUrls': urls},
-        ],
-      };
+      final hold = await _api.holdManagerStockingBoxes(accessToken, details,
+        items.map((item) => item['boxId'] as String).toList(), fields['stockingHoldId'] as String?);
+      fields = {...fields, 'items': uploaded, 'stockingHoldId': hold};
     }
     if (!isScopeCurrent(generation) || accessToken != token) {
       throw StateError('Phiên quản lý đã thay đổi.');

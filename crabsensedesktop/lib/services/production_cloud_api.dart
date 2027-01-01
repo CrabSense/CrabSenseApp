@@ -2429,6 +2429,30 @@ extension Wf01StockingCloudApi on CloudApiClient {
     }).toList();
   }
 
+  Future<String> holdManagerStockingBoxes(String token, CrabLotStockingDetails details,
+      List<String> boxes, String? previous) async {
+    final a = details.assignment;
+    final response = _stockingObject(await _sendStockingRequest(
+      token, 'POST', '/api/crab-lots/${details.crabLotId}/stocking/box-hold?areaId=${a.farmingAreaId}',
+      payload: {
+        'expectedLotVersion': details.lotConcurrencyVersion,
+        'expectedAssignmentVersion': a.concurrencyVersion,
+        'quantity': boxes.length,
+        'boxIds': boxes,
+        'activeSession': true,
+        if (previous != null) 'replaceHoldId': previous,
+      },
+    ));
+    final id = response['id'] as String;
+    _requireStockingGuid(id);
+    return id;
+  }
+
+  Future<void> releaseManagerStockingBoxes(String token, String holdId) async {
+    _requireStockingGuid(holdId);
+    await _sendStockingRequest(token, 'DELETE', '/api/crab-lots/stocking/box-hold/$holdId');
+  }
+
   Future<void> executeManagerStocking(
     String token,
     CrabLotStockingDetails details,
