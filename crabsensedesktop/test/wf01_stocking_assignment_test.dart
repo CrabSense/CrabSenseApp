@@ -393,6 +393,35 @@ void main() {
       throwsFormatException);
   });
 
+  test('manager renews or replaces the selected boxes and releases the session', () async {
+    var calls = 0;
+    final client = MockClient((request) async {
+      calls++;
+      if (request.method == 'DELETE') {
+        expect(request.url.path, '/api/crab-lots/stocking/box-hold/$_assignment');
+        return http.Response(jsonEncode({'success': true, 'data': true}), 200);
+      }
+      expect(request.url.path, '/api/crab-lots/$_lot/stocking/box-hold');
+      expect(request.url.queryParameters['areaId'], _area);
+      final payload = jsonDecode(request.body) as Map<String, dynamic>;
+      expect(payload['activeSession'], true);
+      expect(payload['expectedLotVersion'], 3);
+      expect(payload['boxIds'], calls == 1 ? [_area, _staff] : [_staff]);
+      expect(payload['replaceHoldId'], calls == 1 ? null : _assignment);
+      return http.Response(jsonEncode({'success': true, 'data': {'id': _assignment}}), 200);
+    });
+    addTearDown(client.close);
+    final api = CloudApiClient(client: client);
+    final details = CrabLotStockingDetails.fromJson({
+      ..._details(started: true, staff: _manager, manager: true),
+      'isAssignedStaff': true,
+    });
+    final hold = await api.holdManagerStockingBoxes('fixture', details, [_area, _staff], null);
+    expect(await api.holdManagerStockingBoxes('fixture', details, [_staff], hold), hold);
+    await api.releaseManagerStockingBoxes('fixture', hold);
+    expect(calls, 3);
+  });
+
   test('manager execution sends area, versions and accepts completion', () async {
     final actions = <String>[];
     final client = MockClient((request) async {
