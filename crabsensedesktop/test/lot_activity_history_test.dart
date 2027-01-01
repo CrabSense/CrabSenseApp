@@ -1,3 +1,4 @@
+import 'package:crab_farm_monitor_desktop/widgets/lot/crab_lot_activity_details.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:crab_farm_monitor_desktop/widgets/lot/crab_lot_activity_history.dart';
@@ -96,5 +97,68 @@ void main() {
     expect(find.textContaining('Gửi báo cáo kiểm tra khu'), findsNWidgets(2));
     expect(find.byIcon(Icons.fact_check_outlined), findsOneWidget);
     expect(find.byIcon(Icons.send_outlined), findsOneWidget);
+  });
+
+  testWidgets('Inspection history renders readable quantities instead of IDs',
+      (tester) async {
+    await tester.pumpWidget(MaterialApp(
+      home: Scaffold(
+        body: SingleChildScrollView(
+          child: CrabLotActivityHistory(
+              load: (_) async => {
+                    'events': [
+                      {
+                        'action': 'AcceptDirectCrabLotInspection',
+                        'userId': 'internal-manager',
+                        'details':
+                            'AssignmentId=internal-task; ReportId=internal-report; '
+                                'Result=Bad; DeclaredQuantity=4; DeclaredDOA=0; '
+                                'ActualQuantity=4; ActualDOA=4; ActualLiveQuantity=0; '
+                                'Status=PendingInspection->REJECTED',
+                      },
+                    ],
+                    'hasMore': false,
+                  }),
+        ),
+      ),
+    ));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Chi tiết ghi nhận'));
+    await tester.pumpAndSettle();
+    expect(find.text('Kết quả: Không đạt'), findsOneWidget);
+    expect(find.text('Thực nhận: 4 con'), findsOneWidget);
+    expect(find.text('Chết khi kiểm tra: 4 con'), findsOneWidget);
+    expect(find.text('Trạng thái lô: Chờ kiểm tra → Không tiếp nhận'),
+        findsOneWidget);
+    expect(find.textContaining('internal-'), findsNothing);
+    expect(find.textContaining('AssignmentId='), findsNothing);
+  });
+
+  test('Formats stocking and closure records and preserves written notes', () {
+    expect(
+      lotActivityDetails('StockingShortfallReported',
+          '{"AssignmentId":"abc","MissingQuantity":1,"Reason":"Cua chết; đã kiểm lại","ReportedTarget":5}'),
+      [
+        'Số cua thiếu: 1 con',
+        'Chỉ tiêu lúc báo thiếu: 5 con',
+        'Lý do: Cua chết; đã kiểm lại'
+      ],
+    );
+    expect(
+      lotActivityDetails('REGISTER_STOCKING_CRABS',
+          'AssignmentId=abc; RegisteredInOperation=4; Remaining=0;'),
+      ['Đã phân hộp trong lượt này: 4 con', 'Còn phải thả: 0 con'],
+    );
+    expect(
+      lotActivityDetails('CloseCrabLot', 'LOT-A|registered=4|harvested=3'),
+      ['Mã lô: LOT-A', 'Đã phân hộp: 4 con', 'Đã thu hoạch: 3 con'],
+    );
+    expect(
+      lotActivityDetails(
+          'SoftDeleteCrabLot', 'LotCode=LOT-A; Reason=Tạo trùng; đã đối chiếu'),
+      ['Mã lô: LOT-A', 'Lý do: Tạo trùng; đã đối chiếu'],
+    );
+    expect(lotActivityDetails('Area:Submitted', 'Ghi chú kiểm tra; đủ số'),
+        ['Ghi chú kiểm tra; đủ số']);
   });
 }

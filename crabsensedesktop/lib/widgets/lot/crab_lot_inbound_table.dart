@@ -38,9 +38,11 @@ class CrabLotInboundTable extends StatelessWidget {
     required this.onMenu,
     this.canManageLot,
     this.canDeleteLot,
+    this.prepareMenu,
   });
 
   final List<FarmingBatchRecord> lots;
+  final Future<bool> Function(FarmingBatchRecord)? prepareMenu;
   final bool Function(FarmingBatchRecord)? canManageLot;
   final bool Function(FarmingBatchRecord)? canDeleteLot;
   final String? selectedId;
@@ -229,33 +231,58 @@ class CrabLotInboundTable extends StatelessWidget {
                 visualDensity: VisualDensity.compact,
                 splashRadius: 18,
               ),
-              PopupMenuButton<CrabLotRowMenu>(
-                tooltip: 'Thao tác',
-                padding: EdgeInsets.zero,
-                offset: const Offset(0, 28),
-                shape: RoundedRectangleBorder(
-                    borderRadius: BorderRadius.circular(12)),
-                color: Colors.white,
-                onSelected: (a) => onMenu(lot, a),
-                itemBuilder: (_) => [
-                  if (!lot.isClosed && canManageLot?.call(lot) == true)
-                    _item(CrabLotRowMenu.edit, 'Chỉnh sửa thông tin'),
-                  if (canDeleteLot?.call(lot) == true &&
-                      lot.workflowStatus == CrabLotWorkflowStatus.pending &&
-                      !lot.isClosed &&
-                      lot.stockedAt == null &&
-                      lot.registeredQuantity == 0)
-                    _item(CrabLotRowMenu.cancel, 'Xóa lô'),
-                  _item(CrabLotRowMenu.printSlip, 'In phiếu nhập'),
-                ],
-                child: Icon(Icons.more_horiz_rounded,
-                    size: 20, color: DashboardColors.textMuted),
+              Builder(
+                builder: (context) => IconButton(
+                  tooltip: 'Thao tác',
+                  onPressed: () => _openMenu(context, lot),
+                  visualDensity: VisualDensity.compact,
+                  icon: Icon(Icons.more_horiz_rounded,
+                      size: 20, color: DashboardColors.textMuted),
+                ),
               ),
             ],
           ),
         ),
       ],
     );
+  }
+
+  Future<void> _openMenu(BuildContext context, FarmingBatchRecord lot) async {
+    final route = ModalRoute.of(context);
+    final overlay = Navigator.of(context).overlay!.context.findRenderObject()! as RenderBox;
+    final anchor = context.findRenderObject()! as RenderBox;
+    final position = RelativeRect.fromRect(
+      Rect.fromPoints(
+        anchor.localToGlobal(Offset(0, anchor.size.height), ancestor: overlay),
+        anchor.localToGlobal(Offset(anchor.size.width, anchor.size.height), ancestor: overlay),
+      ),
+      Offset.zero & overlay.size,
+    );
+    final canPrint = lot.canPrintInboundSlip;
+    final verified = canPrint && (await prepareMenu?.call(lot) ?? true);
+    if (!context.mounted || route?.isCurrent == false) return;
+    final action = await showMenu<CrabLotRowMenu>(
+      context: context,
+      position: position,
+      shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
+      color: Colors.white,
+      items: [
+        if (verified && !lot.isClosed && canManageLot?.call(lot) == true)
+          _item(CrabLotRowMenu.edit, 'Chỉnh sửa thông tin'),
+        if (verified &&
+            canDeleteLot?.call(lot) == true &&
+            lot.workflowStatus == CrabLotWorkflowStatus.pending &&
+            !lot.isClosed &&
+            lot.stockedAt == null &&
+            lot.registeredQuantity == 0)
+          _item(CrabLotRowMenu.cancel, 'Xóa lô'),
+        if (canPrint)
+          _item(CrabLotRowMenu.printSlip, 'In phiếu nhập')
+        else
+          _item(CrabLotRowMenu.detail, 'Xem chi tiết'),
+      ],
+    );
+    if (context.mounted && action != null) onMenu(lot, action);
   }
 
   PopupMenuItem<CrabLotRowMenu> _item(CrabLotRowMenu v, String label) {

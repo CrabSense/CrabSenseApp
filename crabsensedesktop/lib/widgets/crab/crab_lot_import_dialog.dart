@@ -1006,7 +1006,10 @@ class _CrabLotImportDialogState extends State<_CrabLotImportDialog> {
                   ),
                 ),
                 Flexible(
-                  child: IgnorePointer(
+                  child: ScrollConfiguration(
+                    behavior:
+                        ScrollConfiguration.of(context).copyWith(scrollbars: false),
+                    child: IgnorePointer(
                       ignoring: _outcomeUnknown,
                       child: SingleChildScrollView(
                         padding: const EdgeInsets.fromLTRB(24, 20, 24, 8),
@@ -1421,40 +1424,48 @@ class _CrabLotImportDialogState extends State<_CrabLotImportDialog> {
                             ],
                           ),
                         ),
-                      )),
+                      ),
+                    ),
+                  ),
                 ),
                 Padding(
                   padding: const EdgeInsets.fromLTRB(24, 12, 24, 20),
                   child: Row(
                     children: [
                       Expanded(
-                        child: OutlinedButton(
-                          onPressed:
-                              _saving || _outcomeUnknown ? null : _requestClose,
-                          child: const Text('Hủy'),
+                        child: _ImportPressEffect(
+                          builder: (states) => OutlinedButton(
+                            statesController: states,
+                            onPressed:
+                                _saving || _outcomeUnknown ? null : _requestClose,
+                            child: const Text('Hủy'),
+                          ),
                         ),
                       ),
                       const SizedBox(width: 12),
                       Expanded(
-                        child: FilledButton(
-                          onPressed: _canSave ? _save : null,
-                          style: FilledButton.styleFrom(
-                            backgroundColor: DashboardColors.brand,
-                            foregroundColor: Colors.white,
-                            padding: const EdgeInsets.symmetric(vertical: 14),
+                        child: _ImportPressEffect(
+                          builder: (states) => FilledButton(
+                            statesController: states,
+                            onPressed: _canSave ? _save : null,
+                            style: FilledButton.styleFrom(
+                              backgroundColor: DashboardColors.brand,
+                              foregroundColor: Colors.white,
+                              padding: const EdgeInsets.symmetric(vertical: 14),
+                            ),
+                            child: _saving
+                                ? const SizedBox(
+                                    width: 18,
+                                    height: 18,
+                                    child: CircularProgressIndicator(
+                                      strokeWidth: 2,
+                                      color: Colors.white,
+                                    ),
+                                  )
+                                : Text(widget.editingLot == null
+                                    ? 'Tạo lô nhập'
+                                    : 'Lưu thay đổi'),
                           ),
-                          child: _saving
-                              ? const SizedBox(
-                                  width: 18,
-                                  height: 18,
-                                  child: CircularProgressIndicator(
-                                    strokeWidth: 2,
-                                    color: Colors.white,
-                                  ),
-                                )
-                              : Text(widget.editingLot == null
-                                  ? 'Tạo lô nhập'
-                                  : 'Lưu thay đổi'),
                         ),
                       ),
                     ],
@@ -1824,4 +1835,51 @@ class _AreaSelectionMenuState extends State<_AreaSelectionMenu> {
       ),
     );
   }
+}
+
+
+class _ImportPressEffect extends StatefulWidget {
+  const _ImportPressEffect({required this.builder});
+
+  final Widget Function(WidgetStatesController) builder;
+
+  @override
+  State<_ImportPressEffect> createState() => _ImportPressEffectState();
+}
+
+class _ImportPressEffectState extends State<_ImportPressEffect> {
+  final _states = WidgetStatesController();
+  bool _pressed = false;
+
+  @override
+  void initState() {
+    super.initState();
+    _states.addListener(_updatePress);
+  }
+
+  void _updatePress() {
+    if (_states.value.contains(WidgetState.pressed) == _pressed) return;
+    // Material buttons can publish state changes while building.
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (!mounted) return;
+      final pressed = _states.value.contains(WidgetState.pressed);
+      if (pressed != _pressed) setState(() => _pressed = pressed);
+    });
+  }
+
+  @override
+  void dispose() {
+    _states.dispose();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) => AnimatedScale(
+        scale: _pressed ? 0.96 : 1,
+        duration: MediaQuery.disableAnimationsOf(context)
+            ? Duration.zero
+            : const Duration(milliseconds: 120),
+        curve: Curves.easeOut,
+        child: widget.builder(_states),
+      );
 }

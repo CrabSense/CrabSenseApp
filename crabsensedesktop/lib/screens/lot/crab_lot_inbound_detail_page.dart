@@ -4,6 +4,7 @@ import '../../theme/lot_detail_design.dart';
 import '../../utils/vietnamese_weight_input_formatter.dart';
 import 'dart:async';
 
+import 'package:flutter/gestures.dart' show kPrimaryButton;
 import 'package:flutter/material.dart';
 import 'package:file_picker/file_picker.dart';
 import 'package:google_fonts/google_fonts.dart';
@@ -81,6 +82,7 @@ class _CrabLotInboundDetailPageState extends State<CrabLotInboundDetailPage>
   int? _placedScope;
   int _placedRequest = 0;
   bool _placedLoading = false;
+  bool _placedLoaded = false;
 
   Future<void> _loadPlacedCrabs() async {
     final scope = widget.crabService.scopeGeneration;
@@ -91,17 +93,27 @@ class _CrabLotInboundDetailPageState extends State<CrabLotInboundDetailPage>
         request == _placedRequest &&
         scope == widget.crabService.scopeGeneration;
     setState(() {
-      if (_placedScope != scope) _placedCrabs = [];
+      if (_placedScope != scope) {
+        _placedCrabs = [];
+        _placedLoaded = false;
+        _placedError = null;
+      }
       _placedScope = scope;
       _placedLoading = true;
-      _placedError = null;
     });
     try {
       final rows = await widget.crabService.loadPlacedCrabsForLot(widget.lotId);
-      if (current()) setState(() => _placedCrabs = rows);
+      if (current()) {
+        setState(() {
+          _placedCrabs = rows;
+          _placedLoaded = true;
+          _placedError = null;
+        });
+      }
     } catch (_) {
-      if (current())
+      if (current() && !_placedLoaded) {
         setState(() => _placedError = 'Không tải được cua đã phân hộp.');
+      }
     } finally {
       if (current()) setState(() => _placedLoading = false);
     }
@@ -291,9 +303,7 @@ class _CrabLotInboundDetailPageState extends State<CrabLotInboundDetailPage>
       );
     }
 
-    final placed = lot.isPartialScope
-        ? lot.placedCount
-        : lot.registeredQuantity ?? lot.placedCount;
+    final placed = lot.inboundStockedQuantity;
     final inspection = widget.service.inspectionStateFor(lot.id);
     final report = inspection.details?.latestReport ??
         inspection.confirmedStaffAssignment?.latestReport;
@@ -453,12 +463,15 @@ class _CrabLotInboundDetailPageState extends State<CrabLotInboundDetailPage>
                     borderSide:
                         BorderSide(color: LotDetailTokens.primary, width: 3)),
                 dividerColor: LotDetailTokens.border,
-                overlayColor: WidgetStateProperty.resolveWith((states) =>
-                    states.contains(WidgetState.focused) &&
-                            FocusManager.instance.highlightMode ==
-                                FocusHighlightMode.traditional
-                        ? LotDetailTokens.primary.withValues(alpha: 0.10)
-                        : Colors.transparent),
+                overlayColor: WidgetStateProperty.resolveWith((states) {
+                  if (states.contains(WidgetState.pressed) ||
+                      (states.contains(WidgetState.focused) &&
+                          FocusManager.instance.highlightMode ==
+                              FocusHighlightMode.traditional)) {
+                    return LotDetailTokens.primary.withValues(alpha: 0.10);
+                  }
+                  return Colors.transparent;
+                }),
                 labelColor: LotDetailTokens.primary,
                 unselectedLabelColor: LotDetailTokens.textSecondary,
                 labelStyle:
@@ -468,12 +481,12 @@ class _CrabLotInboundDetailPageState extends State<CrabLotInboundDetailPage>
                 labelPadding: const EdgeInsets.symmetric(horizontal: 16),
                 onTap: _selectTab,
                 tabs: const [
-                  Tab(text: 'Tổng quan'),
-                  Tab(text: 'Kiểm tra tiếp nhận'),
-                  Tab(text: 'Thả cua theo khu'),
-                  Tab(text: 'Cua đã phân hộp'),
-                  Tab(text: 'Hình ảnh'),
-                  Tab(text: 'Lịch sử'),
+                  Tab(child: _LotTabLabel('Tổng quan')),
+                  Tab(child: _LotTabLabel('Kiểm tra tiếp nhận')),
+                  Tab(child: _LotTabLabel('Thả cua theo khu')),
+                  Tab(child: _LotTabLabel('Cua đã phân hộp')),
+                  Tab(child: _LotTabLabel('Hình ảnh')),
+                  Tab(child: _LotTabLabel('Lịch sử')),
                 ],
               ),
             ),
@@ -622,7 +635,10 @@ class _CrabLotInboundDetailPageState extends State<CrabLotInboundDetailPage>
                     crabs: _placedScope == widget.crabService.scopeGeneration
                         ? _placedCrabs
                         : const [],
-                    loading: _placedLoading && _placedCrabs.isEmpty,
+                    loading: _placedScope == widget.crabService.scopeGeneration &&
+                        _placedLoading &&
+                        !_placedLoaded &&
+                        _placedError == null,
                     error: _placedScope == widget.crabService.scopeGeneration
                         ? _placedError
                         : null,
@@ -1128,6 +1144,45 @@ class _CrabLotInboundDetailPageState extends State<CrabLotInboundDetailPage>
 }
 
 /// Pins the identity or tabs while the naturally sized summary scrolls away.
+class _LotTabLabel extends StatefulWidget {
+  const _LotTabLabel(this.label);
+
+  final String label;
+
+  @override
+  State<_LotTabLabel> createState() => _LotTabLabelState();
+}
+
+class _LotTabLabelState extends State<_LotTabLabel> {
+  int? _pressedPointer;
+
+  void _release(PointerEvent event) {
+    if (_pressedPointer == event.pointer) {
+      setState(() => _pressedPointer = null);
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) => Listener(
+        behavior: HitTestBehavior.opaque,
+        onPointerDown: (event) {
+          if (event.buttons == kPrimaryButton && _pressedPointer == null) {
+            setState(() => _pressedPointer = event.pointer);
+          }
+        },
+        onPointerUp: _release,
+        onPointerCancel: _release,
+        child: AnimatedScale(
+          scale: _pressedPointer == null ? 1 : 0.96,
+          duration: MediaQuery.disableAnimationsOf(context)
+              ? Duration.zero
+              : const Duration(milliseconds: 120),
+          curve: Curves.easeOut,
+          child: Text(widget.label),
+        ),
+      );
+}
+
 class LotDetailFixedHeaderDelegate extends SliverPersistentHeaderDelegate {
   const LotDetailFixedHeaderDelegate({
     required this.child,

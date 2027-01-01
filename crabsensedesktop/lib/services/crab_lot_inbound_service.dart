@@ -2419,16 +2419,21 @@ class CrabLotInboundService extends ChangeNotifier {
       notifyListeners();
       return false;
     }
-    final generation = _generation;
+    final generation = _inspectionScopeGeneration;
     try {
       await _api.softDeleteBatch(token, id, reason);
-      if (generation != _generation) return false;
-      _lots = _lots.where((l) => l.id != id).toList();
+      if (!isInspectionScopeCurrent(generation)) return false;
+      ++_generation;
+      _loading = false;
+      _lots = [
+        for (final item in _lots)
+          if (item.id == id) item.asCancelled() else item,
+      ];
       _error = null;
       notifyListeners();
       return true;
     } catch (e) {
-      if (generation == _generation) {
+      if (isInspectionScopeCurrent(generation)) {
         _error = '$e';
         notifyListeners();
       }

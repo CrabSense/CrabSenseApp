@@ -187,6 +187,8 @@ class MgmtDropdown<T> extends StatelessWidget {
     required this.onSelected,
     this.width,
     this.leading,
+    this.selectedItem,
+    this.itemColor,
   });
 
   final String valueLabel;
@@ -194,6 +196,8 @@ class MgmtDropdown<T> extends StatelessWidget {
   final ValueChanged<T> onSelected;
   final double? width;
   final IconData? leading;
+  final (T,)? selectedItem;
+  final Color? Function(T)? itemColor;
 
   @override
   Widget build(BuildContext context) {
@@ -211,10 +215,42 @@ class MgmtDropdown<T> extends StatelessWidget {
               // A null route result means dismissal. Wrap nullable choices.
               value: (v,),
               height: 38,
-              child: Text(
-                label,
-                style: bvText(fontSize: 13, color: DashboardColors.textPrimary),
-              ),
+              child: Builder(builder: (context) {
+                final selected = selectedItem == (v,);
+                final color = itemColor?.call(v);
+                return Semantics(
+                  selected: selectedItem == null ? null : selected,
+                  child: Row(
+                    children: [
+                      if (color != null) ...[
+                        Icon(Icons.circle, size: 8, color: color),
+                        const SizedBox(width: 10),
+                      ],
+                      Expanded(
+                        child: Text(
+                          label,
+                          style: bvText(
+                            fontSize: 13,
+                            fontWeight:
+                                selected ? FontWeight.w700 : FontWeight.w500,
+                            color: selected
+                                ? DashboardColors.brand
+                                : DashboardColors.textPrimary,
+                          ),
+                        ),
+                      ),
+                      if (selectedItem != null)
+                        SizedBox(
+                          width: 22,
+                          child: selected
+                              ? const Icon(Icons.check_rounded,
+                                  size: 18, color: DashboardColors.brand)
+                              : null,
+                        ),
+                    ],
+                  ),
+                );
+              }),
             ),
         ],
         child: Container(
@@ -317,7 +353,7 @@ class MgmtInlineSort<T> extends StatelessWidget {
   }
 }
 
-class MgmtPrimaryButton extends StatelessWidget {
+class MgmtPrimaryButton extends StatefulWidget {
   const MgmtPrimaryButton({
     super.key,
     required this.label,
@@ -330,6 +366,7 @@ class MgmtPrimaryButton extends StatelessWidget {
     this.fontSize = 13,
     this.radius = 11,
     this.iconGap = 6,
+    this.animatePress = false,
   });
 
   final String label;
@@ -342,23 +379,34 @@ class MgmtPrimaryButton extends StatelessWidget {
   final double fontSize;
   final double radius;
   final double iconGap;
+  final bool animatePress;
+
+  @override
+  State<MgmtPrimaryButton> createState() => _MgmtPrimaryButtonState();
+}
+
+class _MgmtPrimaryButtonState extends State<MgmtPrimaryButton> {
+  bool _pressed = false;
 
   @override
   Widget build(BuildContext context) {
-    final enabled = onTap != null;
-    return Opacity(
+    final enabled = widget.onTap != null;
+    final button = Opacity(
       opacity: enabled ? 1 : 0.55,
       child: Material(
         color: Colors.transparent,
         child: InkWell(
-          onTap: onTap,
-          borderRadius: BorderRadius.circular(radius),
+          onTap: widget.onTap,
+          onHighlightChanged: widget.animatePress
+              ? (pressed) => setState(() => _pressed = pressed)
+              : null,
+          borderRadius: BorderRadius.circular(widget.radius),
           child: Container(
-            height: height,
-            padding: EdgeInsets.symmetric(horizontal: horizontalPadding),
+            height: widget.height,
+            padding: EdgeInsets.symmetric(horizontal: widget.horizontalPadding),
             decoration: BoxDecoration(
               color: DashboardColors.brand,
-              borderRadius: BorderRadius.circular(radius),
+              borderRadius: BorderRadius.circular(widget.radius),
               boxShadow: [
                 BoxShadow(
                   color: DashboardColors.brand.withValues(alpha: 0.22),
@@ -370,27 +418,36 @@ class MgmtPrimaryButton extends StatelessWidget {
             child: Row(
               mainAxisSize: MainAxisSize.min,
               children: [
-                if (icon != null) ...[
-                  Icon(icon, size: iconSize, color: Colors.white),
-                  SizedBox(width: iconGap),
+                if (widget.icon != null) ...[
+                  Icon(widget.icon, size: widget.iconSize, color: Colors.white),
+                  SizedBox(width: widget.iconGap),
                 ],
                 Text(
-                  label,
+                  widget.label,
                   style: bvText(
-                    fontSize: fontSize,
+                    fontSize: widget.fontSize,
                     fontWeight: FontWeight.w700,
                     color: Colors.white,
                   ),
                 ),
-                if (trailing != null) ...[
+                if (widget.trailing != null) ...[
                   const SizedBox(width: 6),
-                  Icon(trailing, size: 16, color: Colors.white),
+                  Icon(widget.trailing, size: 16, color: Colors.white),
                 ],
               ],
             ),
           ),
         ),
       ),
+    );
+    if (!widget.animatePress) return button;
+    return AnimatedScale(
+      scale: enabled && _pressed ? 0.96 : 1,
+      duration: MediaQuery.disableAnimationsOf(context)
+          ? Duration.zero
+          : const Duration(milliseconds: 120),
+      curve: Curves.easeOut,
+      child: button,
     );
   }
 }

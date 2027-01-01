@@ -5,6 +5,7 @@ import 'dart:io';
 import 'package:file_picker/file_picker.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
+import 'package:url_launcher/url_launcher.dart';
 import '../../widgets/lot/soft_delete_lot_dialog.dart';
 
 import '../../models/crab_lot_status.dart';
@@ -14,6 +15,8 @@ import '../../services/crab_lot_inbound_service.dart';
 import '../../services/crab_service.dart';
 import '../../theme/dashboard_theme.dart';
 import '../../utils/app_formatters.dart';
+import '../../utils/inbound_lot_csv.dart';
+import '../../utils/inbound_slip_print.dart';
 import '../../widgets/crab/crab_lot_import_dialog.dart';
 import '../../widgets/lot/crab_lot_inbound_detail_panel.dart';
 import '../../widgets/lot/crab_lot_inbound_table.dart';
@@ -574,25 +577,6 @@ class _CrabLotInboundPageState extends State<CrabLotInboundPage> {
 
   Future<void> _export(List<FarmingBatchRecord> lots) async {
     if (lots.isEmpty) return;
-    final sb = StringBuffer()
-      ..writeln(
-          'Ma lo,Ten lo,Ngay nhap,Nha cung cap,So luong,Da phan hop,Ty le,Trang thai');
-    String csv(String v) =>
-        v.contains(',') || v.contains('"') || v.contains('\n')
-            ? '"${v.replaceAll('"', '""')}"'
-            : v;
-    for (final l in lots) {
-      sb.writeln([
-        csv(l.batchCode),
-        csv(l.lotName),
-        csv(formatDate(l.startDate)),
-        csv(l.supplierName ?? ''),
-        l.initialQuantity,
-        l.placedCount,
-        '${l.allocationPercent}%',
-        csv(l.isClosed ? 'Đã kết thúc' : l.inboundDisplayStatus.label),
-      ].join(','));
-    }
     final now = DateTime.now();
     final name =
         'crabsense_nhaphang_${now.year}${now.month.toString().padLeft(2, '0')}${now.day.toString().padLeft(2, '0')}.csv';
@@ -604,7 +588,7 @@ class _CrabLotInboundPageState extends State<CrabLotInboundPage> {
     );
     if (path == null || !mounted) return;
     try {
-      await File(path).writeAsString('\uFEFF$sb');
+      await File(path).writeAsString('\uFEFF${buildInboundLotCsv(lots)}');
       if (!mounted) return;
       ScaffoldMessenger.of(context).showSnackBar(
         SnackBar(content: Text('Đã xuất ${lots.length} lô: $path')),
@@ -617,58 +601,117 @@ class _CrabLotInboundPageState extends State<CrabLotInboundPage> {
     }
   }
 
-  void _printSlips(List<FarmingBatchRecord> lots) {
+  void _printSlips(List<FarmingBatchRecord> selectedLots) {
+    final lots = selectedLots.where((lot) => lot.canPrintInboundSlip).toList();
+    if (lots.isEmpty) return;
+    var printing = false;
+    String? printError;
     _showDialogWithDetailPanelHidden<void>(
       () => showDialog<void>(
         context: context,
-        builder: (ctx) => AlertDialog(
-          backgroundColor: Colors.white,
-          shape:
-              RoundedRectangleBorder(borderRadius: BorderRadius.circular(16)),
-          title: Text(
-            lots.length == 1
-                ? 'Phiếu nhập ${lots.first.batchCode}'
-                : 'In ${lots.length} phiếu nhập',
-            style: bvText(
-              fontSize: 16,
-              fontWeight: FontWeight.w800,
-              color: DashboardColors.textPrimary,
+        builder: (ctx) => StatefulBuilder(
+          builder: (ctx, setDialogState) => AlertDialog(
+            icon: const Icon(Icons.receipt_long_outlined),
+            title: Text(lots.length == 1
+                ? 'Phiếu nhập lô cua'
+                : 'Phiếu nhập lô cua (${lots.length})'),
+            scrollable: true,
+            content: SizedBox(
+              width: 540,
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.stretch,
+                children: [
+                  for (final lot in lots) _inboundSlipCard(ctx, lot),
+                  if (printError != null) Text(printError!),
+                ],
+              ),
             ),
+            actions: [
+              TextButton(
+                onPressed: () => Navigator.pop(ctx),
+                child: const Text('Đóng'),
+              ),
+              FilledButton.icon(
+                onPressed: printing
+                    ? null
+                    : () async {
+                        setDialogState(() {
+                          printing = true;
+                          printError = null;
+                        });
+                        try {
+                          final directory = await Directory.systemTemp.createTemp(
+                            'crabsense-inbound-slip-',
+                          );
+                          final file = File('${directory.path}/phieu-nhap.html');
+                          await file.writeAsString(
+                            buildInboundSlipPrintDocument(lots),
+                          );
+                          if (!await launchUrl(
+                            file.uri,
+                            mode: LaunchMode.externalApplication,
+                          )) {
+                            throw StateError('Unable to open print document');
+                          }
+                        } catch (_) {
+                          printError = 'Không mở được cửa sổ in. Vui lòng thử lại.';
+                        } finally {
+                          if (ctx.mounted) {
+                            setDialogState(() => printing = false);
+                          }
+                        }
+                      },
+                icon: const Icon(Icons.print_outlined),
+                label: Text(printing ? 'Đang mở cửa sổ in…' : 'In phiếu nhập'),
+              ),
+            ],
           ),
-          content: SizedBox(
-            width: 420,
-            child: Column(
-              mainAxisSize: MainAxisSize.min,
-              crossAxisAlignment: CrossAxisAlignment.start,
+        ),
+      ),
+    );
+  }
+
+  Widget _inboundSlipCard(BuildContext context, FarmingBatchRecord lot) {
+    final theme = Theme.of(context);
+    final fields = inboundSlipFields(lot);
+
+    return Card.outlined(
+      margin: const EdgeInsets.only(bottom: 12),
+      child: Padding(
+        padding: const EdgeInsets.all(16),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Text(lot.batchCode, style: theme.textTheme.titleMedium),
+            if (lot.lotName != lot.batchCode) Text(lot.lotName),
+            const Divider(height: 24),
+            Table(
+              columnWidths: const {
+                0: FlexColumnWidth(2),
+                1: FlexColumnWidth(3),
+              },
               children: [
-                for (final l in lots.take(8))
-                  Padding(
-                    padding: const EdgeInsets.only(bottom: 8),
-                    child: Text(
-                      '${l.batchCode} · ${l.lotName} · ${formatInt(l.initialQuantity)} con · ${dash(l.supplierName)}',
-                      style: bvText(
-                          fontSize: 13, color: DashboardColors.textPrimary),
-                    ),
-                  ),
-                if (lots.length > 8)
-                  Text(
-                    '… và ${lots.length - 8} lô khác',
-                    style: bvText(
-                        fontSize: 12.5, color: DashboardColors.textMuted),
+                for (final (label, value) in fields)
+                  TableRow(
+                    children: [
+                      Padding(
+                        padding: const EdgeInsets.only(right: 12, bottom: 10),
+                        child: Text(label, style: theme.textTheme.labelMedium),
+                      ),
+                      Padding(
+                        padding: const EdgeInsets.only(bottom: 10),
+                        child: Text(value, style: theme.textTheme.titleSmall),
+                      ),
+                    ],
                   ),
               ],
-            ),
-          ),
-          actions: [
-            TextButton(
-              onPressed: () => Navigator.pop(ctx),
-              child: const Text('Đóng'),
             ),
           ],
         ),
       ),
     );
   }
+
 
   void _onMenu(FarmingBatchRecord lot, CrabLotRowMenu action) {
     switch (action) {
@@ -866,6 +909,7 @@ class _CrabLotInboundPageState extends State<CrabLotInboundPage> {
         MgmtPrimaryButton(
         icon: Icons.add_rounded,
         label: 'Nhập lô mới',
+        animatePress: true,
         height: 44,
         horizontalPadding: 20,
         iconSize: 20,
@@ -987,6 +1031,9 @@ class _CrabLotInboundPageState extends State<CrabLotInboundPage> {
   }
 
   Widget _toolbar({required bool compact}) {
+    const statusWidth = 212.0;
+    const dateWidth = 210.0;
+    final spacing = compact ? 8.0 : 10.0;
     final rangeLabel = _svc.from == null && _svc.to == null
         ? 'Chọn thời gian'
         : '${_svc.from == null ? '…' : formatDate(_svc.from!)} → ${_svc.to == null ? '…' : formatDate(_svc.to!)}';
@@ -996,10 +1043,10 @@ class _CrabLotInboundPageState extends State<CrabLotInboundPage> {
       child: LayoutBuilder(
         builder: (context, constraints) {
           final searchWidth = constraints.maxWidth >= 700
-              ? constraints.maxWidth - 400
+              ? constraints.maxWidth - statusWidth - dateWidth - 2 * spacing
               : constraints.maxWidth;
           return Wrap(
-            spacing: compact ? 8 : 10,
+            spacing: spacing,
             runSpacing: compact ? 7 : 10,
             crossAxisAlignment: WrapCrossAlignment.center,
             children: [
@@ -1012,17 +1059,29 @@ class _CrabLotInboundPageState extends State<CrabLotInboundPage> {
                 ),
               ),
               MgmtDropdown<String>(
-                width: 164,
+                width: statusWidth,
+                leading: Icons.filter_list_rounded,
                 valueLabel: _svc.statusFilter?.label ?? 'Tất cả trạng thái',
+                selectedItem: (_svc.statusFilter?.name ?? 'all',),
+                itemColor: (value) => value == 'all'
+                    ? DashboardColors.textMuted
+                    : CrabLotWorkflowStatus.values.byName(value).color,
                 items: [
                   ('all', 'Tất cả trạng thái'),
                   for (final status in CrabLotWorkflowStatus.values)
-                    if (status.isFilterable) (status.name, status.label),
+                    if (status.isFilterable &&
+                        status != CrabLotWorkflowStatus.rejected &&
+                        status != CrabLotWorkflowStatus.cancelled)
+                      (status.name, status.label),
+                  (CrabLotWorkflowStatus.rejected.name,
+                      CrabLotWorkflowStatus.rejected.label),
+                  (CrabLotWorkflowStatus.cancelled.name,
+                      CrabLotWorkflowStatus.cancelled.label),
                 ],
                 onSelected: _selectStatus,
               ),
               SizedBox(
-                width: 210,
+                width: dateWidth,
                 child: InkWell(
                   onTap: _pickRange,
                   borderRadius: BorderRadius.circular(12),
@@ -1187,6 +1246,18 @@ class _CrabLotInboundPageState extends State<CrabLotInboundPage> {
       },
       onView: _openDetailPanel,
       onMenu: _onMenu,
+      prepareMenu: (lot) async {
+        if (!_svc.canManageLot(lot) ||
+            lot.isClosed ||
+            lot.workflowStatus != CrabLotWorkflowStatus.pending ||
+            lot.stockedAt != null ||
+            lot.registeredQuantity != 0) return false;
+        final scope = _svc.inspectionScopeGeneration;
+        final details = await _svc.loadInspectionDetails(lot.id, force: true);
+        return mounted &&
+            _svc.isInspectionScopeCurrent(scope) &&
+            details != null;
+      },
       canManageLot: _svc.canEditLot,
       canDeleteLot: _svc.canDeleteLot,
     );
@@ -1225,13 +1296,15 @@ class _CrabLotInboundPageState extends State<CrabLotInboundPage> {
               onTap: () => _export(selectedLots),
               height: 34,
             ),
-            const SizedBox(width: 8),
-            MgmtOutlineButton(
-              label: 'In phiếu',
-              icon: Icons.print_outlined,
-              onTap: () => _printSlips(selectedLots),
-              height: 34,
-            ),
+            if (selectedLots.any((lot) => lot.canPrintInboundSlip)) ...[
+              const SizedBox(width: 8),
+              MgmtOutlineButton(
+                label: 'In phiếu',
+                icon: Icons.print_outlined,
+                onTap: () => _printSlips(selectedLots),
+                height: 34,
+              ),
+            ],
           ],
           const Spacer(),
           MgmtPageBtn(
