@@ -1,5 +1,7 @@
 import 'package:flutter/material.dart';
 
+import 'crab_lot_activity_details.dart';
+
 class CrabLotActivityHistory extends StatefulWidget {
   const CrabLotActivityHistory({super.key, required this.load});
   final Future<Map<String, dynamic>> Function(int offset) load;
@@ -12,10 +14,13 @@ class _CrabLotActivityHistoryState extends State<CrabLotActivityHistory> {
   late Future<Map<String, dynamic>> _history = widget.load(0);
 
   static const labels = <String, String>{
+    'CORRECT_STOCKING_REGISTRATION': 'Điều chỉnh đăng ký cua',
     'REGISTER_STOCKING_CRABS': 'Đăng ký cua vào hộp',
     'GENERATE_STOCKING_SUMMARY': 'Tạo tổng kết thả cua',
     'REGENERATE_STOCKING_SUMMARY': 'Cập nhật tổng kết thả cua',
     'SUBMIT_STOCKING_SUMMARY': 'Gửi tổng kết thả cua',
+    'APPROVE_STOCKING_SUMMARY': 'Duyệt tổng kết thả cua',
+    'REJECT_STOCKING_SUMMARY': 'Từ chối tổng kết thả cua',
     'Area:Assigned': 'Phân công kiểm tra khu',
     'Area:Reassigned': 'Đổi người kiểm tra khu',
     'Area:Submitted': 'Gửi báo cáo kiểm tra khu',
@@ -132,10 +137,15 @@ class _CrabLotActivityHistoryState extends State<CrabLotActivityHistory> {
     final action = event['action']?.toString() ?? '';
     final name = (event['userName'] as String?)?.trim().isNotEmpty == true
         ? event['userName'].toString()
-        : event['userId']?.toString() ?? 'Không xác định người thực hiện';
+        : 'Không xác định người thực hiện';
     final area = event['areaName']?.toString();
     final theme = Theme.of(context);
-    final details = event['details']?.toString();
+    final relatedAction = related?['action']?.toString() ?? '';
+    final details = [
+      ...lotActivityDetails(action, event['details']),
+      ...lotActivityDetails(relatedAction, related?['details']),
+    ];
+    final result = lotInspectionResultLabel(event['result']);
     return Stack(children: [
       if (!last)
         Positioned(
@@ -163,9 +173,7 @@ class _CrabLotActivityHistoryState extends State<CrabLotActivityHistory> {
                   children: [
                 Row(crossAxisAlignment: CrossAxisAlignment.start, children: [
                   Expanded(
-                      child: Text(
-                          labels[action] ??
-                              (action.isEmpty ? 'Hoạt động' : action),
+                      child: Text(labels[action] ?? 'Hoạt động của lô',
                           style: theme.textTheme.titleMedium
                               ?.copyWith(fontWeight: FontWeight.w700))),
                   const SizedBox(width: 8),
@@ -182,42 +190,34 @@ class _CrabLotActivityHistoryState extends State<CrabLotActivityHistory> {
                 if (related != null) ...[
                   const SizedBox(height: 4),
                   Text(
-                      '${labels[related['action']] ?? related['action']} · ${_clock(_date(related['createdAt']))}',
+                      '${labels[relatedAction] ?? 'Hoạt động của lô'} · ${_clock(_date(related['createdAt']))}',
                       style: theme.textTheme.bodySmall),
                 ],
-                if (event['actualQuantity'] is int ||
-                    event['result'] is String) ...[
+                if (event['actualQuantity'] is int || result != null) ...[
                   const SizedBox(height: 8),
                   Wrap(spacing: 12, runSpacing: 4, children: [
                     if (event['actualQuantity'] is int)
                       Text('Thực nhận: ${event['actualQuantity']} con'),
                     if (event['deadQuantity'] is int)
                       Text('Chết: ${event['deadQuantity']} con'),
-                    if (event['result'] is String)
-                      Text('Kết quả: ${switch (event['result']) {
-                        'Good' => 'Đạt',
-                        'Bad' => 'Không đạt',
-                        _ => event['result'].toString(),
-                      }}'),
+                    if (result != null) Text('Kết quả: $result'),
                   ]),
                 ],
-                if (details != null && details.isNotEmpty ||
-                    related != null && related['details'] != null)
+                if (details.isNotEmpty)
                   ExpansionTile(
-                      tilePadding: EdgeInsets.zero,
-                      title: const Text('Chi tiết ghi nhận'),
-                      children: [
-                        if (details != null && details.isNotEmpty)
-                          Align(
-                              alignment: Alignment.centerLeft,
-                              child: SelectableText(details)),
-                        if (related?['details'] != null &&
-                            related!['details'].toString().isNotEmpty)
-                          Align(
-                              alignment: Alignment.centerLeft,
-                              child: SelectableText(
-                                  related['details'].toString())),
-                      ]),
+                    tilePadding: EdgeInsets.zero,
+                    title: const Text('Chi tiết ghi nhận'),
+                    children: [
+                      for (final detail in details)
+                        Padding(
+                          padding: const EdgeInsets.only(bottom: 6),
+                          child: Align(
+                            alignment: Alignment.centerLeft,
+                            child: SelectableText(detail),
+                          ),
+                        ),
+                    ],
+                  ),
               ])),
         ]),
       ),

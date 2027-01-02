@@ -2170,8 +2170,7 @@ extension Wf01StockingCloudApi on CloudApiClient {
     final details = CrabLotStockingDetails.fromJson(_stockingObject(data));
     if (!_stockingSameId(details.crabLotId, lotId) ||
         !_stockingSameId(details.assignment.assignedByUserId, managerUserId) ||
-        !details.isResponsibleManager ||
-        details.isAssignedStaff) {
+        !details.isResponsibleManager) {
       throw const FormatException('Stocking detail identity mismatch.');
     }
     return details;
@@ -2180,12 +2179,16 @@ extension Wf01StockingCloudApi on CloudApiClient {
   Future<List<CrabLotStockingTask>> fetchCrabLotStockingTasks(
     String token, {
     required String managerUserId,
+    String? lotId,
   }) async {
     _requireStockingGuid(managerUserId);
+    if (lotId != null) _requireStockingGuid(lotId);
     final data = await _sendStockingRequest(
       token,
       'GET',
-      '/api/crab-lots/stocking-tasks',
+      lotId == null
+          ? '/api/crab-lots/stocking-tasks'
+          : '/api/crab-lots/stocking-tasks?lotId=${Uri.encodeQueryComponent(lotId)}',
     );
     if (data is! List) {
       throw const FormatException('Invalid stocking task collection.');
@@ -2196,13 +2199,12 @@ extension Wf01StockingCloudApi on CloudApiClient {
     for (final item in data) {
       final task = CrabLotStockingTask.fromJson(_stockingObject(item));
       if (!task.isResponsibleManager ||
-          task.isAssignedStaff ||
           !_stockingSameId(task.responsibleManagerId, managerUserId) ||
           !lotAreas.add('${task.crabLotId.toLowerCase()}:${task.farmingAreaId.toLowerCase()}') ||
           !assignmentIds.add(task.assignmentId.toLowerCase())) {
         throw const FormatException('Invalid or duplicate stocking task.');
       }
-      tasks.add(task);
+      if (lotId == null || _stockingSameId(task.crabLotId, lotId)) tasks.add(task);
     }
     return List<CrabLotStockingTask>.unmodifiable(tasks);
   }
@@ -2224,8 +2226,7 @@ extension Wf01StockingCloudApi on CloudApiClient {
     if (error != null) throw ArgumentError(error);
     _requireStockingGuid(managerUserId);
     _requireStockingGuid(expectedInspectionReportId);
-    if (_stockingSameId(managerUserId, request.staffUserId) ||
-        expectedLotCode.trim().isEmpty ||
+    if (expectedLotCode.trim().isEmpty ||
         CrabLotStockingValidator.validateTargetQuantity(
               expectedTargetQuantity,
             ) !=
@@ -2389,11 +2390,90 @@ extension Wf01StockingCloudApi on CloudApiClient {
     return data;
   }
 
+  Future<String> uploadStockingRegistrationPhoto(
+    String token, StockingRegistrationPhoto photo,
+  ) async {
+    final request = http.MultipartRequest('POST', apiUri('/api/crabs/images'))
+      ..followRedirects = false
+      ..headers.addAll(authHeaders(token))
+      ..files.add(http.MultipartFile.fromBytes(
+        'files', photo.bytes, filename: photo.filename,
+        contentType: MediaType('image', photo.subtype),
+      ));
+    final response = await http.Response.fromStream(await _client.send(request));
+    final body = _decode(response);
+    if (response.statusCode != 200 || _isApiFailure(response, body)) {
+      throw CloudApiException(_errorMessage(body) ?? 'Không tải được ảnh lúc thả.',
+        statusCode: response.statusCode);
+    }
+    final data = _dataOf(body);
+    final url = data is List && data.length == 1 && data.single is Map
+        ? (data.single as Map)['url'] : null;
+    if (url is! String || !RegExp(
+        r'^/api/media/[0-9a-fA-F]{8}(?:-[0-9a-fA-F]{4}){3}-[0-9a-fA-F]{12}/content$',
+      ).hasMatch(url)) {
+      throw const FormatException('Máy chủ chưa trả về đường dẫn ảnh lúc thả.');
+    }
+    return url;
+  }
+
+  Future<List<({String id, String code})>> managerStockingBoxes(
+      String token, String areaId) async {
+    _requireStockingGuid(areaId);
+    final data = _stockingObject(await _sendStockingRequest(
+      token, 'GET', '/api/boxes/available?farmingAreaId=$areaId',
+    ));
+    return (data['emptyBoxes'] as List).map((row) {
+      final box = _stockingObject(row);
+      return (id: box['id'] as String, code: box['code'] as String);
+    }).toList();
+  }
+
+  Future<String> holdManagerStockingBoxes(String token, CrabLotStockingDetails details,
+      List<String> boxes, String? previous) async {
+    final a = details.assignment;
+    final response = _stockingObject(await _sendStockingRequest(
+      token, 'POST', '/api/crab-lots/${details.crabLotId}/stocking/box-hold?areaId=${a.farmingAreaId}',
+      payload: {
+        'expectedLotVersion': details.lotConcurrencyVersion,
+        'expectedAssignmentVersion': a.concurrencyVersion,
+        'quantity': boxes.length,
+        'boxIds': boxes,
+        'activeSession': true,
+        if (previous != null) 'replaceHoldId': previous,
+      },
+    ));
+    final id = response['id'] as String;
+    _requireStockingGuid(id);
+    return id;
+  }
+
+  Future<void> releaseManagerStockingBoxes(String token, String holdId) async {
+    _requireStockingGuid(holdId);
+    await _sendStockingRequest(token, 'DELETE', '/api/crab-lots/stocking/box-hold/$holdId');
+  }
+
+  Future<void> executeManagerStocking(
+    String token,
+    CrabLotStockingDetails details,
+    String action, {
+    Map<String, dynamic> fields = const {},
+  }) async {
+    final a = details.assignment;
+    final path = '/api/crab-lots/${details.crabLotId}/stocking/$action?areaId=${a.farmingAreaId}';
+    await _sendStockingRequest(token, 'POST', path, payload: {
+      ...fields,
+      'expectedLotVersion': details.lotConcurrencyVersion,
+      'expectedAssignmentVersion': a.concurrencyVersion,
+    }, acceptNoContent: action == 'complete-area');
+  }
+
   Future<dynamic> _sendStockingRequest(
     String token,
     String method,
     String path, {
     Map<String, dynamic>? payload,
+    bool acceptNoContent = false,
   }) async {
     if (token.trim().isEmpty || token != token.trim()) {
       throw ArgumentError('Missing stocking authentication.');
@@ -2407,6 +2487,7 @@ extension Wf01StockingCloudApi on CloudApiClient {
       });
     if (payload != null) request.body = jsonEncode(payload);
     final response = await _client.send(request).then(http.Response.fromStream);
+    if (acceptNoContent && response.statusCode == 204) return null;
     // Preserve status, including 404. Do not turn any failure into null.
     if (response.statusCode != 200) {
       throw CloudApiException(

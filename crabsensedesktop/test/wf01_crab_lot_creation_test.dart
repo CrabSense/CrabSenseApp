@@ -3,6 +3,7 @@ import 'dart:convert';
 import 'dart:io';
 
 import 'package:flutter_dotenv/flutter_dotenv.dart';
+import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:http/http.dart' as http;
 import 'package:http/testing.dart';
@@ -11,9 +12,12 @@ import '../lib/models/auth_models.dart';
 import '../lib/models/crab_lot_status.dart';
 import '../lib/models/production_models.dart';
 import '../lib/services/cloud_api_client.dart';
+import '../lib/screens/lot/crab_lot_inbound_detail_page.dart';
+import '../lib/screens/lot/crab_lot_inbound_page.dart';
 import '../lib/services/crab_service.dart';
 import '../lib/services/crab_lot_inbound_service.dart';
 import '../lib/utils/crab_lot_creation_validator.dart';
+import '../lib/widgets/crab/crab_lot_import_dialog.dart';
 
 const _a = FarmSummary(id: 'area-a', code: 'A', name: 'Area A');
 const _b = FarmSummary(id: 'area-b', code: 'B', name: 'Area B');
@@ -487,5 +491,265 @@ void main() {
       CrabLotWorkflowStatus.completed: 1,
       CrabLotWorkflowStatus.cancelled: 1,
     });
+  });
+
+  test('deleting a lot updates the cancelled KPI and filter locally', () async {
+    const session = AuthSession(
+      token: 'test-token',
+      user: _manager,
+      farms: [_a],
+      selectedFarm: _a,
+      isOrgAdmin: false,
+    );
+    var listReads = 0;
+    var deletes = 0;
+    final api = CloudApiClient(client: MockClient((request) async {
+      switch (request.url.path) {
+        case '/api/crab-lots':
+          listReads++;
+          return _ok([_lot('target', ['area-a']), _lot('other', ['area-a'])]);
+        case '/api/crab-lots/target/inspections':
+          return _ok({
+            'crabLotId': 'target',
+            'lotCode': 'LOT-target',
+            'crabLotStatus': 'PendingInspection',
+            'declaredQuantity': 10,
+            'declaredDeadOnArrival': 2,
+            'crabLotConcurrencyVersion': 1,
+            'reports': [],
+          });
+        case '/api/crab-lots/target/soft-delete':
+          expect(request.method, 'POST');
+          deletes++;
+          return _ok({});
+        default:
+          fail('Unexpected request: ${request.url}');
+      }
+    }));
+    final inbound = CrabLotInboundService(session: session, api: api);
+    addTearDown(inbound.dispose);
+    await inbound.load();
+    await inbound.loadInspectionDetails('target');
+
+    expect(await inbound.deleteUnused('target', 'Tạo trùng'), isTrue);
+    expect(inbound.workflowCounts[CrabLotWorkflowStatus.cancelled], 1);
+    expect(inbound.workflowCounts[CrabLotWorkflowStatus.pending], 1);
+    inbound.setStatusFilter(CrabLotWorkflowStatus.cancelled);
+    expect(inbound.filtered.map((lot) => lot.id), ['target']);
+    expect(inbound.filtered.single.batchCode, 'LOT-target');
+    expect(listReads, 1);
+    expect(deletes, 1);
+  });
+
+  testWidgets('print slip opens with content and controls', (tester) async {
+    tester.view.physicalSize = const Size(1600, 900);
+    tester.view.devicePixelRatio = 1;
+    addTearDown(tester.view.resetPhysicalSize);
+    addTearDown(tester.view.resetDevicePixelRatio);
+    final api = CloudApiClient(client: MockClient((_) async {
+      return _ok([
+        {
+          ..._lot('print', ['area-a']),
+          'status': 'Completed',
+          'workflowStatus': 'Completed',
+        },
+      ]);
+    }));
+    final inbound = CrabLotInboundService(session: _session, api: api);
+    final crabs = CrabService(session: _session, api: api);
+    addTearDown(inbound.dispose);
+    addTearDown(crabs.dispose);
+    await tester.runAsync(inbound.load);
+    await tester.pumpWidget(MaterialApp(
+      home: Scaffold(
+        body: CrabLotInboundPage(service: inbound, crabService: crabs),
+      ),
+    ));
+    await tester.pumpAndSettle();
+    final importButton = find.text('Nhập lô mới');
+    final pressScale = find.ancestor(
+      of: importButton,
+      matching: find.byType(AnimatedScale),
+    );
+    final gesture = await tester.startGesture(tester.getCenter(importButton));
+    await tester.pump(const Duration(milliseconds: 150));
+    expect(tester.widget<AnimatedScale>(pressScale).scale, 0.96);
+    await gesture.cancel();
+    await tester.pumpAndSettle();
+    expect(tester.widget<AnimatedScale>(pressScale).scale, 1);
+    final menu = find.byTooltip('Thao tác');
+    await tester.ensureVisible(menu);
+    await tester.pumpAndSettle();
+    await tester.tap(menu);
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('In phiếu nhập'));
+    await tester.pumpAndSettle();
+    expect(tester.takeException(), isNull);
+    expect(find.text('Phiếu nhập lô cua'), findsOneWidget);
+    expect(find.text('Ngày nhập'), findsOneWidget);
+    expect(find.widgetWithText(FilledButton, 'In phiếu nhập'), findsOneWidget);
+    await tester.tap(find.widgetWithText(TextButton, 'Đóng'));
+    await tester.pumpAndSettle();
+    expect(find.byType(AlertDialog), findsNothing);
+    await tester.tap(find.text('Tất cả trạng thái'));
+    await tester.pumpAndSettle();
+    final statusMenu = find.byType(PopupMenuItem<(String,)>);
+    expect(find.descendant(of: statusMenu, matching: find.byIcon(Icons.check_rounded)),
+        findsOneWidget);
+    await tester.tap(find.descendant(
+        of: statusMenu, matching: find.text('Đã hoàn tất')));
+    await tester.pumpAndSettle();
+    expect(inbound.statusFilter, CrabLotWorkflowStatus.completed);
+    await tester.pumpWidget(const SizedBox.shrink());
+  });
+
+  testWidgets('edit lot scrolls without a scrollbar and animates its actions',
+      (tester) async {
+    final api = CloudApiClient(client: MockClient((_) async => _ok([])));
+    final crabs = CrabService(session: _session, api: api);
+    addTearDown(crabs.dispose);
+    final lot = FarmingBatchRecord.fromJson(_lot('edit', ['area-a']));
+    await tester.pumpWidget(MaterialApp(
+      home: Scaffold(
+        body: Builder(
+          builder: (context) => TextButton(
+            onPressed: () => showCrabLotEditDialog(
+              context,
+              service: crabs,
+              lot: lot,
+              onSave: (_) async => lot,
+            ),
+            child: const Text('Mở form chỉnh sửa'),
+          ),
+        ),
+      ),
+    ));
+    await tester.tap(find.text('Mở form chỉnh sửa'));
+    await tester.pump(const Duration(milliseconds: 400));
+
+    final scrollView = find.byType(SingleChildScrollView).first;
+    final scrollable = find.descendant(
+      of: scrollView,
+      matching: find.byType(Scrollable),
+    ).first;
+    expect(
+      find.byType(Scrollbar),
+      findsNothing,
+    );
+    final position = tester.state<ScrollableState>(scrollable).position;
+    await tester.drag(scrollView, const Offset(0, -200));
+    await tester.pump(const Duration(milliseconds: 400));
+    expect(position.pixels, greaterThan(0));
+
+    Finder scaleFor(String label) => find.ancestor(
+          of: find.text(label),
+          matching: find.byType(AnimatedScale),
+        );
+    expect(scaleFor('Lưu thay đổi'), findsOneWidget);
+    final gesture = await tester.startGesture(tester.getCenter(find.text('Hủy')));
+    await tester.pump();
+    await tester.pump();
+    expect(tester.widget<AnimatedScale>(scaleFor('Hủy')).scale, 0.96);
+    await gesture.cancel();
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 400));
+    expect(tester.widget<AnimatedScale>(scaleFor('Hủy')).scale, 1);
+  });
+
+  testWidgets('detail tab presses scale its label and still switch content',
+      (tester) async {
+    tester.view.physicalSize = const Size(1600, 1000);
+    tester.view.devicePixelRatio = 1;
+    addTearDown(tester.view.resetPhysicalSize);
+    addTearDown(tester.view.resetDevicePixelRatio);
+    final record = _lot('detail', ['area-a']);
+    final api = CloudApiClient(client: MockClient((request) async {
+      return _ok(request.url.path.endsWith('/detail') ? record : []);
+    }));
+    final inbound = CrabLotInboundService(session: _session, api: api);
+    final crabs = CrabService(session: _session, api: api);
+    addTearDown(inbound.dispose);
+    addTearDown(crabs.dispose);
+    await inbound.upsert(FarmingBatchRecord.fromJson(record));
+    await tester.pumpWidget(MaterialApp(
+      home: Scaffold(
+        body: CrabLotInboundDetailPage(
+          lotId: 'detail',
+          service: inbound,
+          crabService: crabs,
+          onBack: () {},
+        ),
+      ),
+    ));
+    final tab = find.descendant(
+      of: find.byType(TabBar),
+      matching: find.text('Hình ảnh'),
+    );
+    await tester.ensureVisible(tab);
+    await tester.pumpAndSettle();
+    final scale = find.ancestor(of: tab, matching: find.byType(AnimatedScale));
+    final gesture = await tester.startGesture(tester.getCenter(tab));
+    await tester.pump(const Duration(milliseconds: 150));
+    expect(tester.widget<AnimatedScale>(scale).scale, 0.96);
+    await gesture.up();
+    await tester.pumpAndSettle();
+    expect(tester.widget<AnimatedScale>(scale).scale, 1);
+    expect(find.text('Chưa có ảnh lô nhập'), findsOneWidget);
+    await tester.pumpWidget(const SizedBox.shrink());
+  });
+
+  testWidgets('placed crab polling keeps a successful empty list visible',
+      (tester) async {
+    tester.view.physicalSize = const Size(1600, 1000);
+    tester.view.devicePixelRatio = 1;
+    addTearDown(tester.view.resetPhysicalSize);
+    addTearDown(tester.view.resetDevicePixelRatio);
+    final record = _lot('polling', ['area-a']);
+    final pending = Completer<http.Response>();
+    var reads = 0;
+    final api = CloudApiClient(client: MockClient((request) async {
+      if (request.url.path == '/api/crabs' &&
+          request.url.queryParameters['crabLotId'] == 'polling') {
+        reads++;
+        if (reads == 2) return pending.future;
+        return _ok({'items': []});
+      }
+      return _ok(request.url.path.endsWith('/polling') ? record : []);
+    }));
+    final inbound = CrabLotInboundService(session: _session, api: api);
+    final crabs = CrabService(session: _session, api: api);
+    addTearDown(inbound.dispose);
+    addTearDown(crabs.dispose);
+    await inbound.upsert(FarmingBatchRecord.fromJson(record));
+    await tester.pumpWidget(MaterialApp(
+      home: Scaffold(
+        body: CrabLotInboundDetailPage(
+          lotId: 'polling',
+          initialTab: 3,
+          service: inbound,
+          crabService: crabs,
+          onBack: () {},
+        ),
+      ),
+    ));
+    await tester.pumpAndSettle();
+    final empty = find.text('Chưa có cua được phân vào hộp');
+    expect(reads, 1);
+    expect(empty, findsOneWidget);
+    await tester.pump(const Duration(seconds: 5));
+    await tester.pump();
+    expect(reads, 2);
+    expect(empty, findsOneWidget);
+    expect(find.byType(CircularProgressIndicator), findsNothing);
+
+    pending.complete(_failure());
+    await tester.pumpAndSettle();
+    expect(empty, findsOneWidget);
+    expect(find.text('Không tải được danh sách cua đã phân hộp.'), findsNothing);
+    await tester.pump(const Duration(seconds: 5));
+    await tester.pumpAndSettle();
+    expect(reads, 3);
+    expect(empty, findsOneWidget);
+    await tester.pumpWidget(const SizedBox.shrink());
   });
 }

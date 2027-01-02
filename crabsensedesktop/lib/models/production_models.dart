@@ -690,6 +690,10 @@ class FarmingBatchRecord {
   final int? stockingAreasTotal;
   final int? stockingAreasCompleted;
 
+  bool get canPrintInboundSlip =>
+      inboundDisplayStatus != CrabLotWorkflowStatus.cancelled &&
+      inboundDisplayStatus != CrabLotWorkflowStatus.rejected;
+
   CrabLotWorkflowStatus get inboundDisplayStatus => switch (inboundStage) {
         'PENDING_INSPECTION' => CrabLotWorkflowStatus.pending,
         'PENDING_ALLOCATION' => CrabLotWorkflowStatus.pendingStocking,
@@ -784,6 +788,19 @@ class FarmingBatchRecord {
     return deadOnArrival;
   }
 
+  int get inboundStockedQuantity =>
+      isPartialScope ? placedCount : registeredQuantity ?? placedCount;
+
+  int? get inboundStockingProgressPercent {
+    final target = registrationTargetQuantity;
+    if (target == null) return null;
+    if (target == 0) {
+      return displayWorkflowStatus == CrabLotWorkflowStatus.completed ? 100 : 0;
+    }
+    return (inboundStockedQuantity * 100 / target).round().clamp(0, 100);
+  }
+
+
   int get allocationPercent {
     if (initialQuantity <= 0) return 0;
     final p = ((placedCount / initialQuantity) * 100).round();
@@ -841,6 +858,55 @@ class FarmingBatchRecord {
 
     return null;
   }
+
+  FarmingBatchRecord asCancelled() => FarmingBatchRecord(
+        farmingAreaIds: farmingAreaIds,
+        plannedAreaQuantities: plannedAreaQuantities,
+        isPartialScope: isPartialScope,
+        closedAt: closedAt,
+        stockedAt: stockedAt,
+        closeDisposition: closeDisposition,
+        closeCounts: closeCounts,
+        id: id,
+        boxId: boxId,
+        batchCode: batchCode,
+        startDate: startDate,
+        importedAt: importedAt,
+        expectedHarvestDate: expectedHarvestDate,
+        actualHarvestDate: actualHarvestDate,
+        initialQuantity: initialQuantity,
+        currentQuantity: currentQuantity,
+        status: 'Cancelled',
+        rawWorkflowStatus: 'Cancelled',
+        registrationTargetQuantity: registrationTargetQuantity,
+        inboundStage: 'CANCELLED',
+        concurrencyVersion: null,
+        stockingAreasTotal: stockingAreasTotal,
+        stockingAreasCompleted: stockingAreasCompleted,
+        registeredQuantity: registeredQuantity,
+        actualReceivedQuantity: actualReceivedQuantity,
+        inspectionDeadQuantity: inspectionDeadQuantity,
+        approvedStockingShortfallQuantity: approvedStockingShortfallQuantity,
+        remainingQuantity: remainingQuantity,
+        boxCode: boxCode,
+        name: name,
+        supplierName: supplierName,
+        totalWeightKg: totalWeightKg,
+        averageWeightGram: averageWeightGram,
+        weightMinGram: weightMinGram,
+        weightMaxGram: weightMaxGram,
+        unitPriceVndPerKg: unitPriceVndPerKg,
+        crabCostVnd: crabCostVnd,
+        shippingCostVnd: shippingCostVnd,
+        otherCostVnd: otherCostVnd,
+        totalCostVnd: totalCostVnd,
+        condition: condition,
+        deadOnArrival: deadOnArrival,
+        notes: notes,
+        transportationMethod: transportationMethod,
+        otherTransportationMethod: otherTransportationMethod,
+        imageUrls: imageUrls,
+      );
 
   factory FarmingBatchRecord.fromJson(Map<String, dynamic> json) {
     final qty = ((json['quantity'] ??

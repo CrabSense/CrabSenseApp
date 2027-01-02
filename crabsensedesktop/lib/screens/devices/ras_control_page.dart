@@ -113,11 +113,24 @@ class _RasControlPageState extends State<RasControlPage> {
   bool get _systemAuto =>
       _devices.isNotEmpty && _devices.every((n) => n.isAuto);
 
-  bool get _controllerOnline => _hasPhysicalSystem
-      ? _svc.equipmentStates.values.any((s) => s.state == 'on' || s.state == 'off')
-      : _devices.isEmpty
-          ? _nodes.any((n) => n.isOnline == true)
-          : _devices.any((n) => n.isOnline == true);
+  // Match the Kiosk management page: connectivity follows the selected
+  // Controller's heartbeat, not relay observations in the RAS diagram.
+  bool get _controllerOnline => _svc.controllerLinkStatus == 'Online';
+
+  bool get _hasEquipmentReading => _svc.equipmentStates.values
+      .any((s) => s.state == 'on' || s.state == 'off');
+
+  bool get _equipmentVerified {
+    if (!_hasPhysicalSystem) return true;
+    final ids = {
+      for (final node in _nodes)
+        for (final equipment in node.equipment) equipment.id,
+    };
+    return ids.isNotEmpty && ids.every((id) {
+      final state = _svc.equipmentStates[id]?.state;
+      return state == 'on' || state == 'off';
+    });
+  }
 
   bool _shownOn(RasFlowNodeLive n) => _liveOn(n) == true;
 
@@ -451,7 +464,28 @@ class _RasControlPageState extends State<RasControlPage> {
   }
 
   Widget _summaryChips() {
-    final systemOk = _svc.diagram != null && _errors == 0 && _controllerOnline;
+    final linkStatus = _svc.controllerLinkStatus;
+    final controllerOffline = linkStatus == 'Offline';
+    final controllerLabel = switch (linkStatus) {
+      'Online' => 'Controller trực tuyến',
+      'Warning' => 'Controller kết nối chậm',
+      'Offline' => 'Controller mất kết nối',
+      _ => 'Chưa xác minh kết nối Controller',
+    };
+    final controllerColor = controllerOffline ? _kRed :
+        _controllerOnline ? DashboardColors.brand : _kAmber;
+    final systemOk = _diagram != null && _errors == 0 &&
+        _controllerOnline && _equipmentVerified;
+    final systemLabel = controllerOffline
+        ? 'Hệ thống mất kết nối'
+        : !_controllerOnline || !_equipmentVerified
+            ? 'Chưa xác minh trạng thái thiết bị'
+            : systemOk
+                ? 'Hệ thống đang hoạt động'
+                : 'Hệ thống có sự cố';
+    final equipmentCount = _hasPhysicalSystem && !_hasEquipmentReading
+        ? '—'
+        : null;
     return Row(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
@@ -461,17 +495,18 @@ class _RasControlPageState extends State<RasControlPage> {
             runSpacing: 8,
             children: [
               _chip(
-                systemOk ? 'Hệ thống đang hoạt động' : (_controllerOnline ? 'Hệ thống có sự cố' : 'Hệ thống mất kết nối'),
-                systemOk ? DashboardColors.brand : _kRed,
+                systemLabel,
+                systemOk ? DashboardColors.brand :
+                    controllerOffline ? _kRed : _kAmber,
               ),
               _chip(
-                _controllerOnline ? 'Controller Online' : 'Controller mất kết nối',
-                _controllerOnline ? DashboardColors.brand : _kRed,
+                controllerLabel,
+                controllerColor,
                 icon: Icons.wifi,
               ),
-              _chip('$_running Thiết bị đang chạy', DashboardColors.brand, icon: Icons.play_circle_outline),
-              _chip('$_off Thiết bị đang tắt', DashboardColors.textMuted, icon: Icons.pause_circle_outline),
-              _chip('$_errors Thiết bị lỗi', _errors == 0 ? DashboardColors.brand : _kRed, icon: Icons.error_outline),
+              _chip('${equipmentCount ?? _running} Thiết bị đang chạy', DashboardColors.brand, icon: Icons.play_circle_outline),
+              _chip('${equipmentCount ?? _off} Thiết bị đang tắt', DashboardColors.textMuted, icon: Icons.pause_circle_outline),
+              _chip('${equipmentCount ?? _errors} Thiết bị lỗi', _errors == 0 ? DashboardColors.brand : _kRed, icon: Icons.error_outline),
             ],
           ),
         ),

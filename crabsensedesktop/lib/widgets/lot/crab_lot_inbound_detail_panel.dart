@@ -19,13 +19,8 @@ class CrabLotInboundDetailPanel extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final target = lot.registrationTargetQuantity;
-    final registered = lot.registeredQuantity ?? lot.placedCount;
-    final complete = lot.displayWorkflowStatus == CrabLotWorkflowStatus.completed;
-    final percent = target == null
-        ? null
-        : target == 0
-            ? (complete ? 100 : 0)
-            : (registered * 100 / target).round().clamp(0, 100);
+    final registered = lot.inboundStockedQuantity;
+    final percent = lot.inboundStockingProgressPercent;
     final remaining = lot.remainingQuantity ??
         (target == null ? null : (target - registered).clamp(0, target));
     return Material(

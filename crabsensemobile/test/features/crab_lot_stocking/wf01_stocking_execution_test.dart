@@ -13,7 +13,14 @@ import 'package:crabsensemobile/features/crab_lot_stocking/presentation/provider
 import 'package:crabsensemobile/features/water_quality/data/datasources/scoped_history_cache.dart';
 import 'package:crabsensemobile/features/water_quality/data/repositories/scoped_history_service.dart';
 import 'package:dio/dio.dart';
+import 'package:firebase_messaging/firebase_messaging.dart';
+import 'package:crabsensemobile/shared/services/notification_service.dart';
 import 'package:crabsensemobile/features/crab_lot_stocking/presentation/widgets/crab_lot_stocking_tasks_section.dart';
+import 'package:crabsensemobile/features/crab_lot_stocking/presentation/screens/crab_lot_stocking_detail_screen.dart';
+import 'package:flutter/material.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:flutter_secure_storage/flutter_secure_storage.dart';
+import 'package:get_it/get_it.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:logger/logger.dart';
 
@@ -154,6 +161,7 @@ class _Adapter implements HttpClientAdapter {
   final requests = <RequestOptions>[];
   bool startedStocking = false;
   bool wrongStaff = false;
+  bool sharedTeam = false;
   bool badEnvelope = false;
   Completer<void>? entered;
   Completer<void>? release;
@@ -183,8 +191,18 @@ class _Adapter implements HttpClientAdapter {
       if (release != null) await release!.future;
       startedStocking = true;
       data = _operation(started: true);
+    } else if (options.method == 'GET' && path.endsWith('/crabs')) {
+      data = [];
     } else {
       throw StateError('Unexpected fixture route: $path');
+    }
+    if (sharedTeam) {
+      if (data is List<Map<String, dynamic>> && data.isNotEmpty) {
+        data.single['activeStaffUserIds'] = [_staff, _other];
+      } else if (data is Map<String, dynamic>) {
+        final assignment = data['assignment'] as Map<String, dynamic>;
+        assignment['activeStaffUserIds'] = [_staff, _other];
+      }
     }
     return ResponseBody.fromString(
       jsonEncode({'success': !badEnvelope, 'data': data}),
@@ -207,6 +225,13 @@ void _pinned(RequestOptions options, String token) {
   expect(options.extra['skipSensitiveLogging'], isTrue);
 }
 
+class _Notifications extends Fake implements NotificationService {
+  final messages = StreamController<RemoteMessage>.broadcast();
+
+  @override
+  Stream<RemoteMessage> get foregroundMessages => messages.stream;
+}
+
 void main() {
   TestWidgetsFlutterBinding.ensureInitialized();
   late _Auth auth;
@@ -225,14 +250,34 @@ void main() {
     addTearDown(() => api.dio.close(force: true));
   });
   test('area labels distinguish assignment progress from the lot stage', () {
-    expect(stockingStatusLabel(CrabLotStockingAssignmentStatus.assigned,
-        remainingQuantity: 5), 'Chờ bắt đầu');
-    expect(stockingStatusLabel(CrabLotStockingAssignmentStatus.inProgress,
-        remainingQuantity: 2), 'Đang thả');
-    expect(stockingStatusLabel(CrabLotStockingAssignmentStatus.inProgress,
-        remainingQuantity: 0), 'Chờ xác nhận khu');
-    expect(stockingStatusLabel(CrabLotStockingAssignmentStatus.completed,
-        remainingQuantity: 0), 'Hoàn thành khu');
+    expect(
+      stockingStatusLabel(
+        CrabLotStockingAssignmentStatus.assigned,
+        remainingQuantity: 5,
+      ),
+      'Chờ bắt đầu',
+    );
+    expect(
+      stockingStatusLabel(
+        CrabLotStockingAssignmentStatus.inProgress,
+        remainingQuantity: 2,
+      ),
+      'Đang thả',
+    );
+    expect(
+      stockingStatusLabel(
+        CrabLotStockingAssignmentStatus.inProgress,
+        remainingQuantity: 0,
+      ),
+      'Chờ xác nhận khu',
+    );
+    expect(
+      stockingStatusLabel(
+        CrabLotStockingAssignmentStatus.completed,
+        remainingQuantity: 0,
+      ),
+      'Hoàn thành khu',
+    );
     expect(inboundStageLabel('STOCKING_IN_PROGRESS'), 'Đang thả cua');
     expect(inboundStageLabel('COMPLETED'), 'Đã hoàn tất');
   });
@@ -387,4 +432,131 @@ void main() {
       expect(adapter.posts, 1);
     },
   );
+
+  for (final mode in ['push', 'polling']) {
+    testWidgets('second staff sees a shared area start via $mode', (
+      tester,
+    ) async {
+      adapter.sharedTeam = true;
+      final notifications = _Notifications();
+      GetIt.I.registerSingleton<NotificationService>(notifications);
+      addTearDown(() async {
+        await GetIt.I.unregister<NotificationService>();
+        await notifications.messages.close();
+      });
+      await tester.binding.setSurfaceSize(const Size(900, 1400));
+      addTearDown(() => tester.binding.setSurfaceSize(null));
+      FlutterSecureStorage.setMockInitialValues({});
+      GetIt.I.registerSingleton<ApiClient>(api);
+      GetIt.I.registerSingleton<FlutterSecureStorage>(
+        const FlutterSecureStorage(),
+      );
+      addTearDown(() => GetIt.I.unregister<FlutterSecureStorage>());
+      addTearDown(() => GetIt.I.unregister<ApiClient>());
+      final authB = _Auth()
+        ..user = _user(_other)
+        ..token = _token(_other);
+      final apiB = ApiClient(
+        logger: Logger(level: Level.off),
+        authLocalDataSource: authB,
+      );
+      apiB.dio.httpClientAdapter = adapter;
+      addTearDown(() => apiB.dio.close(force: true));
+
+      Future<CrabLotStockingProvider> open(
+        _Auth account,
+        CrabLotStockingRepository repository,
+      ) async {
+        final session = ScopedHistoryService(
+          cache: _Cache(),
+          identity: () => readHistoryIdentity(account),
+          persist: false,
+          loadPage: (query, page, asOf, identity) async =>
+              throw StateError('Unexpected history read'),
+        );
+        await session.bindUser(account.user);
+        final provider = CrabLotStockingProvider(
+          repository: repository,
+          auth: account,
+          session: session,
+        );
+        addTearDown(provider.dispose);
+        await provider.loadTasks();
+        expect(await provider.loadDetails(provider.tasks.single), isNotNull);
+        return provider;
+      }
+
+      final a = (await tester.runAsync(() => open(auth, repo)))!;
+      final b = (await tester.runAsync(
+        () => open(authB, CrabLotStockingRepository(apiB)),
+      ))!;
+      final taskB = b.tasks.single;
+      tester.binding.handleAppLifecycleStateChanged(AppLifecycleState.resumed);
+      await tester.pumpWidget(
+        ProviderScope(
+          child: MaterialApp(
+            home: CrabLotStockingDetailScreen(
+              provider: b,
+              task: taskB,
+              expectedScopeGeneration: b.scopeGeneration,
+            ),
+          ),
+        ),
+      );
+      await tester.pumpAndSettle();
+      expect(find.text('Bắt đầu thả cua'), findsOneWidget);
+
+      expect(
+        await tester.runAsync(
+          () => a.startStocking(
+            a.tasks.single,
+            a.details!,
+            expectedScopeGeneration: a.scopeGeneration,
+          ),
+        ),
+        StockingStartOutcome.confirmed,
+      );
+      expect(find.text('Bắt đầu thả cua'), findsOneWidget);
+      if (mode == 'push') {
+        notifications.messages.add(
+          const RemoteMessage(
+            data: {
+              'targetType': 'crab_lot_stocking_assignment',
+              'targetId': _other,
+            },
+          ),
+        );
+        await tester.pumpAndSettle();
+        expect(find.text('Bắt đầu thả cua'), findsOneWidget);
+        notifications.messages.add(
+          const RemoteMessage(
+            data: {
+              'targetType': 'crab_lot_stocking_assignment',
+              'targetId': _assignment,
+            },
+          ),
+        );
+        await tester.pump();
+      } else {
+        await tester.pump(const Duration(seconds: 5));
+      }
+      await tester.pumpAndSettle();
+      expect(b.details?.assignment.startedAt, DateTime.parse(_started));
+      expect(find.text('Đang thả'), findsOneWidget);
+      expect(find.text('Bắt đầu thả cua'), findsNothing);
+      final register = find.ancestor(
+        of: find.text('Đăng ký cua và phân bổ hộp'),
+        matching: find.byWidgetPredicate((widget) => widget is FilledButton),
+      );
+      expect(tester.widget<FilledButton>(register).onPressed, isNotNull);
+      expect(adapter.posts, 1);
+      _pinned(
+        adapter.requests.lastWhere(
+          (request) => request.uri.path.endsWith('/stocking'),
+        ),
+        authB.token,
+      );
+      await tester.pumpWidget(const SizedBox.shrink());
+    });
+  }
 }

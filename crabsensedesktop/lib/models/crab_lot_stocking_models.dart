@@ -6,6 +6,41 @@
 //
 // Capacity is a point-in-time observation, never a reservation.
 
+import 'dart:typed_data';
+
+class StockingRegistrationPhoto {
+  StockingRegistrationPhoto(String name, this.bytes) {
+    if (bytes.length > 10 * 1024 * 1024) {
+      throw const FormatException('Ảnh vượt quá 10 MB.');
+    }
+    subtype = _detectSubtype(bytes);
+    final stem = name.replaceFirst(RegExp(r'\.[^.]*$'), '');
+    filename = '${stem.isEmpty ? 'image' : stem}.$subtype';
+  }
+
+  final Uint8List bytes;
+  late final String subtype;
+  late final String filename;
+
+  static String _detectSubtype(Uint8List bytes) {
+    if (bytes.length >= 3 &&
+        bytes[0] == 0xff && bytes[1] == 0xd8 && bytes[2] == 0xff) {
+      return 'jpeg';
+    }
+    const png = [137, 80, 78, 71, 13, 10, 26, 10];
+    if (bytes.length >= png.length &&
+        List.generate(png.length, (index) => bytes[index] == png[index]).every((matches) => matches)) {
+      return 'png';
+    }
+    if (bytes.length >= 12 &&
+        String.fromCharCodes(bytes.take(4)) == 'RIFF' &&
+        String.fromCharCodes(bytes.skip(8).take(4)) == 'WEBP') {
+      return 'webp';
+    }
+    throw const FormatException('Chỉ hỗ trợ ảnh JPG, PNG hoặc WebP.');
+  }
+}
+
 abstract final class CrabLotStockingLimits {
   static const int maxQuantity = 2147483647;
   static const int maxLotVersion = 4294967295;
@@ -138,14 +173,6 @@ class CrabLotStockingAssignment {
       updatedAt: _optionalDate(json, 'updatedAt'),
     );
 
-    if (_sameId(
-      assignment.assignedByUserId,
-      assignment.assignedStaffUserId,
-    )) {
-      throw const FormatException(
-        'Stocking Manager and Staff must be distinct.',
-      );
-    }
 
     if (assignment.assignedAt.isBefore(
       assignment.createdAt,
@@ -469,6 +496,36 @@ class CrabLotStockingTask {
   final bool isResponsibleManager;
   final bool isAssignedStaff;
 
+  factory CrabLotStockingTask.fromAssignedOperation(
+    CrabLotStockingOperation operation,
+  ) {
+    final assignment = operation.assignment;
+    return CrabLotStockingTask(
+      assignmentId: assignment.id,
+      crabLotId: operation.crabLotId,
+      lotCode: operation.lotCode,
+      lotStatus: operation.lotStatus,
+      inspectionReportId: assignment.inspectionReportId,
+      farmingAreaId: assignment.farmingAreaId,
+      responsibleManagerId: assignment.assignedByUserId,
+      assignedStaffUserId: assignment.assignedStaffUserId,
+      activeStaffUserIds: assignment.activeStaffUserIds,
+      targetQuantity: assignment.targetQuantity,
+      registeredQuantity: 0,
+      remainingQuantity: assignment.targetQuantity,
+      assignmentStatus: assignment.status,
+      assignedAt: assignment.assignedAt,
+      startedAt: assignment.startedAt,
+      stockedAt: operation.stockedAt,
+      closedAt: operation.closedAt,
+      lotConcurrencyVersion: operation.lotConcurrencyVersion,
+      assignmentConcurrencyVersion: assignment.concurrencyVersion,
+      updatedAt: assignment.updatedAt,
+      isResponsibleManager: true,
+      isAssignedStaff: false,
+    );
+  }
+
   factory CrabLotStockingTask.fromJson(
     Map<String, dynamic> json,
   ) {
@@ -525,15 +582,6 @@ class CrabLotStockingTask {
         'isAssignedStaff',
       ),
     );
-
-    if (_sameId(
-      task.responsibleManagerId,
-      task.assignedStaffUserId,
-    )) {
-      throw const FormatException(
-        'Stocking task Manager and Staff must be distinct.',
-      );
-    }
 
     _validateRegistrationProgress(
       target: task.targetQuantity,
@@ -768,7 +816,7 @@ void _validateActorFlags(
   bool isResponsibleManager,
   bool isAssignedStaff,
 ) {
-  if (isResponsibleManager == isAssignedStaff) {
+  if (!isResponsibleManager && !isAssignedStaff) {
     throw const FormatException(
       'Invalid stocking actor authorization flags.',
     );

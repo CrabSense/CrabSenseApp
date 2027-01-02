@@ -60,6 +60,7 @@ class RasFlowService extends ChangeNotifier {
     _session = session;
     stopLiveRefresh(notify: false);
     _diagram = null;
+    _controllerLinkStatus = null;
     _equipmentStates = {};
     _inputStates = {};
     _power = const PowerSnapshot();
@@ -82,10 +83,32 @@ class RasFlowService extends ChangeNotifier {
   var _refreshInFlight = false;
   String? _error;
   RasFlowDiagram? _diagram;
+  String? _controllerLinkStatus;
+  String? get controllerLinkStatus => _controllerLinkStatus;
   Map<String, RasEquipmentState> _equipmentStates = {};
   Map<String, RasEquipmentState> get equipmentStates => Map.unmodifiable(_equipmentStates);
   Map<String, RasInputState> _inputStates = {};
-  Map<String, RasInputState> get inputStates => Map.unmodifiable(_inputStates);
+  Map<String, RasInputState> get inputStates {
+    final now = DateTime.now().toUtc();
+    return Map.unmodifiable(_inputStates.map((id, input) {
+      final sample = _power['float_${input.channel}'];
+      final at = sample?.at;
+      if (sample?.value != null && at != null &&
+          now.difference(at.toUtc()).abs() <= const Duration(seconds: 90)) {
+        return MapEntry(id, RasInputState(
+          id: input.id,
+          code: input.code,
+          channel: input.channel,
+          reportedOn: sample!.value! >= 0.5,
+          lastReportedAt: at,
+        ));
+      }
+      // A port value without a measurement time is not evidence from this board.
+      return MapEntry(id, input.lastReportedAt == null
+          ? RasInputState(id: input.id, code: input.code, channel: input.channel)
+          : input);
+    }));
+  }
   DateTime? _lastRefreshedAt;
 
   Timer? _liveTimer;
@@ -111,6 +134,7 @@ class RasFlowService extends ChangeNotifier {
 
     stopLiveRefresh(notify: false);
     _diagram = null;
+    _controllerLinkStatus = null;
     _equipmentStates = {};
     _inputStates = {};
     _power = const PowerSnapshot();
@@ -173,6 +197,7 @@ class RasFlowService extends ChangeNotifier {
       if (res.statusCode == 401) {
         stopLiveRefresh(notify: false);
         _diagram = null;
+        _controllerLinkStatus = null;
         _power = const PowerSnapshot();
         _lastRefreshedAt = null;
         _error = 'Phiên đăng nhập hết hạn';
@@ -181,7 +206,39 @@ class RasFlowService extends ChangeNotifier {
       }
       final next = RasFlowDiagram.fromJson(_requireData(res));
       if (next.areaId != areaId) throw StateError('Phản hồi RAS sai khu nuôi.');
+      final controllerChanged = _diagram?.controllerDeviceId != next.controllerDeviceId;
+      if (controllerChanged) {
+        ++_powerVersion;
+        _power = const PowerSnapshot();
+        _inputStates = {};
+      }
       _diagram = next;
+      if (controllerChanged && _liveAreaId == areaId) {
+        unawaited(refreshPower());
+      }
+      try {
+        final controllerId = next.controllerDeviceId;
+        if (controllerId != null && controllerId.isNotEmpty) {
+          final uri = Uri.parse('${AppEnv.cloudApiUrl}/api/kiosks/controllers')
+              .replace(queryParameters: {'farmingAreaId': areaId});
+          final statusRes = await _client.get(uri, headers: _headers())
+              .timeout(const Duration(seconds: 10));
+          if (!active()) return;
+          final data = _requireData(statusRes);
+          final rows = data['data'] ?? data['Data'];
+          final controllers = rows is List ? rows : const [];
+          final selected = controllers.whereType<Map>().firstWhere(
+            (item) => '${item['id'] ?? item['Id']}' == controllerId,
+            orElse: () => {},
+          );
+          _controllerLinkStatus =
+              (selected['linkStatus'] ?? selected['LinkStatus'])?.toString();
+        } else {
+          _controllerLinkStatus = null;
+        }
+      } catch (_) {
+        _controllerLinkStatus = null;
+      }
       try {
         if (next.waterSystemId.isNotEmpty && next.nodes.any((n) => n.equipment.isNotEmpty)) {
           final statusUri = Uri.parse('${AppEnv.cloudApiUrl}/api/areas/$areaId/ras-flow/equipment-status')
@@ -229,6 +286,7 @@ class RasFlowService extends ChangeNotifier {
     } catch (e) {
       if (!active()) return;
       _error = e.toString();
+      _controllerLinkStatus = null;
       if (!silent) _diagram = null;
     } finally {
       if (active()) {
@@ -526,20 +584,29 @@ class RasFlowService extends ChangeNotifier {
       final data = body['data'] ?? body['Data'];
       if (data is! List) return;
       final points = <String, PowerPoint>{};
+      final controllerId = _diagram?.controllerDeviceId;
+      if (controllerId == null || controllerId.isEmpty) return;
+      final channelPattern = RegExp(r'(meter_(?:kwh|min|hz|pf|va|v|a|w|c)|float_[1-4])(?:_sim\d+)?$');
       for (final raw in data) {
         if (raw is! Map) continue;
         final row = Map<String, dynamic>.from(raw);
+        if ('${row['deviceId'] ?? row['DeviceId'] ?? ''}'.toLowerCase() !=
+            controllerId.toLowerCase()) continue;
         final rawCode = (row['sensorCode'] ?? row['SensorCode'] ?? '').toString();
-        final code = RegExp(r'^(float_[1-4]|meter_[a-z]+)_sim\d+$')
-                .firstMatch(rawCode)?.group(1) ?? rawCode;
-        if (!code.startsWith('meter_') && !code.startsWith('float_')) continue;
+        final match = channelPattern.firstMatch(rawCode);
+        if (match == null) {
+          continue;
+        }
+        final code = match.group(1)!;
         final valueRaw = row['latestValue'] ?? row['LatestValue'];
         final atRaw = row['latestMeasuredAt'] ?? row['LatestMeasuredAt'];
         final at = atRaw == null ? null : DateTime.tryParse(atRaw.toString());
-        if (code.startsWith('meter_')
-            && (at == null
-                || DateTime.now().toUtc().difference(at.toUtc()).abs()
-                    > const Duration(seconds: 15))) {
+        if (at == null || DateTime.now().toUtc().difference(at.toUtc()).abs()
+            > const Duration(seconds: 90)) {
+          continue;
+        }
+        final previous = points[code];
+        if (previous?.at != null && !at.isAfter(previous!.at!)) {
           continue;
         }
         double? numOf(dynamic raw) => raw is num ? raw.toDouble() : double.tryParse('$raw');

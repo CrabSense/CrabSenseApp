@@ -40,7 +40,7 @@ class CrabLotRegistrationDialog extends StatefulWidget {
       _CrabLotRegistrationDialogState();
 }
 
-class _Entry {
+class _Entry extends ChangeNotifier {
   final photos = <XFile>[];
   List<String>? uploaded;
   final weight = TextEditingController();
@@ -50,6 +50,12 @@ class _Entry {
   final crabType = TextEditingController();
   final condition = TextEditingController();
   String? box;
+  String? pendingBoxCode;
+  String? boxError;
+
+  void refresh() => notifyListeners();
+
+  @override
   void dispose() {
     weight.dispose();
     width.dispose();
@@ -57,6 +63,7 @@ class _Entry {
     notes.dispose();
     crabType.dispose();
     condition.dispose();
+    super.dispose();
   }
 }
 
@@ -100,8 +107,12 @@ class _RegistrationPhotoPreviewState extends State<_RegistrationPhotoPreview> {
 class _CrabLotRegistrationDialogState extends State<CrabLotRegistrationDialog> {
   final entries = <_Entry>[_Entry()];
   List<RegistrationBoxCandidate> boxes = const [];
+  List<RegistrationBoxCandidate>? _boxCandidates;
+  Future<List<RegistrationBoxCandidate>>? _boxRead;
+  bool _loadingBoxes = false;
   StockingBoxHold? _boxSession;
   Timer? _renewal;
+  Future<void>? _renewingSession;
   bool _updatingSession = false;
   bool loading = false;
   bool uploading = false;
@@ -110,6 +121,8 @@ class _CrabLotRegistrationDialogState extends State<CrabLotRegistrationDialog> {
   RegistrationRequest? preview;
   late CrabLotStockingDetails snapshot = widget.details;
   bool submissionLocked = false;
+  bool get _selectingBox =>
+      entries.any((entry) => entry.pendingBoxCode != null);
   bool get exceedsRemaining => entries.length > limit;
   int get limit =>
       snapshot.remainingQuantity < 80 ? snapshot.remainingQuantity : 80;
@@ -125,10 +138,13 @@ class _CrabLotRegistrationDialogState extends State<CrabLotRegistrationDialog> {
           lifecycle == AppLifecycleState.detached ||
           _boxSession == null ||
           _updatingSession ||
+          _selectingBox ||
           loading ||
           submissionLocked)
         return;
-      unawaited(_renewBoxSession());
+      _renewingSession = _renewBoxSession().whenComplete(() {
+        _renewingSession = null;
+      });
     });
     WidgetsBinding.instance.addPostFrameCallback((_) {
       if (mounted) _loadManualBoxes(initialBoxId: widget.initialBoxId);
@@ -163,6 +179,11 @@ class _CrabLotRegistrationDialogState extends State<CrabLotRegistrationDialog> {
           latest.closedAt != null ||
           latest.lotStatus != 'Allocating' ||
           latest.remainingQuantity == 0;
+      if (submissionLocked) {
+        for (final entry in entries) {
+          entry.boxError = null;
+        }
+      }
       if (exceedsRemaining && !uploading) preview = null;
     });
   }
@@ -208,6 +229,7 @@ class _CrabLotRegistrationDialogState extends State<CrabLotRegistrationDialog> {
     );
     if (!mounted ||
         renewed ||
+        submissionLocked ||
         uploading ||
         previous.expiresAt.isAfter(DateTime.now()))
       return;
@@ -225,31 +247,41 @@ class _CrabLotRegistrationDialogState extends State<CrabLotRegistrationDialog> {
     _Entry entry,
     RegistrationBoxCandidate selected,
   ) async {
-    if (loading || _updatingSession || submissionLocked) return;
-    setState(() => loading = true);
-    final locked = await _replaceBoxSession([
-      for (final other in entries)
-        if (identical(other, entry))
-          selected.id
-        else if (other.box != null)
-          other.box!,
-    ]);
+    if (loading || _selectingBox || submissionLocked) return;
+    final renewal = _renewingSession;
+    entry.pendingBoxCode = selected.code;
+    entry.boxError = null;
+    entry.refresh();
+    if (renewal != null) await renewal;
     if (!mounted) return;
-    setState(() {
-      loading = false;
-      if (!locked) {
-        error = 'Không thể chọn hộp này. Hãy chọn hộp khác hoặc thử lại.';
-        return;
-      }
+    final locked =
+        !loading &&
+        !submissionLocked &&
+        await _replaceBoxSession([
+          for (final other in entries)
+            if (identical(other, entry))
+              selected.id
+            else if (other.box != null)
+              other.box!,
+        ]);
+    if (!mounted) return;
+    entry.pendingBoxCode = null;
+    if (submissionLocked) {
+      entry.refresh();
+      return;
+    }
+    if (!locked) {
+      entry.boxError =
+          'Không thể chọn hộp này. Hãy chọn hộp khác hoặc thử lại.';
+    } else {
       entry.box = selected.id;
       boxes = [...boxes.where((box) => box.id != selected.id), selected];
-      preview = null;
-      error = null;
-    });
+    }
+    entry.refresh();
   }
 
   Future<void> _removeEntry(_Entry entry) async {
-    if (loading || _updatingSession) return;
+    if (loading || _updatingSession || _selectingBox) return;
     setState(() => loading = true);
     final updated =
         entry.box == null ||
@@ -270,22 +302,38 @@ class _CrabLotRegistrationDialogState extends State<CrabLotRegistrationDialog> {
     });
   }
 
-  Future<void> _loadManualBoxes({String? initialBoxId}) async {
-    if (loading || uploading) return;
-    setState(() {
-      error = null;
-      loading = true;
-    });
-    RegistrationBoxCandidate? initial;
+  Future<List<RegistrationBoxCandidate>> _readBoxes() async {
+    final pending = _boxRead;
+    if (pending != null) return pending;
+    final read = Future.sync(widget.loadBoxes);
+    _boxRead = read;
     try {
-      final result = await widget.loadBoxes();
-      if (!mounted) return;
-      setState(() {
+      final result = await read;
+      if (mounted) {
+        _boxCandidates = result;
         boxes = {
           for (final box in result) box.id: box,
           for (final box in _boxSession?.boxes ?? <RegistrationBoxCandidate>[])
             box.id: box,
         }.values.toList();
+      }
+      return result;
+    } finally {
+      _boxRead = null;
+    }
+  }
+
+  Future<void> _loadManualBoxes({String? initialBoxId}) async {
+    if (_loadingBoxes || uploading) return;
+    setState(() {
+      error = null;
+      _loadingBoxes = true;
+    });
+    RegistrationBoxCandidate? initial;
+    try {
+      final result = await _readBoxes();
+      if (!mounted) return;
+      setState(() {
         if (initialBoxId != null) {
           for (final box in result) {
             if (!box.isProcessing && registrationSame(box.id, initialBoxId)) {
@@ -302,13 +350,13 @@ class _CrabLotRegistrationDialogState extends State<CrabLotRegistrationDialog> {
       if (mounted)
         setState(() => error = 'Không tải được danh sách hộp ứng viên.');
     } finally {
-      if (mounted) setState(() => loading = false);
+      if (mounted) setState(() => _loadingBoxes = false);
     }
     if (mounted && initial != null) await _changeBox(entries.first, initial!);
   }
 
   void review() {
-    if (submissionLocked) return;
+    if (submissionLocked || _selectingBox) return;
     setState(() => _showIntakeErrors = true);
     if (entries.length > limit) {
       setState(
@@ -392,12 +440,12 @@ class _CrabLotRegistrationDialogState extends State<CrabLotRegistrationDialog> {
     bool numeric = true,
     int textLimit = 1000,
     String? errorText,
-    bool refreshOnChange = false,
+    VoidCallback? refresh,
   }) => Padding(
     padding: const EdgeInsets.only(bottom: 10),
     child: TextField(
       controller: c,
-      onChanged: numeric || refreshOnChange ? (_) => setState(() {}) : null,
+      onChanged: refresh == null ? null : (_) => refresh(),
       keyboardType: numeric
           ? const TextInputType.numberWithOptions(decimal: true, signed: true)
           : TextInputType.text,
@@ -514,10 +562,11 @@ class _CrabLotRegistrationDialogState extends State<CrabLotRegistrationDialog> {
               tooltip: 'Xóa ảnh ${index + 1}',
               constraints: const BoxConstraints.tightFor(width: 24, height: 24),
               padding: EdgeInsets.zero,
-              onPressed: () => setState(() {
+              onPressed: () {
                 entry.photos.removeAt(index);
                 entry.uploaded = null;
-              }),
+                entry.refresh();
+              },
               icon: const Icon(Icons.close, size: 15),
             ),
           ),
@@ -527,16 +576,21 @@ class _CrabLotRegistrationDialogState extends State<CrabLotRegistrationDialog> {
   }
 
   Future<void> _chooseBox(_Entry entry) async {
+    if (loading || _selectingBox || submissionLocked) return;
     final taken = {
       for (final other in entries)
         if (other != entry && other.box != null) other.box!.toLowerCase(),
     };
+    List<RegistrationBoxCandidate> available(
+      List<RegistrationBoxCandidate> boxes,
+    ) => boxes.where((box) => !taken.contains(box.id.toLowerCase())).toList();
     final selected = await showDialog<RegistrationBoxCandidate>(
       context: context,
       builder: (_) => _ManualBoxPicker(
-        loadBoxes: () async => (await widget.loadBoxes())
-            .where((box) => !taken.contains(box.id.toLowerCase()))
-            .toList(),
+        initialBoxes: _boxCandidates == null
+            ? null
+            : available(_boxCandidates!),
+        loadBoxes: () async => available(await _readBoxes()),
       ),
     );
     if (!mounted || selected == null || !entries.contains(entry)) return;
@@ -545,6 +599,14 @@ class _CrabLotRegistrationDialogState extends State<CrabLotRegistrationDialog> {
 
   Widget _entryCard(int index) {
     final entry = entries[index];
+    return ListenableBuilder(
+      key: ObjectKey(entry),
+      listenable: entry,
+      builder: (context, _) => _buildEntryCard(index, entry),
+    );
+  }
+
+  Widget _buildEntryCard(int index, _Entry entry) {
     return Card(
       margin: const EdgeInsets.only(bottom: 12),
       elevation: 0,
@@ -583,17 +645,33 @@ class _CrabLotRegistrationDialogState extends State<CrabLotRegistrationDialog> {
             ),
             const Divider(height: 24),
             OutlinedButton.icon(
-              onPressed: loading ? null : () => _chooseBox(entry),
-              icon: const Icon(Icons.inbox_outlined),
+              onPressed:
+                  loading || submissionLocked || entry.pendingBoxCode != null
+                  ? null
+                  : () => _chooseBox(entry),
+              icon: submissionLocked || entry.pendingBoxCode == null
+                  ? const Icon(Icons.inbox_outlined)
+                  : const SizedBox.square(
+                      dimension: 16,
+                      child: CircularProgressIndicator(strokeWidth: 2),
+                    ),
               label: Text(
-                entry.box == null ? 'Chọn hộp trống' : _boxLabel(entry.box),
+                (submissionLocked ? null : entry.pendingBoxCode) ??
+                    (entry.box == null
+                        ? 'Chọn hộp trống'
+                        : _boxLabel(entry.box)),
               ),
             ),
             const SizedBox(height: 8),
+            if (entry.boxError case final message?)
+              Text(
+                message,
+                style: const TextStyle(color: CrabSenseColors.danger),
+              ),
             _sectionLabel(Icons.straighten_rounded, 'Số đo'),
-            field(entry.weight, 'Trọng lượng (g)'),
-            field(entry.width, 'Chiều rộng mai (mm) *'),
-            field(entry.length, 'Chiều dài mai (mm) *'),
+            field(entry.weight, 'Trọng lượng (g)', refresh: entry.refresh),
+            field(entry.width, 'Chiều rộng mai (mm) *', refresh: entry.refresh),
+            field(entry.length, 'Chiều dài mai (mm) *', refresh: entry.refresh),
             const SizedBox(height: 4),
             _sectionLabel(Icons.description_outlined, 'Tình trạng lúc thả'),
             field(entry.crabType, 'Loại cua', numeric: false, textLimit: 100),
@@ -653,10 +731,10 @@ class _CrabLotRegistrationDialogState extends State<CrabLotRegistrationDialog> {
                     ),
                   ),
               ],
-              onChanged: (value) => setState(() {
+              onChanged: (value) {
                 entry.condition.text = value ?? '';
-                preview = null;
-              }),
+                entry.refresh();
+              },
             ),
             const SizedBox(height: 10),
             field(
@@ -665,7 +743,7 @@ class _CrabLotRegistrationDialogState extends State<CrabLotRegistrationDialog> {
                   ? 'Ghi chú thương tích *'
                   : 'Ghi chú',
               numeric: false,
-              refreshOnChange: true,
+              refresh: entry.refresh,
               errorText:
                   _showIntakeErrors &&
                       entry.condition.text == 'Bị thương' &&
@@ -720,18 +798,19 @@ class _CrabLotRegistrationDialogState extends State<CrabLotRegistrationDialog> {
                             accepted.add(file);
                           }
                         }
-                        if (!mounted) return;
-                        setState(() {
-                          entry.photos.addAll(
-                            accepted.take(5 - entry.photos.length),
+                        if (!mounted || !entries.contains(entry)) return;
+                        entry.photos.addAll(
+                          accepted.take(5 - entry.photos.length),
+                        );
+                        entry.uploaded = null;
+                        entry.refresh();
+                        if (unsupported || oversized) {
+                          setState(
+                            () => error = unsupported
+                                ? 'Chỉ hỗ trợ JPG, PNG hoặc WebP.'
+                                : 'Mỗi ảnh tối đa 10 MB.',
                           );
-                          entry.uploaded = null;
-                          error = unsupported
-                              ? 'Chỉ hỗ trợ JPG, PNG hoặc WebP.'
-                              : oversized
-                              ? 'Mỗi ảnh tối đa 10 MB.'
-                              : null;
-                        });
+                        }
                       } catch (_) {
                         if (mounted)
                           setState(() => error = 'Không chọn được ảnh cua.');
@@ -1062,7 +1141,7 @@ class _CrabLotRegistrationDialogState extends State<CrabLotRegistrationDialog> {
                 children: [
                   Expanded(
                     child: Text(
-                      loading
+                      _loadingBoxes && _boxCandidates == null
                           ? 'Đang tải hộp trống…'
                           : error == 'Không tải được danh sách hộp ứng viên.'
                           ? 'Không tải được số hộp trống'
@@ -1074,7 +1153,7 @@ class _CrabLotRegistrationDialogState extends State<CrabLotRegistrationDialog> {
                     ),
                   ),
                   TextButton.icon(
-                    onPressed: loading ? null : _loadManualBoxes,
+                    onPressed: _loadingBoxes ? null : _loadManualBoxes,
                     icon: const Icon(Icons.refresh, size: 18),
                     label: const Text('Tải lại'),
                   ),
@@ -1220,7 +1299,9 @@ class _CrabLotRegistrationDialogState extends State<CrabLotRegistrationDialog> {
 }
 
 class _ManualBoxPicker extends StatefulWidget {
-  const _ManualBoxPicker({required this.loadBoxes});
+  const _ManualBoxPicker({required this.loadBoxes, this.initialBoxes});
+
+  final List<RegistrationBoxCandidate>? initialBoxes;
 
   final Future<List<RegistrationBoxCandidate>> Function() loadBoxes;
 
@@ -1230,7 +1311,7 @@ class _ManualBoxPicker extends StatefulWidget {
 
 class _ManualBoxPickerState extends State<_ManualBoxPicker> {
   Timer? _refreshTimer;
-  List<RegistrationBoxCandidate>? _boxes;
+  late List<RegistrationBoxCandidate>? _boxes = widget.initialBoxes;
   bool _loading = false;
   bool _failed = false;
 
@@ -1263,8 +1344,7 @@ class _ManualBoxPickerState extends State<_ManualBoxPicker> {
     } catch (_) {
       if (!mounted) return;
       setState(() {
-        _boxes = null;
-        _failed = true;
+        _failed = _boxes == null;
       });
     } finally {
       _loading = false;
