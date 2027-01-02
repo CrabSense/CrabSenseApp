@@ -22,11 +22,26 @@ class _DispatchDialog extends StatefulWidget {
   State<_DispatchDialog> createState() => _DispatchDialogState();
 }
 
+enum _DispatchCrabType {
+  softshell('Cua lột'),
+  hardShell('Cua thịt'),
+  both('Cả hai loại');
+
+  const _DispatchCrabType(this.label);
+
+  final String label;
+
+  bool matches(bool isSoftshell) =>
+      this == both || isSoftshell == (this == softshell);
+}
+
 class _DispatchDialogState extends State<_DispatchDialog> {
   late final String area = widget.service.areaId;
   late Future<List<Object>> data = _load();
   final quantities = <String, int>{};
   Set<String>? selectedLotIds;
+  final selectedBinIds = <String>{};
+  _DispatchCrabType? selectedCrabType;
   String? staff;
   DateTime? scheduledAt;
   late final DateTime defaultTime =
@@ -203,6 +218,10 @@ class _DispatchDialogState extends State<_DispatchDialog> {
               final selectedLots =
                   selectedLotIds ?? {if (firstId != null) firstId};
 
+              final eligibleBins = bins.entries.where((entry) =>
+                  selectedCrabType?.matches(entry.value['isSoftshell'] == true) ??
+                  false);
+
               return SingleChildScrollView(
                 child: Column(
                   crossAxisAlignment: CrossAxisAlignment.stretch,
@@ -235,6 +254,9 @@ class _DispatchDialogState extends State<_DispatchDialog> {
                             : (value) => setState(() {
                                   managed = value;
                                   selectedLotIds = null;
+                                  selectedBinIds.clear();
+                                  selectedCrabType = null;
+                                  error = null;
                                   quantities.clear();
                                 }),
                       ),
@@ -271,9 +293,55 @@ class _DispatchDialogState extends State<_DispatchDialog> {
                             },
                     ),
                     if (managed) ...[
-                      if (bins.isEmpty)
-                        const Text('Chưa có cua khả dụng theo ngăn.'),
-                      for (final entry in bins.entries)
+                      DropdownButtonFormField<_DispatchCrabType>(
+                        key: const ValueKey('dispatch-crab-type'),
+                        initialValue: selectedCrabType,
+                        decoration: const InputDecoration(labelText: 'Loại cua'),
+                        items: [
+                          for (final type in _DispatchCrabType.values)
+                            DropdownMenuItem(value: type, child: Text(type.label)),
+                        ],
+                        onChanged: saving
+                            ? null
+                            : (type) => setState(() {
+                                  selectedCrabType = type;
+                                  selectedBinIds.removeWhere((id) =>
+                                      !(type?.matches(bins[id]!['isSoftshell'] == true) ?? false));
+                                  quantities.removeWhere((id, _) => !selectedBinIds.contains(id));
+                                  error = null;
+                                }),
+                      ),
+                      if (selectedCrabType != null && eligibleBins.isEmpty)
+                        const Text('Không có ngăn còn cua khả dụng cho loại đã chọn.'),
+                      if (eligibleBins.isNotEmpty)
+                        ExpansionTile(
+                          key: ValueKey(selectedCrabType),
+                          enabled: !saving,
+                          tilePadding: EdgeInsets.zero,
+                          title: Text('Chọn ngăn xuất (${selectedBinIds.length})'),
+                          children: [
+                            for (final entry in eligibleBins)
+                              CheckboxListTile(
+                                contentPadding: EdgeInsets.zero,
+                                title: Text(_binLabel(entry.value)),
+                                value: selectedBinIds.contains(entry.key),
+                                onChanged: saving
+                                    ? null
+                                    : (checked) => setState(() {
+                                          if (checked == true) {
+                                            selectedBinIds.add(entry.key);
+                                          } else {
+                                            selectedBinIds.remove(entry.key);
+                                            quantities.remove(entry.key);
+                                          }
+                                          error = null;
+                                        }),
+                              ),
+                          ],
+                        ),
+                      for (final entry in eligibleBins.where(
+                        (entry) => selectedBinIds.contains(entry.key),
+                      ))
                         Padding(
                           padding: const EdgeInsets.symmetric(vertical: 8),
                           child: Column(

@@ -129,10 +129,30 @@ void main() {
     await tester.pumpAndSettle();
     await tester.tap(find.text('Staff A').last);
     await tester.pumpAndSettle();
+    expect(find.byKey(const ValueKey('bin-a')), findsNothing);
+    await tester.tap(find.byKey(const ValueKey('dispatch-crab-type')));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Cả hai loại').last);
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Chọn ngăn xuất (0)'));
+    await tester.pumpAndSettle();
+    final binChoices = find.byType(CheckboxListTile);
+    expect(binChoices, findsNWidgets(2));
+    await tester.tap(binChoices.at(0));
+    await tester.pumpAndSettle();
+    await tester.ensureVisible(binChoices.at(1));
+    await tester.tap(binChoices.at(1));
+    await tester.pumpAndSettle();
+    final binSelector = find.text('Chọn ngăn xuất (2)');
+    await tester.ensureVisible(binSelector);
+    await tester.tap(binSelector);
+    await tester.pumpAndSettle();
     expect(find.text('Trong ngăn: 6 con · Đã giữ: 2 con · Có thể xuất: 4 con'), findsOneWidget);
     expect(find.text('Nhập kho: 01/12/2026 – 10/12/2026'), findsOneWidget);
     expect(find.text('Nhập kho: 11/12/2026'), findsOneWidget);
+    await tester.ensureVisible(find.byKey(const ValueKey('bin-a')));
     await tester.enterText(find.byKey(const ValueKey('bin-a')), '4');
+    await tester.ensureVisible(find.byKey(const ValueKey('bin-b')));
     await tester.enterText(find.byKey(const ValueKey('bin-b')), '2');
     await tester.tap(find.text('Giao yêu cầu xuất'));
     await tester.pumpAndSettle();
@@ -394,7 +414,7 @@ void main() {
       ),
     ));
     await tester.pumpAndSettle();
-    await tester.tap(find.text('Lô cấp đông (1)'));
+    await tester.tap(find.widgetWithText(ChoiceChip, 'Lô cấp đông'));
     await tester.pumpAndSettle();
     expect(find.textContaining('Lô cấp đông tháng 12/2026'), findsOneWidget);
     expect(find.textContaining('FZM-202612-TEST-LONG-CODE'), findsNothing);
@@ -424,7 +444,7 @@ void main() {
     await tester.tap(find.byTooltip('Đóng chi tiết'));
     await tester.pumpAndSettle();
     expect(find.byKey(detailKey), findsNothing);
-    await tester.tap(find.text('Đã kết thúc (1)'));
+    await tester.tap(find.widgetWithText(ChoiceChip, 'Đã kết thúc'));
     await tester.pumpAndSettle();
     expect(find.text('Cua vỏ cứng · 4 con'), findsOneWidget);
     expect(find.text('Cua lột · 3 con'), findsNothing);
@@ -462,7 +482,7 @@ void main() {
     await tester.pumpAndSettle();
     expect(find.text('Giao lại'), findsNothing);
     expect(find.text('Hủy yêu cầu'), findsNothing);
-    await tester.tap(find.text('Chờ giao (2)'));
+    await tester.tap(find.widgetWithText(ChoiceChip, 'Chờ giao'));
     await tester.pumpAndSettle();
     await tester.tap(find.text('Cua lột · 3 con'));
     await tester.pumpAndSettle();
@@ -500,7 +520,7 @@ void main() {
       'reason': 'Khách dời lịch nhận hàng',
       'confirmedNotDispatched': true,
     });
-    expect(find.text('Đã kết thúc (2)'), findsOneWidget);
+    expect(find.widgetWithText(ChoiceChip, 'Đã kết thúc'), findsOneWidget);
     expect(find.text('Lý do hủy: Khách dời lịch nhận hàng'), findsOneWidget);
     expect(find.text('Giao lại'), findsNothing);
     expect(find.text('Hủy yêu cầu'), findsNothing);

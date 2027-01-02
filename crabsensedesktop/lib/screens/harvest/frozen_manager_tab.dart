@@ -32,6 +32,7 @@ class _FrozenManagerTabState extends State<FrozenManagerTab> {
   bool _stockOnly = false;
   bool _expiredStockOnly = false;
   bool _pendingOnly = true;
+  String? _transactionType;
   String? _focusedId;
 
   bool _isPending(Map<String, dynamic> row) =>
@@ -801,11 +802,14 @@ class _FrozenManagerTabState extends State<FrozenManagerTab> {
                           if (_value(lot, 'status').toLowerCase() == 'expired')
                             _value(lot, 'id'),
                       };
-                      final pending = transactions.where(_isPending).toList();
+                      final filteredTransactions = transactions.where((row) =>
+                          _transactionType == null ||
+                          _value(row, 'type').trim().toLowerCase() == _transactionType);
+                      final pending = filteredTransactions.where(_isPending).toList();
                       // Đưa đúng phiếu lên đầu, kể cả khi phiếu đã xử lý.
                       final selectedId = _focusedId;
                       final shownTransactions = selectedId == null
-                          ? (_pendingOnly ? pending : transactions)
+                          ? (_pendingOnly ? pending : filteredTransactions.toList())
                           : transactions.where((row) => _value(row, 'id') == selectedId).toList();
                       final stockSummary = FrozenStockSummary(
                           lots: lots,
@@ -828,7 +832,7 @@ class _FrozenManagerTabState extends State<FrozenManagerTab> {
                           ),
                         Wrap(spacing: 8, children: [
                           ChoiceChip(
-                            label: Text('Phiếu nhập/xuất (${transactions.length})'),
+                            label: const Text('Phiếu nhập/xuất'),
                             selected: !_showLots && !_showDispatches,
                             onSelected: (_) => setState(() {
                               _showLots = false;
@@ -836,7 +840,7 @@ class _FrozenManagerTabState extends State<FrozenManagerTab> {
                             }),
                           ),
                           ChoiceChip(
-                            label: Text('Lô cấp đông (${lots.length})'),
+                            label: const Text('Lô cấp đông'),
                             selected: _showLots && !_showDispatches,
                             onSelected: (_) => setState(() {
                               _showLots = true;
@@ -940,7 +944,7 @@ class _FrozenManagerTabState extends State<FrozenManagerTab> {
                         ] else ...[
                           Wrap(spacing: 8, children: [
                             ChoiceChip(
-                              label: Text('Chờ duyệt (${pending.length})'),
+                              label: const Text('Chờ duyệt'),
                               selected: selectedId == null && _pendingOnly,
                               onSelected: (_) => _showTransactions(pendingOnly: true),
                             ),
@@ -950,10 +954,34 @@ class _FrozenManagerTabState extends State<FrozenManagerTab> {
                               onSelected: (_) => _showTransactions(pendingOnly: false),
                             ),
                           ]),
+                          if (selectedId == null)
+                            Padding(
+                              padding: const EdgeInsets.only(top: 8),
+                              child: Wrap(
+                                spacing: 8,
+                                runSpacing: 8,
+                                children: [
+                                  for (final (type, label) in const <(String?, String)>[
+                                    (null, 'Tất cả loại phiếu'),
+                                    ('inbound', 'Phiếu nhập'),
+                                    ('outbound', 'Phiếu xuất'),
+                                  ])
+                                    ChoiceChip(
+                                      label: Text(label),
+                                      selected: _transactionType == type,
+                                      onSelected: (_) => setState(() => _transactionType = type),
+                                    ),
+                                ],
+                              ),
+                            ),
                           if (shownTransactions.isEmpty)
                             Padding(
                               padding: const EdgeInsets.all(12),
-                              child: Text(_pendingOnly ? 'Không có phiếu chờ duyệt.' : 'Chưa có phiếu nhập/xuất.'),
+                              child: Text(_transactionType != null && selectedId == null
+                                  ? 'Không có phiếu phù hợp với bộ lọc.'
+                                  : _pendingOnly
+                                      ? 'Không có phiếu chờ duyệt.'
+                                      : 'Chưa có phiếu nhập/xuất.'),
                             ),
                         for (final row in shownTransactions)
                           Card(

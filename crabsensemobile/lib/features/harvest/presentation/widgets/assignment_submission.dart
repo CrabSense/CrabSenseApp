@@ -36,6 +36,14 @@ extension _AssignmentSubmission on _HarvestAssignmentsScreenState {
       barrierDismissible: false,
       builder: (_) => _LineEditor(
         line: line,
+        loadBeforeMetrics: () async {
+          final response = await _api.get<dynamic>(
+            '/crabs/${Uri.encodeComponent(crabId)}',
+          );
+          final crab = _data(response.data);
+          if (crab is! Map) throw StateError('Hồ sơ cua không hợp lệ.');
+          return Map<String, dynamic>.from(crab);
+        },
         areaId: areaId,
         sizeConfig: config,
         onSave: (result) => _saveLine(

@@ -189,8 +189,7 @@ class _FrozenDispatchTrackingState extends State<FrozenDispatchTracking> {
       builder: (context, snapshot) {
         final loading = snapshot.connectionState != ConnectionState.done;
         final rows = snapshot.data ?? const [];
-        final finishedCount = rows.where(_finished).length;
-        final visible =
+       final visible =
             rows.where((row) => _finished(row) == _showFinished).toList();
         final selected =
             visible.where((row) => row['id'] == _selectedId).firstOrNull;
@@ -203,12 +202,12 @@ class _FrozenDispatchTrackingState extends State<FrozenDispatchTracking> {
               crossAxisAlignment: WrapCrossAlignment.center,
               children: [
                 ChoiceChip(
-                  label: Text('Chờ giao (${rows.length - finishedCount})'),
+                  label: const Text('Chờ giao'),
                   selected: !_showFinished,
                   onSelected: (_) => _filter(false),
                 ),
                 ChoiceChip(
-                  label: Text('Đã kết thúc ($finishedCount)'),
+                  label: const Text('Đã kết thúc'),
                   selected: _showFinished,
                   onSelected: (_) => _filter(true),
                 ),
