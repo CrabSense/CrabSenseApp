@@ -2417,7 +2417,7 @@ extension Wf01StockingCloudApi on CloudApiClient {
     return url;
   }
 
-  Future<List<({String id, String code})>> managerStockingBoxes(
+  Future<List<({String id, String code, String rowId, String rowName})>> managerStockingBoxes(
       String token, String areaId) async {
     _requireStockingGuid(areaId);
     final data = _stockingObject(await _sendStockingRequest(
@@ -2425,7 +2425,12 @@ extension Wf01StockingCloudApi on CloudApiClient {
     ));
     return (data['emptyBoxes'] as List).map((row) {
       final box = _stockingObject(row);
-      return (id: box['id'] as String, code: box['code'] as String);
+      return (
+        id: box['id'] as String,
+        code: box['code'] as String,
+        rowId: box['farmingRowId'] as String,
+        rowName: (box['rowName'] as String?)?.trim() ?? '',
+      );
     }).toList();
   }
 

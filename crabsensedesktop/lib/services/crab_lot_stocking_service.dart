@@ -866,7 +866,7 @@ class CrabLotStockingService extends ChangeNotifier {
   Future<CrabLotStockingDetails> loadManagerExecution(String lotId, String area) =>
       _api.fetchCrabLotStockingDetails(token, lotId, managerUserId: currentManagerId, areaId: area);
 
-  Future<List<({String id, String code})>> loadExecutionBoxes(String area) =>
+  Future<List<({String id, String code, String rowId, String rowName})>> loadExecutionBoxes(String area) =>
       _api.managerStockingBoxes(token, area);
 
   Future<String> holdExecutionBoxes(CrabLotStockingDetails details, List<String> boxes, String? previous) =>

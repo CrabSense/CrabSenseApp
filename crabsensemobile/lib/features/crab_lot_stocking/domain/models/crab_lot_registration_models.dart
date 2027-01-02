@@ -154,9 +154,11 @@ class RegistrationBoxCandidate {
     required this.code,
     required this.farmingAreaId,
     required this.farmingRowId,
+    this.rowName,
     this.isProcessing = false,
   });
   final String id, code, farmingAreaId, farmingRowId;
+  final String? rowName;
   final bool isProcessing;
   factory RegistrationBoxCandidate.fromJson(
     Map<String, dynamic> j, {
@@ -169,6 +171,7 @@ class RegistrationBoxCandidate {
       code: _string(j, 'code'),
       farmingAreaId: _id(j, 'farmingAreaId'),
       farmingRowId: _id(j, 'farmingRowId'),
+      rowName: j['rowName'] as String?,
       isProcessing: isProcessing,
     );
   }

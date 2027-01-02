@@ -352,12 +352,21 @@ void main() {
           code: 'BOX-01',
           farmingAreaId: _area,
           farmingRowId: 'row-1',
+          rowName: 'Dãy 1',
         ),
         RegistrationBoxCandidate(
           id: 'box-2',
           code: 'BOX-02',
           farmingAreaId: _area,
           farmingRowId: 'row-1',
+          rowName: 'Dãy 1',
+        ),
+        RegistrationBoxCandidate(
+          id: 'box-3',
+          code: 'BOX-03',
+          farmingAreaId: _area,
+          farmingRowId: 'row-2',
+          rowName: 'Dãy 2',
         ),
       ];
 
@@ -376,6 +385,7 @@ void main() {
                 code: box.code,
                 farmingAreaId: box.farmingAreaId,
                 farmingRowId: box.farmingRowId,
+                rowName: box.rowName,
                 isProcessing: claims.containsKey(box.id),
               ),
           ];
@@ -423,20 +433,57 @@ void main() {
       );
       await tester.pumpAndSettle();
 
+      Finder rowPicker(String staff) => find.descendant(
+        of: find.byKey(ValueKey(staff)),
+        matching: find.byKey(const ValueKey('registration-row')),
+      );
+
+      Future<void> chooseRow(String staff, String name) async {
+        await tester.ensureVisible(rowPicker(staff));
+        await tester.tap(rowPicker(staff));
+        await tester.pumpAndSettle();
+        await tester.tap(find.widgetWithText(ListTile, name));
+        await tester.pumpAndSettle();
+      }
+
+      Finder boxButton(String staff, String label) => find.descendant(
+        of: find.byKey(ValueKey(staff)),
+        matching: find.widgetWithText(OutlinedButton, label),
+      );
+
       Future<void> openPicker(
         String staff, [
         String label = 'Chọn hộp trống',
       ]) async {
-        final button = find.descendant(
-          of: find.byKey(ValueKey(staff)),
-          matching: find.widgetWithText(OutlinedButton, label),
-        );
+        final button = boxButton(staff, label);
         await tester.ensureVisible(button);
         await tester.tap(button);
         await tester.pumpAndSettle();
       }
 
+      expect(
+        tester
+            .widget<OutlinedButton>(boxButton('staff-a', 'Chọn hộp trống'))
+            .onPressed,
+        isNull,
+      );
+      expect(
+        tester.getTopLeft(rowPicker('staff-a')).dy,
+        lessThan(tester.getTopLeft(boxButton('staff-a', 'Chọn hộp trống')).dy),
+      );
+      await chooseRow('staff-a', 'Dãy 2');
       await openPicker('staff-a');
+      expect(find.widgetWithText(ListTile, 'BOX-03'), findsOneWidget);
+      expect(find.widgetWithText(ListTile, 'BOX-01'), findsNothing);
+      await tester.tap(find.widgetWithText(ListTile, 'BOX-03'));
+      await tester.pumpAndSettle();
+      expect(claims['box-3'], 'staff-a');
+      await chooseRow('staff-a', 'Dãy 1');
+      expect(claims, isEmpty);
+      await chooseRow('staff-b', 'Dãy 1');
+
+      await openPicker('staff-a');
+      expect(find.widgetWithText(ListTile, 'BOX-03'), findsNothing);
       delayedLock = Completer<void>();
       await tester.tap(find.widgetWithText(ListTile, 'BOX-01'));
       await tester.pump();
