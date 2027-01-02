@@ -24,7 +24,7 @@ class ManagerStockingDialog extends StatefulWidget {
 
 class _ManagerStockingDialogState extends State<ManagerStockingDialog> {
   CrabLotStockingDetails? _details;
-  List<({String id, String code})> _boxes = [];
+  List<({String id, String code, String rowId, String rowName})> _boxes = [];
   bool _busy = true;
   String? _error;
   final _form = GlobalKey<FormState>();
@@ -34,6 +34,7 @@ class _ManagerStockingDialogState extends State<ManagerStockingDialog> {
   final _notes = TextEditingController();
   final _crabType = TextEditingController();
   String? _box;
+  String? _rowId;
   String? _holdId;
   Timer? _renewal;
   bool _holding = false;
@@ -522,6 +523,7 @@ class _ManagerStockingDialogState extends State<ManagerStockingDialog> {
     required ValueChanged<String> onSelected,
     required String validationMessage,
     required bool enabled,
+    String emptyMessage = 'Không có hộp trống.',
   }) {
     final expanded = _openPicker == picker;
     final selectedOption =
@@ -566,9 +568,9 @@ class _ManagerStockingDialogState extends State<ManagerStockingDialog> {
                 child: ConstrainedBox(
                   constraints: const BoxConstraints(maxHeight: 196),
                   child: options.isEmpty
-                      ? const Padding(
-                          padding: EdgeInsets.all(12),
-                          child: Text('Không có hộp trống.'),
+                      ? Padding(
+                          padding: const EdgeInsets.all(12),
+                          child: Text(emptyMessage),
                         )
                       : ListView.builder(
                           primary: false,
@@ -619,6 +621,19 @@ class _ManagerStockingDialogState extends State<ManagerStockingDialog> {
     final details = _details;
     final remaining = details?.remainingQuantity ?? 0;
     final active = details?.assignment.isInProgress == true;
+    final available =
+        _boxes.where((box) => !_batchBoxes.contains(box.id)).toList();
+    final rows = {for (final box in available) box.rowId: box.rowName};
+    final rowIds = rows.keys.toList()
+      ..sort((a, b) {
+        final order = rows[a]!.compareTo(rows[b]!);
+        return order == 0 ? a.compareTo(b) : order;
+      });
+    final rowId = rows.containsKey(_rowId)
+        ? _rowId
+        : rowIds.length == 1
+            ? rowIds.single
+            : null;
     return PopScope(
       canPop: !_busy && !_holding,
       child: AlertDialog(
@@ -670,16 +685,47 @@ class _ManagerStockingDialogState extends State<ManagerStockingDialog> {
                               crossAxisAlignment: CrossAxisAlignment.stretch,
                               children: [
                                 _inlinePicker(
+                                  picker: 'row',
+                                  label: 'Chọn dãy *',
+                                  icon: Icons.view_column_outlined,
+                                  selected: rowId,
+                                  emptyMessage: 'Không có dãy có hộp trống.',
+                                  options: [
+                                    for (final (index, id) in rowIds.indexed)
+                                      (
+                                        id: id,
+                                        text: rows[id]!.isEmpty
+                                            ? 'Dãy ${index + 1}'
+                                            : rows[id]!,
+                                        color: null,
+                                      ),
+                                  ],
+                                  enabled: !_busy && !_holding,
+                                  onSelected: (id) async {
+                                    if (id == rowId) return;
+                                    if (_box != null &&
+                                        !await _changeHold(_holdBoxes(null)))
+                                      return;
+                                    if (!mounted) return;
+                                    setState(() {
+                                      _rowId = id;
+                                      _box = null;
+                                    });
+                                  },
+                                  validationMessage: 'Chọn dãy có hộp trống.',
+                                ),
+                                const SizedBox(height: 10),
+                                _inlinePicker(
                                   picker: 'box',
                                   label: 'Hộp trống *',
                                   icon: Icons.inventory_2_outlined,
                                   selected: _box,
                                   options: [
-                                    for (final box in _boxes.where(
-                                        (box) => !_batchBoxes.contains(box.id)))
+                                    for (final box in available
+                                        .where((box) => box.rowId == rowId))
                                       (id: box.id, text: box.code, color: null),
                                   ],
-                                  enabled: !_busy && !_holding,
+                                  enabled: !_busy && !_holding && rowId != null,
                                   onSelected: _chooseBox,
                                   validationMessage: 'Chọn hộp trống.',
                                 ),

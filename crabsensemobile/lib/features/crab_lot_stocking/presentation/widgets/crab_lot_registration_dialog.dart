@@ -50,6 +50,7 @@ class _Entry extends ChangeNotifier {
   final crabType = TextEditingController();
   final condition = TextEditingController();
   String? box;
+  String? rowId;
   String? pendingBoxCode;
   String? boxError;
 
@@ -275,6 +276,7 @@ class _CrabLotRegistrationDialogState extends State<CrabLotRegistrationDialog> {
           'Không thể chọn hộp này. Hãy chọn hộp khác hoặc thử lại.';
     } else {
       entry.box = selected.id;
+      entry.rowId = selected.farmingRowId;
       boxes = [...boxes.where((box) => box.id != selected.id), selected];
     }
     entry.refresh();
@@ -575,7 +577,7 @@ class _CrabLotRegistrationDialogState extends State<CrabLotRegistrationDialog> {
     );
   }
 
-  Future<void> _chooseBox(_Entry entry) async {
+  Future<void> _chooseBox(_Entry entry, String rowId) async {
     if (loading || _selectingBox || submissionLocked) return;
     final taken = {
       for (final other in entries)
@@ -583,7 +585,13 @@ class _CrabLotRegistrationDialogState extends State<CrabLotRegistrationDialog> {
     };
     List<RegistrationBoxCandidate> available(
       List<RegistrationBoxCandidate> boxes,
-    ) => boxes.where((box) => !taken.contains(box.id.toLowerCase())).toList();
+    ) => boxes
+        .where(
+          (box) =>
+              box.farmingRowId == rowId &&
+              !taken.contains(box.id.toLowerCase()),
+        )
+        .toList();
     final selected = await showDialog<RegistrationBoxCandidate>(
       context: context,
       builder: (_) => _ManualBoxPicker(
@@ -597,6 +605,33 @@ class _CrabLotRegistrationDialogState extends State<CrabLotRegistrationDialog> {
     await _changeBox(entry, selected);
   }
 
+  Future<void> _chooseRow(_Entry entry, String rowId) async {
+    if (loading || _selectingBox || submissionLocked) return;
+    if (entry.box != null) {
+      setState(() => loading = true);
+      final renewal = _renewingSession;
+      if (renewal != null) await renewal;
+      if (!mounted) return;
+      final released =
+          !submissionLocked &&
+          await _replaceBoxSession([
+            for (final other in entries)
+              if (other != entry && other.box != null) other.box!,
+          ]);
+      if (!mounted) return;
+      setState(() => loading = false);
+      if (!released) {
+        entry.boxError = 'Không thể nhả hộp. Vui lòng thử lại.';
+        entry.refresh();
+        return;
+      }
+      entry.box = null;
+    }
+    entry.rowId = rowId;
+    entry.boxError = null;
+    entry.refresh();
+  }
+
   Widget _entryCard(int index) {
     final entry = entries[index];
     return ListenableBuilder(
@@ -607,6 +642,20 @@ class _CrabLotRegistrationDialogState extends State<CrabLotRegistrationDialog> {
   }
 
   Widget _buildEntryCard(int index, _Entry entry) {
+    final rows = <String, String>{
+      for (final box in boxes) box.farmingRowId: box.rowName?.trim() ?? '',
+    };
+    final rowIds = rows.keys.toList()
+      ..sort((a, b) {
+        final order = rows[a]!.compareTo(rows[b]!);
+        return order == 0 ? a.compareTo(b) : order;
+      });
+    final rowId = rows.containsKey(entry.rowId)
+        ? entry.rowId
+        : rowIds.length == 1
+        ? rowIds.single
+        : null;
+
     return Card(
       margin: const EdgeInsets.only(bottom: 12),
       elevation: 0,
@@ -645,10 +694,117 @@ class _CrabLotRegistrationDialogState extends State<CrabLotRegistrationDialog> {
             ),
             const Divider(height: 24),
             OutlinedButton.icon(
+              key: const ValueKey('registration-row'),
+              icon: const Icon(Icons.view_column_outlined),
+              label: Text(
+                _loadingBoxes
+                    ? 'Đang tải dãy…'
+                    : rowId == null
+                    ? 'Chọn dãy'
+                    : rows[rowId]!.isEmpty
+                    ? 'Dãy ${rowIds.indexOf(rowId) + 1}'
+                    : rows[rowId]!,
+              ),
               onPressed:
-                  loading || submissionLocked || entry.pendingBoxCode != null
+                  loading || submissionLocked || _selectingBox || rowIds.isEmpty
                   ? null
-                  : () => _chooseBox(entry),
+                  : () async {
+                      final id = await showDialog<String>(
+                        context: context,
+                        builder: (context) => AlertDialog(
+                          insetPadding: const EdgeInsets.symmetric(
+                            horizontal: 20,
+                            vertical: 24,
+                          ),
+                          titlePadding: const EdgeInsets.fromLTRB(
+                            20,
+                            18,
+                            20,
+                            12,
+                          ),
+                          contentPadding: const EdgeInsets.symmetric(
+                            horizontal: 20,
+                          ),
+                          actionsPadding: const EdgeInsets.fromLTRB(
+                            16,
+                            8,
+                            16,
+                            12,
+                          ),
+                          title: const Row(
+                            children: [
+                              Icon(
+                                Icons.view_column_outlined,
+                                color: CrabSenseColors.primary,
+                              ),
+                              SizedBox(width: 10),
+                              Expanded(child: Text('Chọn dãy')),
+                            ],
+                          ),
+                          content: SizedBox(
+                            width: 360,
+                            child: ConstrainedBox(
+                              constraints: BoxConstraints(
+                                maxHeight:
+                                    (MediaQuery.sizeOf(context).height * 0.42)
+                                        .clamp(0.0, 300.0)
+                                        .toDouble(),
+                              ),
+                              child: Material(
+                                type: MaterialType.transparency,
+                                clipBehavior: Clip.hardEdge,
+                                child: ScrollConfiguration(
+                                  behavior: ScrollConfiguration.of(
+                                    context,
+                                  ).copyWith(scrollbars: false),
+                                  child: ListView.separated(
+                                    primary: false,
+                                    padding: EdgeInsets.zero,
+                                    shrinkWrap: true,
+                                    itemCount: rowIds.length,
+                                    separatorBuilder: (_, _) =>
+                                        const SizedBox(height: 6),
+                                    itemBuilder: (context, index) {
+                                      final id = rowIds[index];
+                                      final name = rows[id]!;
+                                      return _RegistrationPickerTile(
+                                        label: name.isEmpty
+                                            ? 'Dãy ${index + 1}'
+                                            : name,
+                                        selected: id == rowId,
+                                        onTap: () => Navigator.pop(context, id),
+                                      );
+                                    },
+                                  ),
+                                ),
+                              ),
+                            ),
+                          ),
+                          actions: [
+                            TextButton(
+                              onPressed: () => Navigator.pop(context),
+                              child: const Text('Quay lại'),
+                            ),
+                          ],
+                        ),
+                      );
+                      if (!mounted ||
+                          id == null ||
+                          id == rowId ||
+                          !entries.contains(entry))
+                        return;
+                      await _chooseRow(entry, id);
+                    },
+            ),
+            const SizedBox(height: 8),
+            OutlinedButton.icon(
+              onPressed:
+                  loading ||
+                      submissionLocked ||
+                      entry.pendingBoxCode != null ||
+                      rowId == null
+                  ? null
+                  : () => _chooseBox(entry, rowId),
               icon: submissionLocked || entry.pendingBoxCode == null
                   ? const Icon(Icons.inbox_outlined)
                   : const SizedBox.square(
@@ -669,7 +825,7 @@ class _CrabLotRegistrationDialogState extends State<CrabLotRegistrationDialog> {
                 style: const TextStyle(color: CrabSenseColors.danger),
               ),
             _sectionLabel(Icons.straighten_rounded, 'Số đo'),
-            field(entry.weight, 'Trọng lượng (g)', refresh: entry.refresh),
+            field(entry.weight, 'Trọng lượng (g) *', refresh: entry.refresh),
             field(entry.width, 'Chiều rộng mai (mm) *', refresh: entry.refresh),
             field(entry.length, 'Chiều dài mai (mm) *', refresh: entry.refresh),
             const SizedBox(height: 4),
@@ -1368,72 +1524,54 @@ class _ManualBoxPickerState extends State<_ManualBoxPicker> {
       ),
       content: SizedBox(
         width: 360,
-        child: boxes == null
-            ? Text(
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            if (boxes == null)
+              Text(
                 _failed ? 'Không tải được hộp trống.' : 'Đang tải hộp trống…',
               )
-            : boxes.isEmpty
-            ? const Text('Hiện không còn hộp trống.')
-            : ConstrainedBox(
-                constraints: BoxConstraints(
-                  maxHeight: (MediaQuery.sizeOf(context).height * 0.42)
-                      .clamp(0.0, 300.0)
-                      .toDouble(),
-                ),
-                child: Material(
-                  type: MaterialType.transparency,
-                  clipBehavior: Clip.hardEdge,
-                  child: ScrollConfiguration(
-                    behavior: ScrollConfiguration.of(
-                      context,
-                    ).copyWith(scrollbars: false),
-                    child: ListView.separated(
-                      primary: false,
-                      padding: EdgeInsets.zero,
-                      shrinkWrap: true,
-                      itemCount: boxes.length,
-                      separatorBuilder: (_, _) => const SizedBox(height: 6),
-                      itemBuilder: (context, index) {
-                        final box = boxes[index];
-                        return ListTile(
-                          minTileHeight: 48,
-                          enabled: !box.isProcessing,
-                          shape: RoundedRectangleBorder(
-                            borderRadius: BorderRadius.circular(10),
-                            side: const BorderSide(
-                              color: CrabSenseColors.border,
-                            ),
-                          ),
-                          tileColor: box.isProcessing
-                              ? CrabSenseColors.background
-                              : CrabSenseColors.surfaceAlt,
-                          contentPadding: const EdgeInsets.symmetric(
-                            horizontal: 12,
-                          ),
-                          title: Text(
-                            box.code,
-                            style: const TextStyle(fontWeight: FontWeight.w600),
-                          ),
-                          subtitle: box.isProcessing
-                              ? const Text('Đang xử lý')
-                              : null,
-                          trailing: Icon(
-                            box.isProcessing
-                                ? Icons.lock_outline
-                                : Icons.chevron_right,
-                            color: box.isProcessing
-                                ? CrabSenseColors.textSecondary
-                                : CrabSenseColors.primary,
-                          ),
-                          onTap: box.isProcessing
-                              ? null
-                              : () => Navigator.pop(context, box),
-                        );
-                      },
+            else if (boxes.isEmpty)
+              const Text('Hiện không còn hộp trống.')
+            else
+              Flexible(
+                child: ConstrainedBox(
+                  constraints: BoxConstraints(
+                    maxHeight: (MediaQuery.sizeOf(context).height * 0.42)
+                        .clamp(0.0, 300.0)
+                        .toDouble(),
+                  ),
+                  child: Material(
+                    type: MaterialType.transparency,
+                    clipBehavior: Clip.hardEdge,
+                    child: ScrollConfiguration(
+                      behavior: ScrollConfiguration.of(
+                        context,
+                      ).copyWith(scrollbars: false),
+                      child: ListView.separated(
+                        primary: false,
+                        padding: EdgeInsets.zero,
+                        shrinkWrap: true,
+                        itemCount: boxes.length,
+                        separatorBuilder: (_, _) => const SizedBox(height: 6),
+                        itemBuilder: (context, index) {
+                          final box = boxes[index];
+                          return _RegistrationPickerTile(
+                            label: box.code,
+                            processing: box.isProcessing,
+                            onTap: box.isProcessing
+                                ? null
+                                : () => Navigator.pop(context, box),
+                          );
+                        },
+                      ),
                     ),
                   ),
                 ),
               ),
+          ],
+        ),
       ),
       actions: [
         TextButton(
@@ -1443,4 +1581,47 @@ class _ManualBoxPickerState extends State<_ManualBoxPicker> {
       ],
     );
   }
+}
+
+class _RegistrationPickerTile extends StatelessWidget {
+  const _RegistrationPickerTile({
+    required this.label,
+    required this.onTap,
+    this.processing = false,
+    this.selected = false,
+  });
+
+  final String label;
+  final VoidCallback? onTap;
+  final bool processing;
+  final bool selected;
+
+  @override
+  Widget build(BuildContext context) => ListTile(
+    minTileHeight: 48,
+    enabled: !processing,
+    selected: selected,
+    shape: RoundedRectangleBorder(
+      borderRadius: BorderRadius.circular(10),
+      side: const BorderSide(color: CrabSenseColors.border),
+    ),
+    tileColor: processing
+        ? CrabSenseColors.background
+        : CrabSenseColors.surfaceAlt,
+    selectedTileColor: CrabSenseColors.primaryLight,
+    contentPadding: const EdgeInsets.symmetric(horizontal: 12),
+    title: Text(label, style: const TextStyle(fontWeight: FontWeight.w600)),
+    subtitle: processing ? const Text('Đang xử lý') : null,
+    trailing: Icon(
+      processing
+          ? Icons.lock_outline
+          : selected
+          ? Icons.check
+          : Icons.chevron_right,
+      color: processing
+          ? CrabSenseColors.textSecondary
+          : CrabSenseColors.primary,
+    ),
+    onTap: onTap,
+  );
 }
