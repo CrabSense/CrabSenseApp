@@ -294,6 +294,7 @@ class _DispatchDialogState extends State<_DispatchDialog> {
                     ),
                     if (managed) ...[
                       DropdownButtonFormField<_DispatchCrabType>(
+                        key: const ValueKey('dispatch-crab-type'),
                         initialValue: selectedCrabType,
                         decoration: const InputDecoration(labelText: 'Loại cua'),
                         items: [
