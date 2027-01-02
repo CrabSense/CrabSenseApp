@@ -394,7 +394,7 @@ void main() {
       ),
     ));
     await tester.pumpAndSettle();
-    await tester.tap(find.text('Lô cấp đông (1)'));
+    await tester.tap(find.widgetWithText(ChoiceChip, 'Lô cấp đông'));
     await tester.pumpAndSettle();
     expect(find.textContaining('Lô cấp đông tháng 12/2026'), findsOneWidget);
     expect(find.textContaining('FZM-202612-TEST-LONG-CODE'), findsNothing);
@@ -424,7 +424,7 @@ void main() {
     await tester.tap(find.byTooltip('Đóng chi tiết'));
     await tester.pumpAndSettle();
     expect(find.byKey(detailKey), findsNothing);
-    await tester.tap(find.text('Đã kết thúc (1)'));
+    await tester.tap(find.widgetWithText(ChoiceChip, 'Đã kết thúc'));
     await tester.pumpAndSettle();
     expect(find.text('Cua vỏ cứng · 4 con'), findsOneWidget);
     expect(find.text('Cua lột · 3 con'), findsNothing);
@@ -462,7 +462,7 @@ void main() {
     await tester.pumpAndSettle();
     expect(find.text('Giao lại'), findsNothing);
     expect(find.text('Hủy yêu cầu'), findsNothing);
-    await tester.tap(find.text('Chờ giao (2)'));
+    await tester.tap(find.widgetWithText(ChoiceChip, 'Chờ giao'));
     await tester.pumpAndSettle();
     await tester.tap(find.text('Cua lột · 3 con'));
     await tester.pumpAndSettle();
@@ -500,7 +500,7 @@ void main() {
       'reason': 'Khách dời lịch nhận hàng',
       'confirmedNotDispatched': true,
     });
-    expect(find.text('Đã kết thúc (2)'), findsOneWidget);
+    expect(find.widgetWithText(ChoiceChip, 'Đã kết thúc'), findsOneWidget);
     expect(find.text('Lý do hủy: Khách dời lịch nhận hàng'), findsOneWidget);
     expect(find.text('Giao lại'), findsNothing);
     expect(find.text('Hủy yêu cầu'), findsNothing);

@@ -832,7 +832,7 @@ class _FrozenManagerTabState extends State<FrozenManagerTab> {
                           ),
                         Wrap(spacing: 8, children: [
                           ChoiceChip(
-                            label: Text('Phiếu nhập/xuất (${transactions.length})'),
+                            label: const Text('Phiếu nhập/xuất'),
                             selected: !_showLots && !_showDispatches,
                             onSelected: (_) => setState(() {
                               _showLots = false;
@@ -840,7 +840,7 @@ class _FrozenManagerTabState extends State<FrozenManagerTab> {
                             }),
                           ),
                           ChoiceChip(
-                            label: Text('Lô cấp đông (${lots.length})'),
+                            label: const Text('Lô cấp đông'),
                             selected: _showLots && !_showDispatches,
                             onSelected: (_) => setState(() {
                               _showLots = true;
@@ -944,7 +944,7 @@ class _FrozenManagerTabState extends State<FrozenManagerTab> {
                         ] else ...[
                           Wrap(spacing: 8, children: [
                             ChoiceChip(
-                              label: Text('Chờ duyệt (${pending.length})'),
+                              label: const Text('Chờ duyệt'),
                               selected: selectedId == null && _pendingOnly,
                               onSelected: (_) => _showTransactions(pendingOnly: true),
                             ),

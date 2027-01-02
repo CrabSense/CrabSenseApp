@@ -15,11 +15,13 @@ class _LineResult {
 class _LineEditor extends StatefulWidget {
   const _LineEditor({
     required this.line,
+    required this.loadBeforeMetrics,
     required this.areaId,
     required this.sizeConfig,
     required this.onSave,
   });
   final Map<String, dynamic> line;
+  final Future<Map<String, dynamic>> Function() loadBeforeMetrics;
   final String areaId;
   final FarmHarvestSizeConfig sizeConfig;
   final Future<String?> Function(_LineResult result) onSave;
@@ -45,6 +47,42 @@ class _LineEditorState extends State<_LineEditor> {
   ];
 
   final _form = GlobalKey<FormState>();
+  late final _beforeMetrics = widget.loadBeforeMetrics();
+
+  Widget _buildBeforeMetrics() {
+    return FutureBuilder<Map<String, dynamic>>(
+      future: _beforeMetrics,
+      builder: (context, snapshot) {
+        final String details;
+        if (snapshot.connectionState != ConnectionState.done) {
+          details = 'Đang tải số đo từ hồ sơ cua…';
+        } else if (snapshot.hasError) {
+          details = 'Không tải được số đo từ hồ sơ cua.';
+        } else {
+          final crab = snapshot.data ?? const <String, dynamic>{};
+          String reading(String key, String unit, [String? fallback]) {
+            final pascalKey = key[0].toUpperCase() + key.substring(1);
+            final raw = crab[key] ?? crab[pascalKey] ?? crab[fallback];
+            final value = double.tryParse(raw?.toString() ?? '');
+            return value != null && value.isFinite && value > 0
+                ? '${value.toStringAsFixed(1)} $unit'
+                : 'Chưa ghi nhận';
+          }
+
+          details = [
+            'Cân nặng: ${reading('weightGram', 'g', 'weight')}',
+            'Chiều dài mai: ${reading('carapaceLengthMm', 'mm')}',
+            'Chiều rộng mai: ${reading('carapaceWidthMm', 'mm')}',
+          ].join('\n');
+        }
+
+        return InputDecorator(
+          decoration: const InputDecoration(labelText: 'Trước thu hoạch'),
+          child: Text(details),
+        );
+      },
+    );
+  }
   late String _outcome =
       (widget.line['outcome'] ?? widget.line['Outcome'] ?? 'Harvested')
           .toString();
@@ -534,6 +572,7 @@ class _LineEditorState extends State<_LineEditor> {
                 ),
               ],
               if (_harvest) ...[
+                _buildBeforeMetrics(),
                 // Các trường này là dữ liệu đầu vào để BE tạo Harvest Line.
                 _numeric('Cân nặng (g)', _weight),
                 _numeric('Chiều dài mai (mm)', _length, max: 1000),
