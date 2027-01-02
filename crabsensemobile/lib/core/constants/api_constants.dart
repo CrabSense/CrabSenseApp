@@ -365,14 +365,4 @@ class ApiConstants {
 
   static String crabLotStockingStart(String lotId) =>
       '${crabLotStockingDetails(lotId)}/start';
-
-  // WF-01 STEP 05: Staff inspection workflow.
-  static const String crabLotInspectionTasks =
-      '/crab-lots/inspection-tasks';
-
-  static String crabLotInspectionDetails(String lotId) =>
-      '/crab-lots/${Uri.encodeComponent(lotId)}/inspections';
-
-  static String crabLotInspectionReports(String lotId) =>
-      '${crabLotInspectionDetails(lotId)}/reports';
 }
